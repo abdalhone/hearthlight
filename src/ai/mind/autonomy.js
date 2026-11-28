@@ -647,6 +647,8 @@ export class Autonomy {
   // hit in 8 s; otherwise deliberate. Hits within one swing flurry count once. A weave
   // says itself which it was: aimed at her (deliberate), or caught her on its way to
   // something else (an accident, however often: the player was not aiming at her).
+  // §16.2a: while a boss fight is active every stray hit is treated as an accident — the
+  // player cannot be expected to have pinpoint aim while also dodging boss attacks.
   _playerHitLyra(ev = {}) {
     const now = this.now();
     const h = this.hit;
@@ -658,6 +660,11 @@ export class Autonomy {
     const first = now - h.lastT > 8;
     h.lastT = now;
     h.recordedT = now;
+    const bossFight = !!(this.game?.bosses?.active);
+    if (bossFight && !ev.deliberate) {
+      h.lastT = now;
+      return;
+    }
     const accident = ev.accident ? true : ev.deliberate ? false : first && this._hostileNear(this.lyra(), 48);
     h.lastWith = weave ? 'weave' : 'sword';
     if (accident) {

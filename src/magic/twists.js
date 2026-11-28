@@ -326,6 +326,15 @@ export const TWISTS = {
     value: 1.15,
     onHit(body, target, rt, info) {
       if (info.dealt > 0) rt.heal(body.owner, info.dealt * 0.18, body);
+      if (target && !target.removed && !target.dead && rt?.status?.apply) {
+        rt.status.apply(target, 'staggered', {
+          src: body?.owner || null,
+          potency: 1.1,
+          duration: target.boss || target.superArmor ? 2.5 : 0.75,
+          power: info?.dealt || body?.dmg || 10,
+          ignoreImmunity: true,
+        });
+      }
     },
   },
 

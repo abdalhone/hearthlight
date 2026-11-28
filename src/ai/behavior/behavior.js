@@ -225,6 +225,10 @@ export class Behavior {
   // her and it is the first hit in 8 s (DESIGN §16.2); otherwise on purpose. Being hit
   // on purpose again (or at all, once she has left) switches self-defense on.
   onHitByPlayer(p = {}) {
+    if (this.game?.bosses?.active && !p.deliberate) {
+      this.lastPlayerHitAt = this.t;
+      return;
+    }
     const accident = !p.deliberate && this.hostileWithin(48) && this.t - this.lastPlayerHitAt > 8;
     this.lastPlayerHitAt = this.t;
     if (accident) return;

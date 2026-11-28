@@ -442,8 +442,8 @@ export const SHAPES = {
       if (!target.removed && !target.dead && rt?.status?.apply) {
         rt.status.apply(target, 'staggered', {
           src: caster || null,
-          potency: 1.2,
-          duration: target.boss || target.superArmor ? 1.5 : 0.7,
+          potency: 1.4,
+          duration: target.boss || target.superArmor ? 4.0 : 1.1,
           power: info?.dealt || body?.dmg || 10,
           ignoreImmunity: true,
         });

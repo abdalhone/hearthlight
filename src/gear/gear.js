@@ -278,6 +278,8 @@ export class Gear {
   }
 
   // A beaten boss leaves its special pieces where it fell.
+  // If the boss brain knows a better drop position (e.g. the lake boss surfaces on an
+  // island while it lives in water), use that spot so gear doesn't end up unreachable.
   bossDrop(p) {
     const id = p?.id;
     const list = BOSS_GEAR[id];
@@ -287,8 +289,14 @@ export class Gear {
     if (g.flags?.[key]) return;
     if (g.flags) g.flags[key] = true;
     const b = p.boss;
-    const x = Number.isFinite(b?.x) ? b.x : g.player?.x ?? 0;
-    const y = Number.isFinite(b?.y) ? b.y : g.player?.y ?? 0;
+    let bx = Number.isFinite(b?.x) ? b.x : g.player?.x ?? 0;
+    let by = Number.isFinite(b?.y) ? b.y : g.player?.y ?? 0;
+    try {
+      const spot = b?.brain?.shardSpot?.(b);
+      if (spot && Number.isFinite(spot.x) && Number.isFinite(spot.y)) { bx = spot.x; by = spot.y; }
+    } catch { /* cosmetic: use boss position */ }
+    const x = bx;
+    const y = by;
     list.forEach((itemId, i) => {
       const ox = (i - (list.length - 1) / 2) * 16;
       if (g.entities?.add) {

@@ -321,22 +321,11 @@ export const lakeBrain = {
     ctx.globalAlpha = 1;
   },
 
-  // The shards wash up on the island, not in the water.
+  // The shards and gear wash up in the middle of the island, not in the water.
   shardSpot(b) {
     const a = b.arena;
-    const g = b.game;
-    const clear = (x, y) => {
-      if (!g?.isBlockedTile) return true;
-      const tx = Math.floor(x / TILE);
-      const ty = Math.floor(y / TILE);
-      return !g.isBlockedTile(tx, ty) && !g.isBlockedTile(tx + 1, ty) && !g.isBlockedTile(tx - 1, ty) && !g.isBlockedTile(tx, ty + 1) && !g.isBlockedTile(tx, ty - 1);
-    };
-    for (let k = 0.6; k <= 1.0; k += 0.1) {
-      const x = b.x + (a.x - b.x) * k;
-      const y = b.y + (a.y - b.y) * k;
-      if (clear(x, y)) return { x, y };
-    }
-    return { x: a.x, y: a.y };
+    if (a && Number.isFinite(a.x) && Number.isFinite(a.y)) return { x: a.x, y: a.y };
+    return { x: b.x, y: b.y };
   },
 
   light(b, time) {
