@@ -27,7 +27,7 @@ export const SHAPE_INFO = {
   dash: { name: 'Dash', desc: 'A blink that leaves the weave in a trail.', preview: { type: 'line', range: 70, width: 10 } },
   bind: { name: 'Bind', desc: 'Your own Stillring: a ring that closes on what you aim at and holds it still.', preview: { type: 'bind', range: 150, radius: 10 } },
   ward: { name: 'Ward', desc: 'A shield on you, or the friend you aim at: it takes blows and stops missiles.', preview: { type: 'shield', range: 110, radius: 13 } },
-  harvest: { name: 'Harvest', desc: 'A wide dark void that sucks the life out of everything inside it.', preview: { type: 'circle', range: 150, radius: 88 } },
+  harvest: { name: 'Harvest', desc: 'Hold to seize a living soul and tear it from its body.', preview: { type: 'point', range: 112, radius: 52 } },
 };
 
 // Palettes follow DESIGN §22.1 { core, glow, spark, deep }; the runtime's own win.

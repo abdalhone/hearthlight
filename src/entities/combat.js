@@ -320,6 +320,9 @@ export class Combat {
     if (!target || target === attacker || target.type !== 'actor' || target.removed || target.dead) return false;
     if (!attacker) return true;
     if (this.isPlayer(attacker)) return true;
+    // Waiting bosses (idle/hidden) only fight when their boss battle begins — never let
+    // patrolling guards, bandits, monsters, or companions chip/kill them beforehand.
+    if (target.boss && target.mode !== 'fight') return false;
     // Lyra fighting for her life (§16.6) fights whoever she is fighting, until they fall.
     if (this.isCompanion(attacker) && attacker.behavior?.fightingBack?.(target)) return true;
     if (this.isHostile(attacker, target)) return true;

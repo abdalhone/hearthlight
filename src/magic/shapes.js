@@ -412,40 +412,79 @@ export const SHAPES = {
     },
   },
 
+  // The Unkindling woven into the Spellbook (round 14b soul + user request): holds onto
+  // living souls within reach and visibly rips them from their chests toward your raised
+  // hand. Only dark, cold, storming, or venomous elements work on souls; physical or
+  // healing elements and projectile-motion twists (like Big, Pierce, Bounce) are refused.
   harvest: {
     name: 'Harvest',
     noun: 'Harvest',
-    kind: 'area',
-    base: { dmg: 14, cost: 13, cooldown: 1.8, speed: 0, range: 150, radius: 88, count: 1, life: 1.5, tick: 0.25 },
-    hits: 6,
-    aim: (p) => ({ type: 'circle', range: p.range, radius: p.radius }),
-    describe: (n, noun) => `Opens ${plural(n, 'a void of', 'voids of')} ${noun} that sucks the life out of everything inside`,
+    kind: 'soul',
+    input: 'hold',
+    allowEssences: ['raw', 'dark', 'frost', 'storm', 'poison'],
+    disallowEssences: ['fire', 'water', 'earth', 'wind', 'nature', 'light', 'iron', 'song'],
+    allowTwists: ['multishot', 'chain', 'homing', 'swift', 'burst', 'leech', 'echo', 'linger'],
+    disallowTwists: ['big', 'pierce', 'bounce', 'split', 'orbit', 'spiral', 'volley', 'charge'],
+    disallowReason(kind, id) {
+      if (kind === 'essences') {
+        if (id === 'light' || id === 'nature' || id === 'song') return 'Light, Nature, and Song cannot unmake a living soul — only Dark, Frost, Storm, or Poison work on Harvest.';
+        return 'Only cold or unnatural powers (Dark, Frost, Storm, or Poison) can tear a soul loose with Harvest.';
+      }
+      const twistWhy = {
+        big: 'Harvest seizes the soul itself — making it bigger does nothing.',
+        pierce: 'Harvest pulls a soul straight out of a chest; there is no missile to pierce through.',
+        bounce: 'A soul-tether cannot ricochet off walls.',
+        split: 'A soul-tether cannot split like a flying shard.',
+        orbit: 'A soul-tether draws straight to your hand, not in an orbit.',
+        spiral: 'A soul-tether draws straight to your hand, not along a spiral path.',
+        volley: 'Hold Harvest continuously to tear souls free — use Multishot to seize multiple souls at once.',
+        charge: 'Harvest draws the soul out as you hold it; it does not pre-charge.',
+      };
+      return twistWhy[id] || 'That twist does not work on a soul-tether.';
+    },
+    base: { dmg: 14, cost: 9, cooldown: 1.8, speed: 0, range: 112, radius: 52, count: 1, life: 5.5, tick: 0.32 },
+    hits: 5,
+    aim: (p) => ({ type: 'point', range: p.range, radius: p.radius }),
+    describe: (n, noun) =>
+      n === 1
+        ? `Reaches out with ${noun} and holds a body still to rip its soul toward your hand`
+        : `Reaches out with ${noun} to seize and rip up to ${n} souls out of their bodies at once`,
+    adapt: {
+      multishot: { clause: ['seizes multiple souls at once', 'seize multiple souls at once'] },
+      chain: { hooks: false, clause: ['tethers another soul nearby', 'tether other souls nearby'], onPlan: (p) => (p.count += 1, (p.soulChain = true)) },
+      swift: { clause: ['tears souls free faster', 'tear souls free faster'], onPlan: (p) => (p.pullSpeed = (p.pullSpeed || 1) * 1.45) },
+      homing: { clause: ['reaches farther for nearby souls', 'reach farther for nearby souls'] },
+      leech: { hooks: false, clause: ['drinks their life into yours as it pulls', 'drink their life into yours as they pull'], onPlan: (p) => (p.soulLeech = true) },
+      burst: { hooks: false, clause: ['erupts when a soul tears or snaps', 'erupt when souls tear or snap'], onPlan: (p) => (p.soulBurst = true) },
+      linger: { hooks: false, clause: ['leaves a dark blight where a soul is torn', 'leave dark blights where souls are torn'], onPlan: (p) => (p.soulLinger = true) },
+      echo: { hooks: false, sentence: 'A second phantom wrench echoes through the targets on release.', onPlan: (p) => (p.soulEcho = true) },
+    },
     emit(ctx) {
       const p = ctx.plan;
-      for (let i = 0; i < ctx.count; i++) {
-        const o = ctx.ring(i, ctx.count, p.radius * 0.75);
-        ctx.spawn('area', {
-          mode: 'patch',
-          x: ctx.aimX + o.x,
-          y: ctx.aimY + o.y,
-          r0: p.radius * 0.4,
-          r1: p.radius,
-          life: p.life,
+      const rt = ctx.rt;
+      const targets = rt?.soulTargets ? rt.soulTargets(ctx) : [];
+      const life = ctx.held ? p.life : 0.95;
+      if (!targets.length) {
+        ctx.spawn('soul', {
+          x: ctx.aimX,
+          y: ctx.aimY,
+          r: p.radius * 0.5,
+          life: ctx.held ? p.life : 0.45,
           tick: p.tick,
-          tickMul: 0.35,
+          held: ctx.held,
         });
+        return;
       }
-    },
-    onHit(body, target, rt, info) {
-      const caster = body?.cast?.caster;
-      if (caster && info?.dealt > 0) rt.heal(caster, info.dealt * 0.45, body);
-      if (!target.removed && !target.dead && rt?.status?.apply) {
-        rt.status.apply(target, 'staggered', {
-          src: caster || null,
-          potency: 1.4,
-          duration: target.boss || target.superArmor ? 4.0 : 1.1,
-          power: info?.dealt || body?.dmg || 10,
-          ignoreImmunity: true,
+      for (let i = 0; i < targets.length; i++) {
+        const t = targets[i];
+        ctx.spawn('soul', {
+          target: t,
+          x: t.x,
+          y: t.y,
+          r: 18,
+          life,
+          tick: p.tick,
+          held: ctx.held,
         });
       }
     },

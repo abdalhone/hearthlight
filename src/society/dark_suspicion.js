@@ -208,6 +208,7 @@ export class DarkSuspicion {
     this.touchNow = null; // { id } while a touch's reply is worded
     this.tickT = TICK;
     this.barkAt = -Infinity;
+    this._seenMagicAt = new Map(); // id -> last time a bystander reacted to seen dark magic
     this._t = null;
     this.installed = false;
     this._offs = [];
@@ -411,6 +412,12 @@ export class DarkSuspicion {
       const w = this.entity(id);
       if (!w) continue;
       this.learnDark(w, 'saw', { beast });
+      const st = this.st(w.id);
+      if (st) {
+        st.s = clamp(Math.max(st.s, 72));
+        st.fear = clamp(st.fear + 35);
+      }
+      if (w !== lyraOf(g) && !w.isGuard && w.faction !== 'guard') safe(() => w.startFlee?.(P, 7, 'flee'));
       if (n++ < 2) this.say(w, this.pick(DARK_LINES.sawPrey), 'shout');
     }
     if (!seers.length) return;
@@ -420,6 +427,59 @@ export class DarkSuspicion {
       if (this.darkRumors.length > 20) this.darkRumors.splice(0, this.darkRumors.length - 20);
     }
     safe(() => g.villageLife?.event?.('dark', `${seers.map((id) => this.name(id)).join(' and ')} saw ${this.playerName()} draw the life out of a ${beast} with a bare hand. Dark magic, they call it; no crime.`, { who: seers[0], about: 'player' }));
+  }
+
+  // Someone saw the stranger channeling Harvest / Unkindling in front of them: forbidden dark
+  // magic no ordinary mage should possess. Witnesses recoil in fear, lower their opinion,
+  // spread word, and flee from the caster.
+  onSeenDarkMagic(caster, target = null, { phase = 'cast' } = {}) {
+    const g = this.game;
+    const P = g?.player;
+    if (!caster || caster !== P) return [];
+    const t = this.now();
+    const people = this.everyone().filter((w) => w && w !== target && this.awake(w));
+    if (!people.length) return [];
+    const ids = new Set();
+    for (const id of safe(() => watchersOf(g, P.x, P.y, people), []) || []) ids.add(id);
+    if (target && Number.isFinite(target.x) && Number.isFinite(target.y)) {
+      for (const id of safe(() => watchersOf(g, target.x, target.y, people), []) || []) ids.add(id);
+    }
+    const seers = [...ids].filter((id) => id && id !== 'player');
+    if (!seers.length) return [];
+    const beast = target ? (target.bossId ? 'monster' : String(target.species || target.name || 'creature').toLowerCase().replace(/_/g, ' ')) : 'the air';
+    const reacted = [];
+    for (const id of seers) {
+      const last = this._seenMagicAt.get(id) ?? -Infinity;
+      if (t - last < 6) continue;
+      this._seenMagicAt.set(id, t);
+      const w = this.entity(id);
+      if (!w) continue;
+      this.learnDark(w, 'saw', { beast });
+      const st = this.st(w.id);
+      if (st) {
+        st.s = clamp(Math.max(st.s + 25, 70));
+        st.fear = clamp(Math.max(st.fear + 35, 45));
+      }
+      if (w === lyraOf(g)) {
+        safe(() => w.mind?.feel?.('fear', 0.45, 'saw forbidden dark soul magic'));
+      } else {
+        if (!w.isGuard && w.faction !== 'guard') safe(() => w.startFlee?.(P, 7, 'flee'));
+        else safe(() => this.say(w, this.pick(DARK_LINES.wary), 'shout'));
+      }
+      if (reacted.length < 2 && w !== lyraOf(g) && (!w.isGuard && w.faction !== 'guard')) {
+        this.say(w, this.pick(DARK_LINES.sawPrey), 'shout');
+      }
+      reacted.push(id);
+    }
+    if (reacted.length && phase !== 'silent') {
+      const r = safe(() => this.village?.addRumor?.('dark_magic', { victim: null, beast, witnesses: reacted, saw: reacted, source: reacted.find((x) => x !== 'lyra') || reacted[0] }), null);
+      if (r?.id) {
+        this.darkRumors.push(r.id);
+        if (this.darkRumors.length > 20) this.darkRumors.splice(0, this.darkRumors.length - 20);
+      }
+      safe(() => g.villageLife?.event?.('dark', `${reacted.map((id) => this.name(id)).join(' and ')} saw ${this.playerName()} unleash forbidden dark soul magic and fled in terror.`, { who: reacted[0], about: 'player' }));
+    }
+    return reacted;
   }
 
   playerName() {

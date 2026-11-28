@@ -338,6 +338,7 @@ export class BossManager {
     const g = this.game;
     const b = this.list.get(id);
     if (!b || b.removed) return;
+    if (b.lastAttacker !== g.player) b.hp = b.maxHp;
     b.mode = 'fight';
     b.t = 0;
     b.setVeiled(false);

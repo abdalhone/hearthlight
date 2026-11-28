@@ -122,15 +122,22 @@ test('6: a click on a hotbar slot, held and dragged out to aim: nothing is drawn
   }
 });
 
-test('6: the right button (the marked weave) and the pad trigger clear on the release too', () => {
+test('6: right-click does not cast spells, while number keys and pad trigger clear on release', () => {
   const g = world();
   const w = new Weaving(g);
   g.addFoe(160, 100);
   mouseAt(g, 170, 96);
+  // Right-click / virtual cast with mouse does NOT cast spells
+  g.input.lastDevice = 'mouse';
   g.input.setVirtual('cast', true);
+  step(g, w, 10);
+  assert.equal(w.aims.length, 0, 'right-click / mouse cast does not trigger a spell');
+  g.input.setVirtual('cast', false);
+  // Number key clears on release
+  g.input.setVirtual('weave1', true);
   step(g, w, 40);
   assert.equal(w.aims.length, 1);
-  g.input.setVirtual('cast', false);
+  g.input.setVirtual('weave1', false);
   step(g, w);
   assert.equal(g.magic.released.length, 1);
   for (let i = 0; i < 60; i++) {

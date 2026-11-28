@@ -321,7 +321,6 @@ export class Input {
     } else if (e.button === 2) {
       e.preventDefault();
       this.mouse.right = true;
-      this.setVirtual('cast', true);
     } else if (e.button === 1) {
       // The middle button locks on to whoever is under the cursor (round 14b): never the
       // browser's autoscroll.
@@ -352,7 +351,6 @@ export class Input {
       this.setVirtual('attack', false);
     } else if (e.button === 2 && this.mouse.right) {
       this.mouse.right = false;
-      this.setVirtual('cast', false);
     } else if (e.button === 1) {
       this.setVirtual('lock', false);
     }

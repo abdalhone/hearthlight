@@ -30,6 +30,13 @@ import { TEAR, SAG, DRAWN, SNAP, SLIP } from '../magic/unkindle.js';
 export const RAMP = ['#060a16', '#121f3a', '#1f3a66', '#3a6a9c', '#6ea2cf', '#b2dbf2', '#eafaff'];
 const HOLLOW = hex('#0a0e1c');
 const SMOKE = hex('#2a3550');
+
+// Build a 7-step cold soul ramp tinted by a Harvest weave's palette (Dark violet,
+// Frost ice, Storm gold-blue, Poison sickly green, or classic cold pale-blue for Raw).
+function soulRamp(pal) {
+  if (!pal || !pal.core || !pal.glow || !pal.deep) return RAMP;
+  return ['#060812', pal.deep, pal.glow, pal.core, pal.spark || pal.core, '#e8f6ff', '#ffffff'];
+}
 const ALTAR = { x: 88.5 * 16, y: 42 * 16 + 4 }; // the chapel altar's flames (worldgen: tiles 87..89, row 42)
 const LAMP_REACH = 200; // world px round the target in which lamps gutter
 const DRAIN_R = 70; // world px of the colour drain at its least
@@ -420,6 +427,7 @@ export class UnkindleFx {
     this.ch = null;
     this.handle = null;
     this.state = { ch: null, reduce: false };
+    this.entries = new Map(); // ch -> { ch, state, handle, target } (multi-target Harvest + single F)
     this.level = 0; // the drain and the guttering, eased (0..1)
     this.tear = 0; // a dip of every lamp near at the tear (0..1)
     this.altar = 0; // s left of the altar flame's gutter
@@ -468,28 +476,53 @@ export class UnkindleFx {
 
   start(ch) {
     const g = this.game;
-    this.ch = ch;
-    // Each hold its own state: an effect still fading from the last hold never draws this one.
-    this.state = { ch, reduce: this.reduce };
     const e = ch.target;
-    this.at.x = e.x;
-    this.at.y = e.y;
+    const state = { ch, reduce: this.reduce };
+    let handle = null;
     const host = g?.pixelFx;
     if (host?.play) {
       const actor = ch.kind === 'dummy' ? bodyOfObject(g, e) : safe(() => actorOf(g, e), null);
-      if (actor) this.handle = host.play('unkindle', { x: e.x, y: e.y, actor, state: this.state, seed: (e.id ? e.id.length * 7 : 3) + 11 });
+      if (actor) {
+        handle = host.play('unkindle', {
+          x: e.x,
+          y: e.y,
+          actor,
+          state,
+          palette: soulRamp(ch.palette),
+          seed: (e.id ? e.id.length * 7 : 3) + 11,
+        });
+      }
     }
-    if (ch.held) this.wrapBody(e);
+    this.entries.set(ch, { ch, state, handle, target: e });
+    if (!this.ch) {
+      this.ch = ch;
+      this.state = state;
+      this.handle = handle;
+      this.at.x = e.x;
+      this.at.y = e.y;
+    }
+    if (ch.held) this.wrapBody(e, ch);
   }
 
   end(ch) {
     const g = this.game;
-    if (this.handle) safe(() => g.pixelFx?.stop?.(this.handle));
-    this.handle = null;
-    this.unwrapBody(ch?.target);
-    if (this.ch === ch) this.ch = null;
-    // the state object stays readable by the fading effect: freeze it at 'done'
-    this.state.ch = null;
+    const rec = ch ? this.entries.get(ch) : null;
+    if (rec) {
+      this.entries.delete(ch);
+      if (rec.handle) safe(() => g.pixelFx?.stop?.(rec.handle));
+      rec.state.ch = null;
+      this.unwrapBody(rec.target);
+    } else {
+      if (this.handle) safe(() => g.pixelFx?.stop?.(this.handle));
+      this.unwrapBody(ch?.target);
+      this.state.ch = null;
+    }
+    if (this.ch === ch) {
+      const next = this.entries.values().next().value || null;
+      this.ch = next?.ch || null;
+      this.handle = next?.handle || null;
+      this.state = next?.state || { ch: null, reduce: this.reduce };
+    }
   }
 
   // The household flame on the chapel altar gutters at the moment of a death (LORE §9.12).
@@ -497,9 +530,7 @@ export class UnkindleFx {
     this.altar = 2.6;
   }
 
-  // How strong the drain and the guttering are now, from the hold's phase (0..1).
-  want() {
-    const ch = this.ch;
+  _wantOf(ch) {
     if (!ch) return 0;
     const rm = this.reduce;
     const s = (d) => clamp(ch.phaseT / d);
@@ -519,6 +550,16 @@ export class UnkindleFx {
       default:
         return 0;
     }
+  }
+
+  // How strong the drain and the guttering are now, from the active holds' phases (0..1).
+  want() {
+    let best = this._wantOf(this.ch);
+    for (const rec of this.entries.values()) {
+      const w = this._wantOf(rec.ch);
+      if (w > best) best = w;
+    }
+    return best;
   }
 
   // The colour goes out of everything round them; a cold cast over what is left.
@@ -658,14 +699,20 @@ export class UnkindleFx {
 
   // The held body trembles and rises onto its toes; at the tear it jolts; then it sags at the
   // knees (no wound, no blood) until the death lays it down (murder.layBody draws it lying).
-  wrapBody(e) {
+  wrapBody(e, channel = null) {
     if (!e || e._unkDraw || typeof e.draw !== 'function') return;
     const had = Object.prototype.hasOwnProperty.call(e, 'draw');
     const orig = e.draw;
     const fx = this;
-    e._unkDraw = { had, orig };
+    e._unkDraw = { had, orig, ch: channel };
     e.draw = function unkindleHeld(ctx, ox, oy, time) {
-      const ch = fx.ch;
+      let ch = e._unkDraw?.ch || fx.ch;
+      if (!ch || ch.target !== this) {
+        ch = null;
+        for (const rec of fx.entries.values()) {
+          if (rec.ch?.target === this) { ch = rec.ch; break; }
+        }
+      }
       if (!ch || ch.target !== this) return orig.call(this, ctx, ox, oy, time);
       const rm = fx.reduce;
       let dx = 0;

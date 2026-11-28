@@ -209,7 +209,7 @@ export class Coach {
       return [
         {
           target: weaveBtn,
-          text: touch ? `This round button is a weave: ${name}. Tap it to cast it at the nearest foe.` : `This is a weave: ${name}. Press 1 to cast it toward the mouse (or right-click).`,
+          text: touch ? `This round button is a weave: ${name}. Tap it to cast it at the nearest foe.` : `This is a weave: ${name}. Press 1 to cast it toward the mouse.`,
           wait: 'cast',
           button: 'Next',
         },

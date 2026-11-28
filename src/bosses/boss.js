@@ -324,7 +324,14 @@ export class Boss extends Creature {
   // 0 means it was turned aside (a shield, a body underwater).
   hitMul(source, amount, opts) {
     this.lastHit = opts || null; // brains read it in onHurt (was it a burn ticking, a heavy blow?)
-    if (this.mode !== 'fight') return this.mode === 'idle' ? amount : 0;
+    if (this.mode !== 'fight') {
+      if (this.mode !== 'idle') return 0;
+      const g = this.game;
+      if (g?.bosses?.starting || g?.bosses?.active) return 0;
+      // Only a direct blow from the player can provoke an idle boss; guards/bandits/DoTs cannot chip it.
+      if (!source || source !== g?.player || opts?.dot) return 0;
+      return amount;
+    }
     const b = this.brain;
     let a = b?.hitMul ? b.hitMul(this, source, amount, opts || {}) : amount;
     // Guarded (round 15): a share of the blow gets through.

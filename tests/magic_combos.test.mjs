@@ -27,6 +27,7 @@ function exercise(g, weave, label) {
   resetArena(g);
   const m = g.magic;
   const plan = m.compile(weave);
+  if (!plan.ok && plan.code === 'incompatible') return 0;
   assert.ok(plan.ok, `${label}: ${plan.reason}`);
   assert.ok(plan.name && plan.description && plan.aim, `${label}: words and aim`);
   let r;
@@ -131,9 +132,12 @@ test('a deterministic sample of twist triples on mixed essences', () => {
 test('every twist on every shape compiles even with four twists and three essences', () => {
   const tw = Twists.ids();
   for (const s of Shapes.ids()) {
-    for (let i = 0; i < tw.length; i++) {
-      const ts = [tw[i], tw[(i + 3) % tw.length], tw[(i + 7) % tw.length], tw[(i + 11) % tw.length]];
-      const p = compileWeave({ shape: s, essences: ['fire', 'water', 'storm'], twists: ts });
+    const def = Shapes.get(s);
+    const ess = def.disallowEssences ? ['dark', 'frost', 'storm'] : ['fire', 'water', 'storm'];
+    const okTw = def.disallowTwists ? tw.filter((t) => !def.disallowTwists.includes(t)) : tw;
+    for (let i = 0; i < okTw.length; i++) {
+      const ts = [okTw[i], okTw[(i + 3) % okTw.length], okTw[(i + 7) % okTw.length], okTw[(i + 11) % okTw.length]].filter((x, j, a) => a.indexOf(x) === j);
+      const p = compileWeave({ shape: s, essences: ess, twists: ts });
       assert.ok(p.ok, `${s} ${ts}: ${p.reason}`);
       assert.ok(Number.isFinite(p.cost) && p.cost > 0 && Number.isFinite(p.dmg) && p.dmg > 0);
     }

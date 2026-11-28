@@ -166,6 +166,7 @@ export class Unkindle {
     this.prey = { beast: 0, bandit: 0, boss: 0 }; // souls taken that were not people
     this.lastTakenDay = null;
     this.channel = null;
+    this.harvests = []; // active Harvest weave soul channels (supports Multishot / Chain)
     this.cooldownUntil = -Infinity;
     this.fx = null; // src/render/unkindle_fx.js (a browser)
     this.view = null; // src/ui/unkindle_view.js (a browser)
@@ -540,6 +541,83 @@ export class Unkindle {
     return { ok: true, reason: null, line: '' };
   }
 
+  activeChannels() {
+    const out = this.harvests.slice();
+    if (this.channel) out.unshift(this.channel);
+    return out;
+  }
+
+  // Start a soul-ripping channel driven by the Spellbook Harvest weave (`body` of kind 'soul').
+  // Supports multiple simultaneous targets (Multishot/Chain), works on enemies/bosses/undead
+  // as well as people, and returns the live channel tracked by this.harvests.
+  startSoulBody(body, rt) {
+    const g = this.game;
+    const P = body?.cast?.caster || g?.player;
+    const e = body?.target;
+    if (!P || !e) return null;
+    let kind = this.kindOf(e);
+    if (!kind || kind === 'undead') kind = e.bossId || e.boss ? 'boss' : 'beast';
+    if (kind === 'self') return null;
+    if (kind === 'person' && isMinor(g, e)) return null;
+    const pullSpeed = Math.max(0.5, Number(body?.plan?.pullSpeed) || 1);
+    let v;
+    if (kind === 'dummy') {
+      v = { ratio: 0.3, kind: 'easy', dur: 0.9 / pullSpeed, peak: 1, struggle: 0, chance: 1, words: 'sure' };
+    } else if (kind === 'boss' || kind === 'tempter' || e.boss || e.superArmor) {
+      v = { ratio: 2, kind: 'resists', dur: 2.2 / pullSpeed, peak: 0.44, struggle: 1.45 / pullSpeed, chance: 0, words: 'too strong' };
+    } else if (kind === 'person') {
+      v = this.verdict(e, P);
+      v.dur = Math.max(0.9, v.dur / pullSpeed);
+    } else {
+      const ratio = this.strengthOf(e) / this.powerOf(P);
+      const hpFrac = clamp((Number(e.hp) || 20) / Math.max(1, Number(e.maxHp) || 20), 0.35, 1);
+      if (ratio >= MUCH_STRONGER * 1.4 && hpFrac > 0.5) {
+        v = { ratio, kind: 'resists', dur: 2.0, peak: 0.52, struggle: 1.35 / pullSpeed, chance: 0, words: 'too strong' };
+      } else {
+        const dur = Math.max(0.85, ((1.35 + 0.65 * clamp(ratio)) * hpFrac) / pullSpeed);
+        v = { ratio, kind: ratio < EVEN ? 'easy' : 'close', dur, peak: 1, struggle: 0, chance: 1, words: 'likely' };
+      }
+    }
+    const ch = {
+      target: e,
+      kind,
+      v,
+      t: 0,
+      k: 0,
+      shown: 0,
+      phase: 'pull',
+      phaseT: 0,
+      jerk: 0,
+      nextJerk: 0.28 + this.rand() * 0.28,
+      holdAt: { x: e.x, y: e.y },
+      outcome: null,
+      fx: { x: e.x, y: e.y, hx: P.x, hy: P.y - 16, px: P.x, py: P.y },
+      seen: null,
+      held: kind !== 'boss' && kind !== 'tempter' && !e.boss && !e.superArmor,
+      strength: this.strengthOf(e),
+      fillStrength: this.fillStrength(e),
+      fails: kind === 'person' && v.kind !== 'resists' && this.rand() >= v.chance,
+      breakAt: KNOW_AT + 0.1 + this.rand() * 0.7,
+      weave: true,
+      body,
+      rt,
+      palette: body?.plan?.palette || null,
+    };
+    this.harvests.push(ch);
+    if (ch.held) this.hold(e, 0);
+    safe(() => this.fx?.start?.(ch));
+    safe(() => this.view?.onBegin?.(ch));
+    safe(() => this.suspicion?.onSeenDarkMagic?.(P, e, { phase: 'cast' }));
+    return ch;
+  }
+
+  releaseSoulBody(ch, why = 'let_go') {
+    if (!ch) return;
+    if (ch.phase === 'pull') this.breakHold(why, ch);
+    else if (ch.phase === 'done') return;
+    else this.finish(ch);
+  }
+
   // Held: still, silent (loudness 0 for every ear: src/ai/hearing.js), unable to strike. A
   // creature's own mind (its controller) is set aside while it is held, and given back after.
   hold(e, dt) {
@@ -601,19 +679,20 @@ export class Unkindle {
   }
 
   // The hold broke before the soul tore free. Past KNOW_AT they felt it, and know.
-  breakHold(why) {
-    const ch = this.channel;
+  breakHold(why, ch = this.channel) {
     if (!ch) return;
     ch.phase = 'slip';
     ch.phaseT = 0;
     ch.outcome = 'broken';
     ch.why = why;
+    if (ch.body) ch.body.soulPhase = 'slip';
     const e = ch.target;
     if (ch.kind === 'dummy') return;
     this.freeCreature(e);
     if (e && !e.dead && ch.kind !== 'person') {
       // A beast or a bandit only shakes it off (and comes on, if it was coming on).
       unsilence(e);
+      if (ch.weave) return;
       this.attempts.push({ id: e.id || ch.kind, t: Math.round(this.now()), day: this.day(), outcome: 'broken', knows: false, why, kind: ch.kind });
       if (this.attempts.length > 40) this.attempts.splice(0, this.attempts.length - 40);
       this.emit('unkindle_attempt', { id: e.id ?? null, knows: false, outcome: 'broken', kind: ch.kind });
@@ -636,6 +715,9 @@ export class Unkindle {
     if (!g || !(dt > 0)) return;
     safe(() => this.coldfire.update(dt));
     this.view?.update?.(dt);
+    for (let i = this.harvests.length - 1; i >= 0; i--) {
+      this._stepHarvest(this.harvests[i], dt);
+    }
     const ch = this.channel;
     if (!ch) return;
     const P = g.player;
@@ -692,9 +774,46 @@ export class Unkindle {
     this.syncFx(ch);
   }
 
+  _stepHarvest(ch, dt) {
+    if (!ch) return;
+    const g = this.game;
+    const P = ch.body?.cast?.caster || g.player;
+    const e = ch.target;
+    ch.t += dt;
+    ch.phaseT += dt;
+    ch.jerk = Math.max(0, ch.jerk - dt / 0.28);
+    if (ch.phase === 'pull') {
+      const gone = !e || e.removed || (e.type === 'actor' && (e.dead || e.absent || e.carriedBy));
+      if (!P || P.downed || P.dead || gone || !ch.body?.active || ch.body.ending) return this.breakHold('gone', ch);
+      if (ch.held) this.hold(e, dt);
+      this.pull(ch, dt);
+    } else if (ch.phase === 'tear') {
+      if (ch.held) this.hold(e, dt);
+      if (ch.phaseT >= TEAR) this.setPhase(ch, 'sag');
+    } else if (ch.phase === 'sag') {
+      if (ch.held) this.hold(e, dt);
+      if (ch.phaseT >= SAG) {
+        this.take(ch);
+        this.setPhase(ch, 'drawn');
+      }
+    } else if (ch.phase === 'drawn') {
+      if (ch.phaseT >= DRAWN) this.finish(ch);
+    } else if (ch.phase === 'snap') {
+      if (ch.phaseT >= SNAP) this.finish(ch);
+    } else if (ch.phase === 'slip') {
+      if (ch.phaseT >= SLIP) this.finish(ch);
+    }
+    if (ch.body) {
+      ch.body.soulK = ch.shown;
+      ch.body.soulPhase = ch.phase;
+    }
+    this.syncFx(ch);
+  }
+
   setPhase(ch, phase) {
     ch.phase = phase;
     ch.phaseT = 0;
+    if (ch.body) ch.body.soulPhase = phase;
     safe(() => this.view?.onPhase?.(ch));
   }
 
@@ -824,10 +943,10 @@ export class Unkindle {
     unsilence(e);
     const k = ch.kind === 'tempter' ? 'boss' : ch.kind;
     if (this.prey[k] != null) this.prey[k]++;
-    ch.fill = safe(() => this.coldfire.take(ch.kind, ch.fillStrength ?? ch.strength), 0);
+    ch.fill = this.learned ? safe(() => this.coldfire.take(ch.kind, ch.fillStrength ?? ch.strength), 0) : 0;
     // Whoever SAW it saw dark magic: not a crime (src/society/dark_suspicion.js, by sight.js).
     safe(() => this.suspicion?.onTaken?.(ch, null));
-    this.emit('unkindled', { id: e.id ?? null, seen: [], kind: ch.kind, species: e.species || null });
+    if (this.learned) this.emit('unkindled', { id: e.id ?? null, seen: [], kind: ch.kind, species: e.species || null });
   }
 
   // A much stronger soul: it snaps back, and they break free. They KNOW what you tried.
@@ -836,6 +955,7 @@ export class Unkindle {
     this.setPhase(ch, 'snap');
     ch.outcome = 'resisted';
     ch.shown = 0;
+    if (ch.body) ch.body.soulResisted = true;
     safe(() => this.view?.onSnap?.(ch));
     if (!e || ch.kind === 'dummy') return;
     this.freeCreature(e);
@@ -849,24 +969,34 @@ export class Unkindle {
       e.knock.x += (dx / l) * 70;
       e.knock.y += (dy / l) * 70;
     }
-    this.attempts.push({ id: e.id, t: Math.round(this.now()), day: this.day(), outcome: 'resisted', knows: true });
-    if (this.attempts.length > 40) this.attempts.splice(0, this.attempts.length - 40);
+    if (!ch.weave || ch.kind === 'person' || ch.kind === 'tempter' || ch.kind === 'boss') {
+      this.attempts.push({ id: e.id, t: Math.round(this.now()), day: this.day(), outcome: 'resisted', knows: true });
+      if (this.attempts.length > 40) this.attempts.splice(0, this.attempts.length - 40);
+    }
     if (ch.kind === 'person' || ch.kind === 'tempter' || ch.kind === 'boss') safe(() => this.village?.attempted?.(e, { outcome: 'resisted', knows: true, k: ch.k, kind: ch.kind }));
     this.emit('unkindle_resisted', { id: e.id, kind: ch.kind });
     this.emit('unkindle_attempt', { id: e.id, knows: true, outcome: 'resisted' });
   }
 
   finish(ch) {
-    if (this.channel !== ch) return;
+    if (!ch) return;
+    const isMain = this.channel === ch;
+    const hi = this.harvests.indexOf(ch);
+    if (!isMain && hi < 0) return;
     ch.phase = 'done';
     const e = ch.target;
     this.freeCreature(e);
     if (e && !e.dead && ch.outcome !== 'resisted' && ch.outcome !== 'broken') unsilence(e);
-    this.channel = null;
-    this.cooldownUntil = this.now() + COOLDOWN;
+    if (isMain) {
+      this.channel = null;
+      this.cooldownUntil = this.now() + COOLDOWN;
+    } else {
+      this.harvests.splice(hi, 1);
+    }
+    if (ch.body) ch.body.soulPhase = 'done';
     safe(() => this.fx?.end?.(ch));
     safe(() => this.view?.onEnd?.(ch));
-    this.emit('unkindle_end', { id: e?.id ?? null, outcome: ch.outcome });
+    if (isMain) this.emit('unkindle_end', { id: e?.id ?? null, outcome: ch.outcome });
   }
 
   // ------------------------------------------------------------------ what shows
@@ -937,6 +1067,13 @@ export class Unkindle {
       safe(() => this.fx?.end?.(this.channel));
       this.channel = null;
     }
+    for (const ch of this.harvests) {
+      const e = ch.target;
+      this.freeCreature(e);
+      if (e && !e.dead) unsilence(e);
+      safe(() => this.fx?.end?.(ch));
+    }
+    this.harvests.length = 0;
     if (!d || typeof d !== 'object') return;
     this.learned = !!d.learned;
     this.learnedFrom = typeof d.learnedFrom === 'string' ? d.learnedFrom : null;
@@ -954,7 +1091,9 @@ export class Unkindle {
   }
 
   isHeld(e) {
-    const ch = this.channel;
-    return !!ch && ch.target === e && (ch.phase === 'pull' || ch.phase === 'tear' || ch.phase === 'sag') && isSilenced(this.game, e);
+    const check = (ch) => !!ch && ch.target === e && (ch.phase === 'pull' || ch.phase === 'tear' || ch.phase === 'sag') && isSilenced(this.game, e);
+    if (check(this.channel)) return true;
+    for (const ch of this.harvests) if (check(ch)) return true;
+    return false;
   }
 }

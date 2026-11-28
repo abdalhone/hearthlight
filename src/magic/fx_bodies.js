@@ -1628,6 +1628,43 @@ function drawRune(R, b, L, x, y, t) {
   }
 }
 
+// Harvest soul-rip tether: thin quivering wisps streaming from the victim's chest
+// toward the caster's raised hand (while pixelFx draws the ripped sprite soul itself).
+function drawSoul(R, b, L) {
+  const c = R.ctx;
+  const g = R.g;
+  const P = L.pal;
+  const t = R.time;
+  const o = b.owner;
+  const tx = (b.target ? b.target.x : b.x) - R.ox;
+  const ty = (b.target ? b.target.y : b.y) - R.oy - 10;
+  if (!b.target) {
+    const k = Math.min(1, b.age / Math.max(0.1, b.life));
+    const rr = (b.r || 16) * (0.4 + 0.6 * Math.sin(k * Math.PI));
+    c.globalAlpha = 0.45 * (1 - k);
+    ring(c, tx, ty + 10, rr, P.glow, 1, 0.55);
+    return;
+  }
+  const fx = o?.facing?.x ?? 0;
+  const hx = (o ? o.x + fx * 5 : b.bx) - R.ox;
+  const hy = (o ? o.y - 16 : b.by - 16) - R.oy;
+  const pull = k01(b.soulK || Math.min(1, b.age / 1.4));
+  const segs = 12;
+  c.globalAlpha = 0.35 + 0.45 * pull;
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const wob = Math.sin(u * Math.PI) * Math.sin(t * 16 + u * 8 + b.seed * 6) * (1.8 - 1.1 * pull);
+    const wx = tx + (hx - tx) * u;
+    const wy = ty + (hy - ty) * u + wob;
+    px(c, wx, wy, u > 0.6 ? P.spark : P.core);
+    if (g && (i & 1) === 0) px(g, wx, wy, P.glow);
+  }
+  // Faint cold sigil at the victim's feet while the soul strains.
+  c.globalAlpha = 0.28 + 0.25 * pull;
+  ring(c, tx, ty + 10, 8 + 3 * pull, P.glow, 1, 0.52);
+  if (g) halo(g, hx, hy, 8 + 7 * pull, P.core, 0.3 + 0.35 * pull, R.bounds);
+}
+
 // ================================================================== the body pass
 
 // Draw one body above the actors (the layer's body pass).
@@ -1658,6 +1695,9 @@ export function drawBody(R, b) {
       break;
     case 'ward':
       drawWard(R, b, L);
+      break;
+    case 'soul':
+      drawSoul(R, b, L);
       break;
     case 'rune':
     case 'trail':

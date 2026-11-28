@@ -25,7 +25,7 @@ const OY = 2 * TILE;
 const AW = 16; // arena tiles: the visible scene plus a wall just beyond each side
 const AH = 9;
 const CYCLE = 2.6; // seconds between casts
-const LONG = new Set(['summon', 'rain', 'rune', 'wall', 'ward', 'bind']);
+const LONG = new Set(['summon', 'rain', 'rune', 'wall', 'ward', 'bind', 'harvest']);
 const HP = 1e6;
 const DRAIN_RUN = 0.7; // seconds a leech's motes take to run home
 
@@ -341,6 +341,7 @@ export class SandboxPreview extends WeavePreview {
       const at = { ...d, x: d.x + (d.dx || 0), y: d.y + (d.dy || 0) };
       this.drawDummy(w, at);
     }
+    this.drawSandboxSouls(w, ox, oy, pal);
     this.drawCaster(w, pal);
     w.setTransform(1, 0, 0, 1, 0, 0);
     try {
@@ -437,6 +438,41 @@ export class SandboxPreview extends WeavePreview {
       for (let j = 0; j < 3; j++) sq(x + (j - 1) * s * 5, y - s * (4 + (1 - this.glow) * 10 + j * 2), s * 0.8, '#c8ffd8', this.glow);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // In the Spellbook preview, show the dummy's pale soul being pulled out of its chest
+  // toward the caster's raised hand when previewing Harvest.
+  drawSandboxSouls(w, ox, oy, pal) {
+    const m = this.sg?.magic;
+    if (!m?.bodies?.length) return;
+    const hx = this.casterX + 8;
+    const hy = (this.casterY ?? GROUND) - 14;
+    for (const b of m.bodies) {
+      if (!b.active || b.kind !== 'soul' || !b.target) continue;
+      const k = Math.max(0, Math.min(1, b.soulK || Math.min(1, b.age / 1.1)));
+      const tx = b.target.x - OX;
+      const ty = b.target.y - OY;
+      const wob = Math.sin(this.t * 28) * 1.1;
+      const sx = tx + (hx - tx) * k * 0.72 + wob;
+      const sy = ty + (hy - ty) * k * 0.5 - 6 * k;
+      w.save();
+      // Cold soul copy drifting from dummy toward raised hand.
+      w.globalAlpha = 0.55 + 0.35 * (1 - k * 0.3);
+      w.fillStyle = pal.core || '#b2dbf2';
+      w.fillRect(Math.round(sx - 3), Math.round(sy - 16), 6, 12);
+      w.fillRect(Math.round(sx - 2), Math.round(sy - 18), 4, 3);
+      w.fillStyle = pal.spark || '#eafaff';
+      w.fillRect(Math.round(sx - 1), Math.round(sy - 14), 2, 7);
+      // Taut wisps straining back to the dummy's chest.
+      w.strokeStyle = pal.spark || '#eafaff';
+      w.lineWidth = 1;
+      w.beginPath();
+      w.moveTo(tx, ty - 11);
+      w.lineTo(sx, sy - 10);
+      w.lineTo(hx, hy);
+      w.stroke();
+      w.restore();
+    }
   }
 
   warnOnce(what, err) {

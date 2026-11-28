@@ -93,9 +93,26 @@ export function validateWeave(weave, opts = {}) {
   const w = normalizeWeave(weave);
   if (!w.shape) return { ok: false, code: 'no_shape', reason: 'Pick a shape for this weave.', weave: w };
   if (!Shapes.has(w.shape)) return { ok: false, code: 'unknown', reason: `There is no shape called "${w.shape}".`, weave: w };
+  const shapeDef = Shapes.get(w.shape);
   for (const e of w.essences) if (!Essences.has(e)) return { ok: false, code: 'unknown', reason: `There is no essence called "${e}".`, weave: w };
   for (const t of w.twists) if (!Twists.has(t)) return { ok: false, code: 'unknown', reason: `There is no twist called "${t}".`, weave: w };
   for (const pr of w.prices) if (!Prices.has(pr)) return { ok: false, code: 'unknown', reason: `There is no price called "${pr}".`, weave: w };
+  if (shapeDef.disallowEssences || shapeDef.allowEssences) {
+    for (const e of w.essences) {
+      const blocked = shapeDef.disallowEssences ? shapeDef.disallowEssences.includes(e) : e !== 'raw' && !shapeDef.allowEssences.includes(e);
+      if (blocked) {
+        return { ok: false, code: 'incompatible', reason: shapeDef.disallowReason?.('essences', e) || `${shapeDef.name} cannot weave ${Essences.get(e).name}.`, weave: w };
+      }
+    }
+  }
+  if (shapeDef.disallowTwists || shapeDef.allowTwists) {
+    for (const t of w.twists) {
+      const blocked = shapeDef.disallowTwists ? shapeDef.disallowTwists.includes(t) : !shapeDef.allowTwists.includes(t);
+      if (blocked) {
+        return { ok: false, code: 'incompatible', reason: shapeDef.disallowReason?.('twists', t) || `${shapeDef.name} cannot use ${Twists.get(t).name}.`, weave: w };
+      }
+    }
+  }
   const maxP = opts.maxPrices ?? PRICE_SLOTS;
   if (w.prices.length > maxP) return { ok: false, code: 'too_many', reason: `A weave can carry ${maxP} price${maxP === 1 ? '' : 's'}.`, weave: w };
   const maxE = opts.maxEssences ?? ESSENCE_SLOTS_MAX;

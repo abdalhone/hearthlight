@@ -373,6 +373,8 @@ export class Spellbook {
       }
       const info = w.info(kind, id);
       const on = chosen.includes(id);
+      const compat = !unlocked || this.isCompat(kind, id, d.shape);
+      const compatMsg = !compat ? this.compatReason(kind, id, d.shape) : '';
       let src;
       if (!unlocked) src = silhouetteUrl(kind, id);
       else if (kind === 'shapes') src = shapeIconUrl(id, pal || weavePalette({ essences: d.essences }, null, (k, x) => w.entry(k, x)));
@@ -381,15 +383,16 @@ export class Spellbook {
       const order = on && kind !== 'shapes' && chosen.length > 1 ? chosen.indexOf(id) + 1 : 0;
       const t = h(
         'button',
-        { type: 'button', class: 'sb-tile', 'aria-pressed': on ? 'true' : 'false', title: unlocked ? `${info.name}: ${info.desc}` : `${info.name} (not found yet)` },
+        { type: 'button', class: 'sb-tile', 'aria-pressed': on ? 'true' : 'false', title: !unlocked ? `${info.name} (not found yet)` : !compat ? compatMsg : `${info.name}: ${info.desc}` },
         glyph(src, kind, id),
         h('span', { class: 'sb-tile-name', text: unlocked ? info.name : '???' }),
         order ? h('span', { class: 'sb-order num', text: String(order) }) : null,
         this.fresh.has(`${kind}:${id}`) ? h('span', { class: 'sb-new', text: 'new' }) : null,
       );
       toggleClass(t, 'locked', !unlocked);
+      toggleClass(t, 'incompatible', unlocked && !compat);
       toggleClass(t, 'on', on);
-      toggleClass(t, 'full', !on && unlocked && kind !== 'shapes' && chosen.length >= limit);
+      toggleClass(t, 'full', !on && unlocked && compat && kind !== 'shapes' && chosen.length >= limit);
       if (kind === 'essences' && info.palette) t.style.setProperty('--tc', info.palette.glow);
       t.addEventListener('click', () => this.tap(kind, id, unlocked));
       s.grid.append(t);
@@ -567,6 +570,27 @@ export class Spellbook {
     return text || BOSS_HINTS[`${kind}:${id}`] || GENERIC_HINT;
   }
 
+  isCompat(kind, id, shapeId) {
+    if (!shapeId || (kind !== 'essences' && kind !== 'twists')) return true;
+    const def = this.weaving?.entry?.('shapes', shapeId);
+    if (!def) return true;
+    if (kind === 'essences') {
+      if (def.disallowEssences) return !def.disallowEssences.includes(id);
+      if (def.allowEssences) return id === 'raw' || def.allowEssences.includes(id);
+    }
+    if (kind === 'twists') {
+      if (def.disallowTwists) return !def.disallowTwists.includes(id);
+      if (def.allowTwists) return def.allowTwists.includes(id);
+    }
+    return true;
+  }
+
+  compatReason(kind, id, shapeId) {
+    const def = this.weaving?.entry?.('shapes', shapeId);
+    const info = this.weaving?.info?.(kind, id);
+    return def?.disallowReason?.(kind, id) || `${def?.name || 'This shape'} cannot use ${info?.name || id}.`;
+  }
+
   tap(kind, id, unlocked) {
     if (!unlocked) {
       this.hint = this.hint && this.hint.kind === kind && this.hint.id === id ? null : { kind, id, text: this.hintFor(kind, id) };
@@ -578,21 +602,44 @@ export class Spellbook {
     const d = { ...this.draft, essences: [...this.draft.essences], twists: [...this.draft.twists], prices: [...(this.draft.prices || [])] };
     // The first weave came with a name ("Spark"); once it changes, it names itself.
     if (d.id === 'spark' && d.name === 'Spark') delete d.name;
-    if (kind === 'shapes') d.shape = id;
-    else {
-      const list = d[kind];
-      const i = list.indexOf(id);
-      if (i >= 0) list.splice(i, 1);
-      else {
-        const limit = w.limit(kind);
-        if (list.length >= limit) {
-          this.say(kind === 'essences' ? `A weave holds ${limit} essence${limit === 1 ? '' : 's'} for now. Tap one to take it out first.` : `A weave holds ${limit} twist${limit === 1 ? '' : 's'} for now. Tap one to take it out first.`, 'warn');
-          this.game.audio?.play?.('error', { volume: 0.5 });
-          this.render();
-          return;
-        }
-        list.push(id);
+    if (kind === 'shapes') {
+      d.shape = id;
+      const dropped = [];
+      d.essences = d.essences.filter((e) => {
+        if (this.isCompat('essences', e, id)) return true;
+        dropped.push(w.info('essences', e).name);
+        return false;
+      });
+      d.twists = d.twists.filter((t) => {
+        if (this.isCompat('twists', t, id)) return true;
+        dropped.push(w.info('twists', t).name);
+        return false;
+      });
+      this.apply(d);
+      if (dropped.length) {
+        this.say(`Removed incompatible parts for ${w.info('shapes', id).name}: ${dropped.join(', ')}.`, 'warn');
+        this.render();
       }
+      return;
+    }
+    if (!this.isCompat(kind, id, d.shape)) {
+      this.say(this.compatReason(kind, id, d.shape), 'warn');
+      this.game.audio?.play?.('error', { volume: 0.5 });
+      this.render();
+      return;
+    }
+    const list = d[kind];
+    const i = list.indexOf(id);
+    if (i >= 0) list.splice(i, 1);
+    else {
+      const limit = w.limit(kind);
+      if (list.length >= limit) {
+        this.say(kind === 'essences' ? `A weave holds ${limit} essence${limit === 1 ? '' : 's'} for now. Tap one to take it out first.` : `A weave holds ${limit} twist${limit === 1 ? '' : 's'} for now. Tap one to take it out first.`, 'warn');
+        this.game.audio?.play?.('error', { volume: 0.5 });
+        this.render();
+        return;
+      }
+      list.push(id);
     }
     this.apply(d);
   }

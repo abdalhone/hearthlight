@@ -15,6 +15,7 @@ import { T as TILE_IDS } from '../world/tiles.js';
 import { wallAt as wallAtPoint, wallBetween } from '../world/walls.js';
 import { propAt as propAtPoint, propsInCircle, strikeProp } from '../world/breakables.js';
 import { isParty } from '../core/party.js';
+import { isMinor } from '../core/people.js';
 
 // The Weave runtime: game.magic (DESIGN §22.2).
 //
@@ -756,6 +757,21 @@ export class Magic {
         b.braceT = 0;
         this._wards.push(b);
         break;
+      case 'soul':
+        b.target = init.target || null;
+        b.tick = init.tick ?? plan.tick ?? 0.32;
+        b.tickT = 0.04;
+        b.soulK = 0;
+        b.soulPhase = 'pull';
+        b.soulCh = b.target && this.game.unkindle?.startSoulBody ? this.game.unkindle.startSoulBody(b, this) : null;
+        if (!b.target && o) {
+          try {
+            this.game.unkindle?.suspicion?.onSeenDarkMagic?.(o, null, { phase: 'cast' });
+          } catch {
+            /* suspicion is optional */
+          }
+        }
+        break;
       default:
         break;
     }
@@ -869,6 +885,7 @@ export class Magic {
     if (b.kind === 'beam' && b.held) this.fx('beam_end', { body: b });
     if (b.kind === 'bind') this._releaseHold(b, why);
     else if (b.kind === 'ward') this._wardEnd(b, why);
+    else if (b.kind === 'soul') this._endSoul(b, why);
     this.fx('end', { body: b, why });
     b.active = false;
     if (b.cast) b.cast.live--;
@@ -1113,6 +1130,76 @@ export class Magic {
       rec.heal = 0;
     }
     if (this._numbers.size > 64) this._numbers.clear();
+  }
+
+  // Up to ctx.count living targets near the aim point for Harvest. Prioritizes the aimed
+  // target (so clicking a villager seizes them, while aiming at monsters spares bystanders).
+  soulTargets(ctx) {
+    const g = this.game;
+    const caster = ctx?.caster;
+    const plan = ctx?.plan;
+    if (!caster || !plan) return [];
+    const want = Math.max(1, ctx.count || 1);
+    const maxRange = (plan.range || 112) + 28;
+    const grabR = (plan.radius || 52) * (plan.aimAssist ? 1.5 : 1);
+    const ax = ctx.aimX;
+    const ay = ctx.aimY;
+    const list = this._ensureCands();
+    const valid = (a, allowFriend = false) => {
+      if (!a || a === caster || a.type !== 'actor' || a.removed || a.dead || !isAlive(a)) return false;
+      if (isMinor(g, a)) return false;
+      if (!allowFriend && this.isPlayer(caster) && this.isFriendOfPlayer(a) && !ctx.cast?.friendly) return false;
+      if (this.isPlayer(caster) && this.isFriendOfPlayer(a) && ctx.cast?.sparesFriends) return false;
+      if (!this.isPlayer(caster) && !this.canAffect(ctx.cast, a)) return false;
+      if (Math.hypot(a.x - caster.x, a.y - caster.y) > maxRange) return false;
+      if (this.blocked(caster.x, caster.y - 3, a.x, a.y - 3)) return false;
+      return true;
+    };
+    const out = [];
+    if (ctx.target && valid(ctx.target, true)) out.push(ctx.target);
+    const allowFriends = !!(ctx.target && this.isFriendOfPlayer(ctx.target));
+    const scored = [];
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (out.includes(a) || !valid(a, allowFriends)) continue;
+      const d = Math.hypot(a.x - ax, a.y - ay);
+      if (d <= grabR + (a.radius ?? 5)) scored.push({ a, d });
+    }
+    scored.sort((u, v) => u.d - v.d);
+    for (let i = 0; i < scored.length && out.length < want; i++) out.push(scored[i].a);
+    return out;
+  }
+
+  _endSoul(b, why) {
+    if (b.soulCh) {
+      try {
+        this.game.unkindle?.releaseSoulBody?.(b.soulCh, why);
+      } catch (err) {
+        this.warn('releaseSoulBody', err);
+      }
+      b.soulCh = null;
+    }
+    const t = b.target;
+    if (b.plan?.soulEcho && why !== 'dismiss' && why !== 'cap' && why !== 'error' && t && isAlive(t) && !b._soulEchoed) {
+      b._soulEchoed = true;
+      const plan = b.plan.child('echo');
+      const dmg = b.dmg * 0.7;
+      const cast = b.cast;
+      const caster = b.owner;
+      const magic = this;
+      this.pending.push({
+        t: 0.32,
+        cast,
+        fn() {
+          if (!t || t.removed || t.dead || !isAlive(t)) return;
+          const e = magic.spawn('area', { mode: 'burst', x: t.x, y: t.y, r0: 4, r1: 22, life: 0.25, dmg }, plan, cast, b.index);
+          if (e) magic.fx('explode', { body: e, x: t.x, y: t.y, r: 22, why: 'burst', source: b });
+          if (!t.removed && !t.dead && magic.status?.apply) {
+            magic.status.apply(t, 'staggered', { src: caster || null, potency: 1.2, duration: t.boss || t.superArmor ? 2.8 : 0.8, power: dmg, ignoreImmunity: true });
+          }
+        },
+      });
+    }
   }
 
   familiarAttack(b, t) {
@@ -2200,9 +2287,9 @@ export class Magic {
   _endHeld(h) {
     if (h.cast) h.cast.holding = false;
     for (const b of this.bodies) {
-      if (b.active && b.kind === 'beam' && b.cast === h.cast && b.held) {
+      if (b.active && (b.kind === 'beam' || b.kind === 'soul') && b.cast === h.cast && b.held) {
         b.held = false;
-        b.life = Math.min(b.life, b.age + 0.12);
+        b.life = Math.min(b.life, b.age + (b.kind === 'soul' ? 0.02 : 0.12));
       }
     }
   }
@@ -2685,8 +2772,16 @@ export class Magic {
       r.t -= dt;
       if (r.t > 0) continue;
       p.splice(i, 1);
-      const c = r.cast.caster;
-      if (!isAlive(c)) continue;
+      const c = r.cast?.caster;
+      if (c && !isAlive(c)) continue;
+      if (r.fn) {
+        try {
+          r.fn();
+        } catch (err) {
+          this.warn('pending fn', err);
+        }
+        continue;
+      }
       this._emit(r.cast, r.plan, r.mul);
     }
   }

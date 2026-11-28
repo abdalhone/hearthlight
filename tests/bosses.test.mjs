@@ -567,3 +567,17 @@ test('the boss intros are valid scenes, keyed, and say nothing LORE hides', () =
   for (const id of BOSS_IDS) assert.ok(scripts[BOSS_INTRO[id]], `${id} intro registered`);
   assert.ok(SCRIPTS.boss_varek, 'the manager registered the intros with the story');
 });
+
+test('idle boss (Mother of Slimes) stays at full HP and cannot be harmed by non-player actors before fight begins', () => {
+  const g = makeGame();
+  addPlayer(g, 900, 900);
+  g.bosses.onWorldBuilt();
+  const b = g.bosses.get('mother_of_slimes');
+  assert.equal(b.mode, 'idle');
+  const full = b.hp;
+  const bandit = { type: 'actor', faction: 'bandit', x: b.x + 12, y: b.y, hp: 50, maxHp: 50, isAlive: () => true };
+  assert.equal(g.combat.canHarm(bandit, b), false, 'non-player actors cannot target an idle boss');
+  const dmg = g.combat.damage(bandit, b, 500, { exact: true });
+  assert.equal(dmg, 0, 'idle boss takes 0 damage from wandering bandits/guards');
+  assert.equal(b.hp, full, 'Mother of Slimes remains at full HP');
+});

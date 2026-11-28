@@ -519,7 +519,7 @@ export class Weaving {
           this.begin(`key${i}`, i, 'key');
         }
       }
-      if (input.pressed('cast')) this.begin('cast', this.selected, input.lastDevice === 'gamepad' ? 'pad' : 'mouse');
+      if (input.pressed('cast') && input.lastDevice === 'gamepad') this.begin('cast', this.selected, 'pad');
     }
     // Touch: a press starts the weave (it charges while held), lifting casts it.
     for (const [id, t] of this.touches) {
