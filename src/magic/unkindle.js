@@ -218,6 +218,7 @@ export class Unkindle {
     this.learned = true;
     this.learnedFrom = from;
     this.learnedDay = this.day();
+    safe(() => this.game?.magic?.unlock?.('shapes', 'harvest', from));
     this.emit('unkindle_learned', { from });
     const desk = !safe(() => this.game?.ui?.isTouch, false);
     this.toast(

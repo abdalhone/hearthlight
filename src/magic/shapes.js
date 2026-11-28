@@ -411,6 +411,36 @@ export const SHAPES = {
       }
     },
   },
+
+  harvest: {
+    name: 'Harvest',
+    noun: 'Harvest',
+    kind: 'area',
+    base: { dmg: 14, cost: 13, cooldown: 1.8, speed: 0, range: 150, radius: 88, count: 1, life: 1.5, tick: 0.25 },
+    hits: 6,
+    aim: (p) => ({ type: 'circle', range: p.range, radius: p.radius }),
+    describe: (n, noun) => `Opens ${plural(n, 'a void of', 'voids of')} ${noun} that sucks the life out of everything inside`,
+    emit(ctx) {
+      const p = ctx.plan;
+      for (let i = 0; i < ctx.count; i++) {
+        const o = ctx.ring(i, ctx.count, p.radius * 0.75);
+        ctx.spawn('area', {
+          mode: 'patch',
+          x: ctx.aimX + o.x,
+          y: ctx.aimY + o.y,
+          r0: p.radius * 0.4,
+          r1: p.radius,
+          life: p.life,
+          tick: p.tick,
+          tickMul: 0.35,
+        });
+      }
+    },
+    onHit(body, target, rt, info) {
+      const caster = body?.cast?.caster;
+      if (caster && info?.dealt > 0) rt.heal(caster, info.dealt * 0.45, body);
+    },
+  },
 };
 
 // How each essence flavors a bind (DESIGN §22.5: "fire ring burns, frost freezes the hold

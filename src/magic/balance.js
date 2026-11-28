@@ -155,6 +155,7 @@ export const PLANT_SHAPE = Object.freeze({
   nova: 0.36,
   wall: 0.36,
   rain: 0.4, // the heaviest: you call it down
+  harvest: 0.36, // a wide void tearing life inward
   beam: 0.26, // after the pour: the hands come down
   dash: 0, // the dash moves you itself (its own lock)
 });

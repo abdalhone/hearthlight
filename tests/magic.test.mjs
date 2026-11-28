@@ -21,8 +21,9 @@ test('registries hold every fixed id, and every entry fills in completely', () =
   for (const id of SHAPE_IDS) assert.ok(Shapes.has(id), `shape ${id}`);
   for (const id of ESSENCE_IDS) assert.ok(Essences.has(id), `essence ${id}`);
   for (const id of TWIST_IDS) assert.ok(Twists.has(id), `twist ${id}`);
-  assert.equal(Object.keys(SHAPES).length, 15, 'twelve shapes, bind and ward (DESIGN §22.5), and the surge the prices brought (DESIGN §25)');
+  assert.equal(Object.keys(SHAPES).length, 16, 'twelve shapes, bind and ward (DESIGN §22.5), surge (DESIGN §25), and harvest');
   assert.ok(Shapes.has('surge'));
+  assert.ok(Shapes.has('harvest'));
   assert.equal(Object.keys(ESSENCES).length, 13);
   assert.equal(Object.keys(TWISTS).length, 16);
   for (const id of Essences.ids()) {
