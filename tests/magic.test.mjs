@@ -789,3 +789,22 @@ test('a frozen or stunned caster cannot weave; a hold is broken by a stun', () =
   run(g, 2.5);
   assert.equal(m.cast(g.player, 0, AIM).ok, true);
 });
+
+test('harvest sucks life from multiple targets in a wide area, heals caster, and stuns foes and bosses', () => {
+  const g = makeGame({ foes: 2 });
+  const m = g.magic;
+  m.unlockAll();
+  g.player.hp = 40;
+  g.player.maxHp = 100;
+  g.foes[0].x = AIM.x;
+  g.foes[0].y = AIM.y;
+  g.foes[1].x = AIM.x + 60;
+  g.foes[1].y = AIM.y;
+  g.foes[1].boss = true;
+  const r = m.cast(g.player, { shape: 'harvest', essences: ['dark'], twists: [] }, AIM);
+  assert.equal(r.ok, true);
+  run(g, 0.7);
+  assert.ok(g.player.hp > 40, 'caster healed by life drain');
+  assert.ok(m.status.has(g.foes[0], 'staggered'), 'regular target is stunned');
+  assert.ok(m.status.has(g.foes[1], 'staggered'), 'boss target is stunned');
+});

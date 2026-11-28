@@ -439,6 +439,15 @@ export const SHAPES = {
     onHit(body, target, rt, info) {
       const caster = body?.cast?.caster;
       if (caster && info?.dealt > 0) rt.heal(caster, info.dealt * 0.45, body);
+      if (!target.removed && !target.dead && rt?.status?.apply) {
+        rt.status.apply(target, 'staggered', {
+          src: caster || null,
+          potency: 1.2,
+          duration: target.boss || target.superArmor ? 1.5 : 0.7,
+          power: info?.dealt || body?.dmg || 10,
+          ignoreImmunity: true,
+        });
+      }
     },
   },
 };
