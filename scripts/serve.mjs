@@ -38,7 +38,7 @@ export function startServer(port = 5173) {
   return new Promise((resolve) => server.listen(port, () => resolve(server)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2]) || 5173;
   await startServer(port);
   console.log(`Hearthlight dev server: http://localhost:${port}/  (built: /dist/)`);
