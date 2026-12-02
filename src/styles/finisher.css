@@ -1,4 +1,4 @@
-/* Round 15 (DESIGN §40.3): the finisher's killing scene on the page (src/ui/finisher_view.js).
+/* Round 15 (DESIGN §40.13): the finisher's killing scene on the page (src/ui/finisher_view.js).
    Letterbox bars slide in from the top and the bottom with a word on how to skip; the HUD,
    the touch controls and the notices step aside; the layer under the bars takes any tap or
    click as "skip". The camera's close-in is a scale on #game-canvas, set by the view. */

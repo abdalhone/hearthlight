@@ -262,7 +262,7 @@ export function drawFinisherMark(ctx, sx, sy, id) {
 
 // ---------------------------------------------------------------- the scene
 
-// Round 15 (DESIGN §40.3; the author: "if I finish someone, there is still no cutscene of me
+// Round 15 (DESIGN §40.13; the author: "if I finish someone, there is still no cutscene of me
 // killing them"). The kill still happens at the strike (murder.strike -> kill: witnesses, the
 // record, the hunt exactly as before); over it now plays a short killing scene, in real seconds
 // whatever the world's slowed beat:
@@ -273,7 +273,7 @@ export function drawFinisherMark(ctx, sx, sy, id) {
 //                         slash or the bolt (the build's finisher, as round 14b chose it);
 //   fall   (.. FALL)      the victim's hand drops, the body jolts once and is still; a faint
 //                         warmth rises off them and fades UPWARD (toward the Hearth, never into
-//                         you: DESIGN §40.4); the world's pace comes back;
+//                         you: DESIGN §40.14); the world's pace comes back;
 //   out    (.. dur)       the bars and the camera go back; you stand exactly where you were.
 // A tap, a click or any key skips it (finisher_view.js; input's interact/cancel/pause here
 // too); a wall clock guards it, so a slow phone never holds you in it. Reduce motion (or

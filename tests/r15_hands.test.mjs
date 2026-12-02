@@ -1,4 +1,4 @@
-// Round 15, the author's Version 12 playtest (DESIGN §40): the hands workstream.
+// Round 15, the author's Version 12 playtest (DESIGN §40.6, §40.9, §40.11): the hands workstream.
 //   6. "when I use a spell and I leave it, the highlight of where it would go or where I can aim it
 //      stays on": the aim preview is drawn only while a weave is pressed or held, and goes the
 //      moment the cast ends, is cancelled, refused, or let go by the runtime (a roll, a stun).

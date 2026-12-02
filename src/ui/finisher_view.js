@@ -1,4 +1,4 @@
-// The finisher's killing scene, on the page (round 15, DESIGN §40.3): the camera closes in on
+// The finisher's killing scene, on the page (round 15, DESIGN §40.13): the camera closes in on
 // the two of them (a CSS scale of the game canvas round their midpoint: the whole lit frame,
 // pixel-crisp, nothing redrawn), letterbox bars slide in with a word on how to skip, the HUD
 // steps aside; a tap, a click or any key skips it. src/murder/finishers.js runs the scene and

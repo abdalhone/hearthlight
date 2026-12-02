@@ -14,7 +14,7 @@ import { villagerChips } from '../src/ui/chat_target.js';
 import { companionView } from '../src/ui/companion_view.js';
 import { PRICE_GLYPH } from '../src/ui/stats_style.js';
 
-// Round 15 (DESIGN §40): the people builder's items. 2: every mood face is drawn by the game
+// Round 15 (DESIGN §40.2, §40.12): the people builder's items. 2: every mood face is drawn by the game
 // (no phone emoji anywhere a player looks) and shows what the person really feels. 12: People
 // and asking anyone along never depend on Lyra.
 

@@ -1,4 +1,4 @@
-// Round 15, the shop builder's items (DESIGN §40): The Leaning Flames could not be ended,
+// Round 15, the shop builder's items (DESIGN §40.1, §40.7): The Leaning Flames could not be ended,
 // and every weave objective in every mission must be doable with the real Weave.
 //
 // The cause, found by playing it (scripts/shop_mission_check.mjs): "Weave a spark before the

@@ -669,6 +669,9 @@ the real reply and any further actions; otherwise the offline mind composes the 
    block with `JSON.parse`. Errors by class: `Anthropic.AuthenticationError` (bad key → tell
    the player), `Anthropic.RateLimitError`, `Anthropic.APIConnectionError`, `Anthropic.APIError`.
    Keep the system prompt byte-stable (no timestamps) so it caches.
+   TODO(talk, scan #6): on `09f75ad` the own-key call forces one tool (`tool_choice`) and loads
+   an older SDK, which current models refuse; round 16's talk builder restores the call above
+   and makes the model choice automatic (§41.3).
 3. `local` — the offline mind: NLU + templated, personality- and mood-aware speech.
 
 **Prompt** (`prompt.js`). Stable part: who Lyra is (soul), how she speaks, her values and
@@ -1693,6 +1696,9 @@ Every attack is still telegraphed for at least half a second with a ground marke
 - **Desktop**: move with WASD, aim with the mouse, sword on the left button, weaves on
   1–4 (and the right button casts the weave marked with a small mouse on its slot; the
   wheel, Q / R or a number key moves the mark), B opens the Spellbook.
+  TODO(screens, scan #14): since Antigravity (§40.15) right click casts nothing; weaves are
+  cast by their number key or a click on the slot; the screens builder rewrites this line,
+  the mark and the help texts (§41.4).
 - **A click on a hotbar slot casts it** (r13; the author: "I click the button and the
   skill gets unselected after I hit it"): it is that slot's number key (`Weaving.
   clickStart` / `clickEnd`, source `click`): the press starts it, the release casts it, a
@@ -4152,8 +4158,49 @@ hold by the rules named.
 ## 40. Round 15: the author's Version 12 playtest
 
 The author played Version 12 on a phone (upright and sideways) and a computer and sent a
-list (fourteen items; the brief reads each). Each builder writes its items here, one
-subsection per item, numbered by the item.
+list (fourteen items; the round brief keeps his words). One subsection per item, numbered by
+the item: shops 1, faces 2, the Unkindling 3, keeping a distance 4, trees and sound 5, the aim
+highlight 6, the Leaning Flames 7, bosses 8 (and 8a, the numbers), iron 9, mana 10, lock-on 11,
+People 12, the finisher's scene 13, the stray soul 14; then Antigravity's work as it stands (15).
+The round-15 merge lost this section; round 16 put it back (§41.1).
+
+### 40.1 The shop takes the panel on every screen (shop builder)
+
+The author's list: on the computer the buy list cut off after two wares; upright the rows were
+cramped and indented under the portrait. One sheet now lays out the shop (`src/styles/shop.css`);
+the dialog wears `is-shop` while a shop sits in it (`src/ui/dialog.js`, a MutationObserver keeps
+it true, so `.shop` itself is `display: contents` and has no box of its own). The face and last
+words become a strip; the wares take the full width:
+- **Computer**: buy and sell side by side, each list scrolling on its own, one line a ware.
+- **Phone upright**: one list with Buy and Sell tabs, two lines a ware.
+- **Phone sideways**: one line a ware.
+- Purse, Haggle and Done trading share a row on the computer and sideways; Close and Done
+  trading stay in view. The five old `:has()` shop rules in `styles.css` and `society.css` are gone.
+
+Measured: 1280x720 Bram 2 of 4 buy rows whole → 4 of 4; Garrick 5 of 15 a list (Interface
+size Large: 3); 390x844 rows full width, 5 whole; 844x390 4 whole. Played by
+`scripts/shop_mission_check.mjs` on the three screens.
+
+### 40.2 Faces drawn by the game, and the right one (people builder)
+
+The author: *"Lyra put her emotions in emojis, and those emojis are the same as in phones…
+change it for emojis in game."*
+- **Drawn faces.** `src/art/faces_art.js` draws 32 pixel mood faces and 8 marks in the icons'
+  palette (SVG runs, like `src/ui/icons.js`); `src/ui/faces.js` serves them with a text label for
+  screen readers and tooltips. `emotions.js` names a face kind instead of an emoji, autonomy's
+  tints too (an old save's tint emoji is read by its label). The HUD companion card and its
+  phone corner, the Mind panel and the chat header show them; price chips, Spellbook tiles and
+  the gift line use drawn marks; a mind's words lose any emoji before a bubble or the chat shows
+  them (`stripEmoji`). A test fails on any emoji code point in `src` or `index.html`.
+- **Any person's face** (`src/ui/person_face.js`) reads their real state: down, terror, dread,
+  fight, grief, cold, else standing; a villager companion's card uses it as Lyra's does.
+- **The right face.** Emotions gains *alarm* (a cry or a blow heard), *shock* (a scream:
+  someone knocked down or killed) and *horror* (a finisher held over someone she sees). For 90 s
+  after anything hard, or whenever a hard feeling is plainly felt beside a bright one, fear,
+  anger or sadness names her mood: never the star-struck face of Version 12 after a killing.
+  `barks.onSound` appraises what she hears before any line; `murder/lyra.js` `sawHold` appraises
+  horror. Not saved (a reload forgets the last 90 s, by design).
+Tests: `tests/r15_people.test.mjs`.
 
 ### 40.3 The Unkindling, a real contest (power builder)
 
@@ -4197,6 +4244,75 @@ the tempter at Free 999; the roll played both ways on Rowan at level 15 (taken, 
 free past `KNOW_AT` and knows). `tests/coldfire.test.mjs`'s boss test now says never.
 Played in the browser on three screens (`scripts/power_check.mjs --only soul`).
 
+### 40.4 Wary people keep their distance (people builder)
+
+The author's list: people wary of you only said so. `src/ai/social/keep_gap.js`, called from
+`npc.think()` before the talking check:
+- `gapFor` reads who they are to you (`GAP`): opinion under 30, wary, 3 tiles; under 15, cut
+  ties or cold today, 4.5; afraid of your dark magic, 4; dread of a killer, 6; a child one tile
+  more. Terror stays the murder code's flight.
+- `keepGap` steps back inside the gap (faster when you are close), then holds, facing you, until
+  you are 1.5 tiles past it; pressed (you keep closing in, or they are backed into a wall) they
+  walk off home or away for 22 s, hurrying while you follow close.
+- **Talking is never locked**: they hear and answer from where they stand; while you talk the
+  gap drops to talking distance (a wary merchant still trades at 40 px). Never on a companion's
+  duty, asleep, down, fighting, fleeing or helping. The gap is a passing state, never saved.
+Tests: `tests/r15_keep_gap.test.mjs` (the headless village).
+
+### 40.5 Trees muffle sound; a sound finds its way out of a building (people builder)
+
+The author: *"sound passes through cheese"* (trees). `src/ai/hearing.js`, the one rule for ears:
+on an open-air line each standing tree takes `LEAF` 0.8 of what is left of the reach (a berry
+bush half as much, a forest-floor tile 0.12), down to `LEAF_MIN` 0.25; two trees or more
+between (`LEAF_MUFFLED`) and it is only "muffled". Stumps and felled trees do not count. Talk
+passes trees (`chat_target.whyNotHeard` asks with `leaves: false`).
+Indoors the old single-open-door detour became `roundPath`: a distance field over the
+building's floor and door tiles from the indoor end, leaving by an open door in a straight
+clear line, so a scream in the Kettle's back room reaches the street through the room's gap and
+the open front door. Two outdoor points keep the one-door rule (a first cut that wrapped sound
+round a house in the open changed who answered a fight, and was taken back).
+Tests: `tests/r15_hearing.test.mjs`; the Version 11 hearing tests unchanged.
+
+### 40.6 The aim highlight goes when the cast does (hands)
+
+The author: *"when I use a spell and I leave it, the highlight of where it would go or where
+I can aim it stays on."* Played in the browser on the Version 12 build
+(`scripts/hands_check.mjs`, run on c484794 for the bug and on the branch for the fix):
+
+- **On the computer** the faint guide of the marked weave (`weaving.hover`) stayed under the
+  mouse for 2.5 s after every cast, and all the time while a foe was within 220 px: after a
+  key, a hotbar click or the right button was let go, the bolt's band or the landing ring
+  was still drawn. It is now an opt-in, off by default (Settings > Controls > Mouse: "Aim guide
+  between casts", `aimGuideIdle`), and even then only in a fight, while the mouse or the right
+  stick aims, never while a press is down and never as an afterglow. The old "Aim guide" key
+  (`aimGuides`) is still honoured when a saved setting has it off.
+- **On every device** a hold the runtime let go before the release (a roll breaks the charge,
+  a stun or a freeze, a beam run dry, another weave taking over: `castHold` returns null, or
+  `dropHolds`) stayed in `weaving.casts`, so its preview stayed drawn while the finger or the
+  key was still down (the phone held upright showed the frost throw's landing ring after the
+  roll). Such a cast now leaves `casts` at once; letting go later casts nothing.
+- The rule: an aim preview is drawn only while a weave is pressed or held (`weaving.aims`),
+  and nothing of it outlives the release, a cancel (dragged back onto the button), a refusal
+  (mana, cooldown: nothing is drawn at all) or the runtime letting it go. Planted casting
+  (§38.6) follows it too. `tests/r15_hands.test.mjs` holds each path (keys 1-4, the hotbar
+  click, the right button and the pad trigger, a tap, a drag, a full charge, a drag back, a
+  refusal, a let-go hold, planted); `scripts/hands_check.mjs` plays them on the three screens
+  and a 4x-throttled sideways phone.
+
+### 40.7 The Leaning Flames can be ended (shop builder)
+
+Played from a new game: the spark flew at the altar, Sister Aveline stood before it and it
+struck her; a giver you have just hurt offers no mission options, so the errand sat at "Return
+to Sister Aveline" for good. The same trap stood in every weave errand set in a lived-in place
+(Bram's smithy, Pip's square, Sabeth's vats). Now a weave made for an errand's showing (a
+current `weave` objective whose place, parts and hour fit) spares the people round it:
+`magic._newCast` asks `missions.showing(caster, plan, aim)` and sets `cast.sparesFriends` (the
+hook `canAffect` already read); a friend under the cursor is not made the mark. Borrowed parts
+from "Try all magic" still do not count, and now say so once a mission. Outside a showing a
+spark still hits a friend, as an accident.
+Tests: `tests/r15_shop.test.mjs` (every weave objective of every mission, done with the real
+Weave and a friend in its line).
+
 ### 40.8 Bosses, too easy (power builder)
 
 The author: "Bosses are literally too easy. My level is 7. I just killed the boss on the
@@ -4239,39 +4355,6 @@ walks round what it is stuck behind and drinks up to three potions; "good" is tw
 the points in Might or Weave and the rest in Vitality or Focus): see the table in §40.8a.
 The bot cannot win against the Mother or the Lake's Hum at any level, Version 12 or now
 (it backs into her pools and stands in the Lake's waves): those two were played by hand.
-
-### 40.10 Spells cost more (power builder)
-
-The author: "Do not decrease the mana. Increase the mana of modified spells and spells in
-general, because I can literally just do whatever I want, put whatever I want in spell, and
-with a level 9 I can like cast the strongest spell, which I think is like 80 something mana."
-
-Measured on Version 12: every weave's cost was the budget's, clamped at 90, so the
-strongest stacked weaves all sat at 62-90; a full charge cost ×2 for ×2.5 harm. At level 9
-the strongest two-essence four-twist weave (*Triple Echoing Ore Bomb*) cost 82 (164 full),
-inside the half-and-half pool (156) and the all-Focus one (243).
-
-What changed (`src/magic/balance.js`, `compile.js`, `twists.js`, `magic.js`):
-- `costSurcharge(shape, essences, twists)` on top of the budget's cost, on mana only (harm
-  is the budget's, untouched): every weave ×1.15; each essence past the first +25%; each
-  twist +12%; a strong shape its own (nova and rain ×1.25, orb ×1.2, throw, beam and summon
-  ×1.15, blast ×1.1, rune and wall ×1.05). `plan.costBudget` keeps the budget's number
-  (the band is held on it), `plan.surcharge` the factor.
-- `COST_MAX` 90 → 600: no ceiling a weave meets.
-- A charge costs as much more as it hits: ×(1 + 1.5k) (×2.5 full; the charge twist ×(1 +
-  2k), ×3), `plan.chargeMana`; `magic.chargedCost(caster, plan, k)` is what `_pay` takes
-  and what the controls cap a charge at.
-- Max mana, Focus and regen are untouched (the stats pass numbers stand: level-9 pools 64,
-  156, 243). The level gate on essences stays as it is: two to a weave, a third from Sabeth's
-  *Two Colours at Once* (a mission, not a level, though the author read it as one).
-- **The Spellbook shows the true cost**: the Mana tile reads `costOf` (gear and prices that
-  change it included) and a line under the numbers says "A full charge takes 502 mana (you
-  hold 128)." (a phone shows no tooltips). Its notes say ×2.5 and ×3.
-
-Numbers (Spark → old strongest): the Spark 4 → 4.6 (full 8 → 11.5); a fire bolt 7 → 8; a
-two-essence two-twist bolt 18.6 → 33.2; the level-7 orb 62.3 → 146 (full 125 → 365); the
-level-9 bomb 82 → 201 (full 164 → 502). From a full pool at full charge, see §40.8a.
-Practice and "Try all magic" work unchanged (the trial lends parts, the pool stays yours).
 
 ### 40.8a The numbers, before and after (power builder)
 
@@ -4329,32 +4412,6 @@ the sheet's sword less his armour, then his guard), v12_ui 75/75, v12_saves 36/3
 (alone), ui3_check 56/70 (its 14 failures are among Version 11's 16), and
 `scripts/power_check.mjs` 51/51 on the computer, a sideways phone at 4x CPU and an upright one.
 
-### 40.6 The aim highlight goes when the cast does (hands)
-
-The author: *"when I use a spell and I leave it, the highlight of where it would go or where
-I can aim it stays on."* Played in the browser on the Version 12 build
-(`scripts/hands_check.mjs`, run on c484794 for the bug and on the branch for the fix):
-
-- **On the computer** the faint guide of the marked weave (`weaving.hover`) stayed under the
-  mouse for 2.5 s after every cast, and all the time while a foe was within 220 px: after a
-  key, a hotbar click or the right button was let go, the bolt's band or the landing ring
-  was still drawn. It is now an opt-in, off by default (Settings > Controls > Mouse: "Aim guide
-  between casts", `aimGuideIdle`), and even then only in a fight, while the mouse or the right
-  stick aims, never while a press is down and never as an afterglow. The old "Aim guide" key
-  (`aimGuides`) is still honoured when a saved setting has it off.
-- **On every device** a hold the runtime let go before the release (a roll breaks the charge,
-  a stun or a freeze, a beam run dry, another weave taking over: `castHold` returns null, or
-  `dropHolds`) stayed in `weaving.casts`, so its preview stayed drawn while the finger or the
-  key was still down (the phone held upright showed the frost throw's landing ring after the
-  roll). Such a cast now leaves `casts` at once; letting go later casts nothing.
-- The rule: an aim preview is drawn only while a weave is pressed or held (`weaving.aims`),
-  and nothing of it outlives the release, a cancel (dragged back onto the button), a refusal
-  (mana, cooldown: nothing is drawn at all) or the runtime letting it go. Planted casting
-  (§38.6) follows it too. `tests/r15_hands.test.mjs` holds each path (keys 1-4, the hotbar
-  click, the right button and the pad trigger, a tap, a drag, a full charge, a drag back, a
-  refusal, a let-go hold, planted); `scripts/hands_check.mjs` plays them on the three screens
-  and a 4x-throttled sideways phone.
-
 ### 40.9 Iron needs a pickaxe (hands)
 
 The author: *"I can like break iron without any specialized tools. Why is that?"* In Version
@@ -4392,6 +4449,39 @@ weave forced an iron hasp. `src/world/tools.js` is the rule:
   unchanged, diffed against c484794). `tests/r15_hands.test.mjs` loads the round 14b save
   fixture with ore and a mined vein written into it.
 
+### 40.10 Spells cost more (power builder)
+
+The author: "Do not decrease the mana. Increase the mana of modified spells and spells in
+general, because I can literally just do whatever I want, put whatever I want in spell, and
+with a level 9 I can like cast the strongest spell, which I think is like 80 something mana."
+
+Measured on Version 12: every weave's cost was the budget's, clamped at 90, so the
+strongest stacked weaves all sat at 62-90; a full charge cost ×2 for ×2.5 harm. At level 9
+the strongest two-essence four-twist weave (*Triple Echoing Ore Bomb*) cost 82 (164 full),
+inside the half-and-half pool (156) and the all-Focus one (243).
+
+What changed (`src/magic/balance.js`, `compile.js`, `twists.js`, `magic.js`):
+- `costSurcharge(shape, essences, twists)` on top of the budget's cost, on mana only (harm
+  is the budget's, untouched): every weave ×1.15; each essence past the first +25%; each
+  twist +12%; a strong shape its own (nova and rain ×1.25, orb ×1.2, throw, beam and summon
+  ×1.15, blast ×1.1, rune and wall ×1.05). `plan.costBudget` keeps the budget's number
+  (the band is held on it), `plan.surcharge` the factor.
+- `COST_MAX` 90 → 600: no ceiling a weave meets.
+- A charge costs as much more as it hits: ×(1 + 1.5k) (×2.5 full; the charge twist ×(1 +
+  2k), ×3), `plan.chargeMana`; `magic.chargedCost(caster, plan, k)` is what `_pay` takes
+  and what the controls cap a charge at.
+- Max mana, Focus and regen are untouched (the stats pass numbers stand: level-9 pools 64,
+  156, 243). The level gate on essences stays as it is: two to a weave, a third from Sabeth's
+  *Two Colours at Once* (a mission, not a level, though the author read it as one).
+- **The Spellbook shows the true cost**: the Mana tile reads `costOf` (gear and prices that
+  change it included) and a line under the numbers says "A full charge takes 502 mana (you
+  hold 128)." (a phone shows no tooltips). Its notes say ×2.5 and ×3.
+
+Numbers (Spark → old strongest): the Spark 4 → 4.6 (full 8 → 11.5); a fire bolt 7 → 8; a
+two-essence two-twist bolt 18.6 → 33.2; the level-7 orb 62.3 → 146 (full 125 → 365); the
+level-9 bomb 82 → 201 (full 164 → 502). From a full pool at full charge, see §40.8a.
+Practice and "Try all magic" work unchanged (the trial lends parts, the pool stays yours).
+
 ### 40.11 Lock-on takes the training dummy (hands)
 
 The author: *"I cannot focus on a training dummy."* `game.lock` took only actors; the dummy
@@ -4406,3 +4496,162 @@ lock in `tests/r15_hands.test.mjs`: each creature species, a villager, the tempt
 bosses in their fights (the Lake's Hum under the water and Greyjaw by day are not there to
 hit, nor to lock), the downed.
 
+### 40.12 People, and asking anyone along, are always there (people builder)
+
+The author: *"Lyra left me… I can't see the people's views on me, and I can't ask anyone else
+to be my companion."* People lists every villager (met first, then "Not met yet"); its You page
+has "Who walks with you" with Ask buttons (44 px) for the nearest adults, Lyra again unless
+gone; each view row opens a page. A villager's chat chips offer "Will you travel with me?" to an
+adult (never a child). Walking alone, the HUD keeps an empty companion slot that opens People.
+With Lyra, without her, after she leaves, after cut ties and after her death the panel and the
+ask stay. Tests: `tests/r15_people.test.mjs`.
+
+### 40.13 A finisher plays a killing scene (shop builder)
+
+The author: *"if I finish someone, there is still no cutscene of me killing them."* The kill
+still happens at the strike (witnesses, the record, the hunt unchanged); over it a 2.6 s scene
+plays in real seconds (`src/murder/finishers.js` `SCENE`, `src/ui/finisher_view.js`,
+`src/styles/finisher.css`, the pose in `src/entities/player.js`):
+- **raise** (0–0.8 s): the camera closes in (a 1.8x scale of the game canvas round the pair,
+  never showing its edge), letterbox bars slide in with "Tap to skip" / "Click or press any key
+  to skip", the HUD, touch controls, chat and notices step aside, time slows to 0.35; your sprite
+  lifts the blade (or raises the weaving hands, by the build); the victim's hand comes up;
+- **drive** (to 1.05 s): the swing, a hit-stop, the low hit, the build's slash or bolt;
+- **fall** (to 1.9 s): the hand drops, the body jolts once, a faint warmth rises and fades
+  upward; the death sound; the pace comes back;
+- **out**: bars and camera go back; you stand exactly where you were.
+Never a trap: a tap, a click or any key (not the one still held for the blow) skips it; a wall
+clock ends it if the page stalls. Reduce motion (or Finishers: brief) plays a 0.9 s still
+version. Children never reach it. The scene pins the player and takes the next key, so check
+scripts wait it out (scan #39). Known gap for round 16: a lock-on bracket set before stays on
+screen through it (scan #43, screens builder). Tests: `tests/r15_finisher.test.mjs`.
+
+### 40.14 No soul flies into you off the dark path (shop builder)
+
+The author: *"there's a soul that leaves their body and goes to me, even though I haven't gone
+into the… evil side of the story."* Found by playing it, two things moved from a body into you:
+1. A boss's glyph-shard leapt out of the dying body and, with you beside it, was pulled into you
+   while the boss's pale soul was still rising. Now a rising shard only rises and hovers until
+   the soul-rise is gone (`SOUL_GONE` 3.2 s, `src/bosses/shard.js`), and cannot be taken by touch
+   before; walking up to it afterwards still takes it.
+2. Dark's *drained* status (Shadow, a Bone Warden reward) shed wisps that flew straight at
+   whoever drained it. They now rise and fade upward (`src/magic/fx_status.js`); the heal is
+   unchanged.
+The logic held already and a test now keeps it: a new game, a bandit killed by the sword and
+Bram finished by the held blow give no coldfire, soul tally, unkindled death, dark sign, pact or
+dark essence; the pact path still draws the soul in. Tests: `tests/r15_soul.test.mjs`.
+
+### 40.15 Antigravity's work, as it stands (27–29 November)
+
+Between the round-15 merge and round 16 the author worked in Google Antigravity
+(`docs/ANTIGRAVITY_HANDOFF.md`). What it left, as found on `09f75ad`, and who in round 16
+changes it (§41):
+- **The round-15 merge** (`ef7b997`) squashed the four round-15 branches into one commit and
+  kept Version 12's DESIGN, IMPACT and LORE where they clashed; round 16 put the lost parts back
+  (this section and §40.1–40.14). With it came small fixes ("msg9", `tests/r15_msg9.test.mjs`):
+  a dead person no longer satisfies a scene's `npc_near:<id>`; the Lake's Hum's gear washes up
+  on the island (`shardSpot`); a body killed in bed and carried stays where it was dropped when
+  nobody sees the carry; "hear me and I'll spare you" reads as a threat. TODO(screens, scan #10):
+  a body found during the carry still went back to its bed; TODO(talk, scan #24): every "spare
+  you" became a threat.
+- **How the game asks Claude with your own key** changed (`src/ai/brain/providers.js`): it forced
+  one tool on every request. TODO(talk, scan #6): current Claude models refuse that request, so
+  §13's own-key call is being restored to Version 12's shape.
+- **Harvest**, a soul-ripping weave in the Spellbook (Dark, Frost, Storm only; multishot, no
+  Big) with its own sound, icon and pact gift: **removed in round 16 at the author's word**
+  ("i told it to remove the harvest spell"; §41.1). The Unkindling stays the one soul spell.
+- **Draining staggers** (the author: "draining should stun, bosses too"): the Leech twist
+  staggers what it drinks from (`src/magic/twists.js`). Round 16 keeps it on ordinary foes and
+  bounds it on bosses (§41.1).
+- **People who see dark magic fear you** (`src/society/dark_suspicion.js` `onSeenDarkMagic`):
+  kept for the Unkindling, in canon words, never in practice (§41.1).
+- **Number-only casting**: right click no longer casts (`src/core/input.js`); on the computer a
+  weave is cast by its number key or a click on its slot, the selection (wheel, Q, R) casts only
+  from a pad's trigger (`src/ui/weaving.js`). TODO(screens, scan #14): the right-click mark on the
+  hotbar and the help texts (§22.4) still describe right click.
+- **Idle bosses stay whole**: before its fight a boss takes no harm from anyone but a direct,
+  non-ticking blow of the player (`boss.hitMul`, `combat.canHarm`), and a fight that starts
+  without the player's own blow starts at full health (`BossManager.startFight`).
+- **Companions forgive stray hits in a boss fight** (`behavior.onHitByPlayer`,
+  `autonomy._playerHitLyra`): for Lyra only, and every sword blow. TODO(talk, scans #15, #16):
+  one bounded rule for whoever walks with you, never before the deliberate/accident rule (§16.2).
+- **Group chat**: words said aloud reach everyone near (`village.sayAloud`): the named one's
+  brief says who else heard (`brief.aloud`), the others' batch sees the named reply, and every
+  reply is written as a note for every hearer and a memory for Lyra. TODO(talk, scans #8, #29):
+  "Nobody answers" before Lyra's reply; overheard words fill the notes about you.
+- **Longer notices** (`src/ui/toast.js` life 5.5 / 7 / 8 s, was 3.6 / 5 / 6) and a **Notices
+  panel** (the last notices, from the Menu, a HUD corner button and the H key). TODO(screens,
+  scans #1, #19, #22, #23, #42): the author chose a corner bell only, H never while you are down.
+- **Three new bosses** (`src/bosses/ai_stag.js`, `ai_storm.js`, `ai_shepherd.js`, art in
+  `bosses_art.js`, intros in `src/story/scripts_bosses.js`): the Hollow Stag (level 8, 3400 hp,
+  frost), the Thundercrown (`storm_echo`, level 10, 3800 hp, storm) and the Iron Shepherd
+  (level 11, 4400 hp, iron), with clearings carved into the vale at tiles (106,105), (38,12) and
+  (142,98), four lore entries and one mystery (`old_wardens`). TODO(bosses, scans #4, #11, #12,
+  #18, #34, #35, #41, #44, A8): no trail, gear, price, sting root, errand or reward of their
+  own; the stag's clearing sits at the end of the meadow path; the lore makes road-wardens iron.
+
+## 41. Round 16: the scan's fixes
+
+A deep scan of the game Antigravity left (`09f75ad`) found 45 problems. The author read the
+report and decided: fix all 45; remove the Harvest spell entirely; Notices becomes a corner bell
+only (H opens it on a computer, never while you are down); publish when every check passes. The
+base fixed what everyone else builds on; three builders (bosses, talk, screens and tools) forked
+from it. Numbers in brackets are the scan's. Each builder writes its own subsection.
+
+### 41.0 Merge
+
+(The merger writes here.)
+
+### 41.1 Base
+
+- **The lost docs** [21, part 1]. §40 is whole again under one numbering (the item's number:
+  §40.1–40.14), with the people and shop builders' work written up and Antigravity's work as it
+  stands (§40.15); the code comments that cite §40 follow it. IMPACT and LORE got their round-15
+  rows and edits back. Stale lines are corrected or carry a TODO naming the builder who changes
+  that behaviour.
+- **Harvest is gone** (the author: "i told it to remove the harvest spell"). Its shape, soul body
+  and tether, Spellbook entry, icon, sound, plant time, pact gift, the soul channels it ran inside
+  the Unkindling, their effects, the Spellbook's "incompatible" rules made for it and its tests
+  are removed (each file only Harvest touched is back to the round-15 merge). The pact gives what
+  Version 12 gave (`PACT_GIFTS`). The Unkindling stays the game's one soul-taking spell. With it
+  close scan items 3, 17, 32, 33 and the Harvest halves of 2 and 31.
+  - **Saves.** `magic.deserialize` drops a retired shape (`RETIRED_SHAPES`, `retiredIn`) from the
+    unlocked parts, the hotbar, practice drafts, the trial's slots and its source note: the slot
+    comes up empty and one quiet line says "Harvest is no longer part of the Weave; it has left
+    your Spellbook." A Version 12 pact save loads as it always did. Lyra's saved knowledge drops
+    `soul_harvest_lore` even if she reworded it (`RETIRED_LORE`).
+- **Leech never stun-locks a boss** [2]. Draining still staggers (the author's ask to
+  Antigravity). An ordinary foe reels 0.78 s a drink. A boss or super-armoured foe shows a short
+  stagger (`LEECH_STAGGER_BOSS` 0.7 s asked, about a quarter of a second after `CC_BOSS`), never
+  renewed while it lasts and never inside the 1.6 s stagger immunity (no `ignoreImmunity` on
+  them). The scan's probe, a level-7 weaver spamming a Leech bolt on full mana for 60 s: 89–100%
+  disabled before, 11–12% now on all eight bosses (real mana 9–10%); they keep attacking.
+- **Practice frightens nobody** [31]. `onSeenDarkMagic` is the one "seen dark magic" reaction
+  (the Unkindling's `onTaken` uses it for prey seen taken) and does nothing while "Try all magic"
+  is on, nor for a training dummy or any prop (`practiceOrStraw`).
+- **Nobody knows the Unkindling by name on day one** [5]. `soul_harvest_lore` (Lyra and
+  Aveline knew "a forbidden working… the Chapel forbids it") is deleted; no story entry names the
+  Unkindling (LORE: "Nobody in Hearthvale has heard of it"). Offline Lyra asked "What is the
+  Unkindling?" in a new game does not know it, as in Version 12.
+- **dark_suspicion in canon words** [5, 40]. Known dark magic makes you dangerous, not a
+  criminal: nothing "forbidden", nobody "fled in terror"; witnesses know, fear you and step back,
+  and the day's line says "Dark magic, they call it: dangerous, not a crime." What they saw is
+  named properly (`darkTargetOf`): a creature by its kind ("a wolf"), a person by name, nothing as
+  nothing ("what you did with your bare hand"); a save that wrote "the air" or "bram ironhand"
+  reads right. A person taken is the murder code's own witnesses (`src/murder/unkindled.js`),
+  never this as well, and one sight reacts once (`ch.darkSeen`, 6 s a witness).
+- **The magic tests skip nothing** [38, magic half]. `magic_fx`, `magic_combos` and `prices`
+  are back to the round-15 merge: every shape takes every essence, so no pair can be skipped.
+- Tests: `tests/r16_base.test.mjs`. Browser: `scripts/r16_base_check.mjs`.
+
+### 41.2 Bosses
+
+(The bosses builder writes here.)
+
+### 41.3 Talk
+
+(The talk builder writes here.)
+
+### 41.4 Screens and tools
+
+(The screens and tools builder writes here.)

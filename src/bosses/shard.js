@@ -73,7 +73,7 @@ export class GlyphShard extends Entity {
     this.vz = o.rise ? 120 + Math.random() * 30 : 0;
     this.vx = o.vx ?? 0;
     this.vy = o.vy ?? 0;
-    // Round 15 (DESIGN §40.4): a shard freed from a dying body never leaps from it into you.
+    // Round 15 (DESIGN §40.14): a shard freed from a dying body never leaps from it into you.
     // The body's soul rises and fades upward (pixelfx soul-rise, SOUL_GONE s); until it has,
     // the shard only rises and hovers where it came out: it is neither pulled to you nor
     // taken by touch then.

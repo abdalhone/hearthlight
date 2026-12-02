@@ -537,7 +537,7 @@ export class MissionSystem {
     const w = weaveOf(p);
     const aim = aimOf(p, pl);
     // A weave of parts only lent by "Try all magic" does not count for an objective. It
-    // says so, once a mission, instead of nothing happening (round 15, DESIGN §40.2).
+    // says so, once a mission, instead of nothing happening (round 15, DESIGN §40.7).
     if (!weaveEarned(g, w)) {
       this.forCurrent('weave', (id, o, s) => {
         if (s.toldBorrowed || !this.weaveFits(o, w, pl, aim)) return;
@@ -566,7 +566,7 @@ export class MissionSystem {
     return true;
   }
 
-  // Round 15 (DESIGN §40.2): a weave the player makes for an errand's showing ("Weave a
+  // Round 15 (DESIGN §40.7): a weave the player makes for an errand's showing ("Weave a
   // spark before the altar", with Sister Aveline at the altar; "Strike three times at the
   // smithy", with Bram at his anvil; Pip's lesson in a busy square) is made with care: the
   // Weave asks this as the cast leaves the hands (magic._newCast) and, when it is, the cast

@@ -92,7 +92,7 @@ const lockPlugin = {
   },
 };
 
-// Round 15 (DESIGN §40.3): the finisher's killing scene on the page (bars, close-in, skip).
+// Round 15 (DESIGN §40.13): the finisher's killing scene on the page (bars, close-in, skip).
 function installFinisherScene(game) {
   try {
     installFinisherView(game);

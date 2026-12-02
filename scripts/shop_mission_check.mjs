@@ -1,4 +1,4 @@
-// Round 15, the shop builder's items (DESIGN §40), played on a phone held sideways (844x390,
+// Round 15, the shop builder's items (DESIGN §40.1, §40.7, §40.13, §40.14), played on a phone held sideways (844x390,
 // 4x CPU throttle, taps and drags), a phone held upright (390x844, taps) and a computer
 // (1280x720, keys and the mouse; Interface size Normal and Large):
 //   1. every shop shows its wares whole: Garrick (many), Bram, Elda, Mira, Hobb and Wenna (few),

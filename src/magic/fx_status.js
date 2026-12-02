@@ -164,7 +164,7 @@ export class StatusFx {
     let vy = (Math.random() - 0.5) * 4;
     let vz = (Math.random() - 0.3) * 8;
     // Drained life rises off them and fades upward, toward the Hearth; it never drifts into
-    // whoever drains it (round 15, DESIGN §40.4: the author saw "a soul that leaves their body
+    // whoever drains it (round 15, DESIGN §40.14: the author saw "a soul that leaves their body
     // and goes to me" off the dark path; only the Unkindling, or coldfire on the tempter's
     // pact, draws a soul or a flame into you). The heal it gives the weaver is unchanged.
     if (s.id === 'drained') {

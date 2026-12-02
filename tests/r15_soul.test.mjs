@@ -1,4 +1,4 @@
-// Round 15, item 14 (DESIGN §40.4). The author: "there's a soul that leaves their body and goes
+// Round 15, item 14 (DESIGN §40.14). The author: "there's a soul that leaves their body and goes
 // to me, even though I haven't gone into the soul spelling, necromancer, evil side of the
 // story yet". The rule: a soul (if shown at all) rises and fades upward, toward the Hearth,
 // and never toward you; only the Unkindling, or coldfire on the tempter's pact, draws a soul

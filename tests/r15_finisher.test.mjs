@@ -1,4 +1,4 @@
-// Round 15, item 13 (DESIGN §40.3). The author: "if I finish someone, there is still no
+// Round 15, item 13 (DESIGN §40.13). The author: "if I finish someone, there is still no
 // cutscene of me killing them." A finisher now plays a short killing scene (2-4 s): your own
 // character raises the blade and drives it home (its sprite's attack frames, or the weaving
 // hands), the victim's last moment and fall, a beat of slowed time, then back to play exactly

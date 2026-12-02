@@ -1895,7 +1895,7 @@ export class Magic {
       curPlan: plan,
       curMul: 1,
     };
-    // A weave made for an errand's showing (round 15, DESIGN §40.2: the missions say, by
+    // A weave made for an errand's showing (round 15, DESIGN §40.7: the missions say, by
     // the place and the parts) spares the people around it, even one in the line of it.
     if (this.isPlayer(caster) && g.missions?.showing?.(caster, plan, { x: ax, y: ay })) {
       cast.sparesFriends = true;
