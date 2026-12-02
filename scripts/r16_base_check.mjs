@@ -17,7 +17,7 @@
 //             15% of the time and keeps attacking (scan #2: 89-100% before).
 //   lyra:     a new game, offline: "What is the Unkindling?" to Lyra, typed in the chat. She does
 //             not know it (scan #5: she explained it and said the Chapel forbids it).
-//   practice: "Try all magic" on, Bram watching from two tiles: a dark weave cast at the training
+//   practice: "Try all magic" on, Bram watching from five tiles: a dark weave cast at the training
 //             dummy and the lent Unkindling laid on it. Nobody is frightened: no flight, no
 //             rumour, no suspicion (scan #31). On a build that still has Harvest, Harvest is held
 //             at the dummy too (the scan's way in).
@@ -303,18 +303,31 @@ async function leech(size, P) {
       g.magic.mana.cur = g.magic.mana.max;
       for (const k of b.adds || []) k.removed = true;
     };
-    window.__samples = [];
+    // Measured in the game's own time, each frame the boss lives (a throttled phone runs fewer
+    // frames, never a different share).
+    window.__dis = 0;
+    window.__tot = 0;
+    window.__frames = 0;
     window.__moves = [];
     let last = null;
-    window.__iv = setInterval(() => {
-      window.__keep();
+    const orig = b.update.bind(b);
+    b.update = (dt, ...rest) => {
+      const r = orig(dt, ...rest);
+      if (dt > 0 && b.mode === 'fight') {
+        window.__tot += dt;
+        window.__frames++;
+        if (b.statusFlags?.disabled) window.__dis += dt;
+      }
       const mv = b.move?.id || b.move?.name || null;
       if (mv && mv !== last) window.__moves.push(mv);
       last = mv;
-      window.__samples.push(!!b.statusFlags?.disabled);
-    }, 100);
+      return r;
+    };
+    window.__iv = setInterval(() => window.__keep(), 100);
   });
-  const SECS = 10;
+  const SECS = 10; // of the game's time (up to 45 s of the wall clock on a throttled phone)
+  const gameSecs = () => page.evaluate(() => window.__tot);
+  const going = async () => (await gameSecs()) < SECS && Date.now() - t0 < 45000;
   const bossAt = () => page.evaluate(() => {
     const g = window.__game;
     const b = g.bosses.get('mother_of_slimes');
@@ -325,7 +338,7 @@ async function leech(size, P) {
     const p = await bossAt();
     await page.mouse.move(p.x, p.y);
     await page.keyboard.down('Digit1');
-    while (Date.now() - t0 < SECS * 1000) {
+    while (await going()) {
       await wait(400);
       const q = await bossAt();
       await page.mouse.move(q.x, q.y);
@@ -334,7 +347,7 @@ async function leech(size, P) {
     await page.keyboard.up('Digit1');
   } else {
     let shot = false;
-    while (Date.now() - t0 < SECS * 1000) {
+    while (await going()) {
       const b = await rectOf(page, '.tcluster .wbtn[data-slot="0"]');
       if (b) {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(b.x + b.w / 2), y: Math.round(b.y + b.h / 2), id: 3 }] });
@@ -350,10 +363,9 @@ async function leech(size, P) {
   }
   const r = await page.evaluate(() => {
     clearInterval(window.__iv);
-    const s = window.__samples;
-    return { n: s.length, pct: Math.round((100 * s.filter(Boolean).length) / Math.max(1, s.length)), moves: window.__moves.length, list: window.__moves.slice(0, 8), hp: Math.round(window.__game.bosses.get('mother_of_slimes').hp) };
+    return { secs: Math.round(window.__tot * 10) / 10, frames: window.__frames, pct: Math.round((100 * window.__dis) / Math.max(1e-6, window.__tot)), moves: window.__moves.length, list: window.__moves.slice(0, 8), hp: Math.round(window.__game.bosses.get('mother_of_slimes').hp) };
   });
-  check(`[${size.name}] leech: ${setup.name} spammed on full mana keeps the Mother of Slimes disabled at most 15% of the time`, r.n > 20 && r.pct <= 15, `${r.pct}% of ${r.n} samples`);
+  check(`[${size.name}] leech: ${setup.name} spammed on full mana keeps the Mother of Slimes disabled at most 15% of the time`, r.secs >= 5 && r.pct <= 15, `${r.pct}% of ${r.secs} s of her fight (${r.frames} frames)`);
   check(`[${size.name}] leech: she keeps attacking`, r.moves >= 2, `${r.moves} moves: ${r.list.join(', ')}`);
   check(`[${size.name}] leech: no page errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
 }
@@ -409,7 +421,7 @@ async function practice(size, P) {
   const wasOn = await page.evaluate(() => !!window.__game.magic.trial);
   if (!wasOn) check(`[${size.name}] practice: "Try all magic" turned on in Settings`, await trialOn(page, size));
   const harvest = await hasHarvest(page);
-  // Beside the training dummy; Bram two tiles off, watching; nobody else near.
+  // Beside the training dummy; Bram five tiles off, watching (where the scan put him); nobody else near.
   const at = await page.evaluate(() => {
     const g = window.__game;
     const P = g.player;
@@ -422,15 +434,33 @@ async function practice(size, P) {
       L.x = d.x + 400;
       L.y = d.y + 200;
     }
-    P.x = d.x - 16;
-    P.y = d.y + 2;
-    P.facing = { x: 1, y: 0 };
-    P.dir = 'right';
+    // Below the dummy, facing it (where the scan stood: Bram, below, sees you there).
+    window.__stand = (close) => {
+      P.x = d.x - (close ? 2 : 16);
+      P.y = d.y + (close ? 20 : 40);
+      P.facing = { x: 0, y: -1 };
+      P.dir = 'up';
+      g.camera.snap?.();
+    };
+    window.__stand(false);
     bram.think = () => {};
-    bram.x = d.x - 16;
-    bram.y = d.y + 34;
-    bram.faceToward?.(P.x, P.y);
+    // Held where he stands, facing you, before each thing he is to see (his day would walk him off).
+    window.__placeBram = () => {
+      if (bram.mode === 'flee' || window.__fled) return;
+      bram.walker?.stop?.();
+      bram.path = null;
+      bram.moveIntent = { x: 0, y: 0 };
+      bram.x = d.x - 40;
+      bram.y = d.y + 90;
+      bram.faceToward?.(P.x, P.y);
+    };
+    window.__placeBram();
     window.__fled = 0;
+    window.__casts = [];
+    if (!window.__castHook) {
+      window.__castHook = true;
+      g.bus.on('spell_cast', (e) => e.caster === g.player && window.__casts.push(e.weave?.shape || '?'));
+    }
     const sf = bram.startFlee?.bind(bram);
     bram.startFlee = (...a) => {
       window.__fled++;
@@ -443,8 +473,10 @@ async function practice(size, P) {
   });
   await wait(400);
   const dummyCss = () => page.evaluate(({ dx, dy }) => window.__game.renderer.worldToCss(dx, dy - 10), at);
+  const placeBram = () => page.evaluate(() => window.__placeBram());
   // 1. A dark weave at the dummy.
   for (let i = 0; i < 3; i++) {
+    await placeBram();
     if (!size.phone) {
       const p = await dummyCss();
       await page.mouse.move(p.x, p.y);
@@ -465,7 +497,10 @@ async function practice(size, P) {
     }
     await wait(700);
   }
-  // 2. The lent Unkindling on the dummy: F held, or the dark hand.
+  // 2. The lent Unkindling on the dummy (close enough to touch): F held, or the dark hand.
+  await page.evaluate(() => window.__stand(true));
+  await placeBram();
+  await wait(300);
   const t0 = Date.now();
   let began = false;
   if (!size.phone) await page.keyboard.down('KeyF');
@@ -483,6 +518,8 @@ async function practice(size, P) {
   else await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   // 3. Only where Harvest still exists (the unfixed build): held at the dummy, as the scan did.
   if (harvest) {
+    await page.evaluate(() => window.__stand(false));
+    await placeBram();
     await page.evaluate(() => window.__game.magic.setSlot(0, { shape: 'harvest', essences: ['dark'], twists: [] }));
     const p = await dummyCss();
     if (!size.phone) {
@@ -508,7 +545,7 @@ async function practice(size, P) {
     const st = g.unkindle?.suspicion?.people?.bram || {};
     const rumors = (g.village?.rumors?.list || []).filter((x) => x.kind === 'dark_magic').length;
     const bram = g.entities.get('bram');
-    return { dark: st.dark || null, s: Math.round(st.s || 0), fear: Math.round(st.fear || 0), rumors, fled: window.__fled, mode: bram.mode || bram.state || null, said: (g.said || []).slice?.(-3) || [] };
+    return { dark: st.dark || null, s: Math.round(st.s || 0), fear: Math.round(st.fear || 0), rumors, fled: window.__fled, mode: bram.mode || bram.state || null, casts: window.__casts.join(','), slot0: g.magic.slots[0]?.shape || null };
   });
   await page.screenshot({ path: `${OUT}/${size.name}-practice-after.png` });
   check(`[${size.name}] practice: the lent Unkindling took hold of the dummy`, began);
