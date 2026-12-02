@@ -2845,14 +2845,28 @@ export class Magic {
     if (Number.isFinite(d.mana?.cur)) this.mana.cur = Math.max(0, Math.min(this.mana.max, d.mana.cur));
     this.weaveReady.clear();
     this._manaEvent(true);
+    // Said once the loaded game is on screen (after "Welcome back"), or now if it already is.
     this.retiredOnLoad = retired;
-    if (retired.length) {
-      const names = retired.map((id) => RETIRED_SHAPES[id]).join(' and ');
-      try {
-        this.game?.ui?.toast?.(`${names} is no longer part of the Weave; it has left your Spellbook.`, 'info', { key: 'weave_retired' });
-      } catch {
-        /* the notice is a courtesy */
-      }
+    if (!retired.length) return;
+    if (this.game?.state === 'playing') this.sayRetired();
+    else if (this.game?.bus?.once) this.game.bus.once('game_start', () => this.sayRetired());
+    else if (this.game?.bus?.on) {
+      const off = this.game.bus.on('game_start', () => {
+        if (typeof off === 'function') off();
+        this.sayRetired();
+      });
+    }
+  }
+
+  sayRetired() {
+    const retired = this.retiredOnLoad || [];
+    if (!retired.length) return;
+    this.retiredOnLoad = [];
+    const names = retired.map((id) => RETIRED_SHAPES[id]).join(' and ');
+    try {
+      this.game?.ui?.toast?.(`${names} is no longer part of the Weave; it has left your Spellbook.`, 'info', { key: 'weave_retired' });
+    } catch {
+      /* the notice is a courtesy */
     }
   }
 }

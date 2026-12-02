@@ -38,7 +38,7 @@ function canProc(body, key, limit, gap) {
 
 // Leech's stagger (seconds asked; potency and, on a boss, CC_BOSS 0.35 scale it in status.js).
 export const LEECH_STAGGER = 0.75;
-export const LEECH_STAGGER_BOSS = 0.7;
+export const LEECH_STAGGER_BOSS = 0.5;
 
 const isMissile = (b) => b.kind === 'projectile' && (b.mode === 'fly' || b.mode === 'orb' || b.mode === 'arc');
 
@@ -331,9 +331,10 @@ export const TWISTS = {
     // Draining staggers (the author, to Antigravity: "draining should stun, bosses too"). An
     // ordinary foe reels for a felt moment with every drink. A boss or a super-armoured foe
     // (round 16, scan #2: a cheap Leech bolt held a boss frozen for 89-100% of a fight) shows
-    // the stagger but is never stun-locked: a short one (CC_BOSS cuts it to about a quarter
-    // of a second), never renewed while it lasts and never inside the 1.6 s immunity after
-    // it, so with Leech spammed on full mana a boss is disabled at most ~14% of the time.
+    // the stagger but is never stun-locked: a short one (CC_BOSS cuts it to about a fifth of a
+    // second, stars at its head), never renewed while it lasts and never inside the 1.6 s
+    // immunity after it, so with Leech spammed on full mana a boss is disabled about a tenth
+    // of the time (a beam or a bolt, every boss; the bound is 15%: tests/r16_base.test.mjs).
     onHit(body, target, rt, info) {
       if (info.dealt > 0) rt.heal(body.owner, info.dealt * 0.18, body);
       if (!target || target.removed || target.dead || !rt?.status?.apply) return;

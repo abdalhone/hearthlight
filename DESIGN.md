@@ -4622,10 +4622,13 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
     `soul_harvest_lore` even if she reworded it (`RETIRED_LORE`).
 - **Leech never stun-locks a boss** [2]. Draining still staggers (the author's ask to
   Antigravity). An ordinary foe reels 0.78 s a drink. A boss or super-armoured foe shows a short
-  stagger (`LEECH_STAGGER_BOSS` 0.7 s asked, about a quarter of a second after `CC_BOSS`), never
+  stagger (`LEECH_STAGGER_BOSS` 0.5 s asked, about a fifth of a second after `CC_BOSS`), never
   renewed while it lasts and never inside the 1.6 s stagger immunity (no `ignoreImmunity` on
   them). The scan's probe, a level-7 weaver spamming a Leech bolt on full mana for 60 s: 89–100%
-  disabled before, 11–12% now on all eight bosses (real mana 9–10%); they keep attacking.
+  disabled before, about 8% now on all eight bosses; a held Leech beam 4–9%; in the browser (the
+  Mother of Slimes, 10 s, held beam or tapped bolt) see `scripts/r16_base_check.mjs`. They keep
+  attacking. (A first cut at 0.7 s measured 11–14% in the sim and 16% in the browser with a held
+  beam: too near the bound.)
 - **Practice frightens nobody** [31]. `onSeenDarkMagic` is the one "seen dark magic" reaction
   (the Unkindling's `onTaken` uses it for prey seen taken) and does nothing while "Try all magic"
   is on, nor for a training dummy or any prop (`practiceOrStraw`).

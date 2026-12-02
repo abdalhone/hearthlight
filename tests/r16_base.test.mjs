@@ -135,7 +135,10 @@ test('a save that held Harvest loads cleanly: the shape and its slots drop, the 
   g.ui = { toast: (text, kind) => toasts.push({ text, kind }) };
   const d = antigravitySave();
   assert.deepEqual(retiredIn(d), ['harvest']);
+  g.state = 'title'; // Continue is pressed on the title
   g.magic.deserialize(d);
+  assert.equal(toasts.length, 0, 'said once the game is on screen, not over the title');
+  g.bus.emit('game_start', { loaded: true });
   const m = g.magic;
   assert.equal(m.unlocked.shapes.has('harvest'), false);
   assert.ok(m.unlocked.shapes.has('beam') && m.unlocked.essences.has('dark') && m.unlocked.twists.has('leech') && m.unlocked.prices.has('bloodprice'), 'every other part stays');
@@ -158,7 +161,9 @@ test('a save that held Harvest loads cleanly: the shape and its slots drop, the 
   const quiet = [];
   g.ui = { toast: (t) => quiet.push(t) };
   g.magic.deserialize(JSON.parse(again));
+  g.bus.emit('game_start', { loaded: true });
   assert.equal(quiet.length, 0);
+  assert.equal(toasts.length, 1, 'and the first line is not said again');
 });
 
 test('a save with Harvest in a "Try all magic" trial, or a Version 12 pact save, loads and keeps the Unkindling', () => {
