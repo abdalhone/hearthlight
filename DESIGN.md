@@ -4645,7 +4645,15 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
   never this as well, and one sight reacts once (`ch.darkSeen`, 6 s a witness).
 - **The magic tests skip nothing** [38, magic half]. `magic_fx`, `magic_combos` and `prices`
   are back to the round-15 merge: every shape takes every essence, so no pair can be skipped.
-- Tests: `tests/r16_base.test.mjs`. Browser: `scripts/r16_base_check.mjs`.
+- Tests: `tests/r16_base.test.mjs` (15; 13 fail on `09f75ad`, two are guards). Browser:
+  `scripts/r16_base_check.mjs` (81 checks on 1280x720, 844x390 at 4x CPU, 667x375 and 390x844;
+  `--root` plays the unfixed build, where 34 of them fail). The scan's own probes, re-run: Harvest
+  in practice kills Bram (`harvest_trial`), the cat, a hen and a skeleton (`harvest_harmless`)
+  and holds bosses 48–53% (`harvest_boss`) before; after, Harvest does not compile and nothing
+  happens. Practice at the dummy (`trial_dummy_fear`): Bram and Elda flee, "forbidden… fled in
+  terror" before; nobody after. Lyra's day-one knowledge (`lore_lyra2`): "A forbidden working…"
+  before; "I don't know much about unkindling" after. The witness words (`dark_words`): "the
+  air" and "bram ironhand" before; nothing seen, and a person left to the murder code, after.
 
 ### 41.2 Bosses
 
