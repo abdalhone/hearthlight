@@ -1562,7 +1562,10 @@ registry entry, and it works with every other entry automatically.
   still works. Statuses show on actors (flicker, tint, drips, sparks, frost rime, bubbles).
 - **Numbers.** Cost = (shape cost + essence costs) × twist multipliers; cooldown and damage
   scale the same way; every plan stays inside a power budget so a combination is never
-  free or useless. Names are generated ("Splitting Ember Bolt", "Echoing Tide Nova").
+  free or useless. On top of the budget's cost every weave pays a surcharge in mana only
+  (round 15, §40.10: `costSurcharge`: ×1.15, +25% for each essence past the first, +12% for
+  each twist, a strong shape its own ×1.05–1.25), and the old 90-mana ceiling is gone (600).
+  Names are generated ("Splitting Ember Bolt", "Echoing Tide Nova").
 - **Cooldowns you can feel** (r12; the author: "the skills doesn't have cooldown"). Each
   shape's own cooldown is stretched by its scale (`COOLDOWN_SCALE` in
   `src/magic/balance.js`) before the clamp (0.16–12 s): Spark (bolt) 0.75 s, strike 1.5 s,
@@ -1582,8 +1585,9 @@ registry entry, and it works with every other entry automatically.
   grows to 1 at 1.5 s after the press (cast speed shortens it; the charge twist halves
   it). At charge k a weave hits ×(1 + 1.5k) (×2.5 full; the twist ×(1 + 2k), ×3), is up
   to ×1.45 bigger and flies up to ×1.25 faster; binds hold, wards shield and surges last
-  longer by their own scalings; count and range stay. It costs ×(1 + k) mana (×2 full),
-  paid at the release; the charge stops growing at what the mana in hand can pay for (the
+  longer by their own scalings; count and range stay. It costs ×(1 + 1.5k) mana (×2.5 full;
+  the charge twist ×(1 + 2k), ×3: round 15, §40.10, as much more as it hits), paid at the
+  release (`magic.chargedCost`); the charge stops growing at what the mana in hand can pay for (the
   button says so). A weave still cooling cannot start a charge. One charge at a time: a
   second weave pressed meanwhile lets the first one go. Beams pour while held as before.
 - **Mana.** A violet bar under health (start 40, regenerates; grows with level and
@@ -1659,6 +1663,23 @@ a short intro scene, and a component reward): *Varek One-Eye* at the bandit camp
 *the Mother of Slimes* in the quarry's rain-pools, *the Lake's Hum* in Mirror Lake, and
 *the Bone Warden* in the Sunken Ruins (gives `dark`). Rewards are picked up as glowing
 glyph-shards with a short reveal ("You can weave fire").
+
+**How hard** (round 15, §40.8; the author: "I don't think the 3 or 2 minutes fights are
+enough … if I wanted to do it alone, like 4 minutes or like something that is really hard
+… There is no time limit, but like make it have a really good damage and a really good
+defense"; this replaces the one-to-three minutes of round 4). Each boss names the level it
+is meant for (`defs.js` `level`: the Mother 4, Varek 5, Greyjaw 6, the Lake's Hum 7, the
+Bone Warden 9). Alone at that level, a good build (two thirds of the points in Might or
+Weave, the rest in Vitality or Focus, a few potions) needs about four minutes or more of a
+genuinely hard fight; with a companion somewhat less; a much higher level less, never a
+burst. No time limit and no enrage: the length is the boss's strength. **Damage**: its blows
+are heavy (a few unread markers drop you). **Defense** (`boss.js`): armour (`def`, taken off
+every blow down to the armour floor), resistances by damage type (`resist`), one blow takes
+at most 3% of its health (`capBlow`, asked by `combat.damage`), and a hand that strikes it
+for 4% inside about two seconds raises its **guard** for 3 s (a ring of its colour, "guarded"
+over it): 12% of each blow gets through, pressing it holds it longer (to 6 s), and when it
+falls the slate is clean, an opening. Each hand counts on its own (a companion adds hers).
+Every attack is still telegraphed for at least half a second with a ground marker.
 
 ### 22.4 Controls (`src/core/input.js`, `src/ui/touch.js`, `src/ui/spellbook.js`)
 
@@ -2628,10 +2649,12 @@ pointed to on day one). Marked bosses show on the map with their names. Events:
 
 `src/world/containers.js`. Chests have locks: a key (`keyId`), a keeper (`keeper`), an
 owner. No key: the keeper may open it (Lyra opens her own trunk for someone she trusts),
-or you may force the lock. Forcing or emptying someone's chest is theft (`crime`, kind
+or you may break the hasp with a pickaxe (round 15, §40.9: the hasp is iron, and iron
+yields only to its tool). Forcing or emptying someone's chest is theft (`crime`, kind
 `theft`, `owner`). Rowan gives the watch's footlocker key for Hold the Line. Loot
 (bandits', Brindlecombe's) is free. Forcing is done at the chest (the use button, then
-Force the lock): a Strike or any other blow never opens, breaks or spills a chest (§31.3).
+Break the hasp, with a pickaxe in the pack): a Strike or any other blow never opens, breaks
+or spills a chest (§31.3).
 
 ### 32.7 Footsteps by ground
 
@@ -3135,8 +3158,9 @@ a bare distance. Children (`isMinor`, under 16) are never killable, never hurt.
   Unseen: no crime, no toast; the owner who next sees their chest is uneasy
   (`ownersNotice`, `goods_missing`). Forcing a lock is a sound (`hears`: uneasy, never who).
 - **A blow on a locked chest** (`game.chestBlow`, from magic.hitProps and the player's
-  swing): a Strike's fist or a heavy weave forces the hasp (D10), the panel not opened; a
-  lighter blow says "Iron-bound…". Contents never move.
+  swing): no blow forces the iron hasp (round 15, §40.9, in place of D10's heavy blow); each
+  says "Iron-bound: no blow, blade or weave breaks the hasp. A pickaxe would…". Contents
+  never move.
 - **`game.provenance`** (the base): `add`, `take` (first in, first out), `of`, `qtyOf`,
   `all`, `settle`; the shop calls `take()` before removing an item.
 
@@ -3144,7 +3168,8 @@ a bare distance. Children (`isMinor`, under 16) are never killable, never hurt.
 
 - `{ target, set, clear, cycle(dir), valid, pickAt, nearestInFront, press(at), aimTarget(range),
   update }`. Valid: alive or downed, not hidden, within 240 px of the player, reachable
-  (`canReach`), never whoever walks with you by default. It re-targets the next foe when the
+  (`canReach`), never whoever walks with you by default. Besides actors, the training dummy
+  (`isTargetProp`, round 15, §40.11). It re-targets the next foe when the
   lock dies, and lets go on distance or a wall. Bus `lock_changed`.
 - Controls: the middle button locks what is under the cursor (an empty spot lets go; no
   autoscroll), G the nearest in front (or lets go), R3 on a pad; while locked the wheel
@@ -3366,18 +3391,26 @@ evil, beasts and bandits as prey).
   `'dead'`, `'carried'`, `'dummy'` (a trial lends it for straw only). Hostile beasts and bandits
   may be taken: §37.12. `targetInReach()` → `{ target, refusal }`: `game.lock.target`
   first (blood, feature-detected), else the nearest in front within touch.
-- **Strength:** `powerOf(P)` (max health, attack, the weave in you (`spellPower`), `resist`, level,
-  times how whole you are now, times coldfire's `powerMul()`: a fuller bar takes stronger souls) against `strengthOf(e)` (max health, attack, defence, the watch or
-  the hunt, a will in their traits, Lyra's weave and level; times how whole they are; asleep
-  ×0.6, downed ×0.45). `verdict(e)` → `{ ratio, kind, dur, peak, struggle }`:
-  `'easy'` (ratio < 1: a 2.5–3.5 s pull), `'close'` (1–1.6: 3.5–5 s, harder jerks that win back
-  ground, more time to be broken), `'resists'` (≥ 1.6, and anyone `murder.canKill` refuses: it
-  comes only so far, then snaps back). A boss (strength at least 90) is taken only when the
-  ratio is ≤ 1/1.6 (a hand much stronger: a long 'close' pull); otherwise it shrugs the spell
-  off at once, never held (no stun to chain). The tempter always shrugs it off, whatever the
-  build (Version 12, §39.13). A pull's length is divided
-  by coldfire's `1 + 0.4·bar` (§37.9). At level 1 Elda and Bram are
-  easy, Wys awake is close (asleep, easy), Hess and Rowan break free; a hurt stranger is weaker.
+- **Strength** (round 15, §40.3: a contest of who they are): `powerOf(P)` (your level most;
+  the weave in you, `resist`, max health and the sword arm on a log, so piled points buy
+  less and less; times how whole you are now, times coldfire's `powerMul()`) against
+  `strengthOf(e)` (the body a little; the watch +14 and its captain +12 more, the hunt +24, a
+  will in their traits +3 each to 9, faith (the chapel's keeper +20, the songkeeper +4),
+  Lyra's weave and level; times how whole they are; asleep ×0.6, downed ×0.45). The odds:
+  `chanceOf(ratio)` = 1 / (1 + (r / 0.85)^4), none at 1.6 or more; `verdict(e)` carries
+  `chance` and `words` (sure, likely, even, unlikely, barely, too strong) and `odds(e)` gives
+  them to the hint before you start ("Hold F · Rowan · even, 50%"; the dark hand "Rowan 50%");
+  `begin` rolls them, and a soul the roll goes against breaks free somewhere past `KNOW_AT`
+  of the pull, and knows (the resisted path). `verdict(e)` → `{ ratio, kind, dur, peak,
+  struggle, chance, words }`:
+  `'easy'` (a chance of 85% or more: a 2.5–3.5 s pull), `'close'` (less: 3.5–5 s, harder
+  jerks that win back ground, more time to be broken, and it may break free), `'resists'`
+  (≥ 1.6, and anyone `murder.canKill` refuses: it comes only so far, then snaps back). A boss
+  and the tempter always shrug it off at once, whatever the build, never held (no stun to
+  chain; round 15: a boss was taken by "a hand much stronger" until then). A pull's length is
+  divided by coldfire's `1 + 0.4·bar` (§37.9). At level 1 Elda and Bram are easy, Wys awake
+  is close (asleep, better odds), Hess and Rowan break free; at level 15 Rowan is even, Hess
+  and Aveline likely, most of the village sure; a hurt stranger is weaker.
 - **The hold:** `begin(target?)` → `{ ok, reason, line }`, `release(why)`, `channel` (read by the
   look and the controls), `update(dt)`. While it lasts the target is **held and silent**:
   `silence(game, e, 0.6)` refreshed each frame (loudness 0), `lockTime`/`rootTime`, no wind-up,
@@ -4115,3 +4148,261 @@ hold by the rules named.
     The red hurt flash (`renderer.js`: 0.55 a hit plus up to 0.4 by the blow's size) says
     that you were hit, not how much of you is left; the low-health vignette says that. Left
     as it is.
+
+## 40. Round 15: the author's Version 12 playtest
+
+The author played Version 12 on a phone (upright and sideways) and a computer and sent a
+list (fourteen items; the brief reads each). Each builder writes its items here, one
+subsection per item, numbered by the item.
+
+### 40.3 The Unkindling, a real contest (power builder)
+
+The author's list from Version 12's report: "The Unkindling is too easy at high levels: by
+level 15 every soul is 'easy'; with huge free stats even a boss can be taken." Measured on
+Version 12 (`scripts/stats_sim.mjs --only souls`, a level's points a third each in
+Vitality, Might and Weave): level 1, power 14, Bram close (1.51); level 7, power 66, every
+villager easy (Rowan 0.50); level 15, power 133, every one easy (at most 0.25); Free 999,
+power 2256, Varek, the Lake's Hum and the Bone Warden close (0.05-0.07): taken.
+
+What changed (`src/magic/unkindle.js`, §37.1):
+- **Your hold** (`powerOf`) is a contest of will: 14 + 1.4 a level, and the weave in you,
+  your resolve, your health and your sword arm on a log (each doubling adds the same), so a
+  build that piles points buys less and less: level 1 14, level 7 30, level 15 47, Free 999
+  of everything 87.
+- **Their hold** (`strengthOf`) is who they are: the body a little; the watch +14 (its
+  captain +12 more), the hunt +24, a will in their traits +3 each (to 9: brave, stern,
+  stubborn, fierce, proud, watchful, dutiful, patient in the wood, quietly strong, fearless,
+  scornful, brave when it counts, wise, calm), faith (the chapel's keeper +20, the
+  songkeeper +4), Lyra 18 + 3 a level; times how whole they are, asleep ×0.6, downed ×0.45.
+  A creature (a wolf, a bandit) is mostly its body.
+- **The odds**: `chanceOf(r) = 1 / (1 + (r / 0.85)^4)` for r their strength over yours, none
+  at 1.6 or more. 85% or more is an easy pull, less a close one (longer, harder jerks).
+  `begin` rolls them: a soul the roll goes against tears itself back somewhere past
+  `KNOW_AT` of the pull and breaks free, and knows (the existing `resisted` path: it
+  fights, it tells, the village hears). Being hit, a roll, a wall or letting go still break
+  any hold.
+- **Shown truthfully before you start**: the desktop hint reads "Hold F · Rowan · even,
+  50%" (words: sure ≥ 90%, likely ≥ 70%, even ≥ 40%, unlikely ≥ 15%, barely, too strong),
+  the phone's dark hand "Rowan 50%" with the words in its label (`src/ui/unkindle_view.js`
+  reads `unkindle.odds(e)`: the same numbers the roll uses).
+- **Bosses and the tempter are never taken**: they shrug it off at once whatever the build
+  (never held, no stun to chain); a boss was taken by "a hand much stronger" until now.
+
+Now (the same table): level 1 Elda, Bram (0.48, 90%), Mira, Alder easy, Wys close (11%),
+Hess, Rowan and Aveline break free; level 7 Rowan 15%, Hess 25%, Aveline 34%, Lyra 68%, Wys
+73%, the rest sure; level 15 Rowan even (50%), Hess 66%, Aveline 74%, the rest sure; Free
+999 every villager easy (Rowan 0.46), every boss and the tempter too strong. Tests
+(`tests/r15_power.test.mjs`, failing on Version 12): the reading at 1, 7 and 15; bosses and
+the tempter at Free 999; the roll played both ways on Rowan at level 15 (taken, or he breaks
+free past `KNOW_AT` and knows). `tests/coldfire.test.mjs`'s boss test now says never.
+Played in the browser on three screens (`scripts/power_check.mjs --only soul`).
+
+### 40.8 Bosses, too easy (power builder)
+
+The author: "Bosses are literally too easy. My level is 7. I just killed the boss on the
+right of the map, and I … put every single thing I can on my spells, and I literally killed
+her in 2 hits … fully charged"; later: "I don't think the 3 or 2 minutes fights are enough
+… if I wanted to do it alone, like 4 minutes or like something that is really hard … There
+is no time limit, but like make it have a really good damage and a really good defense."
+
+**Reproduced** in the browser on the computer (`scripts/power_check.mjs --only fight`,
+Version 12): level 7, every point on spells (9 Weave, 9 Focus, a pool of 128), the strongest
+weave that pool fires at full charge (*Triple Great Magma Orb*: an orb of fire and earth,
+multishot, big, volley; 62 mana, 125 at full charge), held on key 2 at the Lake's Hum: one
+charged cast took half her bar, and she fell 17 s in. Headless, one such cast deals 1089 to
+a boss's body (her whole health was 440); at level 9 the strongest (*Triple Echoing Ore
+Bomb*, 82 mana) deals 2515. The stats pass had measured only Sparks.
+
+**The fix, a mix chosen by play** (§22.3's new target):
+- **Health and armour by what can be built**, and each boss names the level it is meant for
+  (`defs.js`): the Mother of Slimes 4 (560 → 2000, armour 0 → 3), Varek 5 (520 → 2300, 2 →
+  6), Greyjaw 6 (600 → 5000, 1 → 4), the Lake's Hum 7 (440 → 3000, 1 → 4), the Bone Warden 9
+  (560 → 3200, 3 → 8). Resistances by damage type (`resist`): Varek fire ×0.5 (his fire never
+  goes out), iron ×0.8; Greyjaw frost ×0.6, wind ×0.5, fire ×1.25; the Mother poison ×0.25,
+  water ×0.7, fire ×1.3; the Lake's Hum water ×0.25, frost ×0.6, storm ×1.3; the Warden dark
+  ×0.25, poison ×0.3, light ×1.3.
+- **They hit hard**: Varek 11 → 18, Greyjaw 10 → 17, the Mother 9 → 15, the Lake's Hum 10 →
+  12 (her waves and geysers come often), the Warden 12 → 21: a level-5 stranger with no
+  Vitality (86 health) drops to five of Varek's blows, four slams.
+- **No burst** (`boss.js`): one blow takes at most 3% of a boss (`capBlow`, asked by
+  `combat.damage` after armour and crits: the only line outside the bosses); a hand that
+  strikes it for 4% inside about two seconds raises its **guard** (3 s; a ring of its colour
+  and "guarded" over it; bus `boss_guard { id, on }`): 12% of each blow gets through, and
+  struck as hard again while it guards it holds on longer, to 6 s. When it falls the slate is
+  clean: an opening. Each hand counts on its own, so a companion's blows add to yours.
+- The Mother's drink (24 a child, was 16) and Greyjaw's retreat (5.3% of him) read the new
+  health. No time limit, no enrage.
+
+**Measured** (`scripts/stats_sim.mjs --only power-bosses`, three bot fights a cell; the bot
+walks in, swings or casts, steps and rolls out of every marker it sees, fights the adds,
+walks round what it is stuck behind and drinks up to three potions; "good" is two thirds of
+the points in Might or Weave and the rest in Vitality or Focus): see the table in §40.8a.
+The bot cannot win against the Mother or the Lake's Hum at any level, Version 12 or now
+(it backs into her pools and stands in the Lake's waves): those two were played by hand.
+
+### 40.10 Spells cost more (power builder)
+
+The author: "Do not decrease the mana. Increase the mana of modified spells and spells in
+general, because I can literally just do whatever I want, put whatever I want in spell, and
+with a level 9 I can like cast the strongest spell, which I think is like 80 something mana."
+
+Measured on Version 12: every weave's cost was the budget's, clamped at 90, so the
+strongest stacked weaves all sat at 62-90; a full charge cost ×2 for ×2.5 harm. At level 9
+the strongest two-essence four-twist weave (*Triple Echoing Ore Bomb*) cost 82 (164 full),
+inside the half-and-half pool (156) and the all-Focus one (243).
+
+What changed (`src/magic/balance.js`, `compile.js`, `twists.js`, `magic.js`):
+- `costSurcharge(shape, essences, twists)` on top of the budget's cost, on mana only (harm
+  is the budget's, untouched): every weave ×1.15; each essence past the first +25%; each
+  twist +12%; a strong shape its own (nova and rain ×1.25, orb ×1.2, throw, beam and summon
+  ×1.15, blast ×1.1, rune and wall ×1.05). `plan.costBudget` keeps the budget's number
+  (the band is held on it), `plan.surcharge` the factor.
+- `COST_MAX` 90 → 600: no ceiling a weave meets.
+- A charge costs as much more as it hits: ×(1 + 1.5k) (×2.5 full; the charge twist ×(1 +
+  2k), ×3), `plan.chargeMana`; `magic.chargedCost(caster, plan, k)` is what `_pay` takes
+  and what the controls cap a charge at.
+- Max mana, Focus and regen are untouched (the stats pass numbers stand: level-9 pools 64,
+  156, 243). The level gate on essences stays as it is: two to a weave, a third from Sabeth's
+  *Two Colours at Once* (a mission, not a level, though the author read it as one).
+- **The Spellbook shows the true cost**: the Mana tile reads `costOf` (gear and prices that
+  change it included) and a line under the numbers says "A full charge takes 502 mana (you
+  hold 128)." (a phone shows no tooltips). Its notes say ×2.5 and ×3.
+
+Numbers (Spark → old strongest): the Spark 4 → 4.6 (full 8 → 11.5); a fire bolt 7 → 8; a
+two-essence two-twist bolt 18.6 → 33.2; the level-7 orb 62.3 → 146 (full 125 → 365); the
+level-9 bomb 82 → 201 (full 164 → 502). From a full pool at full charge, see §40.8a.
+Practice and "Try all magic" work unchanged (the trial lends parts, the pool stays yours).
+
+### 40.8a The numbers, before and after (power builder)
+
+`node scripts/stats_sim.mjs --only weaves,power-bosses,souls` (the game's own pieces,
+headless; three bot fights a cell, 900 s at most; "half" is every point on spells, half
+Weave and half Focus, the author's build).
+
+**The strongest weave and its cost** (two essences; what one full-charge cast deals to a
+boss's still body, armour 1, no guard: the weave's own strength; the pools did not change:
+level 7 58 / 128 / 194 and level 9 64 / 156 / 243 for all-Weave / half / all-Focus):
+
+| | Version 12 | Now |
+|---|---|---|
+| Level 7, 3 twists, the strongest at all | Triple Shadow Iron Bomb, 64.6 (full 129), 1875 | the same, 145 (full 363): only an all-Focus pool casts it, uncharged (145 of 194); none charges it |
+| Level 7, the strongest the half pool fires fully charged | Triple Great Magma Orb, 62.3 (full 125), 1089 | Piercing Ricochet Magma Bomb, 51 (full 128), 238 |
+| Level 9, 4 twists, the strongest at all | Triple Echoing Ore Bomb, 82 (full 164), 2515 | the same, 201 (full 502): uncharged it drains 83% of an all-Focus pool, no level-9 pool charges it |
+| Level 9, the strongest the half pool fires fully charged | Triple Echoing Magma Bomb, 76.9 (full 154), 2077 | Triple Swift Shadow Iron Bolt, 62.3 (full 156), 1092 |
+| Full-charge Sparks from a full pool, level 7 / 9 (all-Weave, half, all-Focus) | 7 / 16 / 24 and 8 / 19 / 30 | 5 / 11 / 16 and 5 / 13 / 21 |
+
+**The bosses** (seconds to win, or wins of three; "good" = two thirds in Might or Weave,
+the rest in Vitality or Focus, three potions; the bot cannot beat the Mother or the Lake's
+Hum at any level, on Version 12 or now, so their numbers say how far it got):
+
+| Boss (meant level) | Version 12 at its level: all Weave / the strongest, charged | Now at its level: good sword / good weave / the strongest | Now at level 15: good sword / good weave / the strongest |
+|---|---|---|---|
+| Varek (5), 520 → 2300 | 26 s / **2 s, one cast** | 1 of 3 (the bot fell 2) / fell, Varek at 276 / fell | 103 s / 97 s / 1 of 3 |
+| Greyjaw (6), 600 → 5000 | 34 s / 19 s | 1 of 3 / 1 of 3 / 1 of 3 (the rest still fighting at 900 s) | 134 s / 1 of 3 / 1 of 3 |
+| the Lake's Hum (7), 440 → 3000 | 19 s / 15 s (by hand: 17 s, one charged cast took half) | to 2284 / to 910 / to 2025 (the bot falls to her waves) | to 1944 / 1 of 3 / to 491 |
+| the Bone Warden (9), 560 → 3200 | 22 s / 15 s | 304 s / 192 s / 158 s | 198 s / 108 s / 98 s |
+| the Mother of Slimes (4), 560 → 2000 | the bot fell 3 of 3 (as now) | to 654 / to 1446 / to 1658 | 2 of 3 (251 s) / 1 of 3 / 1 of 3 |
+
+Version 12 at level 15 with the strongest charged weave: Varek, the Warden 2 s, Greyjaw
+4 s, the Lake's Hum 7 s. Now the shortest win anywhere is 87 s (all Might at level 15 on
+Varek): no burst. Three fully charged casts of Version 12's level-7 orb (a bottomless pool)
+take 19% of the Lake's Hum (`tests/r15_power.test.mjs`); in the browser one charged cast
+of the strongest the author's pool now fires took 84 of her 3000.
+
+Stats pass promises (§26), kept and re-read in `tests/stat_curve.test.mjs`: points are felt
+(five Vitality are two more of Varek's blows, ten four; five Focus are still at least six more
+Sparks from a full pool, ten thirteen); a levelled invested character beats a lower boss, faster
+with points, never in a burst; death stays dangerous (a level-5 stranger with no Vitality
+drops to five of Varek's blows); percentages give their full share (nothing here touches
+the pipeline; the surcharge is on mana, the guard on the boss).
+
+**Checks (power builder).** `npm test` 1329/1329 (`tests/r15_power.test.mjs` new; the boss,
+charge, budget, Unkindling, coldfire and stats-pass tests re-read where a number moved, each
+named in its commit); every browser check of the brief one at a time: smoke both ways,
+playtest 22/22, phone_check 1324/1324, controls 87/87, menu 195/195, cutscene, fight and
+murder shots, world, home_ui 38/38, death 86/86, seams 83/83, talk 102/102, party 137/137,
+blood 74/74, society 75/75, soul 164/164 (it found the taken flame's fill: fixed,
+`fillStrength`), polish 101/101, followup 128/128, r14b_story 386/386, verify_a 155/155,
+verify_b 80/80, stats_check 102/102 (its Varek fight re-read for the new target: the sword
+lands, a quarter of him or more in 90 s, never a burst; on the phones the first two cuts read
+the sheet's sword less his armour, then his guard), v12_ui 75/75, v12_saves 36/36, minds_play
+(alone), ui3_check 56/70 (its 14 failures are among Version 11's 16), and
+`scripts/power_check.mjs` 51/51 on the computer, a sideways phone at 4x CPU and an upright one.
+
+### 40.6 The aim highlight goes when the cast does (hands)
+
+The author: *"when I use a spell and I leave it, the highlight of where it would go or where
+I can aim it stays on."* Played in the browser on the Version 12 build
+(`scripts/hands_check.mjs`, run on c484794 for the bug and on the branch for the fix):
+
+- **On the computer** the faint guide of the marked weave (`weaving.hover`) stayed under the
+  mouse for 2.5 s after every cast, and all the time while a foe was within 220 px: after a
+  key, a hotbar click or the right button was let go, the bolt's band or the landing ring
+  was still drawn. It is now an opt-in, off by default (Settings > Controls > Mouse: "Aim guide
+  between casts", `aimGuideIdle`), and even then only in a fight, while the mouse or the right
+  stick aims, never while a press is down and never as an afterglow. The old "Aim guide" key
+  (`aimGuides`) is still honoured when a saved setting has it off.
+- **On every device** a hold the runtime let go before the release (a roll breaks the charge,
+  a stun or a freeze, a beam run dry, another weave taking over: `castHold` returns null, or
+  `dropHolds`) stayed in `weaving.casts`, so its preview stayed drawn while the finger or the
+  key was still down (the phone held upright showed the frost throw's landing ring after the
+  roll). Such a cast now leaves `casts` at once; letting go later casts nothing.
+- The rule: an aim preview is drawn only while a weave is pressed or held (`weaving.aims`),
+  and nothing of it outlives the release, a cancel (dragged back onto the button), a refusal
+  (mana, cooldown: nothing is drawn at all) or the runtime letting it go. Planted casting
+  (§38.6) follows it too. `tests/r15_hands.test.mjs` holds each path (keys 1-4, the hotbar
+  click, the right button and the pad trigger, a tap, a drag, a full charge, a drag back, a
+  refusal, a let-go hold, planted); `scripts/hands_check.mjs` plays them on the three screens
+  and a 4x-throttled sideways phone.
+
+### 40.9 Iron needs a pickaxe (hands)
+
+The author: *"I can like break iron without any specialized tools. Why is that?"* In Version
+12 an iron ore vein (`Rock`, `objType` `'ore'`) was mined by the use button or the attack
+button's work swing with bare hands (2 ore a vein on the phones), and a Strike or a heavy
+weave forced an iron hasp. `src/world/tools.js` is the rule:
+
+- **What needs which tool** (`TOOL_FOR`): an ore vein and an iron hasp want a pickaxe. Plain
+  rock, glow crystal and wood are as they were (the hands and the sword work them).
+- **The vein.** Without a pickaxe in the pack the prompt reads "Mine iron: needs a
+  pickaxe" (with one: "Mine iron ore (pickaxe)"; both fit the upright phone's use-button tag,
+  where the first cut, "Mine iron ore: needs a pickaxe", was cut to "…needs a pick…"); the
+  use button says "You need a pickaxe for
+  iron. Bram sells them at the smithy, and the quarrymen keep a spare in the tool chest by
+  the ore cart." The attack button still takes the vein (`Rock.needsTool`, player
+  `_findWorkTarget`): a work swing that jolts and clinks off it and says "Your blade only
+  rings off it", never a sword blow at whoever stands beside you (found in the browser: the
+  first cut of this made it a sword swing, which struck Lyra). The sword's arc and every
+  weave (Strike, heavy, beams) ring off it too (`BREAKABLE.ore = { iron: true }`): a missile
+  stops at it, nothing breaks, nothing is given.
+- **The hasp.** A locked chest without its key opens to a pickaxe at the chest (the use
+  button, then "Break the hasp", still theft if it is someone's and seen); bare hands get
+  the word only (no offer), and no blow forces it.
+- **Where a pickaxe comes from.** Bram sells it (24 coin, 3 a day, `trade.js` WARES and
+  DAILY; he buys it back) and the quarrymen keep a spare in the quarry tool chest
+  (`quarry_tools`, tile 21,24 by the ore cart, a loot chest: taking it is no theft). Bram's
+  ore errands (Ore for the Hinge, 3 ore; Hot Blood, 4 ore and a crystal) are doable the day
+  they are given: the chest is beside the veins, and Bram's progress lines say "Take a pick
+  to them. Hands won't." The quarry's 5 veins give 1-2 ore each and come back in 2 days.
+- **Who else digs.** Only the player carries tools as items; Bram, Tilly, Lyra on Bram's
+  errand and a companion sent to dig work with their own pick (`hasTool` is true for them).
+- **Saves.** Old saves load as they were: ore in the pack, a mined-out vein (its `depleted`
+  and `regrowAt`; a half-swung vein's progress was never saved), and the quarry tool chest
+  appears in them (a generated object; the vale's other 3662 objects and every entity are
+  unchanged, diffed against c484794). `tests/r15_hands.test.mjs` loads the round 14b save
+  fixture with ore and a mined vein written into it.
+
+### 40.11 Lock-on takes the training dummy (hands)
+
+The author: *"I cannot focus on a training dummy."* `game.lock` took only actors; the dummy
+is a world object. `isTargetProp` (the dummy: the one thing made to be struck that is no one)
+is now valid beside every actor: a middle click on it, G or the phone's long press on the
+sword button (the nearest in front: foes still come first), the wheel's cycle. Weaves aim at
+it from every source (`weaving.aimFor`), the attack button turns to it and swings (the arc
+lands on it, `player.attack`), and the reticle names it ("Dummy") without a health bar (it
+never breaks). Props that only break in passing (trees, barrels, rocks) are not targets: G in
+a wood would lock a tree instead of the wolf behind it. Every hittable actor kind is held to
+lock in `tests/r15_hands.test.mjs`: each creature species, a villager, the tempter, the five
+bosses in their fights (the Lake's Hum under the water and Greyjaw by day are not there to
+hit, nor to lock), the downed.
+
