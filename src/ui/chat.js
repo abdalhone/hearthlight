@@ -1244,6 +1244,12 @@ export class Chat {
       this.pushVillager(NEAR, { from: 'system', text: 'Somewhere behind the walls, someone may have heard a voice.', act: true });
       return;
     }
+    // Let the player know who heard their public words.
+    const names = heardClear.map((h) => this.targetName(h.id)).filter(Boolean);
+    if (names.length && (res.replies?.length || res.lyra === 'answer')) {
+      const whoStr = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+      this.pushVillager(NEAR, { from: 'system', text: `${whoStr} heard you.`, act: true });
+    }
     // Lyra, named or your companion: she answers once, through her own mind.
     if (res.lyra === 'answer' && g.brain?.handlePlayerMessage) {
       Promise.resolve(g.brain.handlePlayerMessage(said)).then((r) => {

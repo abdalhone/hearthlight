@@ -49,6 +49,18 @@ const REWARDS = {
     ['essence', 'dark'],
     ['twist', 'chain'],
   ],
+  hollow_stag: [
+    ['essence', 'frost'],
+    ['twist', 'pierce'],
+  ],
+  storm_echo: [
+    ['essence', 'storm'],
+    ['twist', 'homing'],
+  ],
+  iron_shepherd: [
+    ['essence', 'iron'],
+    ['twist', 'echo'],
+  ],
 };
 
 // ---------------------------------------------------------------- a real world, a light game

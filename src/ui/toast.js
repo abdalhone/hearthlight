@@ -15,7 +15,7 @@ import { placeStack } from './village_view.js';
 import { holderOf } from '../core/party.js';
 
 const ICON_FOR = { info: 'scroll', good: 'star', warn: 'heart', quest: 'scroll', lyra: 'mind', item: 'bag' };
-const LIFE = { info: 3.6, good: 3.6, warn: 5, quest: 6, lyra: 4.5, item: 2.6 };
+const LIFE = { info: 5.5, good: 5.5, warn: 7, quest: 8, lyra: 6, item: 4 };
 const MAX_VISIBLE = 4;
 const MAX_VISIBLE_SMALL = 1; // phones: one at a time, the others wait their turn
 const PLACE_EVERY = 0.1;
@@ -77,6 +77,8 @@ export class Toasts {
       document.addEventListener('pointercancel', up, true);
     }
     this.items = [];
+    /** @type {{ text: string, kind: string, title: string|null, t: number }[]} */
+    this.history = [];
     this.placeT = 0;
     this.placed = false; // inline position in use (else the stylesheet places the stack)
     this.lastY = null;
@@ -147,6 +149,9 @@ export class Toasts {
     const t = { el, textEl, titleEl, text: msg, kind, key, age: 0, life: LIFE[kind] ?? 3.6, leaving: false, inPanel: this.answersPanel() || (kind === 'lyra' && this.ui.top?.()?.id === 'mind') };
     this.items.push(t);
     this.el.appendChild(el);
+    // Keep a log of every notice for the notification history panel.
+    this.history.push({ text: msg, kind, title: title || null, t: Date.now() });
+    if (this.history.length > 200) this.history.splice(0, this.history.length - 200);
     this.placeT = 0; // place the grown stack on the next step
     // Too many waiting: the oldest go (a phone keeps a short queue, not a flood).
     const cap = this.maxVisible() === MAX_VISIBLE_SMALL ? 4 : MAX_VISIBLE;

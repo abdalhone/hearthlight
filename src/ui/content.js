@@ -79,6 +79,7 @@ export const MENU_ICONS = Object.freeze({
   howTo: 'hand',
   spellbook: 'spellbook',
   missions: 'scroll',
+  notices: 'scroll',
   lyra: 'mind',
   people: 'mind',
   character: 'shield',

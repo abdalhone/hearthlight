@@ -161,8 +161,9 @@ export function buildSayTask(b) {
   if (b.request) L.push(b.request);
   if (b.acts) L.push(clip(b.acts, 260));
   if (b.asked) L.push(`You had just asked them ${b.asked === 'their name' ? 'their name' : 'a question'}; this may be their answer.`);
-  L.push(`They say to you now: "${clip(b.text, 300)}"`);
-  L.push('Answer as yourself, in one to three short spoken sentences.');
+  if (b.aloud) L.push(`They say this ALOUD, publicly in front of ${clip(b.aloud, 160)}: "${clip(b.text, 300)}"`);
+  else L.push(`They say to you now: "${clip(b.text, 300)}"`);
+  L.push(b.aloud ? 'Answer aloud in front of everyone nearby, in one to three short spoken sentences.' : 'Answer as yourself, in one to three short spoken sentences.');
   L.push(SAY_FORMAT);
   return L.join('\n');
 }
@@ -302,13 +303,15 @@ export const ALOUD_SCHEMA = {
   additionalProperties: false,
 };
 
-// b: { text, shout, place, time, weather, playerName, people: [{ id, profile, opinionLabel,
-//      opinion, standing, knownName }] }  — each brief cut down to about 600 characters.
+// b: { text, shout, place, time, weather, playerName, others, namedReply,
+//      people: [{ id, profile, opinionLabel, opinion, standing, knownName }] }
 export function buildAloudTask(b) {
   const L = [];
-  L.push(`The stranger (the player) has just said aloud, for everyone near to hear${b.shout ? ', SHOUTING' : ''}: "${clip(b.text, 300)}"`);
+  L.push(`The stranger (the player) spoke OUT LOUD in public${b.shout ? ', SHOUTING' : ''}, addressing everyone standing nearby: "${clip(b.text, 300)}"`);
   L.push(`Where and when: ${b.place || 'Hearthvale'}, ${b.time || ''}${b.weather ? `, ${b.weather}` : ''}.`);
-  L.push('These people heard every word. Each decides for themselves whether to answer: some answer, some say nothing (say "" with an action, or leave them out). Each answers in their own voice, one or two short spoken sentences, as their opinion and feelings say. They may answer each other too. No narration.');
+  if (b.others?.length) L.push(`Everyone within earshot who heard this together: ${b.others.join(', ')}.`);
+  if (b.namedReply?.text) L.push(`${b.namedReply.name} just answered aloud in front of everyone: "${clip(b.namedReply.text, 180)}"`);
+  L.push('All of these people know the stranger spoke publicly so everyone nearby heard every word. Each person here also hears what every other person says in response, and may react or answer each other as well as the stranger. Each decides whether to answer (say "" with an action, or leave them out) in 1-2 short spoken sentences. No narration.');
   for (const p of (b.people || []).slice(0, 4)) {
     const bits = [`[${p.id}] ${personLine(p.id, p.profile).slice(0, 260)}`];
     const s = voiceSamples(p.id, 2);

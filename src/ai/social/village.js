@@ -1331,6 +1331,7 @@ export class Village {
       if (join && !ask) brief.request = this.joinBrief(e, join);
       if (owed && !ask) brief.owed = owed.text;
       if (actsOut?.brief) brief.acts = actsOut.brief;
+      if (opts.aloud) brief.aloud = opts.aloud;
       const r = await this.askClaude(provider, e.profile?.mind?.rules || VILLAGER_RULES, buildSayTask(brief), SAY_SCHEMA, 'say');
       const c = coerceSay(r);
       if (c) {
@@ -1468,10 +1469,14 @@ export class Village {
     };
     const pool = villagersHeard.filter((e) => e.state !== 'sleep' && !named.includes(e)).sort((a, b) => feeling(b) - feeling(a) || dist(a, P) - dist(b, P));
     const responders = [...named.slice(0, 1), ...pool].slice(0, ALOUD_RESPONDERS);
+    const hearerNames = clear.map((e) => (e === L ? g.settings?.companionName || 'Lyra' : this.name(e.id).replace(/^(Captain|Sister|Reeve)\s+/, '').split(' ')[0])).filter(Boolean);
+    let namedReply = null;
     // The named one: a full answer, as if spoken to.
     if (named.length === 1) {
-      const r = await this.playerSays(named[0], said, opts);
-      out.replies.push(this.aloudRow(named[0], r));
+      const r = await this.playerSays(named[0], said, { ...opts, aloud: hearerNames.join(', ') || 'everyone nearby' });
+      const row = this.aloudRow(named[0], r);
+      out.replies.push(row);
+      if (row.lines?.length) namedReply = { name: row.name, text: row.lines.join(' ') };
     }
     const rest = responders.filter((e) => !(named.length === 1 && named[0] === e));
     if (rest.length) {
@@ -1488,7 +1493,7 @@ export class Village {
           const b = this.sayBrief(e, said, { lines: [], intent: 'aloud' });
           return { id: e.id, profile: e.profile, opinion: st.opinion, opinionLabel: st.label.toLowerCase(), standing: b.standing, knownName: knownName(this, e.id) };
         });
-        const raw = await this.askClaude(provider, VILLAGER_RULES, buildAloudTask({ text: said, shout, place: loc?.name || '', time: g.clock?.timeString?.() || '', weather: g.clock?.weather?.type || '', people: people2 }), ALOUD_SCHEMA, 'aloud');
+        const raw = await this.askClaude(provider, VILLAGER_RULES, buildAloudTask({ text: said, shout, place: loc?.name || '', time: g.clock?.timeString?.() || '', weather: g.clock?.weather?.type || '', others: hearerNames, namedReply, people: people2 }), ALOUD_SCHEMA, 'aloud');
         batch = raw ? coerceAloud(raw, rest.map((e) => e.id)) : null;
       }
       for (const e of rest) {
@@ -1518,6 +1523,18 @@ export class Village {
         if (a) safe(() => this.doAction(e, a));
         if (!lines.length && !a) continue; // heard it, and let it pass: no row for each of them
         out.replies.push({ id: e.id, name, lines, action: a, narration: a ? actionText(e.id, name, a, { silent: !lines.length }) : null, silent: !lines.length, source });
+      }
+    }
+    // Everyone nearby hears what the others said aloud in response too.
+    for (const r of out.replies) {
+      if (!r.lines?.length) continue;
+      const spoken = r.lines.join(' ');
+      for (const e of villagersHeard) {
+        if (e.id === r.id) continue;
+        safe(() => addNote(this, e.id, `${r.name} said aloud to everyone nearby: "${spoken.slice(0, 70)}"`, 1));
+      }
+      if (L && clear.includes(L)) {
+        safe(() => L.mind?.remember?.(`${r.name} said aloud: "${spoken}"`, { importance: 2, about: [r.id], tags: ['aloud', 'overheard'], type: 'overheard' }));
       }
     }
     return out;

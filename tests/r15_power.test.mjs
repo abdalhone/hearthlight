@@ -93,8 +93,8 @@ test('each boss names the level it is meant for, and is far tougher than Version
   const v12 = { varek: 520, greyjaw: 600, mother_of_slimes: 560, lakes_hum: 440, bone_warden: 560 };
   for (const id of BOSS_IDS) {
     const d = BOSSES[id];
-    assert.ok(d.level >= 4 && d.level <= 9, `${id} level ${d.level}`);
-    assert.ok(d.hp >= 3.5 * v12[id], `${id} health ${d.hp}`);
+    assert.ok(d.level >= 4 && d.level <= 12, `${id} level ${d.level}`);
+    assert.ok(d.hp >= (v12[id] ? 3.5 * v12[id] : 2000), `${id} health ${d.hp}`);
     assert.ok(d.def >= 3, `${id} armour ${d.def}`);
     assert.ok(d.resist && Object.keys(d.resist).length >= 2, `${id} resists`);
   }

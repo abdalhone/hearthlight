@@ -70,6 +70,38 @@ export const BOSS_SCRIPTS = {
       { say: 'lyra', text: "Its shield won't take a plain cut. Hit it with something heavy, or with light.", when: 'lyra_near' },
     ],
   },
+
+  boss_stag: {
+    title: 'The Hollow Stag',
+    steps: [
+      { bed: 'wind', level: 0.9 },
+      { camera: { to: 'hollow_stag', ms: 1000 } },
+      { narrate: 'Frost blooms across the meadow grass. Between the white oaks, a stag with ice-rimmed antlers turns its head.', cues: [{ word: 'Frost', sfx: 'braam', volume: 0.6 }, { word: 'turns', sfx: 'howls' }] },
+      { say: 'lyra', text: "A hollow-wind beast. Keep moving when it lowers its horns, and don't stand in the rime.", mood: 'worried', when: 'lyra_near' },
+    ],
+  },
+
+  boss_storm: {
+    title: 'The Thundercrown',
+    steps: [
+      { bed: 'wind', level: 0.8 },
+      { camera: { to: 'storm_echo', ms: 1000 } },
+      { narrate: 'Above the mossy stones, a brass bell hangs in mid-air, ringed by humming slate and snapping sparks.', cues: [{ word: 'bell', sfx: 'braam', volume: 0.7 }] },
+      { say: 'lyra', text: 'A Lanternwright storm-bell! It still holds a piece of the old Song — and it thinks we are trespassers.', mood: 'surprised', when: 'lyra_near' },
+      { say: 'lyra', text: 'Watch the ground under your feet when it rings.', when: 'lyra_near' },
+    ],
+  },
+
+  boss_shepherd: {
+    title: 'The Iron Shepherd',
+    steps: [
+      { bed: 'wind', level: 0.6 },
+      { camera: { to: 'iron_shepherd', ms: 1000 } },
+      { narrate: 'Beside a broken waystone, an iron figure wakes with a sound like a forge-hammer striking cold anvil.', cues: [{ word: 'wakes', sfx: 'braam', shake: 3 }] },
+      { say: 'lyra', text: "An old road-warden from King Aldwin's day, or older. Its core is cracked — it doesn't know the war is over.", mood: 'worried', when: 'lyra_near' },
+      { say: 'lyra', text: 'Light cuts will glance off its iron ward. Break it with magic or heavy blows.', when: 'lyra_near' },
+    ],
+  },
 };
 
 // Number the spoken lines the way scripts.js does: '<script>.<nn>'.
@@ -90,6 +122,9 @@ export const BOSS_INTRO = {
   mother_of_slimes: 'boss_mother',
   lakes_hum: 'boss_lake',
   bone_warden: 'boss_warden',
+  hollow_stag: 'boss_stag',
+  storm_echo: 'boss_storm',
+  iron_shepherd: 'boss_shepherd',
 };
 
 // Lyra in the world around a fight (bubbles, in her voice).
@@ -100,6 +135,9 @@ export const LYRA_BOSS_LINES = {
     mother_of_slimes: "I'll take the little ones!",
     lakes_hum: 'Stay off the edges!',
     bone_warden: "Fine. Together, then. Don't let it get behind you.",
+    hollow_stag: 'Keep moving! Watch those antlers!',
+    storm_echo: "Don't bunch up — the lightning marks the grass!",
+    iron_shepherd: 'With you. Watch the halberd sweep!',
   },
   decline: {
     varek: "Not him. Not today. I'll hold the gate behind you.",
@@ -107,6 +145,9 @@ export const LYRA_BOSS_LINES = {
     mother_of_slimes: "No. Slimes I can do. That, I can't. I'll be right here.",
     lakes_hum: "I'm not going out on that water. I'll watch from the boards.",
     bone_warden: "No. Not down here, not that. I'll hold the stair. Come back up.",
+    hollow_stag: "That cold goes straight to the bone. I'll keep watch from the trees.",
+    storm_echo: "Too much lightning for my staff. I'll wait clear of the stones.",
+    iron_shepherd: "That iron hits harder than I can mend. I'll hold the road behind you.",
   },
   win: {
     varek: "Let him go. We're not killers. ...The fire, though. Look at the fire.",
@@ -114,6 +155,9 @@ export const LYRA_BOSS_LINES = {
     mother_of_slimes: "I'm going to smell like quarry for a week.",
     lakes_hum: "It's quiet. Corran will hate this. Or love it.",
     bone_warden: "It's only bones now. Whatever that lantern was, don't trust it.",
+    hollow_stag: "The meadow's warm again. That frost shouldn't have been here in summer.",
+    storm_echo: "It's quiet. Even broken, the Lanternwrights' work hums.",
+    iron_shepherd: "Rest easy, old warden. The road's still here.",
   },
   lost: {
     any: "We'll go back when you can stand. It'll still be there.",

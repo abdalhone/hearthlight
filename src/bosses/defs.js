@@ -22,7 +22,7 @@
 //   accent       the color of the health bar and the reveal glow
 //   arena        fallback arena in tiles when worldgen gives none: { home: [tx, ty], center: [tx, ty], r }
 
-export const BOSS_IDS = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden'];
+export const BOSS_IDS = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'];
 
 export const BOSSES = {
   varek: {
@@ -173,6 +173,88 @@ export const BOSSES = {
     accent: '#7fb2ff',
     arena: { home: [10, 105], center: [10, 106], r: 7 },
   },
+  hollow_stag: {
+    id: 'hollow_stag',
+    level: 8,
+    entityId: 'hollow_stag',
+    species: 'hollow_stag',
+    name: 'The Hollow Stag',
+    title: 'What the Hollow Wind left in the meadow',
+    faction: 'monster',
+    kind: 'animal',
+    hp: 3400,
+    atk: 19,
+    def: 5,
+    resist: { frost: 0.25, wind: 0.5, fire: 1.35 },
+    speed: 62,
+    radius: 10,
+    mass: 4,
+    xp: 165,
+    phases: [0.5],
+    rewards: [
+      ['essence', 'frost'],
+      ['twist', 'pierce'],
+    ],
+    intro: 'boss_stag',
+    lyraDread: 0.15,
+    accent: '#9fe3ff',
+    arena: { home: [106, 105], center: [106, 105], r: 8 },
+  },
+  storm_echo: {
+    id: 'storm_echo',
+    level: 10,
+    entityId: 'storm_echo',
+    species: 'storm_echo',
+    name: 'The Thundercrown',
+    title: 'A Lanternwright storm-bell still ringing',
+    faction: 'monster',
+    kind: 'monster',
+    hp: 3800,
+    atk: 21,
+    def: 6,
+    resist: { storm: 0.25, wind: 0.6, earth: 1.3 },
+    speed: 56,
+    radius: 10,
+    mass: 5,
+    xp: 190,
+    phases: [0.5],
+    rewards: [
+      ['essence', 'storm'],
+      ['twist', 'homing'],
+    ],
+    intro: 'boss_storm',
+    flying: true,
+    lyraDread: 0.2,
+    accent: '#ffe45c',
+    arena: { home: [38, 12], center: [38, 12], r: 8 },
+  },
+  iron_shepherd: {
+    id: 'iron_shepherd',
+    level: 11,
+    entityId: 'iron_shepherd',
+    species: 'iron_shepherd',
+    name: 'The Iron Shepherd',
+    title: 'Warden of the broken waystone',
+    faction: 'monster',
+    kind: 'monster',
+    hp: 4400,
+    atk: 23,
+    def: 10,
+    resist: { iron: 0.3, earth: 0.5, storm: 1.3 },
+    speed: 34,
+    radius: 11,
+    mass: 7,
+    xp: 220,
+    phases: [0.5],
+    rewards: [
+      ['essence', 'iron'],
+      ['twist', 'echo'],
+    ],
+    intro: 'boss_shepherd',
+    lyraDread: 0.25,
+    accent: '#b8c8dc',
+    arena: { home: [142, 98], center: [142, 98], r: 8 },
+  },
 };
 
 // What each shard teaches, in the reveal ("You can weave fire").
@@ -183,6 +265,9 @@ export const GLYPH_TEXT = {
     poison: 'What the rain-pools grew.',
     water: 'Still water, given a voice.',
     dark: 'Gravelight. Every Moot forbids it.',
+    frost: 'The winter carried by the Hollow Wind.',
+    storm: 'Lightning kept in a Lanternwright bell.',
+    iron: 'Forged to hold the King\'s Road.',
   },
   twist: {
     volley: 'Three in quick succession.',
@@ -190,6 +275,9 @@ export const GLYPH_TEXT = {
     split: 'Hit hard, and it divides.',
     bounce: 'It skips like a stone on the lake.',
     chain: 'It leaps from foe to foe.',
+    pierce: 'Like frost-antlers, it passes straight through.',
+    homing: 'It bends toward whatever draws breath.',
+    echo: 'Strike once, and the working strikes again.',
   },
 };
 
@@ -201,6 +289,9 @@ export const GLYPH_PALETTE = {
   poison: { core: '#e8ff9a', glow: '#9ee05a', spark: '#f6ffd0', deep: '#4a2a5e' },
   water: { core: '#d8f4ff', glow: '#4fb6f0', spark: '#ffffff', deep: '#1d3a63' },
   dark: { core: '#c8b8ff', glow: '#6a4cc8', spark: '#e8e0ff', deep: '#1c1547' },
+  frost: { core: '#ffffff', glow: '#9fe3ff', spark: '#dff6ff', deep: '#4f86c6' },
+  storm: { core: '#ffffff', glow: '#ffe45c', spark: '#fff7b0', deep: '#6a5cff' },
+  iron: { core: '#e6ecf2', glow: '#9ab0c8', spark: '#ffffff', deep: '#3f4c5e' },
   twist: { core: '#fff4c0', glow: '#e4b83d', spark: '#ffffff', deep: '#7d5a1c' },
 };
 

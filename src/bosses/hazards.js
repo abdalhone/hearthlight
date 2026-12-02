@@ -13,6 +13,9 @@ const PAL = {
   water: { core: '#e8faff', mid: '#6fc8ff', deep: '#1d3a63', light: '#7fd2ff' },
   grave: { core: '#e0f0ff', mid: '#7fb2ff', deep: '#1c2a5a', light: '#8ab8ff' },
   stone: { core: '#d6ad7c', mid: '#9a7049', deep: '#3b2a24', light: '#ffd9a0' },
+  frost: { core: '#ffffff', mid: '#9fe3ff', deep: '#3d6da8', light: '#bfeaff' },
+  storm: { core: '#ffffff', mid: '#ffe45c', deep: '#5a4cd8', light: '#fff288' },
+  iron: { core: '#e6ecf2', mid: '#9ab0c8', deep: '#384454', light: '#c8d6e8' },
 };
 
 let seq = 1;

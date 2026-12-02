@@ -18,7 +18,7 @@ import { TouchControls } from './touch.js';
 import { VillageUI } from './village_ui.js';
 import { VillageLifePanel } from './village_life_view.js';
 import { WorldMap } from './world_map.js';
-import { buildPause, buildSign, buildDiary, Fader, Vignette } from './overlays.js';
+import { buildPause, buildSign, buildDiary, buildNotices, Fader, Vignette } from './overlays.js';
 import { makeConfirm } from './modal.js';
 import { COMMANDS, JOBS, REJOIN, pickAck } from './content.js';
 import { itemIconUrl } from './art.js';
@@ -240,6 +240,15 @@ export class UI {
             e.preventDefault();
             e.stopPropagation();
             this.openVillageLife();
+          }
+        }
+        // H: Recent notices & alerts history.
+        if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
+          const top = this.top();
+          if (!top || top.id === 'notices') {
+            e.preventDefault();
+            e.stopPropagation();
+            this.openNotices();
           }
         }
       },
@@ -921,6 +930,19 @@ export class UI {
     if (this.stack.some((p) => p.id === 'pause')) return;
     this.chat.close();
     this.openModal(buildPause(this));
+  }
+
+  /**
+   * Toggle the notification history panel.
+   */
+  openNotices() {
+    if (!this.inited || this.game.state !== 'playing') return;
+    const prev = this.stack.find((p) => p.id === 'notices');
+    if (prev) {
+      this.closeModal(prev);
+      return;
+    }
+    this.openModal(buildNotices(this));
   }
 
   showSign(title, text) {

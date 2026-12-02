@@ -225,12 +225,13 @@ export class Hud {
     // ui.talkToNearest when it exists), else the chat as it was.
     const chatBtn = button('', { icon: 'talk', cls: 'btn-icon hud-btn hud-chat hud-talk', title: 'Talk (T)', onClick: () => this.talk() });
     chatBtn.append(this.chatBadge);
+    const noticesBtn = button('', { icon: 'scroll', cls: 'btn-icon hud-btn hud-notices', title: 'Notices (H)', onClick: () => this.ui.openNotices?.() });
     // Something new for the Spellbook shows as a dot on the menu button (and on the
     // menu's Spellbook entry) until the book is opened.
     this.bookDot = h('span', { class: 'badge badge-dot', hidden: true });
     this.menuBtn = h('button', { type: 'button', class: 'btn btn-icon hud-btn hud-menu', title: 'Menu (Esc)', 'aria-label': 'Menu' }, icon('menu'), h('span', { class: 'hud-btn-label', text: 'Menu' }), this.bookDot);
     this.menuBtn.addEventListener('click', () => this.ui.openPause());
-    const corner = h('div', { class: 'hud-buttons' }, chatBtn, this.menuBtn);
+    const corner = h('div', { class: 'hud-buttons' }, noticesBtn, chatBtn, this.menuBtn);
 
     // Quest line
     this.questText = h('span', { class: 'quest-text' });

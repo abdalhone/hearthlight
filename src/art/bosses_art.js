@@ -107,6 +107,58 @@ export const BOSS_ART = {
       defeat: A(4, 3, false),
     },
   },
+  hollow_stag: {
+    w: 64,
+    h: 56,
+    ox: 32,
+    oy: 52,
+    variants: [null],
+    anims: {
+      idle: A(4, 3),
+      move: A(6, 10),
+      telegraph: A(2, 6),
+      attack: A(3, 10, false),
+      charge: A(2, 10),
+      raise: A(2, 5),
+      slam: A(2, 8, false),
+      hurt: A(1, 1, false),
+      defeat: A(4, 3, false),
+    },
+  },
+  storm_echo: {
+    w: 52,
+    h: 60,
+    ox: 26,
+    oy: 56,
+    noFlip: true,
+    variants: [null],
+    anims: {
+      idle: A(4, 4),
+      move: A(4, 6),
+      telegraph: A(2, 7),
+      attack: A(3, 10, false),
+      hurt: A(1, 1, false),
+      defeat: A(4, 2.5, false),
+    },
+  },
+  iron_shepherd: {
+    w: 56,
+    h: 64,
+    ox: 28,
+    oy: 60,
+    variants: [null],
+    anims: {
+      idle: A(4, 2.5),
+      move: A(6, 7),
+      telegraph: A(2, 5),
+      attack: A(3, 11, false),
+      charge: A(2, 9),
+      raise: A(2, 5),
+      slam: A(2, 8, false),
+      hurt: A(1, 1, false),
+      defeat: A(4, 3, false),
+    },
+  },
 };
 
 // ---------------------------------------------------------------- shared tools
@@ -1335,6 +1387,142 @@ function paintWarden(anim, f) {
   return raw;
 }
 
+// ---------------------------------------------------------------- The Hollow Stag
+
+const STAG_HIDE = ['#9aa8b8', '#d4e2ef', '#f4f9ff'];
+const STAG_ANTLER = ['#3b5c7a', '#7ab8e6', '#d8f4ff'];
+const STAG_HOOF = ['#1d2838', '#33465e', '#4d6582'];
+
+function paintStag(anim, f) {
+  const raw = new Sprite(64, 56);
+  const sp = shifted(raw, 0, 0);
+  const G = 52;
+  const defeat = anim === 'defeat';
+  const drop = defeat ? 11 + Math.min(3, f) : 0;
+  const bob = anim === 'idle' ? Math.sin(f * Math.PI * 0.5) * 1.1 : anim === 'move' || anim === 'charge' ? -Math.abs(Math.sin(f * Math.PI * 0.5)) * 2.2 : 0;
+  const rear = anim === 'raise' ? -5 : anim === 'slam' ? 2 : 0;
+  const lean = anim === 'charge' || anim === 'telegraph' ? 4 : 0;
+  const bx = 30 + lean * 0.4;
+  const by = G - 18 + bob + drop + rear * 0.4;
+
+  // Four slender legs
+  const stride = anim === 'move' || anim === 'charge' ? Math.sin(f * Math.PI * 0.5) * 5 : 0;
+  if (!defeat) {
+    sp.begin({ band: 1 });
+    for (const [lx, s] of [[bx - 9, 1], [bx - 6, -1], [bx + 7, -1], [bx + 10, 1]]) {
+      const fx = lx + stride * s;
+      taper(sp, lx, by + 2, fx, G - 1, 2.8, 1.5, STAG_HIDE);
+      disc(sp, fx, G - 1, 1.6, 1.2, STAG_HOOF, 1);
+    }
+  }
+  // Body & chest
+  sp.begin({ band: 2 });
+  disc(sp, bx, by, 13, 7, STAG_HIDE);
+  disc(sp, bx + 9, by - 3 + rear * 0.5, 7, 6.5, STAG_HIDE);
+  // Neck & head
+  const hx = bx + 15 + lean * 0.5;
+  const hy = by - 13 + rear;
+  taper(sp, bx + 9, by - 4, hx - 2, hy + 3, 5.5, 3.6, STAG_HIDE);
+  disc(sp, hx, hy, 5.2, 4, STAG_HIDE);
+  disc(sp, hx + 4, hy + 1, 2.8, 2.2, STAG_HIDE);
+  // Frost-rimed antlers
+  sp.begin({ band: 1, alpha: 0.95 });
+  taper(sp, hx - 1, hy - 3, hx - 6, hy - 14, 2.2, 1.2, STAG_ANTLER);
+  taper(sp, hx - 3, hy - 8, hx - 11, hy - 13, 1.6, 0.9, STAG_ANTLER);
+  taper(sp, hx + 1, hy - 3, hx + 3, hy - 15, 2.2, 1.2, STAG_ANTLER);
+  taper(sp, hx + 2, hy - 9, hx + 9, hy - 14, 1.6, 0.9, STAG_ANTLER);
+  // Cold glowing eye
+  sp.begin({ flat: true, noOutline: true, shadow: 'none' });
+  sp.dot(hx + 2, hy - 1, '#9fe3ff', 1);
+  return raw;
+}
+
+// ---------------------------------------------------------------- The Thundercrown
+
+const STORM_BRASS = ['#5e4518', '#b0862c', '#f2cf66'];
+const STORM_STONE = ['#2c3048', '#4d5478', '#7580a8'];
+
+function paintStorm(anim, f) {
+  const raw = new Sprite(52, 60);
+  const sp = shifted(raw, 0, 0);
+  const G = 56;
+  const defeat = anim === 'defeat';
+  const hover = defeat ? Math.max(4, 22 - f * 5) : 20 + Math.sin(f * Math.PI * 0.5) * 2.5;
+  const cx = 26;
+  const cy = G - hover;
+
+  // Shadow on the ground
+  sp.begin({ flat: true, noOutline: true, shadow: 'none', alpha: 0.35 });
+  disc(sp, cx, G - 2, 11, 3.5, '#18142a', 1);
+
+  // Outer rotating stone ring
+  sp.begin({ band: 2 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + f * 0.4;
+    const rx = cx + Math.cos(a) * 14;
+    const ry = cy + Math.sin(a) * 9;
+    disc(sp, rx, ry, 3.2, 3.2, STORM_STONE);
+  }
+  // Central brass storm-bell
+  sp.begin({ band: 2 });
+  disc(sp, cx, cy - 3, 7, 9, STORM_BRASS);
+  disc(sp, cx, cy + 4, 9, 4, STORM_BRASS);
+  // Crackling storm core
+  sp.begin({ flat: true, noOutline: true, shadow: 'none' });
+  const glow = anim === 'telegraph' || anim === 'attack' ? 1 : 0.85;
+  disc(sp, cx, cy + 1, 3.5, 3.5, '#ffe45c', glow);
+  sp.dot(cx, cy + 1, '#ffffff', 1);
+  if (anim === 'telegraph' || anim === 'attack') {
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + f;
+      sp.dot(cx + Math.cos(a) * 11, cy + Math.sin(a) * 7, '#fff7b0', 0.9);
+    }
+  }
+  return raw;
+}
+
+// ---------------------------------------------------------------- The Iron Shepherd
+
+const SHEP_IRON = ['#2e3846', '#5c6e82', '#9ab0c8'];
+const SHEP_CORE = ['#4a78a8', '#8cd0ff', '#ffffff'];
+
+function paintShepherd(anim, f) {
+  const raw = new Sprite(56, 64);
+  const sp = shifted(raw, 0, 0);
+  const G = 60;
+  const defeat = anim === 'defeat';
+  const drop = defeat ? 12 + Math.min(3, f) : 0;
+  const bob = anim === 'idle' ? Math.sin(f * Math.PI * 0.5) * 0.8 : anim === 'move' ? Math.abs(Math.sin(f * Math.PI * 0.5)) * 1.8 : 0;
+  const cx = 28;
+  const cy = G - 24 + bob + drop;
+
+  // Heavy legs
+  const stride = anim === 'move' || anim === 'charge' ? Math.sin(f * Math.PI * 0.5) * 4 : 0;
+  if (!defeat) {
+    sp.begin({ band: 1 });
+    taper(sp, cx - 6, cy + 8, cx - 7 + stride, G - 1, 4.5, 3.5, SHEP_IRON);
+    taper(sp, cx + 6, cy + 8, cx + 7 - stride, G - 1, 4.5, 3.5, SHEP_IRON);
+  }
+  // Armored torso & pauldrons
+  sp.begin({ band: 2 });
+  disc(sp, cx, cy, 12, 12, SHEP_IRON);
+  disc(sp, cx - 11, cy - 6, 5.5, 5, SHEP_IRON);
+  disc(sp, cx + 11, cy - 6, 5.5, 5, SHEP_IRON);
+  // Head helm
+  disc(sp, cx, cy - 15, 5.5, 5.5, SHEP_IRON);
+  // Glowing lantern-chest core & visor
+  sp.begin({ flat: true, noOutline: true, shadow: 'none' });
+  disc(sp, cx, cy - 2, 3, 3, '#8cd0ff', 0.9);
+  sp.dot(cx, cy - 2, '#ffffff', 1);
+  sp.dot(cx + 2, cy - 15, '#8cd0ff', 1);
+  // Heavy iron halberd
+  const swing = anim === 'attack' ? 10 : anim === 'raise' ? -10 : 0;
+  sp.begin({ band: 1 });
+  taper(sp, cx + 13, cy + 10, cx + 15 + swing * 0.5, cy - 20 + Math.abs(swing) * 0.4, 2, 2, SHEP_IRON);
+  disc(sp, cx + 17 + swing * 0.5, cy - 17 + Math.abs(swing) * 0.4, 4, 6, SHEP_CORE);
+  return raw;
+}
+
 // ---------------------------------------------------------------- registry
 
 const PAINTERS = {
@@ -1343,6 +1531,9 @@ const PAINTERS = {
   mother_of_slimes: paintMother,
   lakes_hum: paintHum,
   bone_warden: paintWarden,
+  hollow_stag: paintStag,
+  storm_echo: paintStorm,
+  iron_shepherd: paintShepherd,
 };
 
 export function paintBossFrame(id, anim, frame, variant = null) {

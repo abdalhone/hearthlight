@@ -169,6 +169,10 @@ export const STORY = {
     { id: 'elda_lantern', title: "The lantern in the Kettle's top window", text: "The lantern Elda lights in the Ember Kettle's top window every night is for Tam, her husband, whose letters stopped coming from the sea. She told Lyra one Longwatch.", tags: ['elda', 'tam', 'ember_kettle'], aliases: ['the top-window lantern'], knownBy: ['elda', 'lyra', 'aveline'], secret: true },
     { id: 'brightborn_whispers', title: 'Is Lyra brightborn?', text: "Hearthvale has whispered for twenty-four years that she is brightborn: born half a year after the Brightfall, hair grown in blue, light that burns violet. Lyra knows people whisper it. Lyra has decided not to care.", tags: ['lyra', 'brightborn', 'brightfall', 'rumor'], aliases: ['brightborn', 'drift-touched', 'are you brightborn', 'changeling'], knownBy: ALL, secret: false },
     { id: 'waystone_night', title: 'The waystone that burned one night', text: "Last spring Lyra made the dead waystone a mile down the road toward Saltmere burn for one night, with a coal from the Kettle hearth, a Stillring drawn around the lamp niche and three words of Lanternwright script. It went out at dawn.", tags: ['waystone', 'lyra', 'kings_road', 'dream'], aliases: ['the dead waystone', 'the waystone toward Saltmere'], knownBy: ['lyra'], secret: false },
+    { id: 'hollow_stag_lore', title: 'The white stag in the meadow', text: 'In the east of South Meadow, a white stag with ice-rimed antlers has been seen where the Hollow Wind lingers. Old folk say it carries a winter that never melted.', tags: ['drift', 'hollow_wind', 'south_meadow'], aliases: ['Hollow Stag', 'white stag'], knownBy: ALL, secret: false },
+    { id: 'storm_bells', title: 'The Lanternwright storm-bells', text: 'Before the Unlighting, the Lanternwrights hung brass storm-bells in stone circles to catch stray thunder and turn it into song. One still rings in deep Whisperwood.', tags: ['lanternwrights', 'magic', 'whisperwood'], aliases: ['storm-bell', 'Thundercrown'], knownBy: ['lyra', 'aveline', 'hess'], secret: false },
+    { id: 'iron_shepherds', title: 'The Iron Shepherds', text: "King Aldwin's road-wardens walked beside tall iron sentinels forged to guard the King's Road. Most rusted in the Guttering, though one still stands watch in the southeast.", tags: ['history', 'kings_road', 'lanternwrights'], aliases: ['Iron Shepherd', 'road-warden'], knownBy: ['hobb', 'bram', 'rowan', 'lyra'], secret: false },
+    { id: 'soul_harvest_lore', title: 'The Unkindling', text: 'A forbidden working whispered of in Hearthvale: drawing the living spark out of breath and bone. The Chapel forbids it, and anyone who witnesses it carries the chill.', tags: ['magic', 'law', 'chapel'], aliases: ['Unkindling', 'harvest', 'soul-rip'], knownBy: ['aveline', 'lyra'], secret: true },
   ],
 
   timeline: [
@@ -564,6 +568,18 @@ export const STORY = {
       knownBy: [],
     },
     {
+      id: 'old_wardens',
+      question: 'Why are the old Lanternwright workings waking now?',
+      clues: [
+        { text: 'Hess saw sparks dancing above an overgrown stone ring in northwest Whisperwood, as if a storm-bell were ringing without wind.', foundAt: 'hess' },
+        { text: 'Bram says the iron of the old road-wardens was forgesung to outlast kings, and something in the southeast has begun walking again.', foundAt: 'bram' },
+        { text: 'Even in early autumn, rime-frost coats the grass in the eastern corner of South Meadow where the Hollow Stag beds down.', foundAt: 'south_meadow' },
+      ],
+      truth:
+        'When the stranger stepped out of the Crown Ring and Maren took a place in the Song, the tremor ran down every old Lanternwright anchor in the valley. The Thundercrown in Whisperwood and the Iron Shepherd on the southeast road woke to old commands—guarding a Song that no longer knows them—while the Hollow Wind pooled into the white stag of South Meadow.',
+      knownBy: [],
+    },
+    {
       id: 'is_lyra_brightborn',
       question: 'Is Lyra brightborn?',
       clues: [
@@ -704,7 +720,7 @@ export const BOOK_CHAPTERS = [
     blurb: 'From the Brightfall winter to the stranger on the mountain.',
     entries: [
       ...keys('timeline', ['hobb_takes_road', 'forge_lit', 'hobb_home', 'border_wars', 'aveline_comes', 'brightfall_winter', 'lyra_born', 'elda_comes', 'hollow_wind_winter', 'greywinter', 'maren_comes', 'night_of_lamps', 'new_reeve', 'jory_returns', 'maudie_goes', 'hanna_dies', 'the_cut', 'rosalind_dies', 'three_years_ago', 'ferry', 'bandits_come', 'the_ambush', 'maren_goes_in', 'stranger_found', 'long_sleep', 'stranger_wakes', 'wolves_on_road', 'now']),
-      ...keys('world', ['maren_preparations', 'other_end', 'the_stranger', 'stranger_whispers', 'varek_band', 'stolen_key', 'ruins_fine', 'the_stone_question']),
+      ...keys('world', ['maren_preparations', 'other_end', 'the_stranger', 'stranger_whispers', 'varek_band', 'stolen_key', 'ruins_fine', 'the_stone_question', 'hollow_stag_lore', 'storm_bells', 'iron_shepherds', 'soul_harvest_lore']),
     ],
   },
   {
