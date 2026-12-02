@@ -198,13 +198,6 @@ const SHAPE = {
     S.tone(t, { type: 'sine', freq: 392 * p, to: 523.25 * p, dur: 0.42, a: 0.09, gain: 0.08, out: S.wet });
     S.tone(t + 0.08, { type: 'sine', freq: 784 * p, dur: 0.38, a: 0.05, gain: 0.045, out: S.wet });
   },
-  // A soul-harvesting void: deep sub-bass vacuum, inward-sweeping breathy suction, and an eerie dissonant groan.
-  harvest(S, t, p) {
-    S.tone(t, { type: 'sine', freq: 98 * p, to: 32 * p, dur: 0.65, a: 0.04, gain: 0.34 });
-    S.noise(t, { dur: 0.58, a: 0.18, gain: 0.24, filter: { type: 'bandpass', freq: 260, to: 2100, q: 2.6 } });
-    S.tone(t, { type: 'sawtooth', freq: 146 * p, to: 88 * p, dur: 0.55, a: 0.08, gain: 0.07, filter: { type: 'lowpass', freq: 900, to: 220 }, out: S.wet });
-    S.fm(t + 0.05, { freq: 420 * p, ratio: 2.73, index: 2.4, dur: 0.5, a: 0.08, gain: 0.06, indexDecay: 0.35, out: S.wet });
-  },
 };
 
 // Reactions: a two-note chime over a flavor of what happened.

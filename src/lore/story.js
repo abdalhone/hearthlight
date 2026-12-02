@@ -172,7 +172,6 @@ export const STORY = {
     { id: 'hollow_stag_lore', title: 'The white stag in the meadow', text: 'In the east of South Meadow, a white stag with ice-rimed antlers has been seen where the Hollow Wind lingers. Old folk say it carries a winter that never melted.', tags: ['drift', 'hollow_wind', 'south_meadow'], aliases: ['Hollow Stag', 'white stag'], knownBy: ALL, secret: false },
     { id: 'storm_bells', title: 'The Lanternwright storm-bells', text: 'Before the Unlighting, the Lanternwrights hung brass storm-bells in stone circles to catch stray thunder and turn it into song. One still rings in deep Whisperwood.', tags: ['lanternwrights', 'magic', 'whisperwood'], aliases: ['storm-bell', 'Thundercrown'], knownBy: ['lyra', 'aveline', 'hess'], secret: false },
     { id: 'iron_shepherds', title: 'The Iron Shepherds', text: "King Aldwin's road-wardens walked beside tall iron sentinels forged to guard the King's Road. Most rusted in the Guttering, though one still stands watch in the southeast.", tags: ['history', 'kings_road', 'lanternwrights'], aliases: ['Iron Shepherd', 'road-warden'], knownBy: ['hobb', 'bram', 'rowan', 'lyra'], secret: false },
-    { id: 'soul_harvest_lore', title: 'The Unkindling', text: 'A forbidden working whispered of in Hearthvale: drawing the living spark out of breath and bone. The Chapel forbids it, and anyone who witnesses it carries the chill.', tags: ['magic', 'law', 'chapel'], aliases: ['Unkindling', 'harvest', 'soul-rip'], knownBy: ['aveline', 'lyra'], secret: true },
   ],
 
   timeline: [
@@ -720,7 +719,7 @@ export const BOOK_CHAPTERS = [
     blurb: 'From the Brightfall winter to the stranger on the mountain.',
     entries: [
       ...keys('timeline', ['hobb_takes_road', 'forge_lit', 'hobb_home', 'border_wars', 'aveline_comes', 'brightfall_winter', 'lyra_born', 'elda_comes', 'hollow_wind_winter', 'greywinter', 'maren_comes', 'night_of_lamps', 'new_reeve', 'jory_returns', 'maudie_goes', 'hanna_dies', 'the_cut', 'rosalind_dies', 'three_years_ago', 'ferry', 'bandits_come', 'the_ambush', 'maren_goes_in', 'stranger_found', 'long_sleep', 'stranger_wakes', 'wolves_on_road', 'now']),
-      ...keys('world', ['maren_preparations', 'other_end', 'the_stranger', 'stranger_whispers', 'varek_band', 'stolen_key', 'ruins_fine', 'the_stone_question', 'hollow_stag_lore', 'storm_bells', 'iron_shepherds', 'soul_harvest_lore']),
+      ...keys('world', ['maren_preparations', 'other_end', 'the_stranger', 'stranger_whispers', 'varek_band', 'stolen_key', 'ruins_fine', 'the_stone_question', 'hollow_stag_lore', 'storm_bells', 'iron_shepherds']),
     ],
   },
   {

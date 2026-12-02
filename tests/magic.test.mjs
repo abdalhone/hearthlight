@@ -21,9 +21,8 @@ test('registries hold every fixed id, and every entry fills in completely', () =
   for (const id of SHAPE_IDS) assert.ok(Shapes.has(id), `shape ${id}`);
   for (const id of ESSENCE_IDS) assert.ok(Essences.has(id), `essence ${id}`);
   for (const id of TWIST_IDS) assert.ok(Twists.has(id), `twist ${id}`);
-  assert.equal(Object.keys(SHAPES).length, 16, 'twelve shapes, bind and ward (DESIGN §22.5), surge (DESIGN §25), and harvest');
+  assert.equal(Object.keys(SHAPES).length, 15, 'twelve shapes, bind and ward (DESIGN §22.5), and the surge the prices brought (DESIGN §25)');
   assert.ok(Shapes.has('surge'));
-  assert.ok(Shapes.has('harvest'));
   assert.equal(Object.keys(ESSENCES).length, 13);
   assert.equal(Object.keys(TWISTS).length, 16);
   for (const id of Essences.ids()) {
@@ -673,13 +672,10 @@ test('a new essence, twist and status added at test time work with everything el
     assert.ok(m.isUnlocked('essence', 'ash'));
     for (const shape of Shapes.ids()) {
       resetArena(g);
-      const def = Shapes.get(shape);
-      const essList = def.disallowEssences?.includes('water') ? ['ash'] : ['ash', 'water'];
-      const tw2 = def.disallowTwists?.includes('split') ? 'multishot' : 'split';
-      const p = m.compile({ shape, essences: essList, twists: ['jitter', tw2] });
+      const p = m.compile({ shape, essences: ['ash', 'water'], twists: ['jitter', 'split'] });
       assert.ok(p.ok, `${shape}: ${p.reason}`);
       assert.match(p.name, /Jittering/);
-      const r = m.cast(g.player, { shape, essences: essList, twists: ['jitter', tw2] }, AIM);
+      const r = m.cast(g.player, { shape, essences: ['ash', 'water'], twists: ['jitter', 'split'] }, AIM);
       assert.ok(r.ok, `${shape}: ${r.message}`);
       run(g, 2);
     }
@@ -791,44 +787,4 @@ test('a frozen or stunned caster cannot weave; a hold is broken by a stun', () =
   assert.equal(m.cast(g.player, 0, AIM).reason, 'disabled');
   run(g, 2.5);
   assert.equal(m.cast(g.player, 0, AIM).ok, true);
-});
-
-test('harvest rips souls via Unkindling, allows dark/frost/storm/poison + multishot, blocks big/light/etc., and stuns foes and bosses', () => {
-  const g = makeGame({ foes: 2 });
-  const m = g.magic;
-  m.unlockAll();
-  m.addMaxMana(200);
-  // Allowed elements & twists compile cleanly
-  for (const ess of ['raw', 'dark', 'frost', 'storm', 'poison']) {
-    const p = m.compile({ shape: 'harvest', essences: [ess], twists: ['multishot', 'swift', 'burst', 'leech'] });
-    assert.ok(p.ok, `harvest + ${ess} compiles: ${p.reason}`);
-  }
-  // Excluded elements & twists are rejected with clear reasons
-  for (const badEss of ['fire', 'light', 'nature', 'water', 'earth', 'wind', 'iron', 'song']) {
-    const p = m.compile({ shape: 'harvest', essences: [badEss], twists: [] });
-    assert.equal(p.ok, false, `harvest rejects ${badEss}`);
-    assert.equal(p.code, 'incompatible');
-  }
-  for (const badTw of ['big', 'pierce', 'bounce', 'split', 'orbit', 'spiral', 'volley', 'charge']) {
-    const p = m.compile({ shape: 'harvest', essences: ['dark'], twists: [badTw] });
-    assert.equal(p.ok, false, `harvest rejects ${badTw}`);
-    assert.equal(p.code, 'incompatible');
-  }
-  // Held soul-rip with Multishot seizes both regular foe and boss, heals caster, and stuns both
-  g.player.hp = 40;
-  g.player.maxHp = 100;
-  g.foes[0].x = g.player.x + 60;
-  g.foes[0].y = g.player.y;
-  g.foes[1].x = g.player.x + 82;
-  g.foes[1].y = g.player.y + 8;
-  g.foes[1].boss = true;
-  const r = m.castStart(g.player, { shape: 'harvest', essences: ['frost'], twists: ['multishot'] }, { x: g.player.x + 70, y: g.player.y });
-  assert.equal(r.ok, true);
-  assert.equal(r.mode, 'hold');
-  run(g, 0.7);
-  assert.ok(g.player.hp > 40, 'caster healed by soul drain');
-  assert.ok(m.status.has(g.foes[0], 'staggered'), 'regular target is stunned');
-  assert.ok(m.status.has(g.foes[1], 'staggered'), 'boss target is stunned');
-  assert.ok(m.status.has(g.foes[0], 'chilled') || m.status.has(g.foes[1], 'chilled'), 'frost essence chills gripped targets');
-  m.castRelease(g.player);
 });

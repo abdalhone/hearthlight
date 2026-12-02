@@ -36,6 +36,10 @@ function canProc(body, key, limit, gap) {
   return true;
 }
 
+// Leech's stagger (seconds asked; potency and, on a boss, CC_BOSS 0.35 scale it in status.js).
+export const LEECH_STAGGER = 0.75;
+export const LEECH_STAGGER_BOSS = 0.7;
+
 const isMissile = (b) => b.kind === 'projectile' && (b.mode === 'fly' || b.mode === 'orb' || b.mode === 'arc');
 
 export const TWISTS = {
@@ -324,17 +328,22 @@ export const TWISTS = {
     clause: ['heals you a little', 'heal you a little'],
     mods: { dmg: 0.95, cost: 1.2 },
     value: 1.15,
+    // Draining staggers (the author, to Antigravity: "draining should stun, bosses too"). An
+    // ordinary foe reels for a felt moment with every drink. A boss or a super-armoured foe
+    // (round 16, scan #2: a cheap Leech bolt held a boss frozen for 89-100% of a fight) shows
+    // the stagger but is never stun-locked: a short one (CC_BOSS cuts it to about a quarter
+    // of a second), never renewed while it lasts and never inside the 1.6 s immunity after
+    // it, so with Leech spammed on full mana a boss is disabled at most ~14% of the time.
     onHit(body, target, rt, info) {
       if (info.dealt > 0) rt.heal(body.owner, info.dealt * 0.18, body);
-      if (target && !target.removed && !target.dead && rt?.status?.apply) {
-        rt.status.apply(target, 'staggered', {
-          src: body?.owner || null,
-          potency: 1.1,
-          duration: target.boss || target.superArmor ? 2.5 : 0.75,
-          power: info?.dealt || body?.dmg || 10,
-          ignoreImmunity: true,
-        });
+      if (!target || target.removed || target.dead || !rt?.status?.apply) return;
+      const opts = { src: body?.owner || null, potency: 1.1, power: info?.dealt || body?.dmg || 10 };
+      if (target.boss || target.superArmor || target.isBoss) {
+        if (rt.status.has?.(target, 'staggered')) return;
+        rt.status.apply(target, 'staggered', { ...opts, duration: LEECH_STAGGER_BOSS });
+        return;
       }
+      rt.status.apply(target, 'staggered', { ...opts, duration: LEECH_STAGGER, ignoreImmunity: true });
     },
   },
 

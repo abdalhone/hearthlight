@@ -191,17 +191,14 @@ export class UnkindleView {
 
   update(dt) {
     if (!this.mounted) this.mount();
-    const list = typeof this.unk.activeChannels === 'function' ? this.unk.activeChannels() : this.unk.channel ? [this.unk.channel] : [];
-    const pulling = list.filter((c) => c && c.phase === 'pull');
-    if (pulling.length) {
+    const ch = this.unk.channel;
+    if (ch && ch.phase === 'pull') {
       this.droneT -= dt;
       if (this.droneT <= 0) {
         this.droneT = DRONE;
-        const maxShown = pulling.reduce((m, c) => Math.max(m, c.shown || 0), 0);
-        this.play('unkindle_drone', 0.5 + 0.4 * maxShown);
+        this.play('unkindle_drone', 0.5 + 0.4 * ch.shown);
       }
     }
-    const ch = this.unk.channel;
     this.scanT -= dt;
     if (this.scanT > 0) return;
     this.scanT = SCAN;
@@ -280,9 +277,8 @@ export class UnkindleView {
 
   // ---------------------------------------------------------------- the hold's moments
 
-  onBegin(ch) {
-    if (!ch?.weave) this.droneT = 0;
-    else if (this.droneT > DRONE) this.droneT = 0;
+  onBegin() {
+    this.droneT = 0;
     this.paint(this.unk.channel);
   }
 

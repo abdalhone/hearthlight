@@ -78,8 +78,8 @@ if (!RUMOR_KINDS.flame_snuffed) RUMOR_KINDS.flame_snuffed = { text: '{stranger} 
 if (!RUMOR_KINDS.flame_found_out) RUMOR_KINDS.flame_found_out = { text: 'someone put out a family flame on the chapel altar in the night', you: 'a family flame was put out in the night', valence: -0.2, severity: 0.5, about: 'village' };
 
 export const PACT_GIFTS = {
-  before: ['dark', 'bloodprice', 'unkindle', 'harvest'],
-  after: ['unkindle', 'harvest'],
+  before: ['dark', 'bloodprice', 'unkindle'],
+  after: ['unkindle'],
 };
 // Paid when the village is empty, to a pact made "after" (and what is left, to "before").
 export const PAID_GIFTS = ['dark', 'bloodprice', 'all_weaves'];
@@ -623,7 +623,6 @@ export class Villain {
     for (const g of list) {
       if (g === 'dark') safe(() => mg.unlock('essences', 'dark', 'pact'));
       else if (g === 'bloodprice') safe(() => mg.unlock('prices', 'bloodprice', 'pact'));
-      else if (g === 'harvest') safe(() => mg.unlock('shapes', 'harvest', 'pact'));
       else if (g === 'all_weaves') {
         for (const [kind, reg] of [['shapes', Shapes], ['essences', Essences], ['twists', Twists]]) for (const id of safe(() => reg.ids(), []) || []) safe(() => mg.unlock(kind, id, 'pact'));
       }

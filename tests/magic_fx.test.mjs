@@ -219,8 +219,6 @@ test('every shape x every essence draws and sounds without a fault', () => {
   let n = 0;
   for (const shape of Shapes.ids()) {
     for (const ess of Essences.ids()) {
-      const plan = g.magic.compile({ shape, essences: [ess], twists: [] });
-      if (!plan.ok) continue;
       exercise(g, { shape, essences: [ess], twists: [] }, `${shape}/${ess}`, 1.6);
       n++;
     }

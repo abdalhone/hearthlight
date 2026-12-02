@@ -518,7 +518,7 @@ test('a boar that charges is a beast; a deer is not prey; a killing confessed to
   assert.match(unk.briefLine('aveline'), /killer/);
 });
 
-test('bystanders witnessing Harvest dark magic gain fear, spread the word, and flee in terror', () => {
+test('bystanders who see a wolf drawn out by hand know dark magic, fear it and step back (round 16: the one reaction, onSeenDarkMagic)', () => {
   const { g, unk, sus } = setup({ keep: ['elda'] });
   const elda = near(g, 'elda', -2, 0);
   let fledFrom = null;
@@ -527,5 +527,5 @@ test('bystanders witnessing Harvest dark magic gain fear, spread the word, and f
   sus.onSeenDarkMagic(g.player, wolf, { phase: 'cast' });
   assert.equal(sus.people.elda?.dark, 'saw');
   assert.ok((sus.people.elda?.fear || 0) > 0, 'witness gained fear');
-  assert.equal(fledFrom, g.player, 'non-guard villager flees from dark soul magic');
+  assert.equal(fledFrom, g.player, 'a villager who is not of the watch steps back from it');
 });

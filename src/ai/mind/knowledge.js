@@ -254,6 +254,8 @@ export class KnowledgeStore {
       let subject = e.s ?? e.subject;
       let text = e.x ?? e.text;
       const loreId = e.lore ?? e.loreId ?? null;
+      // Lore the story took back (round 16): never kept, whatever words she gave it.
+      if (loreId && RETIRED_LORE.has(String(loreId))) continue;
       if ((!text || !subject) && loreId && lorebook) {
         const lt = loreText(lorebook, loreId);
         if (!lt) continue; // the story changed and that lore is gone
@@ -282,6 +284,11 @@ export class KnowledgeStore {
     this.rev++;
   }
 }
+
+// Lore entries the story no longer holds. Antigravity's build seeded 'soul_harvest_lore' ("The
+// Unkindling", known by Lyra and Aveline from day one); the canon says nobody in Hearthvale has
+// heard of it (LORE: The Unkindling, "What people make of it"), so a save that carries it drops it.
+export const RETIRED_LORE = new Set(['soul_harvest_lore']);
 
 // How much a kind of knowledge is worth against another when they disagree.
 const RELIABILITY = { lore: 3, fact: 2, theory: 1, rumor: 0 };

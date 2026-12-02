@@ -139,11 +139,6 @@ export class Body {
     this.fxState = null;
     this.why = '';
     this.prop = null; // a ray's: the prop it ends on (DESIGN §31.3)
-    this.soulCh = null;
-    this.soulK = 0;
-    this.soulPhase = '';
-    this.soulResisted = false;
-    this.soulDone = false;
     this.hits.clear();
     for (const k in this.procs) this.procs[k] = 0;
     for (const k in this.procAt) this.procAt[k] = -1e9;
@@ -908,107 +903,6 @@ function updateWard(rt, b, dt) {
   rt.wardStep(b, dt);
 }
 
-// Harvest soul-rip body: locks onto its target while channeling the Unkindling soul-pull,
-// deals elemental soul damage & stun on every tick, heals the caster, and triggers
-// tear/snap effects (burst, linger, chain) when the soul tears free or snaps back.
-function updateSoul(rt, b, dt) {
-  const o = b.owner;
-  const t = b.target;
-  if (!o || o.removed || o.dead || (o.isAlive && !o.isAlive()) || o.statusFlags?.disabled) {
-    rt.end(b, 'break');
-    return;
-  }
-  if (!t) {
-    b.soulK = Math.min(1, b.age / Math.max(0.15, b.life));
-    return;
-  }
-  const ch = b.soulCh;
-  const phase = ch?.phase || b.soulPhase || 'pull';
-  if (phase === 'done') {
-    rt.end(b, 'taken');
-    return;
-  }
-  if (t.removed || (t.dead && phase === 'pull')) {
-    rt.end(b, 'gone');
-    return;
-  }
-  b.x = t.x;
-  b.y = t.y;
-  const maxR = (b.plan?.range || 112) + 48;
-  if (phase === 'pull' && (Math.hypot(t.x - o.x, t.y - o.y) > maxR || !reaches(rt, o.x, o.y, t))) {
-    rt.end(b, 'far');
-    return;
-  }
-  // Standalone progression when running without game.unkindle (e.g. unit tests / sandbox fallback).
-  if (!ch) {
-    const spd = Math.max(0.5, b.plan?.pullSpeed || 1);
-    b.soulK = Math.min(1, (b.soulK || 0) + dt * 0.85 * spd);
-    if (b.soulK >= 1 && !b.soulDone) {
-      b.soulPhase = t.boss || t.superArmor ? 'snap' : 'tear';
-    }
-  }
-  const isPerson = ch?.kind === 'person';
-  const innocent = isPerson && !rt.isFoe(b.cast, t) && !b.cast?.friendly;
-  // Pull ticks: stun/stagger + drain + elemental statuses on foes and bosses.
-  if (phase === 'pull') {
-    b.tickT -= dt;
-    if (b.tickT <= 0) {
-      b.tickT += b.tick || 0.32;
-      if (!innocent && alive(t) && rt.canAffect(b.cast, t)) {
-        const dealt = rt.hit(b, t, 0.55, HIT_TICK);
-        const share = b.plan?.soulLeech ? 0.55 : 0.25;
-        if (dealt > 0) rt.heal(o, dealt * share, b);
-        if (!t.removed && !t.dead && rt.status?.apply) {
-          rt.status.apply(t, 'staggered', {
-            src: o,
-            potency: 1.35,
-            duration: t.boss || t.superArmor ? 3.2 : 0.9,
-            power: dealt || b.dmg || 10,
-            ignoreImmunity: true,
-          });
-        }
-      }
-    }
-  }
-  const curPhase = ch?.phase || b.soulPhase;
-  if ((curPhase === 'tear' || curPhase === 'snap') && !b.soulDone) {
-    b.soulDone = true;
-    const isSnap = curPhase === 'snap';
-    if (isSnap && !innocent && alive(t) && rt.canAffect(b.cast, t)) {
-      const dealt = rt.hit(b, t, 1.3, HIT_HEAVY);
-      if (dealt > 0) rt.heal(o, dealt * (b.plan?.soulLeech ? 0.55 : 0.25), b);
-      if (!t.removed && !t.dead && rt.status?.apply) {
-        rt.status.apply(t, 'staggered', {
-          src: o,
-          potency: 1.5,
-          duration: t.boss || t.superArmor ? 4.0 : 1.2,
-          power: dealt || b.dmg || 14,
-          ignoreImmunity: true,
-        });
-      }
-    }
-    if (!innocent && b.plan?.soulBurst) rt.explode(b, t.x, t.y, 26 * (b.plan.size || 1), isSnap ? 0.75 : 0.9, 'burst', true);
-    if (!innocent && b.plan?.soulLinger) rt.patch(b, t.x, t.y, 18 * (b.plan.size || 1), 'linger');
-    if (!innocent && b.plan?.soulChain) {
-      const next = rt.nearestFoe(b, t.x, t.y, 96, [t]);
-      if (next) {
-        rt.spawnChild(b, 'chain', 'projectile', {
-          mode: 'arc',
-          x: t.x,
-          y: t.y - 6,
-          target: next,
-          speed: 560,
-          r: 2,
-          dmg: b.dmg * 0.75,
-          life: 0.6,
-          range: 180,
-          homing: 60,
-        });
-      }
-    }
-  }
-}
-
 export const KIND_UPDATE = {
   projectile: updateProjectile,
   area: updateArea,
@@ -1020,7 +914,6 @@ export const KIND_UPDATE = {
   trail: updateTrail,
   bind: updateBind,
   ward: updateWard,
-  soul: updateSoul,
 };
 
 export const KINDS = Object.keys(KIND_UPDATE);

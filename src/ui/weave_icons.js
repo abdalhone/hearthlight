@@ -195,20 +195,6 @@ export const SHAPE_GLYPHS = {
     '...kkdkk...',
     '....kkk....',
   ],
-  // A soul-harvesting vortex: dark rim pulling inward to a bright core.
-  harvest: [
-    '...kkkkk...',
-    '.kkgggggkk.',
-    'kgd.....dgk',
-    'kg.kgggk.gk',
-    'kg.gcsck.gk',
-    'kg.ksssk.gk',
-    'kg.kcsck.gk',
-    'kg.kdddk.gk',
-    'kgd.....dgk',
-    '.kkgggggkk.',
-    '...kkkkk...',
-  ],
 };
 
 // A gem in the essence's own palette, with a symbol in its spark tone ('s').

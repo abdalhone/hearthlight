@@ -92,6 +92,7 @@ export const DARK_LINES = {
   touched: ['Gods, your hands— they\'re like ice!', "You're cold as a well stone. Are you ill?"],
   tended: ["Your skin's cold as well-stone… that's no fever I know.", 'You came back cold. Colder than you should be.'],
   sawPrey: ['What— what did you just do? You pulled the life out of it with your hand!', 'That was dark work. I saw it. Its light went into your hand.', "Gods. That wasn't killing. That was something else."],
+  sawNothing: ['What was that? The air went cold round your hand!', "Your hand— the air froze. What are you doing?"],
   wary: ['Keep your hands where I can see them.', "I'll keep my distance, if it's all the same to you.", 'Whatever it is you do… stop. Please.'],
   fear: ["You didn't stop. I can feel it on you from here.", "It's worse. You said— you didn't stop."],
   warmer: ["You're warmer. Thank you.", "There's colour in you again. Thank you for stopping."],
@@ -108,7 +109,7 @@ const VERDICT = {
     believed: 'A fever of the blood… perhaps. Go to Mira, and eat something warm. Forgive an old woman her fears.',
     doubted: "No. I've kept those flames thirty years; I know what leans them, and it isn't that. I'll not press you today. But I am watching, and I am praying for you.",
     knows: "Thank you for telling me true. It's the cold that takes, then. It doesn't make you wicked; it makes you dangerous, and it won't stay with wolves. Stop. And if you want it out of you, come to the chapel flame and I'll help you let it go. Your choice.",
-    caught: "Don't. {who} saw you draw the life out of a {beast} with your bare hand. I'd rather a hard truth. Stop, while you still can; the chapel flame can take it out of you, if you'll let it.",
+    caught: "Don't. {who} saw you {did} with your bare hand. I'd rather a hard truth. Stop, while you still can; the chapel flame can take it out of you, if you'll let it.",
     killer: "{V}. You put out {V}'s flame. Gods forgive you; I can't keep this.",
   },
   other: {
@@ -196,6 +197,39 @@ function safe(fn, fallback = null) {
 
 const clamp = (v, a = 0, b = 100) => (v < a ? a : v > b ? b : v);
 const dist = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity);
+// "Try all magic" (magic.trial) lends the Weave and the Unkindling for straw: nothing done in it
+// is seen as dark magic (round 16, scan #31). Nor is anything done to a training dummy or a
+// prop: there is no life in straw to draw out.
+export function practiceOrStraw(g, target) {
+  if (g?.magic?.trial) return true;
+  if (!target) return false;
+  if (target.objType === 'dummy' || target.type !== 'actor') return true;
+  return false;
+}
+
+// Who or what the cold hand was laid on, for the words (round 16, scan #40): a person (named,
+// never "that bram ironhand"), a creature (by its kind: "a wolf", "a bandit", "the Hollow
+// Stag"), or nothing ("that the air" no more).
+export function darkTargetOf(target, g = null) {
+  if (!target) return { kind: 'none', noun: null, a: null };
+  const k = safe(() => g?.unkindle?.kindOf?.(target), null);
+  const person = k === 'person' || k === 'tempter' || (!k && !!target.profile);
+  if (person) return { kind: 'person', id: target.id || null, noun: target.name || target.id || null, a: target.name || null };
+  let noun;
+  if (target.bossId) noun = target.name ? `the ${String(target.name).replace(/^the /i, '')}` : 'the great beast';
+  else if (k === 'bandit' || target.faction === 'bandit') noun = 'bandit';
+  else noun = String(target.species || target.name || 'beast').toLowerCase().replace(/_/g, ' ');
+  return { kind: 'creature', noun, a: withArticle(noun) };
+}
+
+// "wolf" -> "a wolf", "owl" -> "an owl", "the Hollow Stag" stays.
+export function withArticle(noun) {
+  const n = String(noun || '').trim();
+  if (!n) return null;
+  if (/^(a|an|the) /i.test(n)) return n;
+  return `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n}`;
+}
+
 const fill = (tpl, vars) => String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m));
 
 export class DarkSuspicion {
@@ -265,7 +299,7 @@ export class DarkSuspicion {
     if (!id) return null;
     let s = this.people[id];
     if (!s) {
-      s = { s: 0, signs: {}, seenAt: {}, told: [], dark: null, darkFrom: null, darkBeast: null, asked: null, askedStop: null, tierAtStop: null, riteOffered: false, wentOn: false, fear: 0, warmerSaid: false, flames: [], barkDay: -1 };
+      s = { s: 0, signs: {}, seenAt: {}, told: [], dark: null, darkFrom: null, darkBeast: null, darkWho: null, darkNone: false, asked: null, askedStop: null, tierAtStop: null, riteOffered: false, wentOn: false, fear: 0, warmerSaid: false, flames: [], barkDay: -1 };
       this.people[id] = s;
     }
     return s;
@@ -391,51 +425,39 @@ export class DarkSuspicion {
   // ------------------------------------------------------------------ dark magic, known
 
   // A soul taken (unkindle.take). Prey: whoever SAW it saw dark magic (sight.js, from where the
-  // prey fell and from you). A person: those who asked you to stop learn you went on.
+  // prey fell and from you): `onSeenDarkMagic`, the one reaction. A person: those who asked you
+  // to stop learn you went on; who saw a PERSON taken is src/murder/unkindled.js (murder), never
+  // this as well.
   onTaken(ch, rec) {
-    const g = this.game;
-    const P = g?.player;
     for (const id of Object.keys(this.people)) {
       const st = this.people[id];
       if (st.askedStop != null) st.wentOn = true;
     }
     if (rec || !ch || ch.kind === 'person' || ch.kind === 'dummy') return;
-    const e = ch.target;
-    const people = this.everyone();
-    const ids = new Set();
-    for (const id of safe(() => watchersOf(g, e.x, e.y, people), []) || []) ids.add(id);
-    for (const id of safe(() => watchersOf(g, P.x, P.y, people), []) || []) ids.add(id);
-    const seers = [...ids].filter((id) => id && id !== 'player');
-    const beast = ch.kind === 'bandit' ? 'bandit' : String(e.species || e.name || 'beast').toLowerCase().replace(/_/g, ' ');
-    let n = 0;
-    for (const id of seers) {
-      const w = this.entity(id);
-      if (!w) continue;
-      this.learnDark(w, 'saw', { beast });
-      const st = this.st(w.id);
-      if (st) {
-        st.s = clamp(Math.max(st.s, 72));
-        st.fear = clamp(st.fear + 35);
-      }
-      if (w !== lyraOf(g) && !w.isGuard && w.faction !== 'guard') safe(() => w.startFlee?.(P, 7, 'flee'));
-      if (n++ < 2) this.say(w, this.pick(DARK_LINES.sawPrey), 'shout');
-    }
-    if (!seers.length) return;
-    const r = safe(() => this.village?.addRumor?.('dark_magic', { victim: null, beast, witnesses: seers, saw: seers, source: seers.find((x) => x !== 'lyra') || seers[0] }), null);
-    if (r?.id) {
-      this.darkRumors.push(r.id);
-      if (this.darkRumors.length > 20) this.darkRumors.splice(0, this.darkRumors.length - 20);
-    }
-    safe(() => g.villageLife?.event?.('dark', `${seers.map((id) => this.name(id)).join(' and ')} saw ${this.playerName()} draw the life out of a ${beast} with a bare hand. Dark magic, they call it; no crime.`, { who: seers[0], about: 'player' }));
+    this.onSeenDarkMagic(this.game?.player, ch.target, { ch });
   }
 
-  // Someone saw the stranger channeling Harvest / Unkindling in front of them: forbidden dark
-  // magic no ordinary mage should possess. Witnesses recoil in fear, lower their opinion,
-  // spread word, and flee from the caster.
-  onSeenDarkMagic(caster, target = null, { phase = 'cast' } = {}) {
+  // Seen: the stranger's cold hand drew the life out of something before their eyes (Antigravity's
+  // "people who see it fear you", kept for the Unkindling, the game's one soul spell). Each
+  // witness (sight.js, from the target and from you) knows you use dark magic ('saw': a little
+  // opinion, they ask you to stop), is afraid of you (suspicion 70+, fear 45+) and steps back
+  // out of reach (a guard stands and warns instead; Lyra feels it her own way); two of them say
+  // so aloud; one piece of news (the 'dark_magic' rumour) and one line in the village's day.
+  // Dangerous, not wicked (LORE "the cold that takes"): never a crime, nothing "forbidden".
+  // Never in practice ("Try all magic" lends the Weave and the Unkindling for straw only), never
+  // for a training dummy or any prop, never for a person (that is murder's own witness system),
+  // and once per witness for one sight (6 s; one channel reacts once however it is reported).
+  onSeenDarkMagic(caster, target = null, { ch = null } = {}) {
     const g = this.game;
     const P = g?.player;
     if (!caster || caster !== P) return [];
+    if (practiceOrStraw(g, target)) return [];
+    const what = darkTargetOf(target, g);
+    if (what.kind === 'person') return [];
+    if (ch) {
+      if (ch.darkSeen) return [];
+      ch.darkSeen = true;
+    }
     const t = this.now();
     const people = this.everyone().filter((w) => w && w !== target && this.awake(w));
     if (!people.length) return [];
@@ -446,40 +468,74 @@ export class DarkSuspicion {
     }
     const seers = [...ids].filter((id) => id && id !== 'player');
     if (!seers.length) return [];
-    const beast = target ? (target.bossId ? 'monster' : String(target.species || target.name || 'creature').toLowerCase().replace(/_/g, ' ')) : 'the air';
     const reacted = [];
+    let shouted = 0;
     for (const id of seers) {
       const last = this._seenMagicAt.get(id) ?? -Infinity;
       if (t - last < 6) continue;
-      this._seenMagicAt.set(id, t);
       const w = this.entity(id);
       if (!w) continue;
-      this.learnDark(w, 'saw', { beast });
+      this._seenMagicAt.set(id, t);
+      this.learnDark(w, 'saw', what.kind === 'creature' ? { beast: what.noun } : { none: true });
       const st = this.st(w.id);
       if (st) {
         st.s = clamp(Math.max(st.s + 25, 70));
         st.fear = clamp(Math.max(st.fear + 35, 45));
       }
-      if (w === lyraOf(g)) {
-        safe(() => w.mind?.feel?.('fear', 0.45, 'saw forbidden dark soul magic'));
-      } else {
-        if (!w.isGuard && w.faction !== 'guard') safe(() => w.startFlee?.(P, 7, 'flee'));
-        else safe(() => this.say(w, this.pick(DARK_LINES.wary), 'shout'));
-      }
-      if (reacted.length < 2 && w !== lyraOf(g) && (!w.isGuard && w.faction !== 'guard')) {
-        this.say(w, this.pick(DARK_LINES.sawPrey), 'shout');
+      const guard = !!(w.isGuard || w.faction === 'guard');
+      if (w === lyraOf(g)) this.feelLyra(w, 'fear', 0.45, 'saw the stranger draw the life out of something by hand');
+      else if (guard) safe(() => this.say(w, this.pick(DARK_LINES.wary), 'shout'));
+      else safe(() => w.startFlee?.(P, 7, 'flee'));
+      if (shouted < 2 && w !== lyraOf(g) && !guard) {
+        shouted++;
+        this.say(w, this.pick(what.kind === 'creature' ? DARK_LINES.sawPrey : DARK_LINES.sawNothing), 'shout');
       }
       reacted.push(id);
     }
-    if (reacted.length && phase !== 'silent') {
-      const r = safe(() => this.village?.addRumor?.('dark_magic', { victim: null, beast, witnesses: reacted, saw: reacted, source: reacted.find((x) => x !== 'lyra') || reacted[0] }), null);
+    if (!reacted.length) return reacted;
+    if (what.kind === 'creature') {
+      const r = safe(() => this.village?.addRumor?.('dark_magic', { victim: null, beast: what.noun, witnesses: reacted, saw: reacted, source: reacted.find((x) => x !== 'lyra') || reacted[0] }), null);
       if (r?.id) {
         this.darkRumors.push(r.id);
         if (this.darkRumors.length > 20) this.darkRumors.splice(0, this.darkRumors.length - 20);
       }
-      safe(() => g.villageLife?.event?.('dark', `${reacted.map((id) => this.name(id)).join(' and ')} saw ${this.playerName()} unleash forbidden dark soul magic and fled in terror.`, { who: reacted[0], about: 'player' }));
     }
+    const did = what.kind === 'creature' ? `draw the life out of ${what.a} with a bare hand` : 'reach out with a bare hand and turn the air cold';
+    safe(() => g.villageLife?.event?.('dark', `${reacted.map((id) => this.name(id)).join(' and ')} saw ${this.playerName()} ${did}. Dark magic, they call it: dangerous, not a crime. They keep their distance.`, { who: reacted[0], about: 'player' }));
     return reacted;
+  }
+
+  // What this person saw or was told your cold hand did, in words fit for a sentence: a creature
+  // with its article ("a wolf"), a person by name, or null (nothing they could name). Old saves
+  // from Antigravity's build kept 'the air' or a lower-cased name in darkBeast; both read right.
+  seenWhat(st) {
+    if (!st) return null;
+    if (st.darkWho) return this.fullName(st.darkWho);
+    const b = st.darkBeast;
+    if (!b || st.darkNone) return null;
+    return withArticle(b);
+  }
+
+  // "draw the life out of a wolf" / "reach for Bram's life" / "reach for a life": the deed.
+  seenDeed(st) {
+    if (st?.darkWho) return `reach for ${this.fullName(st.darkWho)}'s life`;
+    const w = this.seenWhat(st);
+    return w ? `draw the life out of ${w}` : 'reach for a life';
+  }
+
+  fullName(id) {
+    return this.entity(id)?.name || this.name(id) || id;
+  }
+
+  // A villager whose name (full or first, any case) is this; null if none.
+  personByName(text) {
+    const t = String(text || '').trim().toLowerCase();
+    if (!t) return null;
+    for (const id of [...VILLAGERS, 'lyra']) {
+      const full = String(this.entity(id)?.name || '').toLowerCase();
+      if (id === t || (full && (full === t || full.split(' ')[0] === t))) return id;
+    }
+    return null;
   }
 
   playerName() {
@@ -488,13 +544,17 @@ export class DarkSuspicion {
 
   // They know you use dark magic now. Dangerous, not evil: a little opinion, wariness; they
   // will ask you to stop. Lyra keeps it in her own memory and feels it in her own way.
-  learnDark(e, how, { beast = null, from = null } = {}) {
+  learnDark(e, how, { beast = null, from = null, none = false } = {}) {
     const st = this.st(e?.id);
     if (!st) return;
     const first = !st.dark;
     if (first || how === 'saw' || how === 'confessed') {
       st.dark = st.dark === 'saw' && how !== 'confessed' ? 'saw' : how;
-      if (beast) st.darkBeast = beast;
+      if (beast) {
+        st.darkBeast = beast;
+        st.darkNone = false;
+        st.darkWho = null;
+      } else if (none && !st.darkBeast && !st.darkWho) st.darkNone = true;
       if (from) st.darkFrom = from;
     }
     if (!first) return;
@@ -502,7 +562,7 @@ export class DarkSuspicion {
     st.s = clamp(Math.max(st.s, 50));
     if (e === lyraOf(this.game)) {
       const L = e;
-      const what = how === 'saw' ? `I watched the stranger draw the life out of a ${beast || 'beast'} with a bare hand. Its light went into their hand.` : how === 'confessed' ? 'The stranger told me what they do: they draw the life out of things with a bare hand.' : 'The stranger uses something dark: a cold that takes the life out of things.';
+      const what = how === 'saw' ? (beast ? `I watched the stranger draw the life out of ${withArticle(beast)} with a bare hand. Its light went into their hand.` : 'I watched the stranger reach out with a bare hand, and the air went cold.') : how === 'confessed' ? 'The stranger told me what they do: they draw the life out of things with a bare hand.' : 'The stranger uses something dark: a cold that takes the life out of things.';
       safe(() => L.mind?.remember?.(what, { type: 'event', importance: 8, about: ['player'], tags: ['coldfire', 'dark_magic'], emotion: 'fear' }));
       this.feelLyra(L, 'fear', 0.5, 'the stranger uses dark magic');
       safe(() => L.mind?.relationships?.adjust?.('player', { trust: -3 }, 'dark magic'));
@@ -790,7 +850,13 @@ export class DarkSuspicion {
       const House = f.house.charAt(0).toUpperCase() + f.house.slice(1);
       parts.push(st.flames.length > 1 ? 'And the family flames guttered on the altar, each at the hour one of them died.' : `And ${House} guttered on the altar the hour ${f.name} died.`);
     }
-    if (st.dark === 'saw' || st.dark === 'told') parts.push(st.dark === 'saw' ? `And I saw what you did to that ${st.darkBeast || 'beast'}.` : `And ${this.name(st.darkFrom) || 'someone'} told me what you did to a ${st.darkBeast || 'beast'}.`);
+    if (st.dark === 'saw' || st.dark === 'told') {
+      const w = this.seenWhat(st);
+      const that = st.darkWho ? w : w ? w.replace(/^(a|an) /, 'that ') : null;
+      const who = this.name(st.darkFrom) || 'someone';
+      if (st.dark === 'saw') parts.push(that ? `And I saw what you did to ${that}.` : 'And I saw what you did with your bare hand.');
+      else parts.push(w ? `And ${who} told me what you did to ${w}.` : `And ${who} told me what you did with your bare hand.`);
+    }
     parts.push(o.ask);
     return parts.join(' ');
   }
@@ -888,7 +954,7 @@ export class DarkSuspicion {
     let tpl = set[v.verdict];
     if (v.verdict === 'knows' && v.killer) tpl = set.killer;
     else if (v.verdict === 'knows' && v.caught) tpl = set.caught;
-    return [fill(tpl, { who: this.name(st.darkFrom) || 'Someone', beast: st.darkBeast || 'beast', V: this.name(v.killer) })];
+    return [fill(tpl, { who: this.name(st.darkFrom) || 'Someone', did: this.seenDeed(st), V: this.name(v.killer) })];
   }
 
   // ------------------------------------------------------------------ the rite
@@ -1018,7 +1084,7 @@ export class DarkSuspicion {
     if (v.verdict === 'believed') return `${base} Their answer you BELIEVE, for now: let it go gently; tell them to see Mira.`;
     if (v.verdict === 'doubted') return `${base} Their answer you DOUBT: it does not fit what you saw. Say so kindly; you will watch them.`;
     if (v.killer) return `${base} They confessed they killed ${this.name(v.killer)}. You are horrified; you cannot keep it.`;
-    if (v.caught) return `${base} They LIED: ${this.name(st.darkFrom) || 'someone'} saw them take a ${st.darkBeast || 'beast'}'s life by hand. Say you know. Ask them to stop.`.slice(0, 220);
+    if (v.caught) return `${base} They LIED: ${this.name(st.darkFrom) || 'someone'} saw them ${this.seenDeed(st)} by hand. Say you know. Ask them to stop.`.slice(0, 220);
     return `${base} It is true: dark magic. Not evil, but dangerous. Ask them to stop${id === 'aveline' ? '; offer the rite at the chapel flame, their choice' : ''}.`;
   }
 
@@ -1029,7 +1095,7 @@ export class DarkSuspicion {
     const out = [];
     if (this.touchNow?.id === id) out.push('They just touched you: their hands are ice-cold, cold as well-stone. Say so.');
     if (st?.dark) {
-      const how = st.dark === 'saw' ? `you SAW them draw the life out of a ${st.darkBeast || 'beast'} with a bare hand` : st.dark === 'told' ? `${this.name(st.darkFrom) || 'someone'} told you they drew the life out of a ${st.darkBeast || 'beast'} by hand` : st.dark === 'undeniable' ? 'the signs on them are too plain to deny' : 'they told you themselves';
+      const how = st.dark === 'saw' ? `you SAW them ${this.seenDeed(st)} with a bare hand` : st.dark === 'told' ? `${this.name(st.darkFrom) || 'someone'} told you they would ${this.seenDeed(st)} by hand` : st.dark === 'undeniable' ? 'the signs on them are too plain to deny' : 'they told you themselves';
       out.push(`You know they use dark magic: ${how}. Dangerous, not evil: you are wary, and want them to stop.`);
       if (st.fear >= 20) out.push('They went on after being asked to stop; you are afraid of what it does to them.');
       else if (st.warmerSaid) out.push('They stopped; they are warmer now, and you are glad.');
@@ -1124,6 +1190,19 @@ export class DarkSuspicion {
       st.seenAt = raw.seenAt && typeof raw.seenAt === 'object' ? { ...raw.seenAt } : {};
       st.told = Array.isArray(raw.told) ? raw.told.filter((x) => typeof x === 'string') : [];
       st.flames = Array.isArray(raw.flames) ? raw.flames.filter((f) => f && typeof f.id === 'string') : [];
+      // Antigravity's build wrote 'the air' (a weave at nothing) or a lower-cased name (a person)
+      // here; read them as nothing seen, and as that person by id.
+      if (typeof st.darkBeast === 'string') {
+        const b = st.darkBeast.trim().toLowerCase();
+        const who = b ? this.personByName(b) : null;
+        if (!b || b === 'the air' || b === 'air') {
+          st.darkBeast = null;
+          st.darkNone = true;
+        } else if (who) {
+          st.darkBeast = null;
+          st.darkWho = who;
+        }
+      }
     }
     this.darkRumors = Array.isArray(d.darkRumors) ? d.darkRumors.filter((x) => x != null) : [];
   }

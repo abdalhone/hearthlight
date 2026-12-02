@@ -100,8 +100,6 @@ const CSS = `
 .sb-sec-prices .sb-tile.on { box-shadow: 0 0 0 2px #ff5a5a inset, 0 0 12px rgba(255, 90, 90, .35); }
 .sb-price-glyph { width: 30px; height: 30px; display: grid; place-items: center; font-size: 20px; border-radius: 50%; color: #1a0606; background: radial-gradient(circle at 35% 30%, #fff, var(--pc, #ff5a5a) 60%, #3a0a0a); }
 .sb-tile.locked .sb-price-glyph { filter: grayscale(1) brightness(.4); }
-.sb-tile.incompatible { opacity: .34; filter: grayscale(.82); cursor: not-allowed; }
-.sb-tile.incompatible:hover { transform: none; border-color: rgba(255, 107, 94, .45); }
 .sb-price-line { margin: 6px 0 0; font-size: 14px; line-height: 1.3; }
 .sb-price-line .gain { color: #8ff0b8; }
 .sb-price-line .cost { color: #ff7d70; font-weight: 700; }

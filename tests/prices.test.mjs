@@ -282,7 +282,6 @@ test('every price works with every shape (and essences and twists): casts, pays,
     const t = [tw[rng.int(0, tw.length - 1)], tw[rng.int(0, tw.length - 1)], tw[rng.int(0, tw.length - 1)]].filter((x, j, a) => a.indexOf(x) === j);
     const w = weave(price, shape, e, t);
     const plan = g.magic.compile(w);
-    if (!plan.ok && plan.code === 'incompatible') continue;
     assert.ok(plan.ok, `${JSON.stringify(w)}: ${plan.reason}`);
     const r = plan.input === 'tap' ? g.magic.cast(P, w, AIM, { free: true }) : g.magic.castStart(P, w, AIM, { free: true });
     assert.ok(r.ok, `${JSON.stringify(w)}: ${r.message}`);
