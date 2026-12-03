@@ -247,7 +247,8 @@ async function faces(size, P) {
       a.tintMood = null;
       L.mind.appraise(m, 1.4);
     }, m);
-    await wait(size.throttle ? 900 : 350);
+    // The card's face follows on the HUD's own beat (twice a second): read it after a full beat.
+    await wait(size.throttle ? 1800 : 1100);
     const f = await faceInfo(page, cardFaceSel(size));
     seen[m] = f?.face;
     if (!f?.drawn || !f.loaded) broken.push(`${m}:${JSON.stringify(f)}`);
@@ -622,15 +623,6 @@ async function shoutFrom(page, size, spot, ids) {
   await say(page, size, 'Is anyone out here?');
   await wait(size.throttle ? 3500 : 2200);
   const rows = await page.evaluate((n0) => (window.__game.ui.chat.threadOf?.('@near') || []).slice(n0).filter((m) => m.from === 'system').map((m) => m.text), n0);
-  const hearers = await page.evaluate(() => {
-    const out = {};
-    for (const id of ['wys', 'tobias']) {
-      const e = window.__game.entities.get(id);
-      out[id] = (window.__game.village.heardLog?.[id] || e?.heard || null) && null;
-    }
-    return out;
-  });
-  void hearers;
   return rows;
 }
 
@@ -699,6 +691,7 @@ async function people(size, P) {
     });
     await shot(page, size, `people-${how}-hud`);
     check(`[${size.name}] people (${how}): the HUD keeps an empty slot, "Walking alone"`, empty && /Walking alone/.test(empty.text) && empty.h >= 40, JSON.stringify(empty));
+    check(`[${size.name}] people (${how}): its hint speaks the device's language (${size.phone ? 'tap' : 'click or Tab'})`, empty && (size.phone ? /Tap to ask/.test(empty.text) : /Click \(or Tab\) to ask/.test(empty.text)), empty?.text);
     // The slot opens People at "Who walks with you".
     if (size.phone) await tap(page, size, '.companion-empty');
     else await page.mouse.click(...(await (async () => { const r = await rectOf(page, '.companion-empty'); return [r.x + r.w / 2, r.y + r.h / 2]; })()));

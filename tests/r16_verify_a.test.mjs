@@ -82,3 +82,33 @@ test('A5: the chat says where a muffled voice went: among the trees, behind the 
   // A result from before (no `through`): Version 12's words.
   assert.ok(/behind the walls/.test(muffledWords([{ how: 'muffled' }])));
 });
+
+// ------------------------------------------------------------------ A12 × the computer
+
+test('A12: walking alone, the empty slot asks a phone to tap it and a computer to click it (or Tab)', async () => {
+  const { emptySlotHint } = await import('../src/ui/hud.js');
+  assert.match(emptySlotHint(true), /^Tap\b/);
+  assert.match(emptySlotHint(false), /^Click\b/);
+  assert.match(emptySlotHint(false), /Tab/);
+  assert.doesNotMatch(emptySlotHint(false), /\btap\b/i);
+});
+
+// ------------------------------------------------------------------ #25 × their own place
+
+test('#25: asked the way to their own place, a villager says it is theirs (Bram and the smithy)', async () => {
+  const { wayTo } = await import('../src/ai/social/player_talk.js');
+  const g = makeGame({ hour: 12 });
+  const bram = g.entities.get('bram');
+  const sq = g.locations.get('town_square').center;
+  put(bram, sq.x, sq.y);
+  const smithy = g.locations.get(bram.profile.work);
+  assert.ok(smithy, 'his workplace');
+  assert.match(wayTo(g, bram, smithy), /mine/i);
+  // Someone else's place stays a plain direction.
+  const chapel = g.locations.get('chapel');
+  assert.doesNotMatch(wayTo(g, bram, chapel), /mine/i);
+  // Elda asked the way to the smithy: not hers.
+  const elda = g.entities.get('elda');
+  put(elda, sq.x, sq.y);
+  assert.doesNotMatch(wayTo(g, elda, smithy), /mine/i);
+});

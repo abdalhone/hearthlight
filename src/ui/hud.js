@@ -73,6 +73,12 @@ function media(q) {
   }
 }
 
+// The empty companion slot's hint (round 15, item 12): a phone taps it; a computer clicks it or
+// presses Tab (round 16 verify: it said "Tap" on the computer too).
+export function emptySlotHint(touch) {
+  return touch ? 'Tap to ask someone along' : 'Click (or Tab) to ask someone along';
+}
+
 export class Hud {
   constructor(ui) {
     this.ui = ui;
@@ -198,7 +204,7 @@ export class Hud {
     // Walking alone (round 15, item 12): the slot stays, empty, and a tap opens People at
     // "Who walks with you", where anyone grown can be asked along. Nobody's face is in it.
     this.emptyName = h('span', { class: 'card-name', text: 'Walking alone' });
-    this.emptySub = h('span', { class: 'companion-empty-sub', text: 'Tap to ask someone along' });
+    this.emptySub = h('span', { class: 'companion-empty-sub', text: emptySlotHint(!!this.ui?.isTouch) });
     this.emptyCard = h(
       'button',
       { type: 'button', class: 'card companion-card companion-empty', title: 'Walking alone: open People to ask someone along (Tab)', 'aria-label': 'Walking alone: open People to ask someone along' },
@@ -785,6 +791,8 @@ export class Hud {
   refreshCompanion(force = false) {
     const v = companionView(this.game);
     this.view = v;
+    // Walking alone: the slot's hint in the words of the device in hand (a tap, or a click/Tab).
+    if (!v) setText(this.emptySub, emptySlotHint(!!this.ui.isTouch));
     const key = v ? `${v.id}:${v.cs}:${v.standing.key}` : '';
     if (key !== this.cs || force) {
       const who = (v?.id || '') !== String(this.cs).split(':')[0];

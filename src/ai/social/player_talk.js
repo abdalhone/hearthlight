@@ -583,14 +583,16 @@ export function wayTo(g, npc, loc, lead = '') {
     here = null;
   }
   const pre = lead ? `${lead} ` : '';
-  if (here && (here.id === loc.id || here.parent === loc.id)) return `${pre}You're standing in it. ${name}.`.trim();
+  // Their own house or workplace (Bram asked for the smithy): they say so (round 16 verify).
+  const own = !!loc?.id && (loc.id === npc?.profile?.work || loc.id === npc?.profile?.home);
+  if (here && (here.id === loc.id || here.parent === loc.id)) return `${pre}You're standing in it. ${own ? 'Mine.' : `${name}.`}`.trim();
   if (!c || !Number.isFinite(npc?.x)) return `${pre}${name}? Ask the Reeve; I'd only get you lost.`.trim();
   const dx = c.x - npc.x;
   const dy = c.y - npc.y;
   const tiles = Math.hypot(dx, dy) / 16;
   const how = tiles < 14 ? 'just' : tiles < 45 ? 'a short walk' : 'a fair walk';
   const dir = compass(dx, dy);
-  return `${pre}${name}? ${how === 'just' ? `Just ${dir} of here.` : `${how[0].toUpperCase()}${how.slice(1)} ${dir} of here.`}`.trim();
+  return `${pre}${name}? ${own ? "That's mine. " : ''}${how === 'just' ? `Just ${dir} of here.` : `${how[0].toUpperCase()}${how.slice(1)} ${dir} of here.`}`.trim();
 }
 
 // The answer, local. v: the Village. Returns { lines, mood, delta, intent, told?: factIds,
