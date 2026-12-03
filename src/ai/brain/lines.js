@@ -677,7 +677,7 @@ export const LINES = {
   threat_2: [
     "That's twice. I don't stand close to people who talk like that.",
     'Keep your sparing. I can look after myself.',
-    'Say it again and you will be saying it to my back.',
+    'Twice now. I heard you both times, and I believe you meant it.',
   ],
   insult_1: [
     "Wow. Okay. Bad day, or are you just like this?",

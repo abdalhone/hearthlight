@@ -21,7 +21,7 @@ const FAM = modelFamily();
 const NEWEST = `${FAM}standin-newest`;
 const OLDER = `${FAM}standin-older`;
 const OTHER = 'standin-otherfamily-1';
-const KEY = 'sk-ant-standin-000000000000';
+const KEY = 'standin-key-000000000000';
 const RESPONSE = { type: 'object', properties: { say: { type: 'string' } }, required: ['say'], additionalProperties: false };
 
 // The Models API as an account with today's models would list it (newest first).

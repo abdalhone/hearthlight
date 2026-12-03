@@ -83,7 +83,7 @@ const MODELS = [
   { id: `${FAM}standin-newest`, capabilities: CAPS, allowed_fallback_models: [`${FAM}standin-older`] },
   { id: `${FAM}standin-older`, capabilities: CAPS, forcedTools: true },
 ];
-const FAKE_KEY = 'sk-ant-standin-check-00000000000000';
+const FAKE_KEY = 'standin-key-check-00000000000000';
 
 // One answer object every schema of the game can read (Lyra's, a villager's, the aloud batch,
 // the tempter's); `who` names the path in the words so the check can see who answered.
