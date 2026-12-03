@@ -5046,7 +5046,8 @@ in `tests/r16_verify_a.test.mjs` that failed before the fix:
   which posts that address's `hearthlight.` keys, never the API key, to the game's window and
   nowhere else; the game takes them only from that address, only with a save among them, never
   over a save of its own (`src/core/old_address.js`). The save then loads as any older save.
-  play.bat says so in two lines.
+  play.bat says so in two lines. The old address is held only for this: a minute after the page
+  is served, or after ten minutes, the port goes back (`npm run dev` may want it).
 
 `scripts/people_check.mjs` plays A2 (every place a face shows, every mood, Lyra's face against
 what she saw or never saw), A4 (threats said in the chat, walking at Bram with keys or the stick,

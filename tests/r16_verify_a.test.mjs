@@ -157,4 +157,10 @@ test('#37: a game played at the old address (localhost:5173) can be brought to t
   assert.doesNotMatch(html, /localStorage\.getItem\('hearthlight\.apikey/);
   for (const p of ['/', '/dist/index.html', '/.git/config', '/move-save.html/../package.json']) assert.equal((await fetch(`http://127.0.0.1:${port}${p}`)).status, 404, p);
   srv.close();
+  // It gives the port back soon after serving the page (npm run dev may want 5173).
+  const brief = await startMoveServer(0, '127.0.0.1', { lifeMs: 5000, afterServeMs: 50 });
+  const bp = brief.address().port;
+  assert.equal((await fetch(`http://127.0.0.1:${bp}/move-save.html`)).status, 200);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(brief.listening, false, 'closed after serving');
 });

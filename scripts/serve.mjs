@@ -82,9 +82,16 @@ export function startServer(port = DEV_PORT, host = HOST) {
 // (Antigravity's play.bat, `npm run dev`) is kept by the browser there. While play.bat runs,
 // that address serves one page only, move-save.html, which the game's title opens to bring the
 // game over (src/core/old_address.js). Busy (npm run dev of this game serves the same page;
-// another project gets no say): it quietly does nothing.
-export function startMoveServer(port = DEV_PORT, host = HOST) {
+// another project gets no say): it quietly does nothing. It gives the port back a minute after
+// it has served the page, or after ten minutes, so `npm run dev` can have 5173 again.
+export function startMoveServer(port = DEV_PORT, host = HOST, { lifeMs = 10 * 60 * 1000, afterServeMs = 60 * 1000 } = {}) {
   const page = path.join(root, 'move-save.html');
+  let timer = null;
+  const closeIn = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => server.close(), ms);
+    timer.unref?.();
+  };
   const server = http.createServer(async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
     if (req.method !== 'GET' || p !== '/move-save.html') {
@@ -94,13 +101,17 @@ export function startMoveServer(port = DEV_PORT, host = HOST) {
     try {
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
       res.end(await readFile(page));
+      closeIn(afterServeMs);
     } catch {
       res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
     }
   });
   return new Promise((resolve) => {
     server.once('error', () => resolve(null));
-    server.listen(port, host, () => resolve(server));
+    server.listen(port, host, () => {
+      closeIn(lifeMs);
+      resolve(server);
+    });
   });
 }
 
