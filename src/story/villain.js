@@ -95,6 +95,8 @@ export const STAND_AFTER = 3; // s
 const TALK_HOLDS = 8; // s
 // What a single ask done is paid in: the wages early (an "after" pact), else a part of a weave.
 export const ASK_WAGES = ['dark', 'bloodprice'];
+// Every gift the pact can list (sealed, paid, or an ask's wage).
+const GIFT_IDS = new Set([...PACT_GIFTS.before, ...PACT_GIFTS.after, ...PAID_GIFTS, ...ASK_WAGES]);
 
 function safe(fn, fallback = null) {
   try {
@@ -1344,6 +1346,9 @@ export class Villain {
     const s = fresh();
     for (const k of Object.keys(s)) if (d[k] !== undefined) s[k] = d[k];
     for (const k of ['kills', 'pending', 'warned', 'gifts', 'said', 'asks', 'oathKnownBy', 'flamesOut']) if (!Array.isArray(s[k])) s[k] = [];
+    // Only gifts he still gives: a save from Antigravity's build listed Harvest among the pact's
+    // gifts (removed in round 16; the Weave drops it on load, and so does this list: §41.0).
+    s.gifts = s.gifts.filter((x) => GIFT_IDS.has(x));
     s.asks = s.asks.filter((a) => a && typeof a === 'object' && ASK_KINDS.includes(a.kind)).map((a) => ({ ...a }));
     s.flamesOut = s.flamesOut.filter((f) => f && typeof f === 'object').map((f) => ({ ...f, seen: Array.isArray(f.seen) ? [...f.seen] : [] }));
     if (s.returnOffer && !Array.isArray(s.returnOffer.toll)) s.returnOffer = null;
