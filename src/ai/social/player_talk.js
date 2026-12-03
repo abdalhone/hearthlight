@@ -781,7 +781,9 @@ export function localReply(v, npc, text) {
     lines.push(P(topicPool(id, 'work')) || P(voice.about?.own) || P(voice.short));
   } else if (u.intents.has('whoami')) {
     intent = 'whoami';
-    lines.push(introduce(v, npc, P, voice));
+    // Asked their name, they give it (round 16, scan #25); asked who they are, their work.
+    if (NAME_Q.test(u.text)) lines.push(nameLine(v, npc, P, voice));
+    else lines.push(introduce(v, npc, P, voice));
   } else if (u.place) {
     intent = 'place';
     lines.push(aboutPlace(npc, u.place, P, voice));
@@ -1109,6 +1111,24 @@ function news(v, npc, P, voice, st) {
   }
   out.lines.push(P(voice.about?.own) || P(voice.short));
   return out;
+}
+
+const NAME_Q = /\b(what(?:'s| is| was) your (?:name|own name)|your name(?=\s*\??\s*$)|may i (?:ask|know) your name|tell me your name|do you have a name|what do (?:they|people|folk) call you|what should i call you)\b/i;
+
+function nameLine(v, npc, P, voice) {
+  const full = String(safeName(v, npc.id) || shortName(npc.id) || '').trim();
+  const short = shortName(npc.id);
+  const own = P(topicPool(npc.id, 'work')) || P(voice.about?.own) || '';
+  const head = full && full !== short ? `${short}. ${full}, if you want the whole of it.` : `${short || full}.`;
+  return own ? `${head} ${own}` : head;
+}
+
+function safeName(v, id) {
+  try {
+    return v?.name?.(id) || '';
+  } catch {
+    return '';
+  }
 }
 
 function introduce(v, npc, P, voice) {

@@ -1384,6 +1384,7 @@ export class Village {
     if (action) safe(() => this.doAction(e, action));
     // Their own rules answered while no AI could (round 16, scan #7): why, for the chat's mark.
     const offline = reply.source === 'claude' || asleep ? null : meta.failed || (provider ? null : this.offlineNow());
+    this.noteOffline(e.id, offline, meta.notice || null);
     return { lines: reply.lines, mood: reply.mood || null, intent: local.intent, source: reply.source, name: reply.name || null, action, narration: narration || null, acted: actsOut?.narration || null, join: join ? { decision: join.decision } : null, offline, notice: meta.notice || null };
   }
 
@@ -2172,6 +2173,19 @@ export class Village {
   // Why no AI answers the village right now (null while one does).
   offlineNow() {
     return safe(() => this.game?.brain?.offlineCode?.(), null) || null;
+  }
+
+  // The last answer's offline reason and notice, per person, for the chat (whatever shape
+  // the reply takes on its way there). takeOffline reads it once.
+  noteOffline(id, offline, notice = null) {
+    if (!id) return;
+    (this._offline ||= {})[id] = { offline: offline || null, notice: notice || null };
+  }
+
+  takeOffline(id) {
+    const o = this._offline?.[id] || null;
+    if (o) delete this._offline[id];
+    return o;
   }
 
   // ------------------------------------------------------------------ Lyra's prompt

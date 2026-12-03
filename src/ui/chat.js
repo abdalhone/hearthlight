@@ -1461,8 +1461,15 @@ export class Chat {
     if (reply.acted) this.pushVillager(id, { from: 'system', text: reply.acted, act: true });
     // No AI answered them: the same notice as Lyra's, and the mark on the first such reply
     // (round 16, scan #7). An answer from Claude ends the run.
-    if (reply.notice) this.pushVillager(id, { from: 'system', text: reply.notice });
-    const offMark = this.markOffline(id, reply.offline || null);
+    const off = 'offline' in reply ? { offline: reply.offline, notice: reply.notice } : (() => {
+      try {
+        return this.village()?.takeOffline?.(id) || {};
+      } catch {
+        return {};
+      }
+    })();
+    if (off.notice) this.pushVillager(id, { from: 'system', text: off.notice });
+    const offMark = this.markOffline(id, off.offline || null);
     if (this.game.villain?.isTempter?.(id)) this.renderChips();
     if (!reply.ok || reply.silent || reply.narrationOnly) {
       // No words came: what the player sees them do instead.
@@ -1483,7 +1490,7 @@ export class Chat {
         if (k < 0) return;
         queue.splice(k, 1);
         clearTimeout(item.timer);
-        this.pushVillager(id, { from: 'npc', text: line, ...(i === 0 && offMark ? { offlineMark: true, offline: reply.offline } : {}) });
+        this.pushVillager(id, { from: 'npc', text: line, ...(i === 0 && offMark ? { offlineMark: true, offline: off.offline } : {}) });
         try {
           g.bubbles?.clear?.(e);
           if (typeof e.say === 'function') e.say(line, { target: g.player || null, kind: 'say' });

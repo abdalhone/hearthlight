@@ -839,6 +839,7 @@ export class Villain {
       if (!say) source = 'local';
     }
     const offline = source === 'claude' ? null : meta.failed || (provider ? null : safe(() => v?.offlineNow?.(), null));
+    safe(() => v?.noteOffline?.(TEMPTER_ID, offline, meta.notice || null));
     return { lines, mood: s.hostile ? 'cold' : 'amused', source, decided: decided || null, offline, notice: meta.notice || null };
   }
 
