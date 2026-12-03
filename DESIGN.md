@@ -4772,6 +4772,12 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
   press. verify_b "No. Not a child." on phones — Lyra's killing scene was still pinning the player
   at her body when the script went to Pip (People opened straight from the script pauses the
   scene; on the computer Tab and its wait let it end), so the sword press only skipped the scene.
+  soul_check is hardened as the base asked (§41.1): a prey that breaks free is retried (up to four
+  times), a phone's dark hand is waited for, and a Bram who broke free no longer stops the script.
+  What still fails, with the stag removed after `newGame` passes (scratch copies, not kept): blood
+  "a weave build's finisher is the bolt", verify_b 11 "she keeps away" (×3, 27/27 without it) and
+  r14b_story 14 "a finisher plays" (×3, 18/18 without it) — the Hollow Stag in South Meadow,
+  bosses' scan #4.
 - Tests: `tests/r16_screens.test.mjs` (18, every one fails on the base `ee8eda4`). Browser:
   `scripts/r16_screens_check.mjs` (hud, menu, notices, down, save, burst, rmb, board, carry, lock on
   1280x720, 844x390 at 4x CPU, 667x375 and 390x844; `--root` plays another build).
