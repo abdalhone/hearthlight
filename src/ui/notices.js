@@ -154,7 +154,8 @@ export function noticesPlugin(ui) {
       return serializeNotices(ui?.toasts?.history);
     },
     deserialize(data) {
-      if (ui?.toasts) ui.toasts.setHistory(deserializeNotices(data));
+      // The saved log, then anything raised while this save was loading (install emptied it).
+      if (ui?.toasts) ui.toasts.setHistory([...deserializeNotices(data), ...(ui.toasts.history || [])]);
     },
   };
 }

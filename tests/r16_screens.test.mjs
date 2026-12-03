@@ -309,9 +309,21 @@ test('#22: the last 50 notices are saved with the game and come back on load; a 
     reg2.deserialize(saved);
     assert.equal(ui2.toasts.history.length, 50);
     assert.equal(ui2.toasts.history[49].text, 'Notice 59');
-    // A save from before (no notices) or junk loads to an empty log, never a crash.
-    reg2.deserialize({ notices: 'junk' });
-    assert.deepEqual(ui2.toasts.history, []);
+    // A save from before (no notices) or junk loads to an empty log, never a crash; a notice
+    // raised while the save loads (before the plugins' turn) is kept after the saved ones.
+    const ui3 = fakeUi({ t: 900 });
+    ui3.toasts = new Toasts(ui3);
+    const reg3 = new PluginRegistry({ ...game, ui: ui3 });
+    reg3.register(noticesPlugin(ui3));
+    reg3.installAll();
+    reg3.deserialize({ notices: 'junk' });
+    assert.deepEqual(ui3.toasts.history, []);
+    reg3.installAll();
+    ui3.toasts.show('Raised while loading', 'info');
+    reg3.deserialize(saved);
+    assert.equal(ui3.toasts.history.length, 50, 'still the last 50');
+    assert.equal(ui3.toasts.history.at(-1).text, 'Raised while loading');
+    assert.equal(ui3.toasts.history.at(-2).text, 'Notice 59');
   } finally {
     restore();
   }
