@@ -4689,6 +4689,33 @@ Every builder's tests and check script are kept. Then the seams, each proved by 
   4x-CPU frame rate; verify_b item 15, where Bram was not finished in time and the script then
   stopped: 80/80 alone). The Hollow Stag's move out of the vale brings blood_check (74/74),
   verify_b (80/80) and r14b_story (386/386) back to Version 12's marks.
+- **The final merge** (after the two verifiers, §41.5 and §41.6). `r16/verify-a`, then
+  `r16/verify-b`, merged; they met only here (both wrote §41.5: verifier A's keeps it, verifier
+  B's is §41.6). Their work meets in one place, proved by a test in `tests/r16_merge.test.mjs`
+  that fails with A merged and B not: the author's Antigravity save (Harvest its only weave)
+  brought from `localhost:5173` comes over without the API key and continues with Spark on slot 1,
+  the pact holding. Two old checks failed for one reason, which verifier A saw and this merge
+  traced: each commits a killing in an early step and plays later steps as if its news had
+  settled, but the news reaches Lyra by meeting or the bell at no fixed moment, and landing in a
+  later step it broke that step (talk_check 7: she heard during her farewell, cut you off and
+  walked away, the letter left on the table; talk_check 5: the village's "Lyra has gone" news
+  took 7.8 off Hobb's bow; v12_ui_check sideways: she bound you and ran while the step swung at
+  her). The game does what §29 says each time; the checks now deliver the news right after the
+  killing's own step. stats_check's Varek item (level 15, the scripted hand by keys and mouse) is
+  as round 15 left it: the hand sometimes falls to his slams before a quarter of him is gone
+  (on this head 3 runs of 8; on `09f75ad` 0 of 3, his numbers and the sword's unchanged since).
+  `scripts/people_check.mjs` read Pip's chips without the chat having turned to him (it turns
+  only to someone in earshot and otherwise keeps the last person's chips), so it judged an
+  adult's chips on the sideways phone and Bram's elsewhere; it now brings Pip beside you and
+  counts only when the chat is his (the game was right: he is never asked along). On the final
+  head: npm test 1514/1514; every check in the brief green, ui3_check 56/70 (exactly the 14 that
+  failed in Version 11; two of Version 11's 16 now pass); minds_play and soul_check (a 4x-CPU
+  frame rate) pass alone; stats_check was 101/102 in each of three whole runs (twice the
+  scripted hand and Varek, above; once the sideways 4x-CPU lanes, 7 of 8 points), its computer
+  part alone passing three runs of three and its sideways part alone 34/34 (the lanes 8 of 8 in
+  13.8 s);
+  r16_story 55/55 rows (r16_base 81/81, r16_bosses 129/129, r16_talk 155/155, r16_screens
+  154/154); people_check 179/179.
 
 ### 41.1 Base
 
