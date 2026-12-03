@@ -340,6 +340,9 @@ export class MissionSystem {
     const s = this.state[id];
     if (!o || s?.status !== 'active') return;
     if (o.type === 'bring' && this.held(o.item) >= (o.count ?? 1)) this.completeStep(id);
+    // A boss already beaten (before the errand was taken, or in a save from a build that had the
+    // boss earlier: round 16 merge, §41.0) can never fall again: that step is done already.
+    if (o.type === 'defeat' && isBossTarget(o.target) && safe(() => this.game.bosses?.isDefeated?.(o.target.slice(5)), false)) this.completeStep(id);
   }
 
   bump(id, amount = 1) {

@@ -171,3 +171,33 @@ test('merge: a Version 12 pact save loads with its pact, its gifts and its slot 
   assert.deepEqual(V.state.gifts, ['unkindle']);
   assert.equal(g.magic.slots[0]?.shape, 'bolt');
 });
+
+// ------------------------------------------------------------------ the new bosses' rewards x missions and saves
+
+import { makeGame as makeBossWorld } from '../scripts/stats_sim.mjs';
+import { MissionSystem } from '../src/missions/system.js';
+import { MISSIONS } from '../src/missions/data.js';
+import { BOSS_IDS } from '../src/bosses/defs.js';
+
+test('merge: a boss beaten before its errand is taken (or in an Antigravity save, the stag): the errand is done at once, not stuck', () => {
+  const at = (m) => m.objectives.findIndex((o) => String(o.target || '').startsWith('boss:'));
+  const bossMissions = MISSIONS.filter((m) => at(m) >= 0);
+  assert.equal(new Set(bossMissions.map((m) => m.objectives[at(m)].target)).size, 8, 'all eight bosses have an errand');
+  for (const m of bossMissions) {
+    const id = m.objectives[at(m)].target.slice(5);
+    assert.ok(BOSS_IDS.includes(id), id);
+    const g = makeBossWorld({ level: 15, hour: 12 });
+    g.flags.bosses = { [id]: { defeated: true, shards: {}, day: 1 } };
+    g.missions = new MissionSystem(g);
+    assert.equal(g.missions.accept(m.id, { silent: true, askLyra: false }), true, m.id);
+    // The steps before the fight, done as the stranger would; then the fight's step.
+    for (let k = 0; k < at(m); k++) g.missions.completeStep(m.id);
+    const st = g.missions.state[m.id]?.status;
+    assert.ok(st === 'ready' || st === 'done', `${m.id}: ${id} already beaten -> ${st}`);
+  }
+  // Not beaten: it waits for the fight, as before.
+  const g = makeBossWorld({ level: 15, hour: 12 });
+  g.missions = new MissionSystem(g);
+  g.missions.accept('white_stag', { silent: true, askLyra: false });
+  assert.equal(g.missions.state.white_stag.status, 'active');
+});
