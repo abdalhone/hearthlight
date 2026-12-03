@@ -12,7 +12,7 @@
 //     cut ties     Lyra gone: the slot is empty, no farewell card, the chat field to her is
 //                  enabled
 //   The chat field is never disabled. Bram follows, fights a wolf beside you and goes home at
-//   22:00; Pip is refused by the game ("a child"). People: You, Lyra, Bram; no Soul or Data
+//   22:00; Pip cannot be asked (his page says he is a child, no invite). People: You, Lyra, Bram; no Soul or Data
 //   tab; the close control at least 44 px. Leftovers: a companion far behind catches up;
 //   waking does not teleport a far companion; the map opens on you with the ember-ring in
 //   view; the interact prompt and the companion's bubble keep apart.
@@ -432,9 +432,13 @@ async function run(S) {
   });
   await ev(() => window.__game.ui.openPeople('pip'));
   await wait(400);
-  await tapOrClick('.people-invite');
-  const pipR = await ev(() => ({ holder: window.__game.party.holderId, toasts: window.__toasts.slice(-3) }));
-  check(pipR.holder !== 'pip' && pipR.toasts.some((t) => /child/i.test(t)), `${tag}: asking Pip along, the game says he is a child`, JSON.stringify(pipR));
+  // (Round 16, scan #39: since round 15 People offers a child no invite at all and says why on
+  // his page, §40.12 — the game still says no, before the ask instead of after it. A tap on an
+  // invite button, if one were there, is still tried.)
+  const pipInvite = await ev(() => [...document.querySelectorAll('.people-invite')].filter((b) => b.getBoundingClientRect().width > 0).length);
+  if (pipInvite) await tapOrClick('.people-invite');
+  const pipR = await ev(() => ({ holder: window.__game.party.holderId, toasts: window.__toasts.slice(-3), page: [...document.querySelectorAll('.panel p')].map((p) => p.textContent).find((t) => /child/i.test(t)) || null }));
+  check(pipR.holder !== 'pip' && !pipInvite && /Pip is a child/.test(pipR.page || ''), `${tag}: Pip cannot be asked along: no invite on his page, which says he is a child`, JSON.stringify({ ...pipR, pipInvite }));
   await shot('7-pip-refused');
   await ev(() => window.__clean());
 

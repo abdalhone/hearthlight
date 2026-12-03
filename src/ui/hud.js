@@ -225,7 +225,12 @@ export class Hud {
     // ui.talkToNearest when it exists), else the chat as it was.
     const chatBtn = button('', { icon: 'talk', cls: 'btn-icon hud-btn hud-chat hud-talk', title: 'Talk (T)', onClick: () => this.talk() });
     chatBtn.append(this.chatBadge);
-    const noticesBtn = button('', { icon: 'scroll', cls: 'btn-icon hud-btn hud-notices', title: 'Notices (H)', onClick: () => this.ui.openNotices?.() });
+    // Notices (round 16; the author: "a bell button with a label in the corner, removed from
+    // the Menu"): its own bell and a short word under it, never the mission line's scroll.
+    // It steps aside while you are down (the fall's Call for help is the one thing to tap).
+    this.noticesBtn = h('button', { type: 'button', class: 'btn btn-icon hud-btn hud-notices', title: 'Notices (H)', 'aria-label': 'Notices' }, icon('bell'), h('span', { class: 'hud-btn-label', text: 'Notices' }));
+    this.noticesBtn.addEventListener('click', () => this.ui.openNotices?.());
+    const noticesBtn = this.noticesBtn;
     // Something new for the Spellbook shows as a dot on the menu button (and on the
     // menu's Spellbook entry) until the book is opened.
     this.bookDot = h('span', { class: 'badge badge-dot', hidden: true });
@@ -329,11 +334,10 @@ export class Hud {
       const plus = h('span', { class: 'wbtn-plus', 'aria-hidden': 'true', text: '+' });
       const key = h('kbd', { class: 'keycap hb-key', text: String(i + 1) });
       const cost = h('span', { class: 'hb-cost num' });
-      // Which weave the right mouse button casts (the wheel and Q / R change it): a small
-      // mouse in the corner, never a slot that looks pressed or picked.
-      const rmb = h('span', { class: 'hb-rmb', 'aria-hidden': 'true', hidden: true });
-      const b = h('button', { type: 'button', class: 'wbtn hslot tbtn', hidden: true }, chg, img, cd, secs, plus, key, cost, rmb);
-      const slot = { i, b, img, cd, secs, chg, plus, cost, rmb, key: '' };
+      // (Round 16: no mark for a right mouse button any more — it casts nothing since §40.15;
+      // a weave is cast by its number key or a click on its slot.)
+      const b = h('button', { type: 'button', class: 'wbtn hslot tbtn', hidden: true }, chg, img, cd, secs, plus, key, cost);
+      const slot = { i, b, img, cd, secs, chg, plus, cost, key: '' };
       // A press casts the slot at once, like its number key: a quick click casts, a hold
       // charges (drag out over the world to aim it), the release anywhere lets it go.
       // Nothing is selected and no focus is left behind (a later Space swings the sword,
@@ -438,7 +442,7 @@ export class Hud {
     const t = this.game.time || 0;
     const sel = w.slotInfo(w.selected);
     // The slot the bar speaks of: the one under the mouse, else the one being cast, else
-    // the right button's weave (nothing a click leaves selected).
+    // the last weave chosen (a number key, or the gamepad's LT / RB; nothing a click leaves selected).
     const casting = w.castingSlot?.() ?? -1;
     const shown = this.hbHover >= 0 && this.hbHover < n ? this.hbHover : casting;
     const focus = shown >= 0 ? shown : w.selected;
@@ -452,8 +456,6 @@ export class Hud {
       setStyle(this.hbManaCost, 'left', `${((100 * Math.max(0, mana.cur - c)) / mana.max).toFixed(1)}%`);
       setText(this.hbManaText, `${Math.floor(mana.cur)} / ${Math.round(mana.max)}`);
     }
-    let filled = 0;
-    for (let i = 0; i < n; i++) if (w.weaveAt(i)) filled++;
     for (let i = 0; i < 6; i++) {
       const slot = this.hbSlots[i];
       const on = i < n;
@@ -464,12 +466,10 @@ export class Hud {
         slot.key = rec.key;
         paintSlot(slot, rec, i);
       }
-      const rmb = i === w.selected && filled > 1;
-      if (slot.rmb.hidden === rmb) slot.rmb.hidden = !rmb;
       paintSlotState(slot, rec, w, i, t);
     }
     // The name over the bar: the slot under the mouse, else the one being cast, else the
-    // right button's weave for a moment after the wheel / Q / R changed it.
+    // gamepad's weave (what RT casts) for a moment after LT / RB changed it.
     if (w.selected !== this.hbSel) {
       if (this.hbSel !== undefined) this.hbSelT = t;
       this.hbSel = w.selected;

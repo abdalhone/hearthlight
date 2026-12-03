@@ -385,7 +385,7 @@ async function play(S) {
     check(w3.walked < 0.75, `[${tag}] 27 ... and you stand while it pours`, `${w3.walked.toFixed(2)} px walked over ${w3.frames} frames`);
     await wait(300);
 
-    // (e) The computer's other ways to cast: the right button, and a click on the hotbar.
+    // (e) The computer's other way to cast, a click on the hotbar; the right button casts nothing.
     if (!S.phone) {
       for (const how of ['right', 'hotbar']) {
         await ev(() => {
@@ -429,8 +429,13 @@ async function play(S) {
         });
         const pl = s.filter((r) => r.plant > 0);
         const w4 = walkedWhileHeld(s);
-        check(after > before, `[${tag}] 27 ${how === 'right' ? 'the right button' : 'a click on the hotbar'} casts`, `${after - before} ${JSON.stringify(why)} target=${how === 'right' ? globalThis.__rtarget : ''}`);
-        check(pl.length >= 2 && w4.walked < 0.75, `[${tag}] 27 ... and plants you while W is held`, `${pl.length} planted frames, ${w4.walked.toFixed(2)} px walked`);
+        // (Round 16, scan #39: since Antigravity's number-only casting, §40.15, the right button
+        // casts nothing; the hotbar click is the computer's other way to cast and still plants you.)
+        if (how === 'right') check(after === before, `[${tag}] 27 the right button casts nothing (number keys and slot clicks do)`, `${after - before} ${JSON.stringify(why)} target=${globalThis.__rtarget}`);
+        else {
+          check(after > before, `[${tag}] 27 a click on the hotbar casts`, `${after - before} ${JSON.stringify(why)}`);
+          check(pl.length >= 2 && w4.walked < 0.75, `[${tag}] 27 ... and plants you while W is held`, `${pl.length} planted frames, ${w4.walked.toFixed(2)} px walked`);
+        }
         await wait(250);
       }
     } else {

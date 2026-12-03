@@ -99,7 +99,13 @@ async function run(S) {
       await page.keyboard.down('f');
       return true;
     }
-    const r = await rectOf('.unk-btn');
+    // (Round 16, scan #39: the dark hand shows only once someone is in reach, a beat after they
+    // are placed there; one upright run looked before it was drawn and held nothing at all.)
+    let r = await rectOf('.unk-btn');
+    for (let i = 0; !r && i < 10; i++) {
+      await wait(200);
+      r = await rectOf('.unk-btn');
+    }
     if (!r) return false;
     touchAt = { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) };
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: touchAt.x, y: touchAt.y, id: 7 }] });
@@ -377,7 +383,9 @@ async function run(S) {
     window.__at(elda, 86, 62, 8, 10);
     elda.faceDir?.('left');
     window.__clean();
-    g.murder.found('bram', 'elda', g.murder.dead.bram.place);
+    // (Round 16, scan #39: if Bram broke free above — the Unkindling's odds, §40.3 — there is
+    // no record to find; the checks above have already failed, and the script goes on.)
+    if (g.murder.dead.bram) g.murder.found('bram', 'elda', g.murder.dead.bram.place);
     return { toasts: window.__toasts.slice(), case: !!g.murder.cases.bram, wanted: g.murder.isWanted(), mystery: !!g.murder.dead.bram.mystery };
   });
   await wait(500);
@@ -534,19 +542,28 @@ async function run(S) {
     window.__clean();
     return { sp: g.stats.get(P, 'spellPower'), atk: g.stats.get(P, 'atk'), meter: !!document.querySelector('.meter-coldfire:not([hidden])'), tally: g.unkindle.tally, murders: Object.keys(g.murder.dead).length };
   });
+  // (Round 16, scan #39: since round 15 a prey can break free, about one in ten, §40.3. One
+  // that does is let go out of reach and another is tried, up to four times, so the check still
+  // asks that three wolves and a bandit, taken, feed the flame.)
   for (const sp of ['wolf', 'wolf', 'wolf', 'bandit']) {
-    await ev((sp) => {
-      const g = window.__game;
-      g.unkindle.cooldownUntil = -Infinity;
-      window.__prey = window.__spawn(sp, 101, 61);
-      window.__prey.x = g.player.x + 14;
-      window.__prey.y = g.player.y;
-    }, sp);
-    await wait(450);
-    await holdDown();
-    await until(() => !window.__game.unkindle.channel && window.__prey?.dead, null, 20000).catch(() => {});
-    await holdUp();
-    await wait(150);
+    const kind = sp === 'bandit' ? 'bandit' : 'beast';
+    const had = await ev((kind) => window.__game.unkindle.prey?.[kind] || 0, kind);
+    for (let tries = 0; tries < 4; tries++) {
+      await ev((sp) => {
+        const g = window.__game;
+        g.unkindle.cooldownUntil = -Infinity;
+        if (window.__prey && !window.__prey.dead && !window.__prey.removed) window.__prey.x += 600;
+        window.__prey = window.__spawn(sp, 101, 61);
+        window.__prey.x = g.player.x + 14;
+        window.__prey.y = g.player.y;
+      }, sp);
+      await wait(450);
+      await holdDown();
+      await until(() => !window.__game.unkindle.channel && (window.__prey?.dead || window.__game.unkindle.cooldownUntil > window.__game.unkindle.now()), null, 20000).catch(() => {});
+      await holdUp();
+      await wait(150);
+      if ((await ev((kind) => window.__game.unkindle.prey?.[kind] || 0, kind)) > had) break;
+    }
   }
   await wait(500);
   const fed = await ev(() => {

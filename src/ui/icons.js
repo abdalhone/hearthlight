@@ -302,6 +302,18 @@ export const ICONS = {
     '..kck....',
     '...k.....',
   ],
+  // A bell: Notices, in the HUD's corner (round 16; never the mission line's scroll).
+  bell: [
+    '....k....',
+    '...kyk...',
+    '..kyyok..',
+    '..kyyOk..',
+    '.kyyyoOk.',
+    '.kyyyoOk.',
+    'kyyyyooOk',
+    'kkkkkkkkk',
+    '...kOk...',
+  ],
   // Three bars: the one menu (DESIGN §24).
   menu: ['kkkkkkkkk', 'kwwwwwwwk', 'kkkkkkkkk', 'kwwwwwwwk', 'kkkkkkkkk', 'kwwwwwwwk', 'kkkkkkkkk'],
   close: ['kk...kk', 'kwk.kwk', '.kwkwk.', '..kwk..', '.kwkwk.', 'kwk.kwk', 'kk...kk'],

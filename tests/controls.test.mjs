@@ -393,7 +393,9 @@ test('no casting while paused, in a menu, typing, downed or in a scene', () => {
   }
 });
 
-test('slot cycling skips empty slots; the wheel and Q / R drive it', () => {
+// Round 16 (scan #14): the chosen weave is the gamepad's alone (RT casts it). On mouse and
+// keys every weave has its own number key and slot, so the wheel, Q and R choose nothing.
+test('slot cycling skips empty slots; the gamepad drives it, the wheel and Q / R do not', () => {
   const g = world({ slots: [{ shape: 'bolt', essences: [], twists: [] }, null, { shape: 'nova', essences: [], twists: [] }, null, null, null] });
   const w = new Weaving(g);
   w.selected = 0;
@@ -401,10 +403,14 @@ test('slot cycling skips empty slots; the wheel and Q / R drive it', () => {
   assert.equal(w.selected, 2, 'skipped the empty slot 2');
   g.input.wheelSteps = 1;
   step(g, w);
-  assert.equal(w.selected, 0);
+  assert.equal(w.selected, 2, 'the wheel chooses nothing');
   g.input._onKeyDown({ code: 'KeyQ', key: 'q', target: null, preventDefault() {} });
   step(g, w);
-  assert.equal(w.selected, 2);
+  assert.equal(w.selected, 2, 'Q on a keyboard chooses nothing');
+  g.input.lastDevice = 'gamepad';
+  g.input.edge.add('slot_prev');
+  step(g, w);
+  assert.equal(w.selected, 0, 'LT on a gamepad does');
 });
 
 test('slots, limits and unlocks are read from the runtime; the UI hides without it', () => {

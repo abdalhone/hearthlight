@@ -3,7 +3,7 @@
 // drags (CDP touch points), and a computer (1280×720) with keys and the mouse; the sideways
 // phone again under a 4× CPU throttle where timing matters.
 //   6. the aim preview goes the moment a cast ends: keys 1–4 with the mouse, a held hotbar
-//      click dragged out to aim, the right button, a roll that breaks a charge, a press
+//      click dragged out to aim, the right button (casting nothing), a roll that breaks a charge, a press
 //      refused for mana, casting while planted; on phones a tap, a drag-aim, a full charge, a
 //      drag back to cancel, a press refused while cooling, a second weave while planted;
 //   9. iron needs a pickaxe: the "Mine iron: needs a pickaxe" prompt, the word on the use
@@ -237,9 +237,12 @@ async function desktop() {
     check('desk 6: let go, the aim goes', cleared(a2), JSON.stringify(a2));
   } else check('desk 6: the hotbar is there', false);
 
-  // The right button (the marked weave).
+  // The right button. (Round 16, scan #39: since Antigravity's number-only casting, §40.15,
+  // the right button casts nothing; the item still asks that it leaves no aim behind, and now
+  // also that it starts nothing and spends no mana.)
   await page.evaluate(() => window.__game.magic.resetCooldowns?.());
   await page.mouse.move(at.x, at.y);
+  const m3 = await page.evaluate(() => (window.__fill = false, window.__game.magic.mana.cur = window.__game.magic.mana.max));
   await page.mouse.down({ button: 'right' });
   await wait(page, 500);
   const h3 = await aimState(page);
@@ -248,7 +251,9 @@ async function desktop() {
   await page.mouse.move(at.x + 5, at.y, { steps: 3 });
   await wait(page, 500);
   const a3 = await aimState(page);
-  check('desk 6: the right button shows the aim while held and nothing after', h3.aims === 1 && cleared(a3), `${JSON.stringify(h3)} -> ${JSON.stringify(a3)}`);
+  const m3b = await page.evaluate(() => window.__game.magic.mana.cur);
+  await page.evaluate(() => (window.__fill = true));
+  check('desk 6: the right button casts nothing (number keys and slot clicks do) and leaves no aim', h3.aims === 0 && h3.casts === 0 && cleared(a3) && m3b >= m3 - 0.01, `${JSON.stringify(h3)} -> ${JSON.stringify(a3)} mana ${m3} -> ${m3b}`);
 
   // A roll breaks a charge: the key still down, the aim goes with the charge.
   await page.evaluate(() => window.__game.magic.resetCooldowns?.());
@@ -412,8 +417,16 @@ async function phone(label, w, h, { throttle = false } = {}) {
   check(`${label} 6: a full charge shows the aim, the lift clears it`, c1.aims === 1 && cleared(c2), `${JSON.stringify(c1)} -> ${JSON.stringify(c2)}`);
   // A charge held with one thumb, a roll with the other (the dodge button): the roll breaks
   // the charge, and its aim goes with it while the first thumb is still down.
+  // (Round 16, scan #39: the full charge just before spends the mana, and the page's 100 ms
+  // refill timer is starved under a 4x throttle on a loaded machine, so the press here was
+  // refused for mana — "aims 0, casts 0" before the roll, the game right to refuse it. The
+  // mana is filled right before the press now, as the timer meant to.)
   await wait(page, 500);
-  await page.evaluate(() => window.__game.magic.resetCooldowns?.());
+  await page.evaluate(() => {
+    const m = window.__game.magic;
+    m.resetCooldowns?.();
+    m.mana.cur = m.mana.max;
+  });
   const dg = await center('.tbtn-dodge');
   i = id++;
   await touch('touchStart', [{ x: s1.x, y: s1.y, id: i }]);

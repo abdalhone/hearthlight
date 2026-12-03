@@ -55,7 +55,7 @@ export function pauseItems(game, ui) {
   const character = characterOpener(ui);
   if (character) items.push({ id: 'character', group: 'go', label: 'Character', hint: 'Stats and gear', key: 'C', run: character });
   if (game?.villageLife && typeof ui?.openVillageLife === 'function') items.push({ id: 'village', group: 'go', label: 'Village', hint: 'Hearthvale today', key: 'V', run: () => ui.openVillageLife() });
-  if (ui?.toasts) items.push({ id: 'notices', group: 'go', label: 'Notices', hint: 'Recent alerts & messages', key: 'H', run: () => ui.openNotices?.() });
+  // (Notices is not here: its bell sits in the HUD's corner, one tap away — round 16, §24.)
   // The way to your bed (r13): an arrow at the screen's edge until you get there.
   if (ui?.homePointer && homeBed(game)) {
     const on = !!ui.homePointer.active;
@@ -284,39 +284,6 @@ function moveFocus(menu, e) {
 export function buildSign(title, text) {
   const panel = makePanel({ id: 'sign', title: title || 'A weathered sign', iconName: 'scroll', cls: 'panel-small panel-sign' });
   for (const para of String(text || '').split(/\n{2,}/)) panel.body.append(h('p', { class: 'sign-text', text: para.trim() }));
-  return panel;
-}
-
-/**
- * Notification history panel: shows recent toasts in reverse-chronological order.
- */
-export function buildNotices(ui) {
-  const panel = makePanel({ id: 'notices', title: 'Notices', subtitle: 'Recent alerts and world messages', iconName: 'scroll', cls: 'panel-small panel-notices' });
-  const list = [...(ui?.toasts?.history || [])].reverse();
-  if (!list.length) {
-    panel.body.append(h('p', { class: 'muted', text: 'No notices yet.' }));
-  } else {
-    const wrap = h('div', { class: 'notices-list', style: 'display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow-y:auto;padding-right:4px;' });
-    const iconFor = { info: 'scroll', good: 'star', warn: 'heart', quest: 'scroll', lyra: 'mind', item: 'bag' };
-    for (const item of list) {
-      const agoSec = Math.max(0, Math.round((Date.now() - item.t) / 1000));
-      const ago = agoSec < 60 ? `${agoSec}s ago` : agoSec < 3600 ? `${Math.floor(agoSec / 60)}m ago` : `${Math.floor(agoSec / 3600)}h ago`;
-      const row = h('div', {
-        class: `notice-row notice-${item.kind || 'info'}`,
-        style: 'display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(10,9,25,0.5);border:1px solid var(--line-dim);',
-      },
-        icon(iconFor[item.kind] || 'scroll', 'toast-icon'),
-        h('div', { style: 'flex:1;min-width:0;' },
-          item.title ? h('strong', { style: 'display:block;font-size:13px;color:var(--ember-hot);', text: item.title }) : null,
-          h('span', { style: 'display:block;font-size:14px;color:var(--parch);word-break:break-word;', text: item.text }),
-        ),
-        h('span', { style: 'font-size:11px;color:var(--parch-faint);white-space:nowrap;', text: ago }),
-      );
-      wrap.append(row);
-    }
-    panel.body.append(wrap);
-  }
-  panel.foot.append(button('Close', { cls: 'btn-ember', onClick: () => ui.closeModal(panel) }));
   return panel;
 }
 

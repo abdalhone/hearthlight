@@ -440,7 +440,7 @@ async function desktop() {
   const beam = await page.evaluate((from) => [...new Set((window.__game.magic.calls || []).slice(from).map((c) => c.fn))], c0);
   check('desktop: holding a beam key starts, holds and releases', beam.includes('castStart') && beam.includes('castHold') && beam.includes('castRelease'), beam.join(','));
 
-  // Wheel and Q / R change the selected slot.
+  // The wheel and Q / R (round 16: they choose nothing on mouse and keys).
   const sel0 = await page.evaluate(() => window.__game.ui.hud.weaving.selected);
   await page.mouse.wheel(0, 120);
   await page.waitForTimeout(80);
@@ -448,9 +448,11 @@ async function desktop() {
   await page.keyboard.press('KeyQ');
   await page.waitForTimeout(80);
   const sel2 = await page.evaluate(() => window.__game.ui.hud.weaving.selected);
-  check('desktop: wheel and Q cycle the selected weave', sel1 !== sel0 && sel2 === sel0, `${sel0} -> ${sel1} -> ${sel2}`);
+  // (Round 16, scan #14/#39: the chosen weave is the gamepad's alone — RT casts it — so on mouse
+  // and keys the wheel and Q choose nothing; each weave has its own key and slot.)
+  check('desktop: the wheel and Q choose no weave (only a gamepad chooses)', sel1 === sel0 && sel2 === sel0, `${sel0} -> ${sel1} -> ${sel2}`);
 
-  // Right click casts the selected slot; left click swings toward the mouse.
+  // Right click casts nothing (number keys only since §40.15); left click swings toward the mouse.
   await page.waitForTimeout(500);
   await page.evaluate(() => window.__game.magic.resetCooldowns?.());
   const n0 = await page.evaluate(() => (window.__game.magic.calls || []).length);
@@ -461,7 +463,7 @@ async function desktop() {
     const c = (window.__game.magic.calls || []).slice(from).find((x) => x.fn === 'castStart');
     return c && { fn: c.fn, slot: c.slot };
   }, n0);
-  check('desktop: right click casts the selected weave', rc && rc.slot === sel0, JSON.stringify(rc));
+  check('desktop: right click casts nothing (a number key or a click on the slot does)', !rc, JSON.stringify(rc));
   await page.mouse.move(400, 360);
   await page.mouse.down();
   await page.waitForTimeout(60);

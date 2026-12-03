@@ -256,7 +256,9 @@ async function run([W, H]) {
       }
       return true;
     };
-    const allowed = ['.companion-card', '.hud-menu', '.quest-line', '.wbtn', '.tbtn-attack', '.tbtn-dodge', '.tbtn-interact', '.buff', '.listen-prompt', '.boss-bar button'];
+    // (Round 16, DESIGN §24: the author chose Notices as a bell in the corner, so the bell is
+    // allowed there; the menu never repeats it — menu_check.)
+    const allowed = ['.companion-card', '.hud-menu', '.hud-notices', '.quest-line', '.wbtn', '.tbtn-attack', '.tbtn-dodge', '.tbtn-interact', '.buff', '.listen-prompt', '.boss-bar button'];
     const out = { extra: [], have: {} };
     for (const e of document.querySelectorAll('.layer-hud button, .layer-touch button, .layer-hud [role=button]')) {
       if (!vis(e)) continue;
@@ -265,9 +267,15 @@ async function run([W, H]) {
       else out.extra.push((e.className || e.tagName).toString().slice(0, 40));
     }
     out.cards = [...document.querySelectorAll('.layer-hud .card')].filter(vis).map((c) => c.className);
+    const bell = document.querySelector('.hud-notices');
+    const word = bell?.querySelector('.hud-btn-label');
+    const img = bell?.querySelector('img.px-icon');
+    const r = bell?.getBoundingClientRect();
+    out.bell = bell && vis(bell) ? { word: word && vis(word) ? word.textContent : '', bell: img?._icon || '', w: Math.round(r.width), h: Math.round(r.height) } : null;
     return out;
   });
   check(!hud.extra.length, `${tag}: the HUD has nothing extra (${hud.extra.join(' | ')})`);
+  check(!!hud.bell && hud.bell.word === 'Notices' && hud.bell.bell === 'bell' && hud.bell.w >= 44 && hud.bell.h >= 44, `${tag}: the Notices bell has its word under it and is easy to tap (${JSON.stringify(hud.bell)})`);
   // (Round 14b: the companion card is whoever walks with you; Lyra at a new game.)
   for (const s of ['.companion-card', '.hud-menu', '.wbtn', '.tbtn-attack', '.tbtn-dodge', '.tbtn-interact']) check(hud.have[s] > 0, `${tag}: the HUD has ${s}`);
   check(!hud.cards.some((c) => /place-card/.test(c)), `${tag}: no clock card on a phone`);

@@ -412,14 +412,25 @@ class Journal {
   }
 
   abandon(c) {
-    const ui = this.game.ui;
-    const run = () => {
-      this.game.missions?.abandon(c.id);
-      this.render();
-    };
-    if (typeof ui?.confirm !== 'function') return run();
-    ui.confirm({ title: `Set aside "${c.title}"?`, text: `Your progress on it is lost. ${c.giverName} will still have it for you.`, yes: 'Set it aside', no: 'Keep it' }).then((yes) => yes && run());
+    return abandonMission(this.game, c, () => this.render());
   }
+}
+
+// Set a mission aside (the journal's "Set aside"; the notice board's "Give it back", round 16,
+// scan #30): one in-game confirm, then missions.abandon. `after` runs once it is done.
+export function abandonMission(game, c, after = null) {
+  const ui = game?.ui;
+  const board = c?.giver === 'board';
+  const run = () => {
+    const ok = !!game?.missions?.abandon(c.id);
+    safe(() => after?.(ok));
+    return ok;
+  };
+  if (typeof ui?.confirm !== 'function') return run();
+  const giver = board ? 'It goes back up on the board' : `${c.giverName} will still have it for you`;
+  return ui
+    .confirm({ title: board ? `Give back "${c.title}"?` : `Set aside "${c.title}"?`, text: `Your progress on it is lost. ${giver}.`, yes: board ? 'Give it back' : 'Set it aside', no: 'Keep it' })
+    .then((yes) => (yes ? run() : false));
 }
 
 export function openJournal(game, tab) {
@@ -451,6 +462,23 @@ function decorateBoard(game) {
           fill();
         } }))),
       );
+    }
+    // The notices you took from here (round 16, scan #30): each can be given back here too,
+    // the same as the journal's "Set aside" (one confirm; the notice goes back up).
+    const taken = (j.active || []).filter((c) => c.giver === 'board');
+    if (taken.length) {
+      box.append(h('h3', { class: 'mj-section', text: 'You took these' }));
+      for (const c of taken) {
+        box.append(
+          h(
+            'div',
+            { class: 'mj-card mj-board-card mj-board-taken', 'data-mission': c.id },
+            h('blockquote', { class: 'mj-notice', text: c.board || c.title }),
+            c.text ? h('p', { class: 'mj-where', text: c.text }) : null,
+            h('div', { class: 'mj-actions' }, button('Give it back', { cls: 'btn-small btn-ghost mj-give-back', onClick: () => abandonMission(game, c, () => fill()) })),
+          ),
+        );
+      }
     }
   };
   const box = h('section', { class: 'mj-board-box' });

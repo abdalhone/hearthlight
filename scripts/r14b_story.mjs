@@ -146,8 +146,14 @@ function pageSetup() {
     const e = document.querySelector(sel);
     if (!e) return false;
     for (let p = e; p; p = p.parentElement) if (p.hidden || getComputedStyle(p).display === 'none' || getComputedStyle(p).visibility === 'hidden') return false;
-    const r = e.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+    // (Round 16, scan #39: an element laid out as display: contents has no box of its own —
+    // the round-15 shop sheet, §40.1 — so it shows when something inside it does.)
+    const boxed = (x) => {
+      const r = x.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+      return getComputedStyle(x).display === 'contents' && [...x.children].some((c) => getComputedStyle(c).display !== 'none' && boxed(c));
+    };
+    return boxed(e);
   };
   // Midday for a new game; a loaded game keeps its own hour unless it is far from midday.
   const h = g.clock.hour;
@@ -251,6 +257,7 @@ async function play(S) {
   };
   // A finishing blow on someone already down: stand over them, hold the sword.
   const finish = async (id) => {
+    await page.waitForFunction(() => !window.__game._finisherScene, null, { timeout: 8000 }).catch(() => {});
     await ev((id) => {
       const g = window.__game;
       const v = id === 'lyra' ? g.companion : g.entities.get(id);
@@ -261,6 +268,11 @@ async function play(S) {
     }, id);
     await holdSword(1900);
     await wait(300);
+    // (Round 16, scan #39: since round 15 a finisher plays its killing scene, 2.6 s, which pins
+    // you and takes the next key or tap as "skip" (§40.13). Wait it out, the way a player
+    // watches it, before the next step talks or swings.)
+    await page.waitForFunction(() => !window.__game._finisherScene, null, { timeout: 8000 }).catch(() => {});
+    await wait(150);
   };
   const boot = async () => {
     await page.goto(base, { waitUntil: 'load' });
@@ -1206,15 +1218,24 @@ async function play(S) {
       g.camera.snap?.();
       return { sp: g.stats.get(P, 'spellPower'), atk: g.stats.get(P, 'atk'), tally: g.unkindle.tally };
     });
+    // (Round 16, scan #39: since round 15 the Unkindling is a real contest, §40.3 — the prey can
+    // break free (about one in ten). A prey that breaks free is let go and another is tried, up to
+    // four times, so the item still asks that three wolves and a bandit, taken, fill the bar.)
     for (const sp of ['wolf', 'wolf', 'wolf', 'bandit']) {
-      await ev((sp) => {
-        const g = window.__game;
-        g.unkindle.cooldownUntil = -Infinity;
-        window.__prey = window.__spawn(sp);
-        g.unkindle.begin(window.__prey);
-      }, sp);
-      await until(() => !window.__game.unkindle.channel, null, 20000);
-      await wait(150);
+      const kind = sp === 'bandit' ? 'bandit' : 'beast';
+      const had = await ev((kind) => window.__game.unkindle.prey?.[kind] || 0, kind);
+      for (let tries = 0; tries < 4; tries++) {
+        await ev((sp) => {
+          const g = window.__game;
+          g.unkindle.cooldownUntil = -Infinity;
+          if (window.__prey && !window.__prey.removed && !window.__prey.dead) window.__prey.x += 400; // the one that got away, out of reach
+          window.__prey = window.__spawn(sp);
+          g.unkindle.begin(window.__prey);
+        }, sp);
+        await until(() => !window.__game.unkindle.channel, null, 20000);
+        await wait(150);
+        if ((await ev((kind) => window.__game.unkindle.prey?.[kind] || 0, kind)) > had) break;
+      }
     }
     const fed = await ev(() => {
       const g = window.__game;

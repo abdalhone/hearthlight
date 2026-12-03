@@ -1,0 +1,2 @@
+# Windows batch files need CRLF line endings (cmd.exe label search; play.bat, round 16).
+*.bat text eol=crlf

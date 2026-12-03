@@ -3,9 +3,12 @@
 // browser; the Input class touches `window` only inside its constructor and methods.
 //
 // Weaving (§22.4): 1–6 cast the weave in that slot toward the mouse (hold for beams and
-// charged weaves), the right button casts the selected slot, the wheel / Q / R pick the
-// selected slot, B opens the Spellbook. The left button swings the sword toward the
-// mouse. Asking Lyra moved off the number row to Alt (Option) + 1–5 and the numpad.
+// charged weaves; a click on a hotbar slot is the same), B opens the Spellbook. The right
+// button casts nothing (since §40.15). A chosen weave is the gamepad's (RT casts it, LT / RB
+// move it): Q / R and the wheel still map to slot_prev / slot_next and wheel steps here, but
+// the weave controller listens to them only from a gamepad (round 16, weaving.js); the wheel
+// moves a lock-on. The left button swings the sword toward the mouse. Asking Lyra moved off
+// the number row to Alt (Option) + 1–5 and the numpad.
 
 export const WEAVE_SLOTS = 6;
 
@@ -361,12 +364,13 @@ export class Input {
     e.preventDefault();
     const r = wheelSteps(this.wheelRest, e.deltaY, e.deltaMode);
     this.wheelRest = r.rest;
-    // Locked on (round 14b): the wheel cycles the lock; Q and R still pick weave slots.
+    // Locked on (round 14b): the wheel cycles the lock. (Otherwise its steps are taken and
+    // dropped by the weave controller: on mouse and keys it chooses no weave, round 16.)
     if (this.game?.lock?.target) this.lockWheel = (this.lockWheel || 0) + r.steps;
     else this.wheelSteps += r.steps;
   }
 
-  // Whole wheel steps since the last call (the weave controller turns them into slots).
+  // Whole wheel steps since the last call (the weave controller drains them; round 16).
   takeWheel() {
     const s = this.wheelSteps;
     this.wheelSteps = 0;

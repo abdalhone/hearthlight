@@ -18,7 +18,8 @@ import { TouchControls } from './touch.js';
 import { VillageUI } from './village_ui.js';
 import { VillageLifePanel } from './village_life_view.js';
 import { WorldMap } from './world_map.js';
-import { buildPause, buildSign, buildDiary, buildNotices, Fader, Vignette } from './overlays.js';
+import { buildPause, buildSign, buildDiary, Fader, Vignette } from './overlays.js';
+import { buildNotices, noticesAllowed, noticesPlugin } from './notices.js';
 import { makeConfirm } from './modal.js';
 import { COMMANDS, JOBS, REJOIN, pickAck } from './content.js';
 import { itemIconUrl } from './art.js';
@@ -122,6 +123,8 @@ export class UI {
 
     this.hud = new Hud(this);
     this.toasts = new Toasts(this);
+    // Notices (round 16): the log of every notice, saved with the game as a plugin of its own.
+    safe(() => g.plugins?.register?.(noticesPlugin(this)));
     this.mind = new MindPanel(this);
     this.people = new PeoplePanel(this); // People (round 14b, DESIGN §34.5): the Mind's place in play
     this.dialog = new DialogPanel(this);
@@ -242,15 +245,9 @@ export class UI {
             this.openVillageLife();
           }
         }
-        // H: Recent notices & alerts history.
-        if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
-          const top = this.top();
-          if (!top || top.id === 'notices') {
-            e.preventDefault();
-            e.stopPropagation();
-            this.openNotices();
-          }
-        }
+        // H: Notices (round 16, DESIGN §24) — except while you are down: then H is the call for
+        // help and goes on, untouched, to the fall's own screen (death_view.js), as in Version 12.
+        this.onNoticesKey(e);
       },
       true,
     );
@@ -417,6 +414,8 @@ export class UI {
     });
 
     bus.on('game_start', ({ loaded }) => this.onGameStart(!!loaded));
+    // You fall: Notices closes (the fall's own screen is the one thing to see then).
+    bus.on('fallen', (p) => p?.entity === g.player && this.closeNotices());
 
     bus.on('quest', (q) => {
       const text = q?.text || '';
@@ -932,17 +931,38 @@ export class UI {
     this.openModal(buildPause(this));
   }
 
-  /**
-   * Toggle the notification history panel.
-   */
+  // H on a computer (the capture-phase key listener). Opens or closes Notices when nothing
+  // else is open; does nothing at all (no preventDefault, no stopPropagation) while the
+  // player is down, so H reaches the call for help. -> true when it took the key.
+  onNoticesKey(e) {
+    if (e.code !== 'KeyH' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || isTextTarget(e.target)) return false;
+    if (!noticesAllowed(this.game)) return false;
+    const top = this.top();
+    if (top && top.id !== 'notices') return false;
+    e.preventDefault();
+    e.stopPropagation();
+    this.openNotices();
+    return true;
+  }
+
+  // The bell in the corner, and H: open Notices, or close it when it is open. Never while
+  // the player is down (H and E then call for help; the bell steps aside).
   openNotices() {
-    if (!this.inited || this.game.state !== 'playing') return;
+    if (!this.inited) return false;
     const prev = this.stack.find((p) => p.id === 'notices');
     if (prev) {
       this.closeModal(prev);
-      return;
+      return false;
     }
+    if (!noticesAllowed(this.game)) return false;
     this.openModal(buildNotices(this));
+    return true;
+  }
+
+  closeNotices() {
+    const prev = this.stack?.find((p) => p.id === 'notices');
+    if (prev) this.closeModal(prev, true);
+    return !!prev;
   }
 
   showSign(title, text) {
@@ -1254,6 +1274,12 @@ export class UI {
     this.village.update(dt);
     this.lifeView?.update(dt);
     this.toasts.update(dt);
+    // An open Notices keeps its list and its "ago" fresh (and closes if you fall meanwhile).
+    const np = this.stack.find((p) => p.id === 'notices');
+    if (np) {
+      if (!noticesAllowed(g)) this.closeNotices();
+      else np.tick?.(dt);
+    }
     this.coach?.update(dt);
     this.dialog.update(dt);
     this.mind.update(dt);

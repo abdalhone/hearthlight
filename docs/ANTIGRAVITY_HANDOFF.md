@@ -11,7 +11,7 @@ left unfinished, and the problems a review on 2 December found. Nothing below ha
 | 1 | Continue the game from the Claude Code session and the GitHub repo | Tried to open the claude.ai session in a browser, hit the sign-in page, then worked from a local clone | — |
 | 2 | Install npm/node/esbuild, build, commit; "did you fix that the AI does not use the API?" | Merged the four round-15 branches (r15/power, r15/hands, r15/people, r15/shop), fixed the "msg9" bugs and the API key provider | `ef7b997` (pushed) |
 | 3 | `npm run dev` fails in PowerShell (scripts disabled) | Fixed the Windows entrypoint check in `scripts/serve.mjs` | `0bf880f` |
-| 4 | "Something in the folder I click to open the game, and it shuts when I close it" | Added `play.bat`: builds, serves `/dist/` and the mp3 voices | `18c7d8d` |
+| 4 | "Something in the folder I click to open the game, and it shuts when I close it" | Added `play.bat`: serves `/dist/` and the mp3 voices on `localhost:5173`. It did **not** build the game (an earlier version of this line said it did; scan #20); round 16 made it build first, on the game's own port, to this computer only (DESIGN §41.4) | `18c7d8d` |
 | 5 | No voices; wants a scary soul-sucking spell ("Harvest"), not Blood Pierce | Added the Harvest shape to the Spellbook with an unworldly drain sound | `16fd9ef` |
 | 6 | Put it in the Spellbook with effects, bigger area, others can be drained, scary sound | Same commit plus follow-ups | `16fd9ef` |
 | 7 | Draining should stun, bosses too | Harvest drain stuns any target, bosses included | `58bfc06` |

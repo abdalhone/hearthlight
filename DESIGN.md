@@ -1709,12 +1709,14 @@ Every attack is still telegraphed for at least half a second with a ground marke
   a tap casts at the nearest foe; holding charges it. Safe areas (notches) respected; the
   HUD is a thin top strip. Portrait keeps working. A one-time hint suggests turning the
   phone.
-- **Desktop**: move with WASD, aim with the mouse, sword on the left button, weaves on
-  1–4 (and the right button casts the weave marked with a small mouse on its slot; the
-  wheel, Q / R or a number key moves the mark), B opens the Spellbook.
-  TODO(screens, scan #14): since Antigravity (§40.15) right click casts nothing; weaves are
-  cast by their number key or a click on the slot; the screens builder rewrites this line,
-  the mark and the help texts (§41.4).
+- **Desktop**: move with WASD, aim with the mouse, sword on the left button, each weave on
+  its number key 1–6 or a click on its hotbar slot (toward the mouse), B opens the
+  Spellbook. The right button casts nothing (since Antigravity, §40.15, at the author's
+  "spells should work only with number keys"); round 16 took away its small-mouse mark and
+  rewrote the help texts (§41.4). **Choosing a weave is the gamepad's alone**: RT casts the
+  chosen weave, LT / RB move the choice (its name shows over the bar for a moment). On mouse
+  and keys nothing casts a choice, so the wheel, Q and R choose nothing (the wheel still
+  moves a lock-on); a mark that no button cast only misled.
 - **A click on a hotbar slot casts it** (r13; the author: "I click the button and the
   skill gets unselected after I hit it"): it is that slot's number key (`Weaving.
   clickStart` / `clickEnd`, source `click`): the press starts it, the release casts it, a
@@ -1921,7 +1923,16 @@ away." Never an empty screen, a disabled field, "didn't catch that" or a failure
 
 - The pause menu never repeats what the HUD already gives one tap away. One menu: Resume,
   Spellbook, Missions, Lyra (her Mind panel), Home (r13: marks the way to your bed, §19.8),
-  The Book of Halcyre, Settings, Save, Quit to title. Settings are grouped into a few tabs (Game, Controls, Sound & voices, Minds
+  The Book of Halcyre, Settings, Save, Quit to title.
+- **Notices is a bell in the corner, never in the menu** (round 16; the author chose "a bell
+  button with a label in the corner, removed from the Menu. H works the same way."). The
+  HUD's corner holds the bell (its own pixel bell and the word "Notices" under it, on every
+  screen; never the mission line's scroll), Talk on a computer, and Menu; the phone HUD's
+  allow-list admits the bell (phone_check), and the menu never lists Notices (menu_check).
+  On a computer H opens or closes it, except while you are down: then H (and E) call for
+  help exactly as in Version 12, the key goes on untouched to the fall's own screen, the
+  bell steps aside, and Notices open when you fall closes. It does not pause the world (a
+  glance, like the chat): its list grows and its times stay fresh while it is open (§41.4). Settings are grouped into a few tabs (Game, Controls, Sound & voices, Minds
   (Claude), Display), each option exactly once, with short plain explanations; nothing
   duplicated between the settings, the menu and the HUD.
 - **Game → Practice** (r12; the author: "can you add in the settings a thing that will
@@ -4570,9 +4581,9 @@ changes it (§41):
   (this section and §40.1–40.14). With it came small fixes ("msg9", `tests/r15_msg9.test.mjs`):
   a dead person no longer satisfies a scene's `npc_near:<id>`; the Lake's Hum's gear washes up
   on the island (`shardSpot`); a body killed in bed and carried stays where it was dropped when
-  nobody sees the carry; "hear me and I'll spare you" reads as a threat. TODO(screens, scan #10):
-  a body found during the carry still went back to its bed. Every "spare you" became a threat;
-  round 16 keeps only a conditional one (§41.3).
+  nobody sees the carry; "hear me and I'll spare you" reads as a threat. A body found during the
+  carry still went back to its bed (scan #10; fixed in round 16, §41.4). Every "spare you" became
+  a threat; round 16 keeps only a conditional one (§41.3).
 - **How the game asks Claude with your own key** changed (`src/ai/brain/providers.js`): it forced
   one tool on every request, which current Claude models refuse. Round 16 restored §13's call
   (Version 12's shape, the model chosen automatically; §41.3).
@@ -4586,8 +4597,9 @@ changes it (§41):
   kept for the Unkindling, in canon words, never in practice (§41.1).
 - **Number-only casting**: right click no longer casts (`src/core/input.js`); on the computer a
   weave is cast by its number key or a click on its slot, the selection (wheel, Q, R) casts only
-  from a pad's trigger (`src/ui/weaving.js`). TODO(screens, scan #14): the right-click mark on the
-  hotbar and the help texts (§22.4) still describe right click.
+  from a pad's trigger (`src/ui/weaving.js`). It left the right-click mark on the hotbar and the
+  help texts describing right click (scan #14); round 16 took them away and made the choice of a
+  weave the gamepad's alone (§22.4, §41.4).
 - **Idle bosses stay whole**: before its fight a boss takes no harm from anyone but a direct,
   non-ticking blow of the player (`boss.hitMul`, `combat.canHarm`), and a fight that starts
   without the player's own blow starts at full health (`BossManager.startFight`).
@@ -4599,8 +4611,10 @@ changes it (§41):
   reply is written as a note for every hearer and a memory for Lyra. Round 16 (§41.3): no
   "Nobody answers" when Lyra will answer; overheard words go to their own short list.
 - **Longer notices** (`src/ui/toast.js` life 5.5 / 7 / 8 s, was 3.6 / 5 / 6) and a **Notices
-  panel** (the last notices, from the Menu, a HUD corner button and the H key). TODO(screens,
-  scans #1, #19, #22, #23, #42): the author chose a corner bell only, H never while you are down.
+  panel** (the last notices, from the Menu, a HUD corner button and the H key, which took H from
+  the call for help while you were down). Round 16 (scans #1, #19, #22, #23, #42; §24, §41.4):
+  a corner bell only, at the author's word; H never while you are down; game-clock stamps, saved;
+  on a phone a notice with others waiting keeps Version 12's time.
 - **Three new bosses** (`src/bosses/ai_stag.js`, `ai_storm.js`, `ai_shepherd.js`, art in
   `bosses_art.js`, intros in `src/story/scripts_bosses.js`): the Hollow Stag (level 8, 3400 hp,
   frost), the Thundercrown (`storm_echo`, level 10, 3800 hp, storm) and the Iron Shepherd
@@ -4867,4 +4881,84 @@ words, `askWhen`, the claim guard, one rule line), `src/styles/talk.css` (the of
 
 ### 41.4 Screens and tools
 
-(The screens and tools builder writes here.)
+- **Notices: a bell in the corner, never the menu** [1, 19, 42] (the author: "A bell button with
+  a label in the corner, removed from the Menu. H works the same way."; §24). The HUD's corner
+  holds a bell of its own (`icons.js` `bell`, never the mission line's scroll) with the word
+  "Notices" under it on every screen, `aria-label` "Notices". The Menu lists no Notices, so its
+  grid fits again at 667x375 (no word cut). H opens or closes it on a computer, from the
+  capture-phase key listener (`ui.onNoticesKey`), only when nothing else is open and **never
+  while you are down**: then the listener does nothing at all — no `preventDefault`, no
+  `stopPropagation` — so H reaches the fall's own screen (`death_view.js`) and calls for help, and
+  E calls too, exactly as in Version 12 (measured on all three screens against `c484794`: the same
+  calls, the same 3 s between them, the countdown running under H and frozen under Esc's Menu).
+  `openNotices()` refuses while down (`notices.noticesAllowed`: not playing, `player.downed` or
+  `survival.isFallen`), the bell steps aside (`.player-down .hud-notices`), and Notices open when
+  you fall closes (the `fallen` event, and the step loop). Notices does not pause the world: a
+  glance, like the chat and Hearthvale today; its list grows and its times stay fresh while open.
+- **Notices keep game time, and are saved** [22] (`src/ui/notices.js`). Each notice is stamped with
+  the game clock (`clock.t`); the panel shows the hour ("7:42 PM", "Day 3, 7:42 PM" when not
+  today) and how long ago in game time ("just now", "12 min ago", "3 h ago", "yesterday", "4 days
+  ago"), refreshed twice a second while open (`panel.tick` from `ui.update`); a keyed notice that
+  grows ("+2 Wood") is one entry with its latest words. The last 50 are saved with the game as a
+  plugin of their own (`notices`, registered by the UI: `plugins.notices`); a new game starts with
+  none, a save from before loads to an empty log. Its look is in the stylesheet (`.notices-list`,
+  `.notice-row`…; no inline style).
+- **A phone's notices wait less** [23] (`toast.js` `lifeOf`). A phone shows one notice at a time.
+  Alone, a notice keeps Antigravity's longer life (5.5 / 7 / 8 s, the author's "notices vanish too
+  fast"); with others waiting behind it, it keeps Version 12's (3.6 / 5 / 6 s, `LIFE_WAITING`). Five
+  at once: the last is on screen after about 13 s (19 s before, 13 in Version 12). The computer,
+  four at a time, is unchanged. Every notice is in Notices besides.
+- **Right click, and its mark, gone** [14, 45]. The hotbar's small-mouse mark (`hb-rmb`) and its
+  CSS are removed; How to play and the tutorial say a weave is cast by its number key or a click
+  on its slot (`content.js` CONTROLS, `coach.js`). **The chosen weave is the gamepad's alone**: RT
+  casts it, LT / RB move it (its name shows over the bar a moment). On mouse and keys nothing casts
+  a choice, so the wheel, Q and R choose nothing (`weaving.js` listens to slot_prev / slot_next only
+  from a gamepad and drains the wheel; the wheel still moves a lock-on). Why: a mark that moved
+  with nothing to cast it misled, which is the confusion the author reported; a pad has one
+  trigger for many weaves and needs the choice. How to play gives the charge's real cost: "up to
+  two and a half times the mana (three times with the Charge twist)".
+- **Give a notice back at the board** [30] (`missions_view.js`). The board lists the notices you
+  took under "You took these", each with "Give it back": the journal's own set-aside
+  (`abandonMission`, one in-game confirm), and it goes back up as pinned. LORE: a notice you cannot
+  do goes back on the board, owned.
+- **A body found in your arms stays where it fell** [10] (`murder.js`, the `set_down` handler). A
+  body found while you carry it (a villager seeing the carry, or the watch's alarm for a kill seen
+  before) is marked found and dropped; its record now follows that drop whatever the state, so a
+  reload puts it there, not back in its bed. `tests/r16_screens.test.mjs` covers both routes.
+- **No lock-on over the killing scene** [43] (`finishers.js`, lock-on only). The scene puts aside
+  the lock (its corners and the name and bar over a head) when it starts, lets go any lock taken
+  during it, and gives the old one back when it ends, if it can still be held (never the dead).
+- **play.bat and the server** [20, 36, 37]. `play.bat` builds first (`node scripts\build.mjs`,
+  installing the build tools with npm the first time), stops with a plain message and waits if the
+  build fails (no old copy ever starts), serves the game on its own port **41763**
+  (`serve.GAME_PORT`: the browser keeps saves, settings and an API key per address, and 5173 is
+  Vite's common default) to this computer only, and opens `http://127.0.0.1:41763/dist/` once the
+  server is up (`serve.mjs --open`). A busy port says so and waits ("Hearthlight may already be
+  open in another window"), exit code 2. `scripts/serve.mjs` listens on 127.0.0.1 only, refuses any
+  hidden path part (`.git`, `.env`, `%2egit`), and checks the folder properly (`file === root ||
+  file.startsWith(root + path.sep)`, `resolveServed`). `npm run dev` is the same script on 5173,
+  with 0bf880f's Windows entry check kept. `.gitattributes` gives `*.bat` CRLF endings (cmd.exe's
+  label search). A game played at `localhost:5173` keeps its save there: the new address starts
+  fresh. The key panel's "kept for this address" is the talk builder's (§41.3).
+- **Out-of-date checks** [39], each keeping its meaning: controls_check, verify_a 27 and hands_check
+  desk 6 ask that the right button casts nothing and leaves no aim, and controls_check that the
+  wheel and Q choose nothing on keys; party_check asks that Pip's People page offers no invite and
+  says he is a child; r14b_story and verify_b wait out the 2.6 s killing scene before the next step
+  (items 1 and 14), count an element laid out as `display: contents` as shown when its children are
+  (the shop, items 5 and 21), and let a prey that breaks free go and try another (item 26); phone_
+  check admits the bell; menu_check is unchanged (it already forbids a menu item the HUD shows).
+  **Explained**: hands_check "side-4x roll breaks a held charge" — the full charge just before
+  spends the mana and the page's 100 ms refill timer starves under a throttled, loaded CPU, so the
+  press was refused for mana (reproduced at 12x: reason `mana`); the script fills it before the
+  press. verify_b "No. Not a child." on phones — Lyra's killing scene was still pinning the player
+  at her body when the script went to Pip (People opened straight from the script pauses the
+  scene; on the computer Tab and its wait let it end), so the sword press only skipped the scene.
+  soul_check is hardened as the base asked (§41.1): a prey that breaks free is retried (up to four
+  times), a phone's dark hand is waited for, and a Bram who broke free no longer stops the script.
+  What still fails, with the stag removed after `newGame` passes (scratch copies, not kept): blood
+  "a weave build's finisher is the bolt", verify_b 11 "she keeps away" (×3, 27/27 without it) and
+  r14b_story 14 "a finisher plays" (×3, 18/18 without it) — the Hollow Stag in South Meadow,
+  bosses' scan #4.
+- Tests: `tests/r16_screens.test.mjs` (18, every one fails on the base `ee8eda4`). Browser:
+  `scripts/r16_screens_check.mjs` (hud, menu, notices, down, save, burst, rmb, board, carry, lock on
+  1280x720, 844x390 at 4x CPU, 667x375 and 390x844; `--root` plays another build).
