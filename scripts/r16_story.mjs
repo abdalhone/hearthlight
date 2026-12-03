@@ -618,8 +618,11 @@ async function offline(size) {
       return !b.hidden && r.width > 0;
     });
     const s1 = await shot(page, size, 'offline-chat');
-    await closeTop(page, size);
-    await wait(500);
+    // The chat's own close (its ✕; Esc on the computer).
+    if (size.phone) await tap(page, size, '.chat-close');
+    else await page.keyboard.press('Escape');
+    await wait(600);
+    const chatShut = await page.evaluate(() => !window.__game.ui.chat.isOpen?.());
     const t = await page.evaluate(() => ({ raised: window.__r16toasts, hist: window.__game.ui.toasts.history.slice(window.__r16hist0).map((n) => n.text) }));
     const bell = await tap(page, size, '.hud-notices');
     await wait(400);
@@ -631,6 +634,7 @@ async function offline(size) {
       [rows.some((r) => /msg-lyra/.test(r.cls)), 'Lyra answers', rows.map((r) => r.text).join(' | ')],
       [mark && rows.some((r) => r.mark), 'the offline mark in the header and on her reply'],
       [!t.raised.some((x) => offWords.test(x)) && !t.hist.some((x) => offWords.test(x)), 'no offline notice piles into the toasts or Notices', [...t.raised, ...t.hist].slice(0, 4).join(' / ')],
+      [chatShut, "the chat's own close puts it away"],
       [bell && opened, 'the bell opens Notices after the chat closes'],
       [errors.length === 0, 'no page error', errors.slice(0, 2).join(' | ')],
     ], [s1, s2]);
@@ -723,6 +727,11 @@ async function forgive(size) {
       b.y = P.y;
       g.party.take(b, { why: 'invited' });
       P.maxHp = P.hp = 9999;
+      window.__r16dmg = [];
+      g.bus.on('damage', (p) => {
+        if (p?.target === b) window.__r16dmg.push(`${Math.round(p.amount)}${p.accident ? 'acc' : ''}${p.source === P ? 'P' : p.source?.id || '?'}`);
+      });
+      g.bus.on('party_changed', (p) => window.__r16dmg.push(`party:${JSON.stringify(p).slice(0, 60)}`));
       g.bosses.startFight?.('varek') || g.bosses.begin?.('varek');
       return { holder: g.party.holderId, fight: !!g.bosses.active };
     });
@@ -738,12 +747,20 @@ async function forgive(size) {
         const g = window.__game;
         const b = g.entities.get('bram');
         b.hp = b.maxHp;
+        b.invuln = 0; // (a bandit's blow just before would leave him a moment no blow lands in)
         b.x = g.player.x + 16;
         b.y = g.player.y;
         g.combat.damage(g.player, b, 3, { exact: true, crit: false, kind: 'melee' });
+        (window.__r16t ||= []).push(Math.round((Number(g.time) || 0) * 100) / 100, !!g.bosses.active);
       });
-      await wait(1200);
-      strays.push(await page.evaluate(() => window.__game.party.holderId));
+      // He decides in his own time (a 4x-slowed phone steps the world more slowly).
+      let h = null;
+      for (let k = 0; k < (i < 2 ? 3 : 16); k++) {
+        await wait(500);
+        h = await page.evaluate(() => window.__game.party.holderId);
+        if (h !== 'bram') break;
+      }
+      strays.push(h);
     }
     const s1 = await shot(page, size, 'forgive-bram');
     // Lyra, at your side in a boss fight, struck on purpose eight times.
@@ -786,7 +803,7 @@ async function forgive(size) {
     ownAll('forgive', size.name, [
       [bram.holder === 'bram' && bram.fight, 'Bram walks with you into a boss fight', JSON.stringify(bram)],
       [strays[0] === 'bram' && strays[1] === 'bram', 'his first two stray blows are forgiven (#15)', strays.join(',')],
-      [strays[2] !== 'bram', 'the third counts: he leaves', strays.join(',')],
+      [strays[2] !== 'bram', 'the third counts: he leaves', `${strays.join(',')} at game time, fight: ${await page.evaluate(() => JSON.stringify(window.__r16t))} damage: ${await page.evaluate(() => JSON.stringify(window.__r16dmg))}`],
       [lyra.fight && (lr.stance === 'self_defense' || lr.fightBack) && lr.ledger >= 1, 'Lyra struck eight times defends herself and judges (#16)', JSON.stringify(lr)],
       [errors.length === 0, 'no page error', errors.slice(0, 2).join(' | ')],
     ], [s1, s2]);
