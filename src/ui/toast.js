@@ -173,10 +173,12 @@ export class Toasts {
     return t;
   }
 
-  // Log a notice in Notices; a keyed notice updated in place updates its one entry.
+  // Log a notice in Notices; a keyed notice updated in place updates its one entry ("+5 Wood"
+  // grows), unless it changed its tone: a boss's map mark that became the warning before its
+  // arena is two things the game told you, and Notices keeps both (round 16 merge, §41.0).
   noteHistory(t, msg, kind, title) {
     const entry = stampNotice(this.ui?.game, { text: msg, kind, title });
-    if (t?.hist && this.history.includes(t.hist)) Object.assign(t.hist, entry);
+    if (t?.hist && this.history.includes(t.hist) && t.hist.kind === entry.kind) Object.assign(t.hist, entry);
     else {
       this.history.push(entry);
       if (t) t.hist = entry;

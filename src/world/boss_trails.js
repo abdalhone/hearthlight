@@ -269,7 +269,13 @@ export const bossNoticeKey = (id) => `boss:${id}`;
 function note(game, id, first = false) {
   const T = TRAILS[id];
   if (!T) return;
-  toast(game, first ? `The village is talking about ${T.name}: ${T.where}. Marked on your map.` : `Marked on your map: ${T.name}, ${T.where}.`, { key: bossNoticeKey(id), title: T.name });
+  // The warning before its arena (manager.warnApproach) may be up under this key already: a
+  // stranger who walks up the track unannounced is warned at nine tiles and sees the clearing
+  // at six. The mark then waits its turn as a notice of its own and never takes the warning's
+  // words off the screen (round 16 merge, DESIGN §41.0).
+  const key = bossNoticeKey(id);
+  const warned = (game?.ui?.toasts?.items || []).some((t) => t && t.key === key && !t.leaving && t.kind === 'warn');
+  toast(game, first ? `The village is talking about ${T.name}: ${T.where}. Marked on your map.` : `Marked on your map: ${T.name}, ${T.where}.`, warned ? { title: T.name } : { key, title: T.name });
 }
 
 function toast(game, text, opts) {

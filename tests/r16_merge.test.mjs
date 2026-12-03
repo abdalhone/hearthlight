@@ -201,3 +201,78 @@ test('merge: a boss beaten before its errand is taken (or in an Antigravity save
   g.missions.accept('white_stag', { silent: true, askLyra: false });
   assert.equal(g.missions.state.white_stag.status, 'active');
 });
+
+// ------------------------------------------------------------------ the boss warning (bosses) x the toast queue and Notices (screens)
+
+import { installFakeDom } from './helpers/fake_dom.mjs';
+import { Travel } from '../src/world/travel.js';
+import { onTrailEvent } from '../src/world/boss_trails.js';
+import { TILE } from '../src/core/constants.js';
+
+// A real game with the wilds, its bosses and the trails, and the real notice stack (toast.js) on a
+// phone held sideways (844x390: one notice at a time) or a computer.
+async function walkUpTrack(id, { phone = true, heard = false } = {}) {
+  const { Toasts } = await import('../src/ui/toast.js');
+  const g = makeBossWorld({ level: 1, hour: 12 });
+  g.travel = new Travel(g);
+  const w = phone ? 844 : 1280;
+  const hgt = phone ? 390 : 720;
+  const ui = { game: g, stack: [], root: { clientWidth: w, clientHeight: hgt, getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: hgt }) }, top: () => null };
+  const T = new Toasts(ui);
+  T.place = () => {}; // where on the screen is the browser's business (r16_story.mjs looks)
+  g.ui = { ...(g.ui || {}), toasts: T, toast: (text, kind, o) => T.show(text, kind, o) };
+  // Heard of first: the warning post where its track leaves the road, read (boss_trails.js).
+  if (heard) {
+    const post = g.objects.list.find((o) => o.trailBoss === id && /^post_/.test(o.id || ''));
+    assert.ok(post, `${id}: its warning post`);
+    onTrailEvent(g, 'sign_read', { sign: post });
+    assert.ok(T.history.some((n) => /Marked on your map/.test(n.text)), 'the post marks it');
+  }
+  const a = g.bosses.arenas[id];
+  const seen = [];
+  for (let d = 20; d >= 1; d -= 0.25) {
+    g.player.x = a.x + a.r + d * TILE;
+    g.player.y = a.y;
+    g.bosses.checkT = 0;
+    g.bosses.update(0.1);
+    g.travel.update(0.1);
+    T.update(0.1);
+    for (const t of T.items) if (!t.leaving && !t.queued) seen.push(t.text);
+  }
+  return { g, T, seen };
+}
+
+test('merge: walking up a boss track unannounced, the map mark never takes the level warning off the screen; Notices keeps both', async () => {
+  const restore = installFakeDom();
+  try {
+    for (const phone of [true, false]) {
+      for (const id of ['hollow_stag', 'storm_echo', 'iron_shepherd']) {
+        const { T } = await walkUpTrack(id, { phone });
+        const warn = T.items.find((t) => /^Ahead: /.test(t.text));
+        assert.ok(warn && !warn.leaving, `${id} (${phone ? 'phone' : 'computer'}): the warning is still up: ${T.items.map((t) => t.text.slice(0, 40)).join(' | ')}`);
+        assert.equal(warn.kind, 'warn');
+        if (phone) assert.equal(T.items.filter((t) => !t.leaving && !t.queued)[0], warn, 'first in line on a phone');
+        const hist = T.history.map((n) => n.text);
+        assert.ok(hist.some((s) => /^Ahead: .*You are level 1/.test(s)), `${id}: the warning is in Notices: ${hist.join(' | ')}`);
+        assert.ok(hist.some((s) => /Marked on your map/.test(s)), `${id}: and the map mark`);
+      }
+    }
+  } finally {
+    restore();
+  }
+});
+
+test('merge: a boss already marked by a teller: the warning takes the mark\'s place on screen at once, and Notices keeps both', async () => {
+  const restore = installFakeDom();
+  try {
+    const { T } = await walkUpTrack('hollow_stag', { phone: true, heard: true });
+    const live = T.items.filter((t) => !t.leaving);
+    assert.equal(live.filter((t) => t.key === 'boss:hollow_stag').length, 1, 'one running notice for the stag');
+    assert.match(live.find((t) => t.key === 'boss:hollow_stag').text, /^Ahead: /);
+    const hist = T.history.map((n) => `${n.kind}:${n.text}`);
+    assert.ok(hist.some((s) => /^quest:.*Marked on your map/.test(s) || /^quest:The village is talking/.test(s)), `the mark is kept: ${hist.join(' | ')}`);
+    assert.ok(hist.some((s) => /^warn:Ahead: /.test(s)), 'and the warning');
+  } finally {
+    restore();
+  }
+});
