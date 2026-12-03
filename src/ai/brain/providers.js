@@ -556,7 +556,8 @@ export class ProviderSet {
   }
 
   // Why no AI answers right now (null while one does): 'chosen' (Settings say offline),
-  // 'starting' (claude.ai still answering whether the page may use Claude), 'withheld'
+  // 'key_in_host' (your own key chosen, on claude.ai), 'starting' (claude.ai still answering
+  // whether the page may use Claude), 'withheld'
   // (claude.ai did not let this page use Claude), 'not_claude_ai' (claude.ai chosen, played
   // elsewhere), 'no_key', 'key_rejected', 'model_denied'.
   offlineReason() {
@@ -566,6 +567,7 @@ export class ProviderSet {
     if (pref === 'local') return 'chosen';
     const rt = g?.runtime;
     if (rt?.hostPresent) {
+      if (pref === 'apikey') return 'key_in_host';
       if (!rt.resolved && !this.claudeAi.disabled) return 'starting';
       return 'withheld';
     }
@@ -581,6 +583,7 @@ export const OFFLINE_WORDS = {
   starting: 'Offline mind for now: claude.ai has not yet said whether this page may use Claude.',
   withheld: 'Offline mind: claude.ai did not let this page use Claude.',
   not_claude_ai: 'Offline mind: "Claude via claude.ai" works only when the game runs on claude.ai.',
+  key_in_host: 'Offline mind: your own key does not work inside claude.ai. Choose Automatic in Settings to use claude.ai.',
   no_key: 'Offline mind: no Claude here (not on claude.ai, and no API key in Settings).',
   key_rejected: "Offline mind: your Claude API key wasn't accepted. Check the key in Settings.",
   model_denied: "Offline mind: your key may not use the model in Settings. Pick another, or leave it on Automatic.",

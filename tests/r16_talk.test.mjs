@@ -213,6 +213,7 @@ test('#7: why no AI answers: no key, claude.ai withholding sample, starting, cho
   assert.equal(ps({ brain: 'auto' }, { hostPresent: true, resolved: true, sample: null }).offlineReason(), 'withheld');
   assert.equal(ps({ brain: 'auto' }, { hostPresent: true, resolved: false, sample: null }).offlineReason(), 'starting');
   assert.equal(ps({ brain: 'auto' }, { hostPresent: true, resolved: true, sample: () => {} }).offlineReason(), null);
+  assert.equal(ps({ brain: 'apikey' }, { hostPresent: true, resolved: true, sample: () => {} }, 'standin-key').offlineReason(), 'key_in_host');
   for (const code of Object.keys(OFFLINE_WORDS)) assert.ok(!/\{|model name/i.test(OFFLINE_WORDS[code]), code);
 });
 
