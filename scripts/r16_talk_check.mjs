@@ -455,7 +455,9 @@ async function itemOffline(size) {
 }
 
 // Settings an older version saved (no round-16 marker): the whole object, a model and all.
-const OLD_SETTINGS = { ...DEFAULT_SETTINGS, brain: 'apikey', apiModel: 'a-model-an-older-version-saved' };
+// The model saved then is one of today's (Version 12 saved its default, the newest then);
+// it refuses a forced tool_choice, as the newest models do.
+const OLD_SETTINGS = { ...DEFAULT_SETTINGS, brain: 'apikey', apiModel: MODELS[1].id };
 
 async function itemOnline(size, mode) {
   const tag = `${size.name} ${mode}`;

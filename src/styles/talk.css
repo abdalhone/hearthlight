@@ -78,10 +78,12 @@
 
 /* Round 16 (DESIGN §41.3, scan #7): no AI answering. A visible "offline" mark beside the
    name in the chat header and on the first reply of a run; both open Settings → Minds. */
+/* The name keeps its room: on a narrow header the mark drops under the name instead. */
 .chat-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
 }
 .chat-title-row .chat-name {
