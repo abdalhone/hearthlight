@@ -299,7 +299,22 @@ export class BossManager {
         ? `Ahead: ${def.name}, a fight for level ${def.level}. Step into the clearing when you are ready.`
         : `Ahead: ${def.name}, a fight for level ${def.level}. You are level ${lv}. Turn back, or step into the clearing only if you mean it.`;
       try {
-        g.ui?.toast?.(text, 'warn', { key: `boss_warn:${id}`, title: def.name });
+        // The boss's one running notice (boss_trails.js bossNoticeKey): it takes the place
+        // of "Marked on your map: …" at once, never waiting behind it on a phone.
+        const t = g.ui?.toast?.(text, 'warn', { key: `boss:${id}`, title: def.name });
+        // First in line: a phone shows one notice at a time, and a warning that waited behind
+        // "The deep Whisperwood…" would come after the fight it warns of.
+        const Q = g.ui?.toasts;
+        if (t && Array.isArray(Q?.items) && Q.items.includes(t) && typeof Q.queue === 'function') {
+          Q.items.splice(Q.items.indexOf(t), 1);
+          Q.items.unshift(t);
+          t.age = 0;
+          Q.queue();
+          Q.placeT = 0;
+        }
+        // And in the world, over the thing itself.
+        const b = this.list.get(id);
+        if (b && !b.removed) g.bubbles?.icon?.(b, '!', { duration: 4 });
       } catch {
         /* the UI is optional */
       }

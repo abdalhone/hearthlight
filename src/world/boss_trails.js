@@ -261,15 +261,20 @@ export function checkSight(game) {
   }
 }
 
+// One running notice per boss (round 16): its key is the one the warning before its arena
+// uses (bosses/manager.js warnApproach), so on a phone, where notices wait their turn, the
+// warning takes this one's place at once instead of queueing behind it.
+export const bossNoticeKey = (id) => `boss:${id}`;
+
 function note(game, id, first = false) {
   const T = TRAILS[id];
   if (!T) return;
-  toast(game, first ? `The village is talking about ${T.name}: ${T.where}. Marked on your map.` : `Marked on your map: ${T.name}, ${T.where}.`);
+  toast(game, first ? `The village is talking about ${T.name}: ${T.where}. Marked on your map.` : `Marked on your map: ${T.name}, ${T.where}.`, { key: bossNoticeKey(id), title: T.name });
 }
 
-function toast(game, text) {
+function toast(game, text, opts) {
   try {
-    game.ui?.toast?.(text, 'quest');
+    game.ui?.toast?.(text, 'quest', opts);
   } catch {
     /* ui optional */
   }
