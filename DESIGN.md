@@ -4654,6 +4654,21 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
   terror" before; nobody after. Lyra's day-one knowledge (`lore_lyra2`): "A forbidden working…"
   before; "I don't know much about unkindling" after. The witness words (`dark_words`): "the
   air" and "bram ironhand" before; nothing seen, and a person left to the murder code, after.
+- **Checks at the base's head**, each failing one re-run alone. Green: npm test (1430), build,
+  smoke (both), playtest, cutscene, fight and murder shots, world, home_ui, death, seams_play
+  86/86, talk, society, followup, stats 102/102, base, v12_saves 36/36 (with
+  `V12_OLD_BUILDS` set, as the scan's first run needed), v12_ui, polish 101/101, power 51/51,
+  shop_mission 277/277, minds_play, r16_base 81/81. As the scan found them on `09f75ad`, the
+  same items, left to the builders: controls 86/87, verify_a 153/155, hands 68/70 (screens:
+  right click, the sideways roll), menu 189/195 and phone 6 of 1327 (screens: Notices), party
+  134/137 (screens: Pip; its "Bram fights" item is flaky in Version 12 too), r14b_story
+  369/386 and verify_b 75/80 (screens: the killing scene, the shop's box, the odds, Pip's line;
+  bosses: the stag), ui3 56/70 (all failed in Version 11), soul 163/164 (the 4x-CPU frame rate
+  of the hold, as on the scan's first run; the code it draws is the round-15 merge's unchanged).
+  blood_check 70/74 on the computer is the Hollow Stag alone: the meadow scene draws it into a
+  fight and the player falls (its boss bar in the screenshots); with only the stag removed after
+  `newGame` the same build passes 74/74 (bosses, scan #4). A soul_check run whose bandit breaks
+  free (the Unkindling's odds, 91% on a bandit, the same on `09f75ad`) fails the steps after it.
 
 ### 41.2 Bosses
 
