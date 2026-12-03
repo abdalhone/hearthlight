@@ -525,3 +525,40 @@ test("#41 the Hollow Stag's win line fits any season (the game starts in autumn)
   assert.doesNotMatch(line, /summer|autumn|winter|spring|harvest/i);
   for (const s of BOSS_SCRIPTS.boss_stag.steps) assert.doesNotMatch(String(s.text || s.narrate || ''), /summer|autumn|spring/i);
 });
+
+// ------------------------------------------------------------------ A8 tuned to round 15's standard
+
+import { stormBrain } from '../src/bosses/ai_storm.js';
+import { shepherdBrain } from '../src/bosses/ai_shepherd.js';
+
+test('A8 the Thundercrown hangs still after a stroke (a blade can reach it), and circles within a lunge between', () => {
+  const g = makeGame({ level: 10, hour: 12 });
+  const b = g.bosses.startFight('storm_echo');
+  b.target = g.player;
+  g.player.x = b.x + 60;
+  g.player.y = b.y;
+  stormBrain.moves.thunder.end(b);
+  const at = { x: b.x, y: b.y };
+  b.moveIntent = { x: 1, y: 1 };
+  stormBrain.update(b, 0.1);
+  assert.equal(b.move, null, 'no new stroke while it rings out');
+  assert.ok(Math.abs(b.moveIntent.x) + Math.abs(b.moveIntent.y) < 0.01 && b.x === at.x, 'it hangs still');
+  assert.equal(BOSSES.storm_echo.atk, 16);
+});
+
+test('A8 the Iron Shepherd plants its feet between blows, and its sweep has a gap', () => {
+  const g = makeGame({ level: 11, hour: 12 });
+  const b = g.bosses.startFight('iron_shepherd');
+  b.target = g.player;
+  g.player.x = b.x + 30;
+  g.player.y = b.y;
+  for (const k of Object.keys(b.cd)) b.cd[k] = 0;
+  shepherdBrain.moves.sweep.end(b);
+  shepherdBrain.update(b, 0.1);
+  assert.equal(b.move, null, 'no blow during the breath');
+  b.t += 1;
+  shepherdBrain.update(b, 0.1);
+  assert.ok(b.move, 'then it strikes again');
+  const cd = shepherdBrain.moves.sweep.cooldown;
+  assert.ok((typeof cd === 'function' ? cd(b) : cd) >= 2.5, 'a breath between sweeps');
+});

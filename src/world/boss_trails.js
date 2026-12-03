@@ -132,7 +132,7 @@ export const TRAILS = {
     place: 'broken_fold',
     signs: [
       [192, 96],
-      [216, 102],
+      [208, 103],
     ],
     sign: { objType: 'standing_stone', variant: 'broken', name: 'Struck stone', text: 'A field stone with a bright gouge across it, as if struck with a blade taller than a man. Rust flakes lie in the grass, and round prints, each the size of a shield, go east along the track and come back again.' },
     tellers: {

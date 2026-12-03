@@ -1,5 +1,6 @@
-// The Iron Shepherd: an ancient Lanternwright iron-and-stone road-warden standing
-// watch beside a broken waystone in the southeast wilds. Slow and heavily armored,
+// The Iron Shepherd (round 16, DESIGN §41.2; canon LORE §13): forgesung Lanternwright iron
+// that keeps a broken waystone at the Broken Fold, east across the far fields. It is no
+// road-warden (road-wardens were people). Slow and heavily armored,
 // it sweeps a broad iron arc, slams the earth to send shockwaves along marked lines,
 // and in Phase 2 raises an iron ward that turns light cuts aside until cracked by
 // heavy blows or magic, while calling stone eruptions around its foes.
@@ -35,6 +36,12 @@ export const shepherdBrain = {
     }
     const d = dist(b, t);
     faceTarget(b, t);
+    // Round 16 (A8): after every blow it plants its feet for a breath before the next (the
+    // opening a blade needs: it used to chain sweep, slam and rush with no gap at all).
+    if (b.t < (b.mem.breathUntil || 0)) {
+      stop(b);
+      return;
+    }
     if (b.phase >= 2 && b.ready('spikes') && d < 180) return void b.startMove('spikes');
     if (b.ready('slam') && d < 56) return void b.startMove('slam');
     if (b.ready('rush') && d > 68 && d < 175) return void b.startMove('rush');
@@ -67,7 +74,9 @@ export const shepherdBrain = {
       windup: (b) => 0.72 * quick(b),
       active: 0.16,
       recover: 0.6,
-      cooldown: 1.2,
+      // Round 16 (A8): a breath between sweeps (was 1.2 s: a blade in reach stood in the next
+      // cone for good, and only a weave could touch it).
+      cooldown: 2.6,
       anim: { windup: 'telegraph', active: 'attack', recover: 'attack' },
       begin(b, m) {
         m.angle = b.target ? angleTo(b, b.target) : 0;
@@ -86,6 +95,9 @@ export const shepherdBrain = {
         sound(b, 'boss_swing', { pitch: 0.75 });
         hitShape(b, m.mk, { mul: 1.25, knockback: 200, heavy: true, hitSet: m.hitSet });
       },
+      end(b) {
+        b.mem.breathUntil = b.t + 0.7;
+      },
     },
 
     slam: {
@@ -103,6 +115,9 @@ export const shepherdBrain = {
         sound(b, 'boss_slam', { pitch: 0.85 });
         particles(b, 'stone_chip', b.x, b.y, { count: 18, color: '#b8c8dc' });
         spawnHazard(b.game, { kind: 'ring', owner: b, x: b.x, y: b.y, r0: 28, r1: 118, life: 0.9, mul: 0.55, knockback: 160, palette: 'iron' });
+      },
+      end(b) {
+        b.mem.breathUntil = b.t + 1.0;
       },
     },
 
@@ -138,6 +153,9 @@ export const shepherdBrain = {
         hitShape(b, { kind: 'circle', x: b.x, y: b.y, r: b.radius + 8 }, { mul: 1.3, knockback: 240, heavy: true, hitSet: m.hitSet, push: { x: m.ux, y: m.uy } });
         if (Math.hypot(b.x - m.sx, b.y - m.sy) >= 160 || (blocked && m.t > 0.05)) m.endActive = true;
       },
+      end(b) {
+        b.mem.breathUntil = b.t + 1.0;
+      },
     },
 
     spikes: {
@@ -167,6 +185,9 @@ export const shepherdBrain = {
             markColor: '#b8c8dc',
           });
         }
+      },
+      end(b) {
+        b.mem.breathUntil = b.t + 0.8;
       },
     },
   },

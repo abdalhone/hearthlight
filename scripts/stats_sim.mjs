@@ -654,6 +654,20 @@ export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30
       }
       if (!started && !spark(d) && d <= reach && m.mana.cur < m.costOf(p, m.slotPlan(0))) swing(t);
     }
+    // Round 16 (A8): a hand keeps inside the fight. Backing off to a weave's distance, or
+    // knocked back, the bot used to drift past the arena's edge, the fight was lost as
+    // "walked away" after six seconds, the boss went home whole, and the bot stood idle for
+    // the rest of the run: "the robot could not hurt" the Iron Shepherd. Past the edge it
+    // walks back toward the middle (unless a marker says move).
+    {
+      const A = b.arena;
+      if (A && !hurt && rollT <= 0 && Math.hypot(p.x - A.x, p.y - A.y) > A.r + 24) {
+        const ax = A.x - p.x;
+        const ay = A.y - p.y;
+        const l = Math.hypot(ax, ay) || 1;
+        intent = { x: ax / l, y: ay / l };
+      }
+    }
     // Round 15: knocked out of the arena behind a tree or a rock, a hand walks round it: when
     // the bot has wanted to move for half a second and not moved, it follows a path to the boss.
     if (intent.x || intent.y) {

@@ -200,7 +200,7 @@ export const BOSSES = {
     lyraDread: 0.15,
     accent: '#9fe3ff',
     warn: true,
-    arena: { home: [40, -127], center: [40, -126], r: 8 }, // the Rime Hollow (wilds_layout.js BOSS_SITES)
+    arena: { home: [38, -127], center: [38, -126], r: 8 }, // the Rime Hollow (wilds_layout.js BOSS_SITES)
   },
   storm_echo: {
     id: 'storm_echo',
@@ -212,7 +212,7 @@ export const BOSSES = {
     faction: 'monster',
     kind: 'monster',
     hp: 3800,
-    atk: 21,
+    atk: 16, // round 16 (A8): was 21; its strokes come often, so the weight is in the length (as the Lake's Hum)
     def: 6,
     resist: { storm: 0.25, wind: 0.6, earth: 1.3 },
     speed: 56,
@@ -228,7 +228,7 @@ export const BOSSES = {
     lyraDread: 0.2,
     accent: '#ffe45c',
     warn: true,
-    arena: { home: [222, -45], center: [222, -44], r: 8 }, // Bell Hill
+    arena: { home: [224, -45], center: [224, -44], r: 8 }, // Bell Hill
   },
   iron_shepherd: {
     id: 'iron_shepherd',
@@ -255,7 +255,7 @@ export const BOSSES = {
     lyraDread: 0.25,
     accent: '#b8c8dc',
     warn: true,
-    arena: { home: [236, 105], center: [236, 106], r: 8 }, // the Broken Fold
+    arena: { home: [230, 99], center: [230, 100], r: 8 }, // the Broken Fold
   },
 };
 

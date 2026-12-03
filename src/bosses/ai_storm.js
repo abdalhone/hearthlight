@@ -1,7 +1,8 @@
 // The Thundercrown: an ancient Lanternwright storm-bell hovering over a carved stone
 // ring in deep Whisperwood. It orbits its target, fires storm bolts along marked lines,
 // calls down thunder-strikes in marked circles, and unleashes an expanding shock ring.
-// Phase 2: faster orbit, triple-fan lightning bolts, and double thunder-strikes.
+// Phase 2: faster orbit, triple-fan lightning bolts, and double thunder-strikes. After every
+// stroke it hangs still while the bell rings out (round 16, A8): a sword's opening.
 
 import { addMarker, hitShape, angleTo, dist, orbit, steerTo, faceTarget, stop, shake, particles, sound, flashLight } from './kit.js';
 import { spawnHazard } from './hazards.js';
@@ -23,7 +24,7 @@ export const stormBrain = {
   },
 
   update(b, dt) {
-    b.speedMul = b.phase >= 2 ? 1.25 : 1.0;
+    b.speedMul = b.phase >= 2 ? 1.15 : 1.0;
     const t = b.target;
     if (!t) {
       steerTo(b, b.arena.x, b.arena.y, 0.7);
@@ -36,9 +37,16 @@ export const stormBrain = {
       if (b.ready('thunder')) return void b.startMove('thunder');
       if (b.ready('bolt') && d < 210) return void b.startMove('bolt');
     }
+    // Round 16 (A8): while the bell rings out after a stroke it hangs still and low, the
+    // opening a blade needs (it used to circle 78 px out, beyond any sword's reach, so a
+    // sword could only touch it during its ring). Between strokes it circles closer.
+    if (b.t < (b.mem.hangUntil || 0)) {
+      stop(b);
+      return;
+    }
     if (Math.random() < dt * 0.3) b.mem.orbitDir *= -1;
     if (d > 110) steerTo(b, t.x, t.y, 1);
-    else orbit(b, t, 78, 0.9, b.mem.orbitDir);
+    else orbit(b, t, 56, 0.85, b.mem.orbitDir);
   },
 
   onPhase(b, phase) {
@@ -85,7 +93,8 @@ export const stormBrain = {
         shake(b, 2, 0.2);
       },
       end(b) {
-        b.mem.nextAt = b.t + 0.7;
+        b.mem.nextAt = b.t + 1.3;
+        b.mem.hangUntil = b.t + 1.1;
       },
     },
 
@@ -119,7 +128,8 @@ export const stormBrain = {
         }
       },
       end(b) {
-        b.mem.nextAt = b.t + 0.8;
+        b.mem.nextAt = b.t + 1.4;
+        b.mem.hangUntil = b.t + 1.2;
       },
     },
 
@@ -142,7 +152,8 @@ export const stormBrain = {
         shake(b, 3, 0.25);
       },
       end(b) {
-        b.mem.nextAt = b.t + 0.8;
+        b.mem.nextAt = b.t + 1.5;
+        b.mem.hangUntil = b.t + 1.4;
       },
     },
   },
