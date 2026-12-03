@@ -76,8 +76,10 @@ Whisperwood, the camp, the lake, the ruins, the meadow, the King's Road), the wi
 (the western heath, the dead waystone, Bracken Ford, the Long Mile, the west fork, the
 Saltmere road, the Greyford, the Brindle lane, Brindlecombe, the deep Whisperwood, the
 marker stone, the treeline camp, the Hollowcrown, the Crown Ring, the far shore, the
-Cinderwick fork, the bandits' lookout, the oil track, the Owlsend track, the far fields);
-indoors and out; *future*: dungeons (the Weeping Cut), other villages, other floors.
+Cinderwick fork, the bandits' lookout, the oil track, the Owlsend track, the far fields;
+round 16: the great ones' clearings, the Rime Hollow, Bell Hill and the Broken Fold, each at
+the end of its own track); indoors and out; *future*: dungeons (the Weeping Cut), other
+villages, other floors.
 
 | System | What must react | Where |
 |---|---|---|
@@ -97,6 +99,8 @@ indoors and out; *future*: dungeons (the Weeping Cut), other villages, other flo
 | Mending (round 14b) | A broken prop is mended only where people live (`peopleLiveAt`: the vale while anyone is in it; never Brindlecombe, the wilds or an emptied village); a bush grows back anywhere. A new place where people live (a camp, a resettled village) says so there | `src/world/broken.js` |
 | Promises and errands | Villagers keep their word inside the vale; a message for someone out past it waits for them to come home | `src/ai/social/commitments.js` |
 | Performance | Chunked ground, far objects update in turns, near-only spawns | `src/world/map.js`, `src/world/objects.js` |
+| A boss's place (round 16, DESIGN §41.2) | The vale's tiles are Version 12's and stay so (`tests/r16_bosses.test.mjs` holds its fingerprint): a new boss lives out in the wilds (`wilds_layout.js` `BOSS_SITES`), at the end of its own dead-end track, 22+ tiles off any other road, in a clearing wider than its fight with no water in it, a warning post where its track leaves the road (`trailBoss`), its trail's signs along the track, a place entry (`WILDS_INFO`), and `def.warn` (the toast with its level and yours before the arena, `manager.warnApproach`). No errand spawns inside a waiting arena (`missions/system.js` `inBossArena`); a save standing where a tree grew back is stood up beside it (`manager.unwedge`) | `src/world/wilds_layout.js`, `src/world/wilds.js` `bossSites`, `src/bosses/manager.js`, `src/missions/system.js` |
+| Drops on any ground (round 16) | Nothing a boss leaves lies in water or a wall: glyph-shards float ashore (`shard.js` `dryGroundNear`), prices and gear are laid on dry ground at the brain's `shardSpot`. A new kind of drop goes through `dryGroundNear` | `src/bosses/shard.js`, `src/progression/index.js`, `src/gear/gear.js` |
 
 ## 4. Characters
 
@@ -105,8 +109,8 @@ Values: **Lyra**, the **eighteen villagers**, **children** (minors by age: `isMi
 never companions; intimate acts only from 18, `canBeIntimate`),
 **guards** (Rowan, Wys), **bosses** (Varek, Greyjaw, the Mother of Slimes, the Lake's Hum,
 the Bone Warden; since Antigravity also the Hollow Stag, the Thundercrown and the Iron Shepherd,
-DESIGN §40.15, which round 16's bosses builder teaches the rest of their row: trails, gear,
-prices, sting roots, rewards, errands, §41.2), **creatures** (wolves, boars, deer, rabbits, slimes, bats, skeletons,
+DESIGN §40.15; round 16 built them like the first five and moved them into the wider world,
+§41.2), **creatures** (wolves, boars, deer, rabbits, slimes, bats, skeletons,
 bandits), **the faithful** (soul §13b: Aveline, keeper of the family flames; those who pray at
 the chapel, Wenna and Bram; the superstitious, Corran: they read the cold signs as "the cold
 that takes"; everyone else finds them odd), **companions** (anyone adult, `game.party`: the role is `game.party.holder`, Lyra
@@ -130,6 +134,7 @@ survivors, new villagers.
 | Reading the cold signs (round 14b soul §13b) | Each person's suspicion comes only from what they see (`sight.js`) or feel (a touch in an act, tending you); faith weighs it (`faithOf`: Aveline most, those whose day has `'pray'`, the superstitious; the ordinary are capped below the asking and ask if you are ill); worry travels by meeting only to the faithful and the teller's friends. A new character with faith in their profile is read the same way; a child is never part of it | `src/society/dark_suspicion.js` |
 | Dark magic seen (Antigravity; round 16) | One reaction (`onSeenDarkMagic`): a witness of prey taken by the Unkindling knows (`'saw'`), fears you (suspicion 70+, fear 45+) and steps back (a guard stands and warns; Lyra feels it her own way); two say so; one rumour; one line in the day, in canon words (dangerous, not a crime). Never in "Try all magic", never for a dummy or a prop, never for a person (murder's own witnesses), once a sight. What they saw is named by `darkTargetOf`: a new kind of creature names itself there | `src/society/dark_suspicion.js` |
 | Keeping a distance (round 15, §40.4) | Wary people (`GAP`: wary 3 tiles, cut ties or cold 4.5, afraid of dark magic 4, dread of a killer 6; a child one more) step back, hold facing you, and leave when pressed; talking never locked (the gap drops to talking distance while you talk). Never on a companion's duty, asleep, down, fighting, fleeing or helping. A new feeling about you that should keep people off says so in `gapFor` | `src/ai/social/keep_gap.js`, `src/entities/npc.js` |
+| A boss, whole (round 16, DESIGN §41.2) | Every boss has: `defs.js` (level, rewards, intro, `warn` if it waits in the wilds), its brain, art and intro (voiced), `BOSS_INTRO`, Lyra's join/decline/win (any season) and, out in the wilds, warn lines, a trail (`TRAILS`: signs, at least three tellers, a map mark), its own gear (`BOSS_GEAR`), its own price (`BOSS_PRICES`, with its mark `PRICE_GLYPH` and hint `PRICE_HINTS`, Lyra's weight), its own sting key (`sting.js` ROOTS), `BOSS_REWARDS`/`NAMES`/`PLACES`, a mission that points at it (`requires.level` its own), and rewards no mission and no other boss gives (`tests/r16_bosses.test.mjs` #18, #34); measured with `stats_sim.mjs --only power-bosses`. Lyra keeps a fight only if she was there (`lyraSelf`, `lyraSaw`, `lyraHit`), speaks of it only in earshot | `src/bosses/*`, `src/world/boss_trails.js`, `src/gear/gear_data.js`, `src/progression/index.js`, `src/missions/*`, `src/story/scripts_bosses.js` |
 | Idle bosses (Antigravity) | Before its fight a boss takes harm only from the player's own direct blow (`boss.hitMul`, `combat.canHarm`); a fight that starts without it starts at full health (`BossManager.startFight`). A new boss inherits it from `Boss` | `src/bosses/boss.js`, `src/bosses/manager.js`, `src/entities/combat.js` |
 | Senses | Every eye and ear goes through one rule each: sight (`src/ai/sight.js`) and hearing (`src/ai/hearing.js`: walls muffle, a cry tells what and where, never who; a beast's snarl is a what, a person a who). A new kind of character (a deaf one, a hound) gets its exception there, as Wenna's blindness does in `witness.js`; the player's own notices too (a cry for help you did not cause is named only if seen, else a sound and a place, else nothing: `ui.helpCryText`) | `src/ai/sight.js`, `src/ai/hearing.js`, `src/entities/npc.js` |
 | Ownership | Their beds, chests and keys (`owner`, `keeper`, `keyId`) | `src/world/containers.js`, `src/world/objects.js` |
