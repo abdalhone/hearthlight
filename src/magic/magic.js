@@ -2830,6 +2830,13 @@ export class Magic {
     this.essenceSlots = clampInt(d.essenceSlots, BAL.ESSENCE_SLOTS_START, BAL.ESSENCE_SLOTS_MAX, BAL.ESSENCE_SLOTS_START);
     this.twistSlots = clampInt(d.twistSlots, BAL.TWIST_SLOTS_START, BAL.TWIST_SLOTS_MAX, BAL.TWIST_SLOTS_START);
     if (Array.isArray(d.slots)) for (let i = 0; i < BAL.SLOTS_MAX; i++) this.slots[i] = readWeave(d.slots[i]);
+    // A retired shape's slot comes up empty. If that leaves the bar with no weave at all (the
+    // retired shape was the stranger's only weave), the first slot it held gets the Spark every
+    // new game starts with: you are never left with nothing to cast (round 16, verifier B).
+    if (retired.length && Array.isArray(d.slots) && !this.slots.slice(0, this.slotCount).some(Boolean)) {
+      const at = d.slots.findIndex((w, i) => i < this.slotCount && RETIRED_SHAPES[w?.shape] && !Shapes.has(w.shape));
+      if (at >= 0) this.slots[at] = { ...STARTER_WEAVE, essences: ['raw'], twists: [] };
+    }
     this.manaBonus = Number.isFinite(d.manaBonus) ? d.manaBonus : 0;
     this.trialDrafts = (Array.isArray(d.drafts) ? d.drafts : []).map(readWeave).filter(Boolean).slice(0, BAL.SLOTS_MAX);
     this._planCache.clear();

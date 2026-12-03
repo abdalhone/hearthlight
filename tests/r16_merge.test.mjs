@@ -151,7 +151,8 @@ test('merge: a real save from Antigravity\'s build (pact with Harvest) loads: Ha
   assert.equal(V.state.pact, 'before');
   assert.ok(!V.state.gifts.includes('harvest'), `gifts: ${V.state.gifts}`);
   assert.deepEqual([...V.state.gifts].sort(), [...PACT_GIFTS.before].sort());
-  assert.ok(!namesHarvest(g.magic) && g.magic.slots[0] === null, 'slot 1 comes up empty');
+  // Harvest was its only weave: slot 1 comes back with the starting Spark (verifier B, DESIGN §41.5).
+  assert.ok(!namesHarvest(g.magic) && g.magic.slots[0]?.shape === 'bolt', 'slot 1 holds Spark, not Harvest');
   for (const id of Object.keys(RETIRED_SHAPES)) assert.ok(!JSON.stringify(V.serialize()).includes(`"${id}"`));
   // Round trip: what this build writes, it reads back the same.
   const again = new Villain(g);

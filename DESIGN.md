@@ -5018,3 +5018,18 @@ words, `askWhen`, the claim guard, one rule line), `src/styles/talk.css` (the of
 - Tests: `tests/r16_screens.test.mjs` (18, every one fails on the base `ee8eda4`). Browser:
   `scripts/r16_screens_check.mjs` (hud, menu, notices, down, save, burst, rmb, board, carry, lock on
   1280x720, 844x390 at 4x CPU, 667x375 and 390x844; `--root` plays another build).
+
+### 41.5 Verifier B
+
+An independent pass over the merged head (`d5c9e69`) for the base's and the bosses' items, the
+Harvest decision, round 15's A3, A7–A11, A13 and A14, and three saves (Version 12, Antigravity's
+build, fresh), played on 1280x720 (keys and mouse), 844x390 (4x CPU), 667x375 and 390x844 (taps
+and the stick). The scan's own probes were re-run against this branch first; each fix below has a
+test in `tests/r16_verify_b.test.mjs` that fails on the merged head.
+
+- **A save whose only weave was Harvest** (the merger's "still weak"). The base dropped the shape
+  and left its slot empty, so the author's own Antigravity save (Harvest on slot 1, nothing else)
+  continued with four empty slots on the computer and a lone "New" on a phone: a level-9 stranger
+  with nothing to cast. `Magic.deserialize` now gives the first slot the retired shape held the
+  starting Spark when the bar would otherwise be empty; a bar that still holds another weave, or
+  one the player emptied himself, is left as it is. The quiet line still says Harvest left.

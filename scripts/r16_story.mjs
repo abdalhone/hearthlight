@@ -359,14 +359,14 @@ async function oldsaveAg(size) {
     const s2 = await shot(page, size, 'oldsave-ag-again');
     ownAll('oldsave_ag', size.name, [
       [tapped && a.state === 'playing', 'continues from the title', a.state],
-      [a.slot0 === null && !a.shapes.includes('harvest') && !a.harvestAnywhere, 'Harvest gone from the Weave, slot 1 and the pact', `${a.slot0} ${a.shapes.join(',')}`],
+      [a.slot0 === 'bolt' && !a.shapes.includes('harvest') && !a.harvestAnywhere, 'Harvest gone from the Weave and the pact; slot 1 (its only weave) holds Spark', `${a.slot0} ${a.shapes.join(',')}`],
       [a.quiet >= 1, 'one quiet line says so', a.quiet],
       [a.pact === 'before' && JSON.stringify([...a.gifts].sort()) === JSON.stringify([...PACT_GIFTS.before].sort()), "the pact holds with Version 12's gifts", `${a.pact} ${a.gifts}`],
       [a.unkindle, 'the Unkindling stays, the one soul spell'],
       [a.stagBeaten && !a.wedged, 'the stag stays beaten; the stranger is not inside a tree'],
       [a.lyraKnowsUnkindling === 0, 'Lyra knows no Unkindling by name', a.lyraKnowsUnkindling],
       [book.open === 'spellbook' && book.names.length >= 1 && !book.names.some((n) => /harvest/i.test(n)), 'the Spellbook (opened by key / taps) lists no Harvest', book.names.join(',')],
-      [tapped2 && b.state === 'playing' && b.pact === a.pact && JSON.stringify(b.gifts) === JSON.stringify(a.gifts) && b.slot0 === null && !b.harvestAnywhere && b.stagBeaten, 'saved, reloaded and continued: the same', JSON.stringify({ pact: b.pact, gifts: b.gifts })],
+      [tapped2 && b.state === 'playing' && b.pact === a.pact && JSON.stringify(b.gifts) === JSON.stringify(a.gifts) && b.slot0 === 'bolt' && !b.harvestAnywhere && b.stagBeaten, 'saved, reloaded and continued: the same', JSON.stringify({ pact: b.pact, gifts: b.gifts })],
       [b.hist >= a.hist, 'Notices kept across the round trip', `${a.hist}->${b.hist}`],
       [errors.length === 0, 'no page error', errors.slice(0, 2).join(' | ')],
     ], [s1, s2]);
