@@ -154,7 +154,21 @@ test('#37: a game played at the old address (localhost:5173) can be brought to t
   const html = await page.text();
   assert.match(html, /hearthlight-move/);
   assert.match(html, /http:\/\/127\.0\.0\.1:41763/);
-  assert.doesNotMatch(html, /localStorage\.getItem\('hearthlight\.apikey/);
+  // Run the page's own script against a stand-in browser: it posts the game's keys to the
+  // game's window only, and of the key only whether one was kept.
+  const vm = await import('node:vm');
+  const code = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
+  const store = { 'hearthlight.save.v1': '{"clock":{"t":1}}', 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'sk-ant-not-a-key', 'other.site': 'x' };
+  const posted = [];
+  const say = { textContent: '' };
+  const ls = { get length() { return Object.keys(store).length; }, key: (i) => Object.keys(store)[i], getItem: (k) => (k in store ? store[k] : null) };
+  const win = { opener: { postMessage: (data, to) => posted.push({ data, to }) }, close() {} };
+  vm.runInNewContext(code, { window: win, localStorage: ls, document: { getElementById: () => say }, setTimeout: () => 0 });
+  assert.equal(posted.length, 1, say.textContent);
+  assert.equal(posted[0].to, 'http://127.0.0.1:41763');
+  assert.deepEqual(Object.keys(posted[0].data.keys).sort(), ['hearthlight.save.v1', 'hearthlight.settings.v1']);
+  assert.equal(posted[0].data.hadKey, true);
+  assert.doesNotMatch(JSON.stringify(posted[0].data), /sk-ant/);
   for (const p of ['/', '/dist/index.html', '/.git/config', '/move-save.html/../package.json']) assert.equal((await fetch(`http://127.0.0.1:${port}${p}`)).status, 404, p);
   srv.close();
   // It gives the port back soon after serving the page (npm run dev may want 5173).
