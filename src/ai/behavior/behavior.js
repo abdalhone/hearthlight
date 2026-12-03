@@ -1,4 +1,5 @@
 import { TILE, PLAYER_ID } from '../../core/constants.js';
+import { bossForgives } from '../boss_forgive.js';
 import { itemDef, resolveItemId } from '../../entities/items.js';
 import { resolveEntity, resolveLocation, normalizeRef } from '../resolve.js';
 import { Steering } from './steering.js';
@@ -224,12 +225,11 @@ export class Behavior {
   // The player's sword hit her. An accident when something hostile is right next to
   // her and it is the first hit in 8 s (DESIGN §16.2); otherwise on purpose. Being hit
   // on purpose again (or at all, once she has left) switches self-defense on.
+  // In a boss fight the first stray blows near the boss are accidents too (one rule for any
+  // companion, src/ai/boss_forgive.js); more blows count as they always did (§16.2).
   onHitByPlayer(p = {}) {
-    if (this.game?.bosses?.active && !p.deliberate) {
-      this.lastPlayerHitAt = this.t;
-      return;
-    }
-    const accident = !p.deliberate && this.hostileWithin(48) && this.t - this.lastPlayerHitAt > 8;
+    const stray = bossForgives(this.game, this.actor, p);
+    const accident = !p.deliberate && (stray || (this.hostileWithin(48) && this.t - this.lastPlayerHitAt > 8));
     this.lastPlayerHitAt = this.t;
     if (accident) return;
     this.deliberateHits[this.hitI] = this.t;

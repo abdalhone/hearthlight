@@ -146,6 +146,9 @@ export function buildSayTask(b) {
   if (b.lyra) L.push(`Lyra: ${b.lyra}`);
   const mem = (b.memories || []).map((m) => clip(m.text, 110)).filter((t) => t && speakable(t));
   if (mem.length) L.push(`What you remember of them: ${mem.slice(-5).join('; ')}.`);
+  // Other people's words, heard aloud nearby (round 16, scan #29): not about the player.
+  const heard = (b.overheard || []).map((x) => clip(String(x), 140)).filter((t) => t && speakable(t));
+  if (heard.length) L.push(`Heard aloud nearby lately (other people's words, not yours, and not about the player): ${heard.slice(-3).join('; ')}.`);
   if (b.facts?.length) L.push(`Things you would share at this familiarity (only if it fits; list the ids you told in "learned"):\n${b.facts.slice(0, 5).map((f) => `- [${f.id}] ${clip(f.text, 180)}`).join('\n')}`);
   if (b.rumors?.length) L.push(`News you have heard (id: what you heard):\n${b.rumors.slice(0, 4).map((r) => `- [${r.id}] ${clip(r.text, 150)}`).join('\n')}`);
   if (b.week?.length) L.push(`What the village is talking about this week: ${b.week.slice(0, 2).join(' ')}`);

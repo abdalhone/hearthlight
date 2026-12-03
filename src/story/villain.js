@@ -60,7 +60,7 @@ import { NPC } from '../entities/npc.js';
 import { TILE, FACTION } from '../core/constants.js';
 import { VILLAGERS } from '../ai/social/bonds_data.js';
 import { isAdult, isMinor } from '../core/people.js';
-import { TEMPTER_ID, TEMPTER_PROFILE, TEMPTER_LINES, TEMPTER_RULES, tempterLocal, ASK_PEOPLE, ASK_KINDS, END_RE, RETURN_RE, YES_RE, NO_RE } from './tempter_data.js';
+import { TEMPTER_ID, TEMPTER_PROFILE, TEMPTER_LINES, TEMPTER_RULES, tempterLocal, ASK_PEOPLE, ASK_KINDS, END_RE, RETURN_RE, YES_RE, NO_RE, CONSENT_RE, BEFORE_RE, AFTER_RE, REFUSE_RE, CLAIM_RE } from './tempter_data.js';
 import { seesActor } from '../ai/sight.js';
 import { knownAsKilling, byPlayer } from '../society/reputation.js';
 import { ensureCharacter } from '../art/characters_art.js';
@@ -108,7 +108,7 @@ function safe(fn, fallback = null) {
 
 function fresh() {
   return {
-    met: false, metDay: null, offered: false, pact: null, pactDay: null, pactNight: null, gifts: [], paid: false, kills: [], pending: [], refused: false, refusedDay: null, warned: [], betrayed: false, ending: null, endingDay: null, defeated: false, fighting: false, said: [], verdicts: 0, hinted: false,
+    met: false, metDay: null, offered: false, consenting: false, pact: null, pactDay: null, pactNight: null, gifts: [], paid: false, kills: [], pending: [], refused: false, refusedDay: null, warned: [], betrayed: false, ending: null, endingDay: null, defeated: false, fighting: false, said: [], verdicts: 0, hinted: false,
     // §13c: the pact ended by your word; his enmity; coming back; his single asks.
     ended: false, endedDay: null, endedNight: null, endedHow: null, oathBroken: false, oathKnownBy: [], hostile: false,
     returns: 0, returnOffer: null, asks: [], askNight: null, soulHeld: null, flamesOut: [],
@@ -810,18 +810,81 @@ export class Villain {
     this._spokeAt = this.game?.time ?? 0;
     // What the game decides before anyone words it: a pact, a refusal, the end of it, coming
     // back, yes or no to one of his asks, a soul handed over, a new ask.
-    const decided = this.decide(said);
-    const local = this.localLines(said, decided);
-    let lines = local;
+    let decided = this.decide(said);
+    let lines = this.localLines(said, decided);
     const v = this.game?.village;
     const provider = safe(() => v?.provider?.(), null);
+    let source = 'local';
+    const meta = {};
     if (provider && typeof v?.askClaude === 'function') {
-      const r = await v.askClaude(provider, TEMPTER_RULES, this.task(said, decided), TEMPTER_SCHEMA, 'tempter');
-      const say = typeof r?.say === 'string' ? r.say.trim().slice(0, 400) : '';
-      if (r?.silent === true) return { lines: [], silent: true, narration: 'Isembard hears you. He only smiles, and says nothing.', mood: 'amused', source: 'claude' };
-      if (say) lines = [say];
+      const open = this.consentOpen() && !decided ? true : decided === 'ask_when';
+      const r = await v.askClaude(provider, TEMPTER_RULES, this.task(said, decided), TEMPTER_SCHEMA, 'tempter', meta);
+      let say = typeof r?.say === 'string' ? r.say.trim().slice(0, 400) : '';
+      if (r) source = 'claude';
+      // Claude and the game agree (round 16, scan #9): a voiced acceptance seals the pact;
+      // a reply that claims a bargain the game did not seal is not used.
+      const accepts = ['before', 'after', 'yes'].includes(r?.accepts) ? r.accepts : null;
+      if (open && accepts && !CHILD_RE.test(said.toLowerCase())) {
+        if (accepts === 'yes') {
+          if (decided !== 'ask_when') {
+            this.state.consenting = true;
+            decided = 'ask_when';
+          }
+        } else if (this.seal(accepts)) decided = accepts;
+      }
+      if (r?.silent === true && !decided) return { lines: [], silent: true, narration: 'Isembard hears you. He only smiles, and says nothing.', mood: 'amused', source: 'claude' };
+      const sealedNow = decided === 'before' || decided === 'after';
+      if (say && !sealedNow && CLAIM_RE.test(say)) say = '';
+      lines = say ? [say] : this.localLines(said, decided);
+      if (!say) source = 'local';
     }
-    return { lines, mood: s.hostile ? 'cold' : 'amused', source: provider ? 'claude' : 'local', decided: decided || null };
+    const offline = source === 'claude' ? null : meta.failed || (provider ? null : safe(() => v?.offlineNow?.(), null));
+    return { lines, mood: s.hostile ? 'cold' : 'amused', source, decided: decided || null, offline, notice: meta.notice || null };
+  }
+
+  // His offer stands and nothing is agreed or refused yet: the stranger's words may seal it.
+  consentOpen() {
+    const s = this.state;
+    return !s.pact && !s.ending && !s.defeated && !!s.offered;
+  }
+
+  // The stranger's answer to his offer (round 16, scan #9) -> 'before' | 'after' | 'yes' |
+  // 'no' | null. A yes, an agreement or asking for his power is consent; "before"/"now" or
+  // "after"/"later" answer his "Choose."; consent without a when is 'yes' (he asks which).
+  readConsent(text) {
+    const t = String(text || '').toLowerCase().replace(/[’]/g, "'");
+    if (!t.trim() || CHILD_RE.test(t)) return null;
+    const refuse = REFUSE_RE.test(t.replace(/\bnot (?:now|before|first|tonight|later|after)\b/g, ''));
+    const question = /\?\s*$/.test(t) || /^\s*(?:what|why|who|how|where|when|is|are|do|does|can|could|would|will you)\b/.test(t);
+    const before = BEFORE_RE.test(t.replace(/\bnot (?:now|before|first|tonight)\b/g, ''));
+    const after = AFTER_RE.test(t.replace(/\bnot (?:after|later)\b/g, ''));
+    const consent = CONSENT_RE.test(t);
+    if (refuse && !consent && !before && !after) return 'no';
+    if (refuse || question) return null;
+    const timing = before && !after ? 'before' : after && !before ? 'after' : null;
+    // A bare "before"/"after" (or "now"/"later") answers his "Choose."; with consent, it is the when.
+    if (timing && (consent || this.state.consenting || t.split(/\s+/).length <= 4)) return timing;
+    if (consent) return 'yes';
+    return null;
+  }
+
+  // What the stranger may say to him now, as chips in his chat (round 16, scan #9).
+  chatChips() {
+    const s = this.state;
+    if (s.ending || s.defeated) return ['Goodbye.'];
+    if (s.pact && s.ended) return s.returnOffer ? ['Yes. Whatever it costs.', 'No. Not at that price.', 'Goodbye.'] : ['I want the pact back.', 'Goodbye.'];
+    if (this.hasPact()) {
+      const a = this.currentAsk();
+      const out = a?.state === 'offered' ? ['Yes. I will do it.', 'No. Not that.'] : [];
+      return [...out, 'How many are left?', "I'm done. The pact is over.", 'Goodbye.'];
+    }
+    if (s.consenting) return ['Now, as a debt.', 'After, when it is quiet.', 'No.'];
+    if (!s.offered) return ['Who are you?', 'What do you offer?', 'Goodbye.'];
+    return ['Teach me now. (a debt)', 'Teach me after.', 'What is the price?', 'Why me?', 'No.'];
+  }
+
+  isTempter(id) {
+    return id === TEMPTER_ID || id?.id === TEMPTER_ID;
   }
 
   decide(said) {
@@ -857,10 +920,25 @@ export class Villain {
       return null;
     }
     if (!s.pact) {
-      if (/\b(teach me (now|first)|now,? then|before\b.*\b(deal|accept|yes)|i accept.*\bbefore|deal.*\bbefore)\b/.test(t)) return this.seal('before') ? 'before' : null;
-      if (/\b(teach me after|after,? then|after\b.*\b(deal|accept|yes)|i accept|deal|i'?ll do it|i will do it)\b/.test(t) && !/\b(no|never|not)\b/.test(t)) return this.seal('after') ? 'after' : null;
-      if (/\b(no|never|i refuse|go away|leave me|not doing that)\b/.test(t) && s.offered) return this.refuse() ? 'refused' : null;
-      if (!s.offered) s.offered = true;
+      // Not offered yet: unless they already name their terms (before or after), he makes his
+      // offer first, ending in "Choose.".
+      const c = this.readConsent(t);
+      if (!s.offered && c !== 'before' && c !== 'after') {
+        s.offered = true;
+        return 'offer';
+      }
+      if (c === 'before' || c === 'after') {
+        s.consenting = false;
+        return this.seal(c) ? c : null;
+      }
+      if (c === 'yes') {
+        s.consenting = true;
+        return 'ask_when';
+      }
+      if (c === 'no') {
+        s.consenting = false;
+        return this.refuse() ? 'refused' : null;
+      }
     }
     return null;
   }
@@ -887,6 +965,16 @@ export class Villain {
     if (decided === 'ask_refused') return [L.askRefused[s.asks.length % L.askRefused.length]];
     if (decided === 'ask_done') return [...(L.askDone[last?.kind] || L.askDone.person)];
     if (decided === 'no_bare') return [...L.noBare];
+    if (decided === 'offer') {
+      // His answer to what they said, then his offer, ending in "Choose.".
+      const first = tempterLocal(said, s);
+      return [...(L.offer.includes(first) || L.idle.includes(first) ? L.first.slice(1) : [first]), ...L.offer];
+    }
+    if (decided === 'ask_when') return [...L.askWhen];
+    if (this.hasPact() && /\bhow many\b/i.test(String(said))) {
+      const pr = this.progress();
+      return [L.count[1].replace('{left}', pr.left).replace('{done}', pr.done).replace('{total}', pr.total)];
+    }
     if (/\b(child|children|kid|kids|pip|tansy|little ones?)\b/.test(String(said).toLowerCase())) return [...L.childAsk];
     if (s.hostile) return [L.cold[s.said.length % L.cold.length]];
     if (a?.state === 'accepted') return L.askWaiting.map((x) => x.replace('{task}', this.askText(a).replace(/^./, (c) => c.toUpperCase())));
@@ -911,14 +999,18 @@ export class Villain {
       ask_refused: 'The game has decided: they refused that one ask; the pact still holds. Say so your way.',
       ask_done: 'The game has decided: they brought what you asked; you take it and pay them. Say so your way.',
       no_bare: 'They said a bare "no", to nothing in particular. Ask them what they mean, your way.',
+      offer: 'This is the first time they speak with you: make them your offer now, your way, and end by asking them to choose (before, as a debt, or after). Nothing is agreed yet: set "accepts" to null.',
+      ask_when: 'The game has decided: they accept your offer but did not say when. Nothing is sealed yet. Ask them, your way: now, on their word, as a debt; or after, when the village is quiet. Set "accepts" to null.',
     };
+    const open = this.consentOpen() && !decided;
     const bits = [
       `You are Isembard. ${P} (the player) speaks to you by the ruins gate at night.`,
       s.pact && s.ended ? `They made a pact with you and broke it (${s.endedHow === 'warned' ? 'they warned the village' : 'they told you it was over'}); you are cold to them now, their enemy${s.returns ? `; they came back ${s.returns} time${s.returns > 1 ? 's' : ''} before` : ''}.` : s.pact ? `The pact is sealed (${s.pact}). ${pr.done} of the village's ${pr.total} grown souls are dead by their hand; ${pr.left} still keep a flame.${a ? ` The one thing you asked of them${a.state === 'accepted' ? ', and they agreed to,' : ''}: ${this.askText(a)}${a.toll ? ' (the price of coming back)' : ''}.` : ''}` : s.refused ? 'They refused your offer; you are patient.' : 'You have offered them your magic for the deaths of every grown soul in Hearthvale, taught before (a debt) or after.',
       decided === 'before' || decided === 'after' ? `The game has decided: the pact is sealed just now (${decided}). Say so your way.` : decided === 'refused' ? 'The game has decided: they refuse, for now. Say so your way.' : DECIDED[decided] || '',
       `Earlier tonight they said: ${s.said.slice(-4, -1).map((x) => `"${x.text}"`).join(' ') || 'nothing yet'}.`,
       `They say now: "${said}"`,
-      'Answer as JSON: {"say": string, "silent": boolean|null}.',
+      open ? 'Nothing is decided yet. If their words accept your offer, set "accepts" to "before" or "after" (as they said), or "yes" if they did not say when (then ask them which), and speak as if it is accepted; the game will seal exactly that. If they do not accept, set "accepts" to null and never say or imply that a bargain is struck. Never accept for anyone about the children.' : 'Set "accepts" to null.',
+      'Answer as JSON: {"say": string, "silent": boolean|null, "accepts": "before"|"after"|"yes"|null}.',
     ];
     return bits.filter(Boolean).join('\n');
   }
@@ -1265,13 +1357,17 @@ export class Villain {
   }
 }
 
+// The children are never part of any bargain: words about them never seal one.
+const CHILD_RE = /\b(child|children|kid|kids|pip|tansy|little ones?)\b/;
+
 const TEMPTER_SCHEMA = {
   type: 'object',
   properties: {
     say: { type: 'string', description: 'what Isembard says aloud, 1-3 sentences; "" only when silent' },
     silent: { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
+    accepts: { anyOf: [{ type: 'string', enum: ['before', 'after', 'yes'] }, { type: 'null' }], description: 'whether the player\'s words accept his offer, and when; null when they do not, or nothing is open' },
   },
-  required: ['say', 'silent'],
+  required: ['say', 'silent', 'accepts'],
   additionalProperties: false,
 };
 

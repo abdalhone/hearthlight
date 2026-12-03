@@ -24,6 +24,10 @@ import { PLACE_PHRASE } from '../village_life/errands_data.js';
 
 export const CHAT_CAP = 40; // messages kept per villager
 const NOTE_CAP = 8;
+// Words heard aloud from others (round 16, scan #29): their own short list, never the notes
+// about the player.
+export const OVERHEARD_CAP = 4;
+const OVERHEARD_RE = /^(.{1,30}?) said aloud to everyone nearby: "(.*)"$/;
 const ASK_FRESH = 150; // real seconds a question they asked stays open
 const DAY_T = 900;
 
@@ -294,13 +298,13 @@ export function detectName(text, { asked = false } = {}) {
 // ---------------------------------------------------------------------------- what they keep of you
 
 export function emptyYou() {
-  return { names: {}, notes: {}, asked: {}, chats: {} };
+  return { names: {}, notes: {}, asked: {}, chats: {}, overheard: {} };
 }
 
 export function youOf(v) {
   if (!v) return emptyYou();
   if (!v.you || typeof v.you !== 'object') v.you = emptyYou();
-  for (const k of ['names', 'notes', 'asked', 'chats']) if (!v.you[k] || typeof v.you[k] !== 'object') v.you[k] = {};
+  for (const k of ['names', 'notes', 'asked', 'chats', 'overheard']) if (!v.you[k] || typeof v.you[k] !== 'object') v.you[k] = {};
   return v.you;
 }
 
@@ -314,11 +318,19 @@ export function cleanYou(d) {
     const name = str(d.names?.[id], 20);
     if (name && /^[A-Za-zÀ-ÿ'-]{2,20}$/.test(name)) out.names[id] = name;
     const notes = Array.isArray(d.notes?.[id]) ? d.notes[id] : [];
-    const n = notes
-      .filter((x) => x && typeof x.text === 'string' && speakable(x.text))
-      .slice(-NOTE_CAP)
-      .map((x) => ({ text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0, w: Math.max(0, Math.min(5, Number(x.w) || 1)) }));
-    if (n.length) out.notes[id] = n;
+    // A save from before round 16 kept other people's words among the notes about the player:
+    // they move to the overheard list (scan #29).
+    const heard = Array.isArray(d.overheard?.[id]) ? d.overheard[id].filter((x) => x && typeof x.text === 'string' && speakable(x.text)) : [];
+    const n = [];
+    for (const x of notes) {
+      if (!x || typeof x.text !== 'string' || !speakable(x.text)) continue;
+      const m = OVERHEARD_RE.exec(x.text);
+      if (m) heard.push({ who: m[1], text: m[2], day: x.day, t: x.t });
+      else n.push({ text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0, w: Math.max(0, Math.min(5, Number(x.w) || 1)) });
+    }
+    if (n.length) out.notes[id] = n.slice(-NOTE_CAP);
+    const o = heard.slice(-OVERHEARD_CAP).map((x) => ({ who: str(x.who, 30), text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0 }));
+    if (o.length) out.overheard[id] = o;
     const asked = Array.isArray(d.asked?.[id]) ? d.asked[id].filter((i) => Number.isInteger(i) && i >= 0 && i < 8) : [];
     if (asked.length) out.asked[id] = [...new Set(asked)];
     const chat = Array.isArray(d.chats?.[id]) ? d.chats[id] : [];
@@ -346,6 +358,24 @@ export function learnName(v, id, name) {
 
 export function notesOf(v, id) {
   return youOf(v).notes[id] || [];
+}
+
+// What they heard others say aloud: the newest OVERHEARD_CAP, apart from the notes about the
+// player (round 16, scan #29).
+export function addOverheard(v, id, who, text) {
+  const said = str(text, 120);
+  if (!said || !VILLAGERS.includes(id) || !speakable(said) || /[{}<>]/.test(said)) return null;
+  const list = (youOf(v).overheard[id] ||= []);
+  const item = { who: str(who, 30), text: said, day: v?.day?.() ?? 1, t: Math.round(v?.now?.() ?? 0) };
+  const i = list.findIndex((x) => x.text === item.text && x.who === item.who);
+  if (i >= 0) list.splice(i, 1);
+  list.push(item);
+  if (list.length > OVERHEARD_CAP) list.splice(0, list.length - OVERHEARD_CAP);
+  return item;
+}
+
+export function overheardOf(v, id) {
+  return youOf(v).overheard[id] || [];
 }
 
 // They remember something about the player: a clause said to them ("you asked me about

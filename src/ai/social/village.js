@@ -11,7 +11,7 @@ import { VILLAGERS, PEOPLE, SHORT_NAMES, FAMILY_TAGS } from './bonds_data.js';
 import { VOICES, SCENES } from './voices.js';
 import { buildExchange, chooseTopic, summarize, mainTag, WEEK_TOPICS, scenesFor } from './talk.js';
 import { voiceOf, say, rnd, shortName, thirdName, fill, varsFor, topicPool, names } from './lines.js';
-import { localReply, emptyYou, cleanYou, knownName, learnName, addNote, notesOf, recentExchanges, applyTurn, understand } from './player_talk.js';
+import { localReply, emptyYou, cleanYou, knownName, learnName, addNote, notesOf, addOverheard, overheardOf, recentExchanges, applyTurn, understand } from './player_talk.js';
 import { TO_YOU } from './voices_player.js';
 import { speakable } from './hidden.js';
 import { WEAVE_RUMORS } from '../../missions/rumors.js';
@@ -40,6 +40,8 @@ const TALK_CAP = 6;
 const AMBIENT_CLAUDE_GAP = 45; // real seconds
 const CLAUDE_TIMEOUT_MS = 25000;
 const LATE = Symbol('late'); // the village's own limit ran out first
+const LYRA_OVERHEARD = 2; // of one crowd's answers to something said aloud, Lyra keeps this many
+const LYRA_OVERHEARD_KEEP = 8; // and this many overheard memories in all
 const SIGHT = 150;
 const MEET = 88; // px: near enough to tell someone something, face to face (DESIGN §29.2)
 const PRESS = 60; // clock seconds: spoken to again within this, the same talk goes on (terror, coldness)
@@ -1538,19 +1540,42 @@ export class Village {
         out.replies.push({ id: e.id, name, lines, action: a, narration: a ? actionText(e.id, name, a, { silent: !lines.length }) : null, silent: !lines.length, source });
       }
     }
-    // Everyone nearby hears what the others said aloud in response too.
+    // Everyone nearby hears what the others said aloud in response too: kept apart from what
+    // they know of the player, in a short list of their own (round 16, scan #29).
+    let lyraHeard = 0;
     for (const r of out.replies) {
       if (!r.lines?.length) continue;
       const spoken = r.lines.join(' ');
       for (const e of villagersHeard) {
         if (e.id === r.id) continue;
-        safe(() => addNote(this, e.id, `${r.name} said aloud to everyone nearby: "${spoken.slice(0, 70)}"`, 1));
+        safe(() => addOverheard(this, e.id, r.name, spoken.slice(0, 120)));
       }
-      if (L && clear.includes(L)) {
-        safe(() => L.mind?.remember?.(`${r.name} said aloud: "${spoken}"`, { importance: 2, about: [r.id], tags: ['aloud', 'overheard'], type: 'overheard' }));
+      // Lyra keeps at most LYRA_OVERHEARD of one crowd's answers, and the newest few in all.
+      if (L && clear.includes(L) && lyraHeard < LYRA_OVERHEARD) {
+        lyraHeard++;
+        safe(() => this.lyraOverheard(L, `${r.name} said aloud: "${spoken.slice(0, 160)}"`, r.id));
       }
     }
     return out;
+  }
+
+  // Lyra's overheard memories stay few: the oldest beyond LYRA_OVERHEARD_KEEP go (scan #29).
+  lyraOverheard(L, text, about) {
+    const mem = L?.mind?.remember?.(text, { importance: 2, about: [about], tags: ['aloud', 'overheard'], type: 'overheard' });
+    const store = L?.mind?.memory;
+    const all = safe(() => store?.all?.() || store?.list?.() || store?.entries || [], []) || [];
+    const heard = (Array.isArray(all) ? all : []).filter((m) => m && (m.type === 'overheard' || m.tags?.includes?.('overheard')));
+    const extra = heard.length - LYRA_OVERHEARD_KEEP;
+    if (extra > 0) {
+      const old = [...heard].sort((a, b) => (a.t ?? 0) - (b.t ?? 0)).slice(0, extra);
+      for (const m of old) safe(() => store.remove?.(m.id));
+    }
+    return mem;
+  }
+
+  // What they heard others say aloud lately (scan #29), for their brief.
+  overheard(id) {
+    return overheardOf(this, id);
   }
 
   // One answer in the shape the chat's "Everyone nearby" thread shows.
@@ -1906,6 +1931,7 @@ export class Village {
       history: this.briefHistory(id, said),
       knownName: knownName(this, id),
       memories: notesOf(this, id).slice(-5).map((n) => ({ text: n.text, day: n.day })),
+      overheard: overheardOf(this, id).slice(-3).map((n) => `${n.who}: "${n.text}"`),
       today: this.day(),
       asked: this.pendingAsk[id] ? (this.pendingAsk[id].kind === 'name' ? 'their name' : 'something') : '',
       place: loc?.name || '',
