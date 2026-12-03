@@ -466,12 +466,12 @@ async function gap(size, P) {
   // Talking with him lets you to talking distance for a few seconds after (§40.4): wait it out.
   await page.waitForFunction(() => { const g = window.__game; const b = g.entities.get('bram'); return (b.talkingUntil ?? 0) < g.clock.t; }, null, { timeout: 40000 }).catch(() => {});
   await wait(1500);
-  // Walk at him for three seconds: the arrow key on a computer, the stick on a phone.
+  // Walk at him for a second and a bit: the arrow key on a computer, the stick on a phone.
   const track = [];
   const sample = async () => track.push(await page.evaluate(() => {
     const g = window.__game;
     const b = g.entities.get('bram');
-    return { d: Math.round(Math.hypot(b.x - g.player.x, b.y - g.player.y)), bx: Math.round(b.x), px: Math.round(g.player.x) };
+    return { d: Math.round(Math.hypot(b.x - g.player.x, b.y - g.player.y)), bx: Math.round(b.x), by: Math.round(b.y), px: Math.round(g.player.x) };
   }));
   await sample();
   if (size.phone) {
@@ -484,25 +484,28 @@ async function gap(size, P) {
       await wait(30);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + i * 8, y: y0, id: 1 }] });
     }
-    for (let k = 0; k < 6; k++) {
-      await wait(500);
+    for (let k = 0; k < 3; k++) {
+      await wait(400);
       await sample();
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
   } else {
     await page.keyboard.down('ArrowRight');
-    for (let k = 0; k < 6; k++) {
-      await wait(500);
+    for (let k = 0; k < 3; k++) {
+      await wait(400);
       await sample();
     }
     await page.keyboard.up('ArrowRight');
   }
-  await wait(500);
-  await sample();
+  // Stopped: he holds his gap, facing you (pressed longer, he would walk off home: §40.4).
+  for (let k = 0; k < 4; k++) {
+    await wait(500);
+    await sample();
+  }
   await shot(page, size, 'gap-walk');
   const minD = Math.min(...track.slice(2).map((s) => s.d));
-  const moved = track[track.length - 1].bx - track[0].bx;
+  const moved = Math.round(Math.hypot(track[track.length - 1].bx - track[0].bx, track[track.length - 1].by - track[0].by));
   const walked = track[track.length - 1].px - track[0].px;
   const endD = track[track.length - 1].d;
   check(`[${size.name}] gap: walking at him, he steps back and keeps his distance (never beside you; about 4 tiles once you stop)`, walked > 24 && moved > 16 && minD >= 1.5 * T && endD >= 3.5 * T, JSON.stringify({ opinion: set, walked, bramMoved: moved, minD, endD, track: track.map((s) => s.d) }));
@@ -580,14 +583,13 @@ async function findWoodSpot(page) {
     };
     const free = (x, y) => !g.isBlockedTile(Math.floor(x / 16), Math.floor(y / 16), g.player) && !(g.objects.objectsAt?.(Math.floor(x / 16), Math.floor(y / 16)) || []).length;
     const D = 96; // px: inside the voice's open-air reach (120), a third outside two trees' (77)
-    for (let ty = 20; ty < 110; ty += 2) {
-      for (let tx = 10; tx < 150; tx += 2) {
+    for (let ty = 12; ty < 112; ty++) {
+      for (let tx = 8; tx < 152; tx++) {
         const x = tx * 16 + 8;
         const y = ty * 16 + 8;
         // Nothing within a tile of where you stand: on a phone the round button says Talk,
         // not "Chop oak".
-        let roomy = true;
-        for (let dy = -1; dy <= 1 && roomy; dy++) for (let dx = -1; dx <= 1 && roomy; dx++) if (!free(x + dx * 16, y + dy * 16)) roomy = false;
+        const roomy = [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => free(x + dx * 16, y + dy * 16));
         if (!roomy) continue;
         let open = null;
         let wood = null;
