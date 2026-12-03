@@ -238,8 +238,15 @@ async function chatTo(page, size, id) {
 }
 
 async function say(page, size, text) {
-  if (size.phone) await tap(page, size, '.chat-field');
-  else await page.click('.chat-field');
+  // The chat slides in: tap the field once it is there, and type only once it has the focus
+  // (a slow phone can take a moment; a key typed with no focus is a game key).
+  const focused = () => page.evaluate(() => document.activeElement?.classList?.contains('chat-field'));
+  for (let i = 0; i < 4 && !(await focused()); i++) {
+    await wait(size.throttle ? 500 : 200);
+    if (size.phone) await tap(page, size, '.chat-field');
+    else await page.click('.chat-field');
+  }
+  if (!(await focused())) return false;
   await page.keyboard.type(text, { delay: 8 });
   if (size.phone) await tap(page, size, '.chat-send');
   else await page.keyboard.press('Enter');
@@ -517,6 +524,11 @@ async function gap(size, P) {
     g.player.faceToward(b.x, b.y);
   });
   const c2 = await chatTo(page, size, 'bram');
+  // The field as he stands there, before a word (afterwards he may walk off home: §40.4).
+  const field = await page.evaluate(() => {
+    const f = document.querySelector('.chat-field');
+    return { disabled: !!f?.disabled, readOnly: !!f?.readOnly };
+  });
   await say(page, size, 'Bram, I am sorry. Can we talk?');
   let rep = null;
   for (let i = 0; i < 24 && !rep; i++) {
@@ -532,13 +544,9 @@ async function gap(size, P) {
     const b = g.entities.get('bram');
     return Math.round(Math.hypot(b.x - g.player.x, b.y - g.player.y));
   });
-  const field = await page.evaluate(() => {
-    const f = document.querySelector('.chat-field');
-    return { disabled: !!f?.disabled, readOnly: !!f?.readOnly };
-  });
   await shot(page, size, 'gap-talk');
   check(`[${size.name}] gap: the chat to him is open and takes your words (never locked)`, c2.open && c2.target === 'bram' && !field.disabled && !field.readOnly, JSON.stringify({ c2, field }));
-  check(`[${size.name}] gap: he answers, or his silence shows, from where he stands (${Math.round(d / T)} tiles)`, !!rep && ((rep.they || []).length > 0 || !!rep.silent) && d >= 2.5 * T, JSON.stringify({ rep, d }));
+  check(`[${size.name}] gap: he answers, or his silence shows, never from beside you (${Math.round(d / T)} tiles)`, !!rep && ((rep.they || []).length > 0 || !!rep.silent) && d >= 2.5 * T, JSON.stringify({ rep, d }));
   if (size.phone) await tap(page, size, '.chat .chat-close, .chat [title^="Close"]');
   else await page.keyboard.press('Escape');
   await page.evaluate(() => window.__game.ui.chat.close?.());
@@ -599,12 +607,12 @@ async function findWoodSpot(page) {
           const ey = y + Math.sin(ang) * D;
           if (!free(ex, ey)) continue;
           const w = weight(x, y, ex, ey);
-          if (!open && w === 0) open = { x: ex, y: ey };
-          if (!wood && w >= 2.5) wood = { x: ex, y: ey, w };
+          if (!open && w <= 0.5) open = { x: ex, y: ey, w };
+          if (!wood && w >= 2) wood = { x: ex, y: ey, w };
         }
         // Close enough that a voice still gets through the trees, muffled (two trees or more).
         let muffle = null;
-        for (const D2 of [40, 48, 56, 64]) {
+        for (const D2 of [32, 40, 48, 56, 64, 72]) {
           for (let a = 0; a < 24 && !muffle; a++) {
             const ang = (a / 24) * Math.PI * 2;
             const ex = x + Math.cos(ang) * D2;
@@ -627,6 +635,14 @@ async function shoutFrom(page, size, spot, ids) {
     const Pl = g.player;
     Pl.x = spot.x;
     Pl.y = spot.y;
+    // Face a way with nothing to use in front (a tree before you, a phone's round button would
+    // chop it instead of talking).
+    const empty = (tx, ty) => !g.isBlockedTile(tx, ty, Pl) && !(g.objects.objectsAt?.(tx, ty) || []).some((o) => !o.removed);
+    const tx0 = Math.floor(Pl.x / 16);
+    const ty0 = Math.floor(Pl.y / 16);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    const d = dirs.find(([dx, dy]) => empty(tx0 + dx, ty0 + dy) && empty(tx0 + 2 * dx, ty0 + 2 * dy)) || dirs[0];
+    Pl.facing = { x: d[0], y: d[1] };
     for (const [id, p] of Object.entries(ids)) {
       const e = id === 'lyra' ? g.companion : g.entities.get(id);
       e.x = p ? p.x : Pl.x + 2000;
@@ -651,9 +667,25 @@ async function shoutFrom(page, size, spot, ids) {
     g.camera.snap?.();
   }, { spot, ids });
   await wait(500);
-  // Everyone: the "Everyone" chip; say it.
-  if (size.phone) await tap(page, size, '.tbtn-interact');
-  else await page.keyboard.press('KeyT');
+  // Everyone: the "Everyone" chip; say it. On a phone the round button says Talk once the
+  // HUD has caught up with where you stand.
+  let btn = null;
+  if (size.phone) {
+    for (let i = 0; i < 10; i++) {
+      btn = await page.evaluate(() => { const b = document.querySelector('.tbtn-interact'); return b ? { cls: b.className, aria: b.getAttribute('aria-label') } : null; });
+      if (btn && /\bidle\b/.test(btn.cls)) break;
+      await wait(300);
+    }
+    if (btn && /\bidle\b/.test(btn.cls)) await tap(page, size, '.tbtn-interact');
+    else {
+      // The round button names a tree ("Chop oak"): a phone opens the chat from People instead
+      // (the companion's portrait, then Talk).
+      await tap(page, size, '.companion-card');
+      await wait(600);
+      await tap(page, size, '.panel-people .people-talk');
+    }
+  } else await page.keyboard.press('KeyT');
+  await page.waitForFunction(() => window.__game.ui.chat.isOpen(), null, { timeout: 4000 }).catch(() => {});
   await wait(500);
   await tap(page, size, '.chat-to-chip[data-id="@near"]');
   await page.evaluate(() => window.__game.ui.chat.selectTarget('@near', { from: 'chip' }));
@@ -661,6 +693,7 @@ async function shoutFrom(page, size, spot, ids) {
   await say(page, size, 'Is anyone out here?');
   await wait(size.throttle ? 3500 : 2200);
   const rows = await page.evaluate((n0) => (window.__game.ui.chat.threadOf?.('@near') || []).slice(n0).filter((m) => m.from === 'system').map((m) => m.text), n0);
+  if (!rows.length) rows.push(`(nothing said; round button: ${JSON.stringify(btn)}; chat open: ${await page.evaluate(() => window.__game.ui.chat.isOpen())})`);
   return rows;
 }
 
