@@ -1,4 +1,4 @@
-// The five bosses of the Weave (DESIGN §22.3): who they are, how tough, where they live,
+// The eight bosses (DESIGN §22.3; the last three since round 16, DESIGN §41.2): who they are, how tough, where they live,
 // what they leave behind and what they say. Round 15 (the author: "bosses are too easy … I
 // don't think the 3 or 2 minutes fights are enough … if I wanted to do it alone, like 4
 // minutes or like something that is really hard … make it have a really good damage and a
@@ -21,6 +21,8 @@
 //   lyraDread    0..1, how much the fight itself frightens Lyra (on top of her own judgment)
 //   accent       the color of the health bar and the reveal glow
 //   arena        fallback arena in tiles when worldgen gives none: { home: [tx, ty], center: [tx, ty], r }
+//   warn         round 16: it waits out in the wilds, and you are told (its level and yours)
+//                before you reach its arena (manager.js warnApproach)
 
 export const BOSS_IDS = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'];
 
@@ -179,7 +181,7 @@ export const BOSSES = {
     entityId: 'hollow_stag',
     species: 'hollow_stag',
     name: 'The Hollow Stag',
-    title: 'What the Hollow Wind left in the meadow',
+    title: 'The hollow wind, standing',
     faction: 'monster',
     kind: 'animal',
     hp: 3400,
@@ -191,14 +193,14 @@ export const BOSSES = {
     mass: 4,
     xp: 165,
     phases: [0.5],
-    rewards: [
-      ['essence', 'frost'],
-      ['twist', 'pierce'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_stag',
     lyraDread: 0.15,
     accent: '#9fe3ff',
-    arena: { home: [106, 105], center: [106, 105], r: 8 },
+    warn: true,
+    arena: { home: [38, -127], center: [38, -126], r: 8 }, // the Rime Hollow (wilds_layout.js BOSS_SITES)
   },
   storm_echo: {
     id: 'storm_echo',
@@ -210,7 +212,7 @@ export const BOSSES = {
     faction: 'monster',
     kind: 'monster',
     hp: 3800,
-    atk: 21,
+    atk: 16, // round 16 (A8): was 21; its strokes come often, so the weight is in the length (as the Lake's Hum)
     def: 6,
     resist: { storm: 0.25, wind: 0.6, earth: 1.3 },
     speed: 56,
@@ -218,15 +220,15 @@ export const BOSSES = {
     mass: 5,
     xp: 190,
     phases: [0.5],
-    rewards: [
-      ['essence', 'storm'],
-      ['twist', 'homing'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_storm',
     flying: true,
     lyraDread: 0.2,
     accent: '#ffe45c',
-    arena: { home: [38, 12], center: [38, 12], r: 8 },
+    warn: true,
+    arena: { home: [224, -45], center: [224, -44], r: 8 }, // Bell Hill
   },
   iron_shepherd: {
     id: 'iron_shepherd',
@@ -234,7 +236,7 @@ export const BOSSES = {
     entityId: 'iron_shepherd',
     species: 'iron_shepherd',
     name: 'The Iron Shepherd',
-    title: 'Warden of the broken waystone',
+    title: 'Keeper of the broken waystone',
     faction: 'monster',
     kind: 'monster',
     hp: 4400,
@@ -246,14 +248,14 @@ export const BOSSES = {
     mass: 7,
     xp: 220,
     phases: [0.5],
-    rewards: [
-      ['essence', 'iron'],
-      ['twist', 'echo'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_shepherd',
     lyraDread: 0.25,
     accent: '#b8c8dc',
-    arena: { home: [142, 98], center: [142, 98], r: 8 },
+    warn: true,
+    arena: { home: [230, 99], center: [230, 100], r: 8 }, // the Broken Fold
   },
 };
 
@@ -265,9 +267,6 @@ export const GLYPH_TEXT = {
     poison: 'What the rain-pools grew.',
     water: 'Still water, given a voice.',
     dark: 'Gravelight. Every Moot forbids it.',
-    frost: 'The winter carried by the Hollow Wind.',
-    storm: 'Lightning kept in a Lanternwright bell.',
-    iron: 'Forged to hold the King\'s Road.',
   },
   twist: {
     volley: 'Three in quick succession.',
@@ -275,9 +274,6 @@ export const GLYPH_TEXT = {
     split: 'Hit hard, and it divides.',
     bounce: 'It skips like a stone on the lake.',
     chain: 'It leaps from foe to foe.',
-    pierce: 'Like frost-antlers, it passes straight through.',
-    homing: 'It bends toward whatever draws breath.',
-    echo: 'Strike once, and the working strikes again.',
   },
 };
 

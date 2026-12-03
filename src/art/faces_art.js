@@ -237,6 +237,10 @@ export const GLYPHS = {
   star: ['...k...', '..kyk..', 'kkyyykk', 'kyywyyk', '.kyyyk.', 'kyk.kyk', 'kk...kk'],
   rings: ['.......', '.kk.kk.', 'koOkoOk', 'ko.k.Ok', 'koOkoOk', '.kk.kk.', '.......'],
   skull: ['.kkkkk.', 'kwwwwwk', 'kwkwkwk', 'kwwwwwk', '.kwkwk.', '.kwwwk.', '..kkk..'],
+  // Round 16: the three great ones' prices (rime, toll, ironbound).
+  snowflake: ['...u...', '.u.U.u.', '..uwu..', 'uUwwwUu', '..uwu..', '.u.U.u.', '...u...'],
+  bell: ['...k...', '..kyk..', '.kyyok.', '.kyyok.', 'kyyyyok', 'kkkkkkk', '...k...'],
+  anvil: ['.......', 'kkkkkkk', 'kcccccC', '.kkcCk.', '..kcCk.', '.kccCCk', '.kkkkkk'],
 };
 
 export function glyphSvg(name) {

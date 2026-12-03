@@ -3,12 +3,12 @@ import { Progression } from './progression.js';
 import { Gear, stockShops } from '../gear/gear.js';
 import { PriceRuntime } from '../magic/prices.js';
 import { NPC_PROFILES } from '../entities/npc_data.js';
-import { dropGlyphShard, grantGlyph } from '../bosses/shard.js';
+import { dropGlyphShard, grantGlyph, dryGroundNear } from '../bosses/shard.js';
 import { applyGearLook } from '../gear/looks.js';
 
 // Prices the bosses carry (DESIGN §25: "earned like other components"): a glyph-shard
 // of each lies where the boss fell, beside its own.
-export const BOSS_PRICES = Object.freeze({ varek: 'berserk', greyjaw: 'bloodprice', lakes_hum: 'glass', bone_warden: 'overdraw' });
+export const BOSS_PRICES = Object.freeze({ varek: 'berserk', greyjaw: 'bloodprice', lakes_hum: 'glass', bone_warden: 'overdraw', hollow_stag: 'rime', storm_echo: 'toll', iron_shepherd: 'ironbound' }); // round 16: the last three (DESIGN §41.2)
 // A second shard some bosses carry, under its own key (so taking one never marks the other):
 // the Bone Warden stood long after it should have fallen, and the last stand is in it.
 export const BOSS_SECOND_PRICES = Object.freeze({ bone_warden_laststand: { boss: 'bone_warden', id: 'laststand' } });
@@ -145,11 +145,24 @@ function dropShard(game, p, boss, id, dx = 0) {
   const known = game.magic?.realUnlocked || game.magic?.unlocked;
   if (known?.prices?.has?.(id)) return;
   const b = p.boss;
-  const x = Number.isFinite(b?.x) ? b.x : game.player?.x ?? 0;
-  const y = Number.isFinite(b?.y) ? b.y : game.player?.y ?? 0;
+  let x = Number.isFinite(b?.x) ? b.x : game.player?.x ?? 0;
+  let y = Number.isFinite(b?.y) ? b.y : game.player?.y ?? 0;
+  // Round 16 (scan #11): where the boss's own brain says its gifts belong (the Lake's Hum:
+  // her island, never the water she sank in), as its gear and glyph-shards already do;
+  // and wherever that is, on dry ground (the shard floats ashore if its pop ends in water).
+  try {
+    const spot = b?.brain?.shardSpot?.(b);
+    if (spot && Number.isFinite(spot.x) && Number.isFinite(spot.y)) {
+      x = spot.x;
+      y = spot.y;
+    }
+  } catch {
+    /* where it fell */
+  }
+  ({ x, y } = dryGroundNear(game, x + dx, y + 18));
   game.flags[`price_shard_${boss}`] = 'dropped';
   try {
-    if (game.entities?.add) dropGlyphShard(game, 'price', id, x + dx, y + 18, { source: `boss:${boss}`, boss, rise: true, vx: 0, vy: 18 });
+    if (game.entities?.add) dropGlyphShard(game, 'price', id, x, y, { source: `boss:${boss}`, boss, rise: true, vx: 0, vy: 18 });
     else grantGlyph(game, 'price', id, `boss:${boss}`);
   } catch {
     game.flags[`price_shard_${boss}`] = 'taken';

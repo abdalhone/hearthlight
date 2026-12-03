@@ -169,9 +169,11 @@ export const STORY = {
     { id: 'elda_lantern', title: "The lantern in the Kettle's top window", text: "The lantern Elda lights in the Ember Kettle's top window every night is for Tam, her husband, whose letters stopped coming from the sea. She told Lyra one Longwatch.", tags: ['elda', 'tam', 'ember_kettle'], aliases: ['the top-window lantern'], knownBy: ['elda', 'lyra', 'aveline'], secret: true },
     { id: 'brightborn_whispers', title: 'Is Lyra brightborn?', text: "Hearthvale has whispered for twenty-four years that she is brightborn: born half a year after the Brightfall, hair grown in blue, light that burns violet. Lyra knows people whisper it. Lyra has decided not to care.", tags: ['lyra', 'brightborn', 'brightfall', 'rumor'], aliases: ['brightborn', 'drift-touched', 'are you brightborn', 'changeling'], knownBy: ALL, secret: false },
     { id: 'waystone_night', title: 'The waystone that burned one night', text: "Last spring Lyra made the dead waystone a mile down the road toward Saltmere burn for one night, with a coal from the Kettle hearth, a Stillring drawn around the lamp niche and three words of Lanternwright script. It went out at dawn.", tags: ['waystone', 'lyra', 'kings_road', 'dream'], aliases: ['the dead waystone', 'the waystone toward Saltmere'], knownBy: ['lyra'], secret: false },
-    { id: 'hollow_stag_lore', title: 'The white stag in the meadow', text: 'In the east of South Meadow, a white stag with ice-rimed antlers has been seen where the Hollow Wind lingers. Old folk say it carries a winter that never melted.', tags: ['drift', 'hollow_wind', 'south_meadow'], aliases: ['Hollow Stag', 'white stag'], knownBy: ALL, secret: false },
-    { id: 'storm_bells', title: 'The Lanternwright storm-bells', text: 'Before the Unlighting, the Lanternwrights hung brass storm-bells in stone circles to catch stray thunder and turn it into song. One still rings in deep Whisperwood.', tags: ['lanternwrights', 'magic', 'whisperwood'], aliases: ['storm-bell', 'Thundercrown'], knownBy: ['lyra', 'aveline', 'hess'], secret: false },
-    { id: 'iron_shepherds', title: 'The Iron Shepherds', text: "King Aldwin's road-wardens walked beside tall iron sentinels forged to guard the King's Road. Most rusted in the Guttering, though one still stands watch in the southeast.", tags: ['history', 'kings_road', 'lanternwrights'], aliases: ['Iron Shepherd', 'road-warden'], knownBy: ['hobb', 'bram', 'rowan', 'lyra'], secret: false },
+    // Round 16 (DESIGN §41.2, scan #5; canon: docs/LORE.md §13 "The great ones"): the three
+    // great ones of the wider world, told the way the people who would know tell them.
+    { id: 'hollow_stag_lore', title: 'The white stag in the high wood', text: "West off the Crown path below the treeline, where the hollow wind comes down, a white stag with antlers of ice beds down in a hollow white with rime. Hess says it is no stag: it is the hollow wind, stood up on four legs.", tags: ['drift', 'hollow_wind', 'deep_whisperwood'], aliases: ['Hollow Stag', 'white stag', 'Rime Hollow'], knownBy: ['hess', 'mira', 'tansy', 'wenna', 'lyra'], secret: false },
+    { id: 'storm_bells', title: 'The Lanternwright storm-bells', text: 'The Lanternwrights hung brass bells in rings of stone on high places to catch the thunder; Maren had a rubbing of one. The carters say one rings on a hill east of the Owlsend track with nobody to ring it, and lightning follows.', tags: ['lanternwrights', 'magic', 'owlsend_track'], aliases: ['storm-bell', 'Thundercrown', 'Bell Hill'], knownBy: ['lyra', 'aveline', 'garrick', 'corran', 'tilly'], secret: false },
+    { id: 'iron_shepherds', title: 'The Iron Shepherd', text: "In the far fields an iron figure walks a circle round a broken waystone, like a shepherd round a fold. Bram says it was forgesung long ago to keep that stone. It is no road-warden: road-wardens were people, and walked home again.", tags: ['lanternwrights', 'forgesong', 'far_fields'], aliases: ['Iron Shepherd', 'Broken Fold', 'broken waystone'], knownBy: ['bram', 'hobb', 'garrick', 'tobias', 'lyra'], secret: false },
   ],
 
   timeline: [
@@ -255,6 +257,10 @@ export const STORY = {
     { id: 'p_cinderwick_fork', locationId: 'cinderwick_fork', title: 'The Cinderwick fork', text: "Round the far shore of Mirror Lake the King's Road meets the oil track to Cinderwick. Its waystone burns red in Cinderwick oil; carters camp under it. The bandits watch it from the hill.", tags: ['road', 'fork', 'waystone', 'cinderwick'], knownBy: ALL },
     { id: 'p_bandit_lookout', locationId: 'bandit_lookout', title: "The bandits' lookout", text: "A stake fence, a brazier and a red banner on the hill above the fork, where Varek's men watch both roads.", tags: ['bandits', 'danger'], knownBy: ALL },
     { id: 'p_owlsend_track', locationId: 'owlsend_track', title: 'The Owlsend track', text: "North from the fork, three days to Owlsend under the mountains. The snow brought pines down across it at midsummer, and nobody has come down it since.", tags: ['road', 'owlsend'], knownBy: ALL },
+    // Round 16 (DESIGN §41.2): the three great ones' clearings, known to those who tell of them.
+    { id: 'p_rime_hollow', locationId: 'rime_hollow', title: 'The Rime Hollow', text: "A hollow in the high wood west off the Crown path, below the treeline, where the hollow wind comes down. Its grass is white with rime on a dry day. Hess blazed the turning.", tags: ['wood', 'hollow_wind', 'danger'], knownBy: ['hess', 'mira', 'tansy', 'wenna', 'lyra'] },
+    { id: 'p_bell_hill', locationId: 'bell_hill', title: 'Bell Hill', text: 'A bald hill in the pines east of the Owlsend track, ringed with old stones. A bell rings there with nobody to ring it, and the carters go round by Brightwater.', tags: ['hill', 'stones', 'lanternwright', 'danger'], knownBy: ['lyra', 'aveline', 'garrick', 'corran', 'tilly'] },
+    { id: 'p_broken_fold', locationId: 'broken_fold', title: 'The Broken Fold', text: "At the east end of the far fields, a waystone older than the King's Road lies broken in two, and the grass round it is worn to earth in a circle.", tags: ['fields', 'waystone', 'danger'], knownBy: ['bram', 'hobb', 'garrick', 'tobias', 'lyra'] },
   ],
 
   people: [
@@ -570,12 +576,12 @@ export const STORY = {
       id: 'old_wardens',
       question: 'Why are the old Lanternwright workings waking now?',
       clues: [
-        { text: 'Hess saw sparks dancing above an overgrown stone ring in northwest Whisperwood, as if a storm-bell were ringing without wind.', foundAt: 'hess' },
-        { text: 'Bram says the iron of the old road-wardens was forgesung to outlast kings, and something in the southeast has begun walking again.', foundAt: 'bram' },
-        { text: 'Even in early autumn, rime-frost coats the grass in the eastern corner of South Meadow where the Hollow Stag beds down.', foundAt: 'south_meadow' },
+        { text: 'The Cinderwick carters say the bell on the hill east of the Owlsend track began ringing at midsummer, under clear skies.', foundAt: 'garrick' },
+        { text: 'Bram says the iron in the far fields has walked its circle round the broken waystone every day since midsummer; before that nobody living had seen it move.', foundAt: 'bram' },
+        { text: 'Hess says the hollow wind has come down off the Crownfells into the high wood every night since midsummer, and stayed.', foundAt: 'hess' },
       ],
       truth:
-        'When the stranger stepped out of the Crown Ring and Maren took a place in the Song, the tremor ran down every old Lanternwright anchor in the valley. The Thundercrown in Whisperwood and the Iron Shepherd on the southeast road woke to old commands—guarding a Song that no longer knows them—while the Hollow Wind pooled into the white stag of South Meadow.',
+        "When Maren went into the waygate at midsummer, the verse took her fresh voice and put out its most worn singer at the Crown Ring. The jolt ran out along every old Lanternwright working on the verse's ground: the storm-bell on its hill began to ring at clear skies, and the iron sung to keep the broken waystone in the far fields woke and walked its circle again, keeping a stone the Song no longer knows. The hollow wind that pools under the Hollowcrown felt the same stir in the high wood, and stood up in it as a stag.",
       knownBy: [],
     },
     {
@@ -702,7 +708,7 @@ export const BOOK_CHAPTERS = [
   {
     id: 'roads_beyond', title: 'The Roads Beyond', unlock: 'seen',
     blurb: 'West to the dead village, north to the ring, east to the fork: the country past the hem, as you walk it.',
-    entries: keys('place', ['p_dead_waystone', 'p_long_mile', 'p_west_fork', 'p_greyford', 'p_brindlecombe', 'p_deep_whisperwood', 'p_treeline_camp', 'p_hollowcrown', 'p_crown_ring', 'p_cinderwick_fork', 'p_bandit_lookout', 'p_owlsend_track']),
+    entries: keys('place', ['p_dead_waystone', 'p_long_mile', 'p_west_fork', 'p_greyford', 'p_brindlecombe', 'p_deep_whisperwood', 'p_treeline_camp', 'p_hollowcrown', 'p_crown_ring', 'p_cinderwick_fork', 'p_bandit_lookout', 'p_owlsend_track', 'p_rime_hollow', 'p_bell_hill', 'p_broken_fold']),
   },
   {
     id: 'places', title: 'Places', unlock: 'seen',

@@ -15,13 +15,18 @@ export const STARTING = [
   { kind: 'essence', id: 'raw' },
 ];
 
-// The five bosses own these drops (r4/bosses); missions never grant them.
+// The bosses own these drops (r4/bosses); missions never grant them. The first five carry
+// glyphs of the Weave; the last three (round 16, DESIGN §41.2) carry their own price and
+// their own gear instead, none of which any mission gives (kinds 'price' and 'gear').
 export const BOSS_REWARDS = {
   varek: [{ kind: 'essence', id: 'fire' }, { kind: 'twist', id: 'volley' }],
   greyjaw: [{ kind: 'essence', id: 'wind' }, { kind: 'twist', id: 'swift' }],
   mother_of_slimes: [{ kind: 'essence', id: 'poison' }, { kind: 'twist', id: 'split' }],
   lakes_hum: [{ kind: 'essence', id: 'water' }, { kind: 'twist', id: 'bounce' }],
   bone_warden: [{ kind: 'essence', id: 'dark' }, { kind: 'twist', id: 'chain' }],
+  hollow_stag: [{ kind: 'price', id: 'rime' }, { kind: 'gear', id: 'rimeheart_cloak' }],
+  storm_echo: [{ kind: 'price', id: 'toll' }, { kind: 'gear', id: 'bell_clapper' }],
+  iron_shepherd: [{ kind: 'price', id: 'ironbound' }, { kind: 'gear', id: 'shepherds_halberd' }],
 };
 
 export const BOSS_NAMES = {
@@ -30,6 +35,9 @@ export const BOSS_NAMES = {
   mother_of_slimes: 'the Mother of Slimes',
   lakes_hum: "the Lake's Hum",
   bone_warden: 'the Bone Warden',
+  hollow_stag: 'the Hollow Stag',
+  storm_echo: 'the Thundercrown',
+  iron_shepherd: 'the Iron Shepherd',
 };
 
 export const BOSS_PLACES = {
@@ -38,6 +46,9 @@ export const BOSS_PLACES = {
   mother_of_slimes: "the quarry's rain-pools",
   lakes_hum: 'the middle of Mirror Lake',
   bone_warden: 'the lower hall of the Sunken Ruins',
+  hollow_stag: 'the Rime Hollow, west off the Crown path',
+  storm_echo: 'Bell Hill, east of the Owlsend track',
+  iron_shepherd: 'the Broken Fold, past the far fields',
 };
 
 // Hearthvale's words for each piece: a village name and one line of what it does.

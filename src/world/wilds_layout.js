@@ -166,7 +166,58 @@ export const ROADS = [
       [174, 8],
     ],
   },
+  // Round 16 (DESIGN §41.2): the side tracks to the three great ones of the wider world
+  // (BOSS_SITES below). Each leaves a road at a warning post and ends in its clearing.
+  {
+    id: 'rime_track',
+    width: 2,
+    tile: 'track',
+    points: [
+      [66, -122],
+      [58, -124],
+      [51, -126],
+    ],
+  },
+  {
+    id: 'bell_track',
+    width: 2,
+    tile: 'track',
+    points: [
+      [196, -38],
+      [204, -41],
+      [211, -43],
+    ],
+  },
+  {
+    id: 'fold_track',
+    width: 2,
+    tile: 'track',
+    points: [
+      [174, 86],
+      [184, 93],
+      [198, 101],
+      [210, 102],
+      [217, 100],
+    ],
+  },
 ];
+
+// Round 16 (DESIGN §41.2, scan #4, #35, #44): the three great ones live out in the wider
+// world where their lore lives, never in the vale (whose tiles are Version 12's again):
+//   the Hollow Stag in the Rime Hollow, high in the deep Whisperwood under the Hollowcrown,
+//     west of the Crown path, where the hollow wind comes down off the Crownfells;
+//   the Thundercrown on Bell Hill, a bald hill in the pines east of the Owlsend track;
+//   the Iron Shepherd at the Broken Fold, east across the far fields from the King's Road.
+// c: the arena's centre (tiles); r: its radius (tiles); clearing: the open ground carved for
+// it (rx, ry: wider than the fight, so a knock-back never lands you in the trees); post: the
+// warning post where its track leaves the road (its trail signs stand along the track,
+// boss_trails.js TRAILS). Each lies 22 tiles or more off any road a mission walks, at the end
+// of a dead-end track, so no errand leads into one by accident.
+export const BOSS_SITES = {
+  hollow_stag: { place: 'rime_hollow', c: { x: 38, y: -126 }, r: 8, clearing: { rx: 13, ry: 12 }, post: { x: 64, y: -119 } },
+  storm_echo: { place: 'bell_hill', c: { x: 224, y: -44 }, r: 8, clearing: { rx: 13, ry: 12 }, post: { x: 198, y: -35 } },
+  iron_shepherd: { place: 'broken_fold', c: { x: 230, y: 100 }, r: 8, clearing: { rx: 13, ry: 12 }, post: { x: 175, y: 89 } },
+};
 
 // The walkable land: corridors along the roads (hw = half-width in tiles) and open
 // places (ellipses). Everything else is the wilds' wall: thicket, or cliff on the
@@ -198,6 +249,12 @@ export const LAND = [
   { region: 'east', hw: 6, points: ROADS[8].points },
   { region: 'east', cx: 172, cy: 6, rx: 9, ry: 7 },
   { region: 'east', cx: 196, cy: 100, rx: 34, ry: 18 }, // the far fields, south of the road
+  // Round 16: the three great ones' tracks and clearings (BOSS_SITES).
+  { region: 'wood', hw: 4, points: [[66, -122], [58, -124], [51, -126]] },
+  { region: 'wood', cx: 38, cy: -126, rx: 16, ry: 15 }, // the Rime Hollow
+  { region: 'pine', hw: 4, points: [[196, -38], [204, -41], [211, -43]] },
+  { region: 'pine', cx: 224, cy: -44, rx: 16, ry: 15 }, // Bell Hill
+  { region: 'east', cx: 230, cy: 100, rx: 16, ry: 15 }, // the Broken Fold
 ];
 
 // Which country a tile lies in, for its ground and its wood (and the art's thicket kind).

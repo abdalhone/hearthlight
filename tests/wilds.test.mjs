@@ -214,7 +214,10 @@ test('bosses you can find: the board, the villagers, the signs, the sight of an 
   const r = rumorFor(game, 'hess');
   assert.match(r.lines[0], /Berry Hollow/);
   assert.ok(game.travel.known('greyjaw'));
-  // Asked again, the roads beyond.
+  // Asked again: the other great one she knows of (round 16: the Hollow Stag, off the Crown
+  // path), and then the roads beyond.
+  assert.match(rumorFor(game, 'hess').lines[0], /white stag/);
+  assert.ok(game.travel.known('hollow_stag'));
   assert.match(rumorFor(game, 'hess').lines[0], /Crown path/);
   // A sign in the world: the humming dock end.
   const hum = world.objects.list.find((o) => o.trailBoss === 'lakes_hum');
@@ -225,7 +228,7 @@ test('bosses you can find: the board, the villagers, the signs, the sight of an 
   for (const id of Object.keys(TRAILS)) assert.ok(world.objects.list.some((o) => o.trailBoss === id), `${id} has a sign`);
   // Marks for the map, at the arenas.
   const marks = bossMarks(game);
-  assert.equal(marks.length, 5);
+  assert.equal(marks.length, 6); // the board's three, Hess's two, the lake's sign
   for (const m of marks) assert.ok(Number.isFinite(m.x) && Number.isFinite(m.y));
 });
 

@@ -71,13 +71,16 @@ export const BOSS_SCRIPTS = {
     ],
   },
 
+  // Round 16 (DESIGN §41.2): the three great ones of the wider world, each where its lore
+  // lives (src/world/wilds_layout.js BOSS_SITES): the stag in the high wood under the
+  // Hollowcrown, the bell on its hill off the Owlsend track, the iron in the far fields.
   boss_stag: {
     title: 'The Hollow Stag',
     steps: [
       { bed: 'wind', level: 0.9 },
       { camera: { to: 'hollow_stag', ms: 1000 } },
-      { narrate: 'Frost blooms across the meadow grass. Between the white oaks, a stag with ice-rimmed antlers turns its head.', cues: [{ word: 'Frost', sfx: 'braam', volume: 0.6 }, { word: 'turns', sfx: 'howls' }] },
-      { say: 'lyra', text: "A hollow-wind beast. Keep moving when it lowers its horns, and don't stand in the rime.", mood: 'worried', when: 'lyra_near' },
+      { narrate: 'Frost creeps across the clearing. Under the trees, a white stag with antlers of ice turns its head.', cues: [{ word: 'Frost', sfx: 'whoosh', volume: 0.6 }, { word: 'turns', sfx: 'braam', volume: 0.6 }] },
+      { say: 'lyra', text: "That's a hollow wind standing on four legs. When it lowers its antlers, move. And stay out of the rime.", mood: 'worried', when: 'lyra_near' },
     ],
   },
 
@@ -86,9 +89,9 @@ export const BOSS_SCRIPTS = {
     steps: [
       { bed: 'wind', level: 0.8 },
       { camera: { to: 'storm_echo', ms: 1000 } },
-      { narrate: 'Above the mossy stones, a brass bell hangs in mid-air, ringed by humming slate and snapping sparks.', cues: [{ word: 'bell', sfx: 'braam', volume: 0.7 }] },
-      { say: 'lyra', text: 'A Lanternwright storm-bell! It still holds a piece of the old Song — and it thinks we are trespassers.', mood: 'surprised', when: 'lyra_near' },
-      { say: 'lyra', text: 'Watch the ground under your feet when it rings.', when: 'lyra_near' },
+      { narrate: 'Inside a ring of old stones on the bare hilltop, a brass bell hangs in empty air, and the air around it snaps with sparks.', cues: [{ word: 'bell', sfx: 'ring', volume: 0.7 }, { word: 'snaps', sfx: 'crack' }] },
+      { say: 'lyra', text: "A Lanternwright storm-bell. Maren had a rubbing of one. It's still ringing, and it doesn't want us here.", mood: 'surprised', when: 'lyra_near' },
+      { say: 'lyra', text: 'When it rings, watch the ground under your feet.', when: 'lyra_near' },
     ],
   },
 
@@ -97,9 +100,9 @@ export const BOSS_SCRIPTS = {
     steps: [
       { bed: 'wind', level: 0.6 },
       { camera: { to: 'iron_shepherd', ms: 1000 } },
-      { narrate: 'Beside a broken waystone, an iron figure wakes with a sound like a forge-hammer striking cold anvil.', cues: [{ word: 'wakes', sfx: 'braam', shake: 3 }] },
-      { say: 'lyra', text: "An old road-warden from King Aldwin's day, or older. Its core is cracked — it doesn't know the war is over.", mood: 'worried', when: 'lyra_near' },
-      { say: 'lyra', text: 'Light cuts will glance off its iron ward. Break it with magic or heavy blows.', when: 'lyra_near' },
+      { narrate: 'Beside a broken waystone, an iron figure taller than a door lifts its halberd, with a sound like a hammer on a cold anvil.', cues: [{ word: 'lifts', sfx: 'braam', shake: 3 }, { word: 'anvil.', sfx: 'ring', volume: 0.5 }] },
+      { say: 'lyra', text: "That was never a road-warden. Wardens were people. That's forgesung iron, still keeping a stone that went dark long ago.", mood: 'worried', when: 'lyra_near' },
+      { say: 'lyra', text: "When its ward goes up, a light cut won't bite. Use magic, or something heavy.", when: 'lyra_near' },
     ],
   },
 };
@@ -147,7 +150,7 @@ export const LYRA_BOSS_LINES = {
     bone_warden: "No. Not down here, not that. I'll hold the stair. Come back up.",
     hollow_stag: "That cold goes straight to the bone. I'll keep watch from the trees.",
     storm_echo: "Too much lightning for my staff. I'll wait clear of the stones.",
-    iron_shepherd: "That iron hits harder than I can mend. I'll hold the road behind you.",
+    iron_shepherd: "That iron hits harder than I can mend. I'll keep back by the track.",
   },
   win: {
     varek: "Let him go. We're not killers. ...The fire, though. Look at the fire.",
@@ -155,12 +158,19 @@ export const LYRA_BOSS_LINES = {
     mother_of_slimes: "I'm going to smell like quarry for a week.",
     lakes_hum: "It's quiet. Corran will hate this. Or love it.",
     bone_warden: "It's only bones now. Whatever that lantern was, don't trust it.",
-    hollow_stag: "The meadow's warm again. That frost shouldn't have been here in summer.",
+    // Round 16 (scan #41): any season; the cold was never the weather's.
+    hollow_stag: "The cold's going out of the air. That was never the weather's frost.",
     storm_echo: "It's quiet. Even broken, the Lanternwrights' work hums.",
-    iron_shepherd: "Rest easy, old warden. The road's still here.",
+    iron_shepherd: "Rest now. Nobody will ask you to keep that stone again.",
   },
   lost: {
     any: "We'll go back when you can stand. It'll still be there.",
+  },
+  // Round 16 (scan #4): before the arena, when the stranger is not ready for it.
+  warn: {
+    hollow_stag: "Feel that cold? That's the stag's hollow. We're not ready for it. Not yet.",
+    storm_echo: "That's the bell, up on the hill. We're not ready for that. Let's turn round.",
+    iron_shepherd: "That's its circle in the grass. Step inside it and it comes. We're not ready.",
   },
   // When the player takes up a glyph she has feelings about.
   glyph: {

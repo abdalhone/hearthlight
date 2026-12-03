@@ -2635,7 +2635,10 @@ den, the toll board on the shore trail, the humming dock end, bones at the ruins
 and looking at one marks its boss; seeing an arena marks it; a boss mission marks its
 boss; after the first lesson the village talks of the Mother of Slimes (the first boss,
 pointed to on day one). Marked bosses show on the map with their names. Events:
-`boss_heard { id, from }`, `place_reached { id, name, first }`.
+`boss_heard { id, from }`, `place_reached { id, name, first }`. Round 16 (§41.2): the three
+great ones of the wider world have trails too, out there along their own tracks (rimed
+trunks, scorched stones, struck stones), a warning post where each track leaves the road,
+and a warning before the arena itself (`boss_warned`).
 
 ### 32.5 Living with a bigger world
 
@@ -4586,9 +4589,8 @@ changes it (§41):
   `bosses_art.js`, intros in `src/story/scripts_bosses.js`): the Hollow Stag (level 8, 3400 hp,
   frost), the Thundercrown (`storm_echo`, level 10, 3800 hp, storm) and the Iron Shepherd
   (level 11, 4400 hp, iron), with clearings carved into the vale at tiles (106,105), (38,12) and
-  (142,98), four lore entries and one mystery (`old_wardens`). TODO(bosses, scans #4, #11, #12,
-  #18, #34, #35, #41, #44, A8): no trail, gear, price, sting root, errand or reward of their
-  own; the stag's clearing sits at the end of the meadow path; the lore makes road-wardens iron.
+  (142,98), four lore entries and one mystery (`old_wardens`). Round 16 moved them out of the
+  vale and built them like the first five (§41.2).
 
 ## 41. Round 16: the scan's fixes
 
@@ -4678,7 +4680,103 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
 
 ### 41.2 Bosses
 
-(The bosses builder writes here.)
+The scan's boss items, and the three bosses Antigravity added built like the first five.
+Tests: `tests/r16_bosses.test.mjs` (25). Browser: `scripts/r16_bosses_check.mjs` (1280x720 keys
+and mouse, 844x390 at 4x CPU, 667x375 and 390x844 with taps). Evidence and the scan's probes,
+re-run before and after: the bosses builder's scratchpad (`evidence/`).
+
+- **The Mother of Slimes leaps water** [12] (`src/bosses/ai_mother.js`). Her hop moved her
+  with the walker's collision, so a pool stopped her mid-leap and she hopped in place forever.
+  In the air she now passes over water (a flying body, `map.isSolidTile`, for the move only);
+  walls, cliffs and trunks still stop her. The marked circle is moved before she leaps to the
+  nearest dry spot inside her arena (`landingSpot`, `dryAt`: her own footprint), so it never
+  lies; a leap cut short over water comes down on the nearest dry ground (`settleDry`).
+- **No boss drop lies in water** [11] (`src/bosses/shard.js` `dryGroundNear`). The Lake's
+  Hum's price shard dropped where she sank, never asking her `shardSpot`; now
+  `progression/index.js` asks it, like her gear and glyphs. And at the root: a glyph-shard whose
+  pop ends over water or in a wall floats to the nearest dry, open ground (70 px/s), so every
+  boss, every rise spot and the reload's re-dropped shards are covered; boss gear is laid on dry
+  ground (`gear.js` `bossDrop`). Tested for all eight, killed at home and over the wettest point
+  of their arena.
+- **Lyra remembers only what she saw** [13] (`src/bosses/manager.js`). The fight keeps Lyra's
+  own part apart from the companion role: `lyraSelf` (her own verdict when she holds it),
+  `lyraSaw` (she came within `LYRA_THERE` 170 px of the arena's edge, sampled every step),
+  `lyraHit` (her own blows on the boss, from the `damage` event). She keeps "The stranger beat
+  X. I watched." only if she was there, "We beat X together." only if she joined or struck it;
+  Bram fighting at your side is not Lyra fighting. `lyraSay` speaks only within `LYRA_EARSHOT`
+  (300 px of the stranger), never when she is down, dead or gone.
+- **The great ones of the wider world** [4, 35, 44]. The vale is Version 12's again, tile for
+  tile (ground and ground details; fingerprint `362002c3` on `c484794` and here) and every tree
+  back; `worldgen.js` places only the vale's trail signs. `wilds_layout.js` `BOSS_SITES` puts
+  the Hollow Stag in **the Rime Hollow** (38,−126: high deep Whisperwood, west off the Crown
+  path below the treeline), the Thundercrown on **Bell Hill** (224,−44: pines east of the
+  Owlsend track) and the Iron Shepherd at **the Broken Fold** (230,100: the east end of the far
+  fields). Each lies at the end of its own dead-end track (`rime_track`, `bell_track`,
+  `fold_track`, from a road at a warning post), 22 tiles or more from any other road, in a
+  clearing wider than its fight (13 × 12 tiles, so a knock-back never lands you in the wood),
+  with no water in it. `wilds.js` `bossSites` carves them, their props (the bell's ring of
+  stones, the broken waystone) and their warning posts (`post_<place>`, reading one marks the
+  boss), and places the trail signs that stand outside the vale. Three new places
+  (`rime_hollow`, `bell_hill`, `broken_fold`, `WILDS_INFO`).
+  - **A warning before an arena** (`manager.js` `warnApproach`, a boss's `def.warn`): 9 tiles
+    before the arena's edge a toast gives its name, the level it is meant for and yours ("Ahead:
+    the Hollow Stag, a fight for level 8. You are level 2. Turn back, or step into the clearing
+    only if you mean it."), once per approach (again only after you leave 24 tiles past it);
+    Lyra, when with you and you are not ready, says so (`LYRA_BOSS_LINES.warn`); event
+    `boss_warned { id, level, playerLevel }`. The post at the road and the trail's signs come
+    first; seeing the arena marks it on the map (§32.4).
+  - **No errand leads into one** (`missions/system.js` `inBossArena`): nothing an errand
+    spawns stands in a waiting boss's arena or within two tiles of its edge; the meadow's night
+    errands no longer have a stag at the end of the path.
+  - **Saves**: objects are known by position, and an old save's state for a tree that does not
+    exist is skipped (`objects.deserialize`); the Antigravity build's cut trees stand again. A
+    stranger saved where a tree grew back is stood up beside it (`manager.afterLoad` `unwedge`).
+    A boss beaten in an Antigravity save stays beaten, and an unclaimed shard comes back at its
+    new arena.
+- **Built like the first five** [18, 34]. Each has a trail with signs and tellers, a map mark,
+  its own sting key (`sting.js` ROOTS 54, 49, 45: no boss falls back to 50), `BOSS_REWARDS`,
+  `BOSS_NAMES` and `BOSS_PLACES` entries, a mission that points at it, offered at its level by
+  someone who would know (Hess's *The White Stag* at level 8, Garrick's *The Bell on the Hill* at
+  10, Bram's *Iron in the Fields* at 11; `requires.level`), voiced intros and Lyra's join,
+  decline, win and warn lines. **Rewards of their own** that no mission and no other boss gives:
+  no glyph-shard (they used to drop Frost/Pierce, Storm/Homing and Iron/Echo, every one an
+  errand's), but a price and gear each:
+  - **Rime** (the stag): +30% speed (of your normal pace) and +8% dodge for 15 s; no health
+    comes back and your casts are 20% slower for 1 min. The **Rimeheart Cloak**.
+  - **Toll** (the Thundercrown): +40% of your weave power and casts 25% faster for 12 s; weaves
+    cost 50% more mana for 30 s. The **Bell Clapper** (charm).
+  - **Ironbound** (the Iron Shepherd): +60% of your armor and nothing staggers you for 30 s;
+    25% slower on your feet and 20% slower swings for 30 s. **The Shepherd's Halberd**.
+  Prices run the default runtime (gain and cost both from the cast; nothing new saved); each
+  has its mark (`faces_art.js` snowflake, bell, anvil), hint and weight for Lyra.
+  `scripts/price_sim.mjs`: Toll +14% at 15 s and +15% at 60 s with no fall (Glass +6%, down at
+  41 s); Rime and Ironbound are defensive (no damage change, as Lastlight). Rime's +30% speed is
+  a whole share of the normal pace (22.8 px/s): stacked on everything `stats_check.mjs` stacks
+  (225.7 px/s) it comes to about 248.5, under the 260 px/s safety clamp.
+- **The stag's win line fits any season** [41]: "The cold's going out of the air. That was
+  never the weather's frost."
+- **Canon** [5, Iron Shepherd half]: the Iron Shepherd is forgesung Lanternwright iron keeping
+  a broken waystone, and "no road-warden: road-wardens were people"; the storm-bells are
+  Lanternwright bells that catch the thunder. The lore entries are known by the people who would
+  know (no longer by everyone), and `old_wardens` takes its clues from Garrick, Bram and Hess.
+  LORE §13 "The great ones of the wider world", §10, §9.12.
+- **Measured to round 15's standard** [A8] (`scripts/stats_sim.mjs --only power-bosses`, the
+  round-15 method: solo, a good build with three potions, at the meant level and at 15).
+  Why the scan's robot could not hurt two of them: the Thundercrown circled 78 px out, beyond
+  any sword, and chained its strokes; the Iron Shepherd chained sweep (1.2 s), slam and rush
+  with no gap, so a blade in reach always stood in the next cone; and the robot, backing off to
+  a weave's distance, left the arena, the fight was lost as "walked away", the boss went home
+  whole and the robot idled out the run. Now the bell hangs still while it rings out after each
+  stroke (1.1–1.4 s), circles at 56 px, attack 21 → 16; the Shepherd's sweep waits 2.6 s and it
+  plants its feet 0.7–1.0 s after every blow; the robot walks back inside. At level 15: the stag
+  190 s (sword) / 113 s (weave), the Thundercrown 2/3 ~93 s (weave; a sword cannot finish it,
+  as the Lake's Hum), the Shepherd 2/3 ~224 s / 112 s; the first five 110–217 s. At the meant
+  level all three are as hard as Varek, the Mother and the Lake (a good build falls, leaving
+  the boss a tenth to a half).
+- **Voices**: the three intros are spoken (8 clips, `assets/voice/`, the author's method:
+  Chatterbox on her references, three seeds, the Whisper pick, the FX chain, −16 LUFS). Two are
+  flagged by Whisper only for spelling: "rime" heard "rhyme", "road-warden" heard
+  "roadwarden".
 
 ### 41.3 Talk
 

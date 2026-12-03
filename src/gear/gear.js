@@ -1,6 +1,7 @@
 import { SLOTS, SLOT_LABEL, KIND_SLOTS, RARITY, GEAR, BUFF_ITEMS, FORGE_RECIPES, SHOP_STOCK, SHOP_BUYS, BOSS_GEAR, gearDef, gearStats, upgradeCost, maxUpOf, rarityOf } from './gear_data.js';
 import { STATS, describeContribution } from '../core/stats.js';
 import { dropItem } from '../entities/pickups.js';
+import { dryGroundNear } from '../bosses/shard.js';
 
 // Equipment (DESIGN §26): game.gear.
 //
@@ -301,7 +302,9 @@ export class Gear {
       const ox = (i - (list.length - 1) / 2) * 16;
       if (g.entities?.add) {
         try {
-          dropItem(g, itemId, 1, x + ox, y + 10, { lifetime: 3600 });
+          // Round 16 (scan #11): on dry ground, never in water nor in a wall.
+          const at = dryGroundNear(g, x + ox, y + 10);
+          dropItem(g, itemId, 1, at.x, at.y, { lifetime: 3600 });
           return;
         } catch {
           /* straight into the bag instead */

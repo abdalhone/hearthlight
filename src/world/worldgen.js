@@ -1555,54 +1555,8 @@ export class WorldBuilder {
       B.bone_warden = { home: at(r.x + 6.5, r.y + 12), center: at(r.x + 6.5, r.y + 15), r: 7 * TILE };
     }
 
-    // The Hollow Stag: a frost-ringed clearing in the eastern meadow.
-    const stagC = { x: 106, y: 105 };
-    this.ellipse(stagC.x, stagC.y, 8, 6.5, (x, y, r) => {
-      if (r >= 1 || !this.inb(x, y)) return;
-      this.clear[y * W + x] = 1;
-      const g = this.get(x, y);
-      if (g === T.FOREST || g === T.TALL_GRASS || WATERY[g]) this.set(x, y, r < 0.78 ? T.GRASS : T.DIRT);
-      if (r > 0.75 && this.hash(x, y, 144) < 0.16) this.bossDeco.push([x, y, DECO.BONES]);
-    });
-    B.hollow_stag = { home: at(stagC.x, stagC.y - 1), center: at(stagC.x, stagC.y), r: 8 * TILE };
-
-    // The Thundercrown: an old Lanternwright stone ring in deep northwest Whisperwood.
-    const stormC = { x: 38, y: 12 };
-    this.ellipse(stormC.x, stormC.y, 8, 6.5, (x, y, r) => {
-      if (r >= 1 || !this.inb(x, y)) return;
-      this.clear[y * W + x] = 1;
-      const g = this.get(x, y);
-      if (g === T.FOREST || g === T.TALL_GRASS || WATERY[g]) this.set(x, y, r < 0.65 ? T.GRAVEL : T.GRASS);
-    });
-    this.path(
-      [
-        [47, 15],
-        [43, 13.5],
-        [39, 12],
-      ],
-      2,
-      T.DIRT,
-    );
-    B.storm_echo = { home: at(stormC.x, stormC.y - 1), center: at(stormC.x, stormC.y), r: 8 * TILE };
-
-    // The Iron Shepherd: a cleared stone apron beside a fallen waystone in the southeast wilds.
-    const shepC = { x: 142, y: 98 };
-    this.ellipse(shepC.x, shepC.y, 8, 6.5, (x, y, r) => {
-      if (r >= 1 || !this.inb(x, y)) return;
-      this.clear[y * W + x] = 1;
-      const g = this.get(x, y);
-      if (g === T.FOREST || g === T.TALL_GRASS || WATERY[g]) this.set(x, y, r < 0.7 ? T.GRAVEL : T.DIRT);
-    });
-    this.path(
-      [
-        [124, 86],
-        [133, 92],
-        [141, 97],
-      ],
-      2,
-      T.DIRT,
-    );
-    B.iron_shepherd = { home: at(shepC.x, shepC.y - 1), center: at(shepC.x, shepC.y), r: 8 * TILE };
+    // Round 16 (DESIGN §41.2, scan #35): the Hollow Stag, the Thundercrown and the Iron
+    // Shepherd live in the wider world (wilds.js bossSites); the vale is Version 12's.
   }
 
   // Signs of the bosses along the ways to them (DESIGN §32.4, boss_trails.js): slime up
@@ -1610,6 +1564,7 @@ export class WorldBuilder {
   // bones at the ruins gate. Looking at one puts its boss on the map.
   bossTrails() {
     for (const s of trailSigns()) {
+      if (!this.inb(s.tx, s.ty)) continue; // out in the wilds: wilds.js bossSites places those
       const hum = s.objType === 'trail_hum';
       const desc = { objType: s.objType, id: s.id, tx: s.tx, ty: s.ty, name: s.name, title: s.name, text: s.text, label: 'Look', trailBoss: s.boss, solid: s.objType === 'trail_claws' || s.objType === 'sign', low: true };
       if (s.objType === 'sign') desc.variant = null;

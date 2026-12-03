@@ -1221,6 +1221,10 @@ const GEAR_ICONS = {
   saints_thread: (p) => paintCharm(p, '#ffe08a', 'thread'),
   humstone: (p) => paintCharm(p, '#6ab8e6', 'stone'),
   lanternwright_glyph: (p) => paintCharm(p, '#ffd27a', 'glyph'),
+  // Round 16: the three great ones' own gear.
+  shepherds_halberd: (p) => paintBlade(p, { blade: ['#3f4c5e', '#6a7a8e', '#9ab0c8', '#c8d6e8', '#eef4fa'], guard: IRON, len: 1.2, broad: 1.25 }),
+  rimeheart_cloak: (p) => paintCloak(p, '#dff6ff', '#9fe3ff'),
+  bell_clapper: (p) => paintCharm(p, '#ffe45c', 'stone'),
   ironbark_tonic: (p) => paintFlask(p, '#a0784a'),
   swiftfoot_draught: (p) => paintFlask(p, '#5fd0a0'),
   clearmind_tincture: (p) => paintFlask(p, '#7fa8ff'),
