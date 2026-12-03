@@ -21,6 +21,8 @@ if errorlevel 1 goto buildfailed
 echo.
 echo Starting Hearthlight at http://127.0.0.1:%PORT%/dist/
 echo Close this window to stop the game.
+echo Played before with an older play.bat or npm run dev (port 5173)? On the
+echo title, "Bring your game" carries that game over to this address.
 echo.
 "%NODE%" scripts\serve.mjs %PORT% --open
 if errorlevel 2 goto busy

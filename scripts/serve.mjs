@@ -78,6 +78,32 @@ export function startServer(port = DEV_PORT, host = HOST) {
   });
 }
 
+// The old address (round 16 verify, DESIGN §41.5): a game played at http://localhost:5173
+// (Antigravity's play.bat, `npm run dev`) is kept by the browser there. While play.bat runs,
+// that address serves one page only, move-save.html, which the game's title opens to bring the
+// game over (src/core/old_address.js). Busy (npm run dev of this game serves the same page;
+// another project gets no say): it quietly does nothing.
+export function startMoveServer(port = DEV_PORT, host = HOST) {
+  const page = path.join(root, 'move-save.html');
+  const server = http.createServer(async (req, res) => {
+    const p = new URL(req.url, 'http://x').pathname;
+    if (req.method !== 'GET' || p !== '/move-save.html') {
+      res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+      return;
+    }
+    try {
+      res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
+      res.end(await readFile(page));
+    } catch {
+      res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
+    }
+  });
+  return new Promise((resolve) => {
+    server.once('error', () => resolve(null));
+    server.listen(port, host, () => resolve(server));
+  });
+}
+
 // Open the page in the default browser (play.bat's --open), once the server is up.
 function openBrowser(url) {
   try {
@@ -106,5 +132,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   const url = `http://${HOST}:${port}/`;
   console.log(open ? `Hearthlight is running at ${url}dist/  (close this window to stop it)` : `Hearthlight dev server: ${url}  (built: ${url}dist/)  — this computer only`);
-  if (open) openBrowser(`${url}dist/`);
+  if (open) {
+    if (port !== DEV_PORT) await startMoveServer(DEV_PORT);
+    openBrowser(`${url}dist/`);
+  }
 }

@@ -5018,3 +5018,39 @@ words, `askWhen`, the claim guard, one rule line), `src/styles/talk.css` (the of
 - Tests: `tests/r16_screens.test.mjs` (18, every one fails on the base `ee8eda4`). Browser:
   `scripts/r16_screens_check.mjs` (hud, menu, notices, down, save, burst, rmb, board, carry, lock on
   1280x720, 844x390 at 4x CPU, 667x375 and 390x844; `--root` plays another build).
+
+### 41.5 Verification A
+
+An independent verifier replayed, on the merged head (`d5c9e69`), the scan's own probes for
+items 1, 6–10, 14, 19, 20, 22–30, 36, 37, 39, 42, 43, 45 and decision 3, then played each the
+way the author would hit it on 1280x720 (keys and mouse) and 844x390, 667x375, 390x844 (taps and
+the stick), with round 15's people work besides (A1 shops, A2 faces, A4 wary distance, A5 trees,
+A6 the aim highlight, A12 People). What it found still wrong, each fixed at the root with a test
+in `tests/r16_verify_a.test.mjs` that failed before the fix:
+
+- **A voice muffled by trees spoke of walls.** Since round 15 a wood muffles a voice (§40.5);
+  said aloud in the Whisperwood with the only hearer behind two trees, the chat still said
+  Version 12's "Somewhere behind the walls, someone may have heard a voice." `village.sayAloud`
+  now gives each muffled hearer what muffled it (`through`: a wall, else trees), and
+  `chat.muffledWords` says "among the trees", "behind the walls", or "out of sight" for both.
+- **Walking alone, the empty slot said "Tap" on the computer.** It reads "Click (or Tab) to ask
+  someone along" there (`hud.emptySlotHint`); a phone folds the card to its empty frame, named
+  for screen readers.
+- **Bram gave the way to his own smithy as if it were someone else's** (#25). `wayTo` says
+  "That's mine." for a villager's own home or workplace.
+- **A game played at the old address was out of reach** (#20, #37). The browser keeps a game
+  per address; round 16's play.bat opens `http://127.0.0.1:41763/dist/`, so the author's game
+  from Antigravity's play.bat (`http://localhost:5173`) showed no Continue. On the game's own
+  address with no save, the title offers "Bring your game from localhost:5173": while play.bat
+  runs, its server answers on 5173 with one page only (`move-save.html`, `serve.startMoveServer`),
+  which posts that address's `hearthlight.` keys, never the API key, to the game's window and
+  nowhere else; the game takes them only from that address, only with a save among them, never
+  over a save of its own (`src/core/old_address.js`). The save then loads as any older save.
+  play.bat says so in two lines.
+
+`scripts/people_check.mjs` plays A2 (every place a face shows, every mood, Lyra's face against
+what she saw or never saw), A4 (threats said in the chat, walking at Bram with keys or the stick,
+then talking: he keeps four tiles or so and still answers), A5 (said aloud in a wood: the open
+listener hears, the one behind trees does not; the line names trees) and A12 (after Lyra leaves,
+cuts ties or dies: the empty slot, People's Ask buttons, Bram along with his own face, no child
+asked) on the four screens.

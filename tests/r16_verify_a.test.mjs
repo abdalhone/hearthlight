@@ -112,3 +112,49 @@ test('#25: asked the way to their own place, a villager says it is theirs (Bram 
   put(elda, sq.x, sq.y);
   assert.doesNotMatch(wayTo(g, elda, smithy), /mine/i);
 });
+
+// ------------------------------------------------------------------ #20, #37 × the old address
+
+test('#37: a game played at the old address (localhost:5173) can be brought to the game\'s own address, never the key', async () => {
+  const { canOfferMove, acceptMove, movableKey, OLD_ORIGIN, MOVE_TYPE, GAME_PORT } = await import('../src/core/old_address.js');
+  const { GAME_PORT: SERVE_PORT, startMoveServer } = await import('../scripts/serve.mjs');
+  assert.equal(String(SERVE_PORT), GAME_PORT, 'the same game port as play.bat');
+  const mem = () => {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), map: m };
+  };
+  const here = { protocol: 'http:', hostname: '127.0.0.1', port: GAME_PORT };
+  const st = mem();
+  assert.equal(canOfferMove(here, st), true, 'offered on the game\'s own address with no save');
+  assert.equal(canOfferMove({ ...here, port: '5173' }, st), false, 'not on the old address itself');
+  assert.equal(canOfferMove({ protocol: 'https:', hostname: 'claude.ai', port: '' }, st), false, 'not on claude.ai');
+  assert.equal(canOfferMove(here, st, { hostPresent: true }), false);
+  assert.equal(movableKey('hearthlight.apikey.v1'), false, 'the key stays per address');
+  const keys = { 'hearthlight.save.v1': JSON.stringify({ clock: { t: 3000 } }), 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'sk-ant-not-a-key', 'other.site': 'x' };
+  // Only from the old address, only the right shape.
+  assert.equal(acceptMove({ origin: 'http://localhost:5174', data: { type: MOVE_TYPE, keys } }, st).ok, false);
+  assert.equal(acceptMove({ origin: OLD_ORIGIN, data: { type: 'other', keys } }, st).ok, false);
+  assert.equal(acceptMove({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys: { 'hearthlight.save.v1': 'not json' } } }, st).ok, false);
+  const r = acceptMove({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys } }, st);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.moved, 2);
+  assert.equal(st.getItem('hearthlight.apikey.v1'), null, 'never the key');
+  assert.equal(st.getItem('other.site'), null, 'never another site\'s keys');
+  assert.equal(canOfferMove(here, st), false, 'once a save is here, nothing is offered');
+  // Never over a save already here.
+  assert.equal(acceptMove({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys: { 'hearthlight.save.v1': '{"x":1}' } } }, st).why, 'has_save');
+  assert.equal(JSON.parse(st.getItem('hearthlight.save.v1')).clock.t, 3000);
+  // The old address serves the move page only, on this computer.
+  const srv = await startMoveServer(0);
+  assert.ok(srv, 'listens');
+  const port = srv.address().port;
+  assert.equal(srv.address().address, '127.0.0.1');
+  const page = await fetch(`http://127.0.0.1:${port}/move-save.html`);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /hearthlight-move/);
+  assert.match(html, /http:\/\/127\.0\.0\.1:41763/);
+  assert.doesNotMatch(html, /localStorage\.getItem\('hearthlight\.apikey/);
+  for (const p of ['/', '/dist/index.html', '/.git/config', '/move-save.html/../package.json']) assert.equal((await fetch(`http://127.0.0.1:${port}${p}`)).status, 404, p);
+  srv.close();
+});

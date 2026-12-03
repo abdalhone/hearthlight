@@ -130,6 +130,34 @@ const rectOf = (page, sel) =>
     return null;
   }, sel);
 
+// A clear spot near a place: open ground with no object (door, bench, tree, well…) within
+// `r` tiles, so a phone's round button says Talk; `east` more tiles clear to walk east.
+async function clearSpot(page, locId, { r = 2, east = 0 } = {}) {
+  return page.evaluate(
+    ({ locId, r, east }) => {
+      const g = window.__game;
+      const c = g.locations.get(locId).center;
+      const ctx = Math.floor(c.x / 16);
+      const cty = Math.floor(c.y / 16);
+      const empty = (tx, ty) => !g.isBlockedTile(tx, ty, g.player) && !(g.objects.objectsAt?.(tx, ty) || []).length;
+      for (let d = 0; d < 20; d++) {
+        for (let dy = -d; dy <= d; dy++) {
+          for (let dx = -d; dx <= d; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+            const tx = ctx + dx;
+            const ty = cty + dy;
+            let ok = true;
+            for (let y = -r; y <= r && ok; y++) for (let x = -r; x <= r + east && ok; x++) if (!empty(tx + x, ty + y)) ok = false;
+            if (ok) return { x: tx * 16 + 8, y: ty * 16 + 8 };
+          }
+        }
+      }
+      return { x: c.x, y: c.y };
+    },
+    { locId, r, east },
+  );
+}
+
 async function tapAt(page, size, x, y) {
   if (size.phone) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
@@ -223,12 +251,19 @@ async function say(page, size, text) {
 async function faces(size, P) {
   const { page } = P;
   await newGame(P, size);
-  await page.evaluate(() => {
+  const spot = await clearSpot(page, 'town_square', { r: 3 });
+  await page.evaluate((spot) => {
     const g = window.__game;
+    // In the open square, nothing within three tiles (beside a door or a bench the phone's round
+    // button opens the door or sits instead of talking).
+    g.player.x = spot.x;
+    g.player.y = spot.y;
     const L = g.companion;
     L.x = g.player.x + 24;
     L.y = g.player.y;
-  });
+    g.player.faceToward(L.x, L.y);
+    g.camera.snap?.();
+  }, spot);
   await wait(800);
   const card = await faceInfo(page, cardFaceSel(size));
   check(`[${size.name}] faces: the companion card's face is drawn by the game (no emoji), labelled`, card?.drawn && card.loaded && /^Mood: /.test(card.label), JSON.stringify(card));
@@ -392,12 +427,12 @@ async function knows(size, P) {
 async function gap(size, P) {
   const { page } = P;
   await newGame(P, size);
-  await page.evaluate(() => {
+  const spot = await clearSpot(page, 'town_square', { r: 2, east: 10 });
+  await page.evaluate((spot) => {
     const g = window.__game;
     const Pl = g.player;
-    const sq = g.locations.get('town_square').center;
-    Pl.x = sq.x;
-    Pl.y = sq.y + 24;
+    Pl.x = spot.x;
+    Pl.y = spot.y;
     const bram = g.entities.get('bram');
     bram.x = Pl.x + 40;
     bram.y = Pl.y;
@@ -406,13 +441,10 @@ async function gap(size, P) {
     const L = g.companion;
     L.x = Pl.x - 200;
     L.y = Pl.y - 120;
-    L.think = () => {
-      L.moveIntent.x = 0;
-      L.moveIntent.y = 0;
-    };
+    L.update = () => {};
     Pl.faceToward(bram.x, bram.y);
     g.camera.snap?.();
-  });
+  }, spot);
   await wait(600);
   const op0 = await page.evaluate(() => Math.round(window.__game.entities.get('bram').opinionOfPlayer));
   const c = await chatTo(page, size, 'bram');
@@ -552,7 +584,11 @@ async function findWoodSpot(page) {
       for (let tx = 10; tx < 150; tx += 2) {
         const x = tx * 16 + 8;
         const y = ty * 16 + 8;
-        if (!free(x, y)) continue;
+        // Nothing within a tile of where you stand: on a phone the round button says Talk,
+        // not "Chop oak".
+        let roomy = true;
+        for (let dy = -1; dy <= 1 && roomy; dy++) for (let dx = -1; dx <= 1 && roomy; dx++) if (!free(x + dx * 16, y + dy * 16)) roomy = false;
+        if (!roomy) continue;
         let open = null;
         let wood = null;
         for (let a = 0; a < 16; a++) {
@@ -666,8 +702,17 @@ async function people(size, P) {
       if (how === 'left') a.setCompanionship('left', '', { cause: 'worth_left', vars: { why: 'You frighten me.' }, lineKey: 'to_left_worth', noParting: true });
       else if (how === 'gone') a.setCompanionship('gone', 'You hurt me.', { cause: 'violence', goneReason: 'violence', lineKey: 'to_gone_violence', noParting: true });
       else {
+        // Out of everyone's sight (a killing seen in the square would set the village against
+        // you, and Bram would rightly refuse): far up in the Whisperwood, then back.
+        const far = { x: 20 * 16, y: 22 * 16 };
+        Pl.x = far.x;
+        Pl.y = far.y;
+        L.x = far.x + 14;
+        L.y = far.y;
         L.downed = true;
         g.murder.kill(L, g.player);
+        Pl.x = sq.x;
+        Pl.y = sq.y + 24;
       }
       const bram = g.entities.get('bram');
       bram.opinionOfPlayer = 75;
@@ -687,11 +732,12 @@ async function people(size, P) {
     const empty = await page.evaluate(() => {
       const c = document.querySelector('.companion-empty');
       const r = c?.getBoundingClientRect();
-      return c && c.offsetParent ? { text: c.innerText.replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height) } : null;
+      return c && c.offsetParent ? { text: c.innerText.replace(/\s+/g, ' ').trim(), aria: c.getAttribute('aria-label') || '', w: Math.round(r.width), h: Math.round(r.height) } : null;
     });
     await shot(page, size, `people-${how}-hud`);
-    check(`[${size.name}] people (${how}): the HUD keeps an empty slot, "Walking alone"`, empty && /Walking alone/.test(empty.text) && empty.h >= 40, JSON.stringify(empty));
-    check(`[${size.name}] people (${how}): its hint speaks the device's language (${size.phone ? 'tap' : 'click or Tab'})`, empty && (size.phone ? /Tap to ask/.test(empty.text) : /Click \(or Tab\) to ask/.test(empty.text)), empty?.text);
+    // A phone folds the card to its portrait: the empty frame, 44 px, named for screen readers.
+    check(`[${size.name}] people (${how}): the HUD keeps an empty slot, "Walking alone"`, empty && /Walking alone/.test(size.phone ? empty.aria : empty.text) && empty.h >= 44 && empty.w >= 44, JSON.stringify(empty));
+    if (!size.phone) check(`[${size.name}] people (${how}): its hint speaks the computer's language (click or Tab, not tap)`, empty && /Click \(or Tab\) to ask/.test(empty.text), empty?.text);
     // The slot opens People at "Who walks with you".
     if (size.phone) await tap(page, size, '.companion-empty');
     else await page.mouse.click(...(await (async () => { const r = await rectOf(page, '.companion-empty'); return [r.x + r.w / 2, r.y + r.h / 2]; })()));
