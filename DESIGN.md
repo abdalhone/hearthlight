@@ -1693,12 +1693,14 @@ Every attack is still telegraphed for at least half a second with a ground marke
   a tap casts at the nearest foe; holding charges it. Safe areas (notches) respected; the
   HUD is a thin top strip. Portrait keeps working. A one-time hint suggests turning the
   phone.
-- **Desktop**: move with WASD, aim with the mouse, sword on the left button, weaves on
-  1–4 (and the right button casts the weave marked with a small mouse on its slot; the
-  wheel, Q / R or a number key moves the mark), B opens the Spellbook.
-  TODO(screens, scan #14): since Antigravity (§40.15) right click casts nothing; weaves are
-  cast by their number key or a click on the slot; the screens builder rewrites this line,
-  the mark and the help texts (§41.4).
+- **Desktop**: move with WASD, aim with the mouse, sword on the left button, each weave on
+  its number key 1–6 or a click on its hotbar slot (toward the mouse), B opens the
+  Spellbook. The right button casts nothing (since Antigravity, §40.15, at the author's
+  "spells should work only with number keys"); round 16 took away its small-mouse mark and
+  rewrote the help texts (§41.4). **Choosing a weave is the gamepad's alone**: RT casts the
+  chosen weave, LT / RB move the choice (its name shows over the bar for a moment). On mouse
+  and keys nothing casts a choice, so the wheel, Q and R choose nothing (the wheel still
+  moves a lock-on); a mark that no button cast only misled.
 - **A click on a hotbar slot casts it** (r13; the author: "I click the button and the
   skill gets unselected after I hit it"): it is that slot's number key (`Weaving.
   clickStart` / `clickEnd`, source `click`): the press starts it, the release casts it, a
@@ -1905,7 +1907,16 @@ away." Never an empty screen, a disabled field, "didn't catch that" or a failure
 
 - The pause menu never repeats what the HUD already gives one tap away. One menu: Resume,
   Spellbook, Missions, Lyra (her Mind panel), Home (r13: marks the way to your bed, §19.8),
-  The Book of Halcyre, Settings, Save, Quit to title. Settings are grouped into a few tabs (Game, Controls, Sound & voices, Minds
+  The Book of Halcyre, Settings, Save, Quit to title.
+- **Notices is a bell in the corner, never in the menu** (round 16; the author chose "a bell
+  button with a label in the corner, removed from the Menu. H works the same way."). The
+  HUD's corner holds the bell (its own pixel bell and the word "Notices" under it, on every
+  screen; never the mission line's scroll), Talk on a computer, and Menu; the phone HUD's
+  allow-list admits the bell (phone_check), and the menu never lists Notices (menu_check).
+  On a computer H opens or closes it, except while you are down: then H (and E) call for
+  help exactly as in Version 12, the key goes on untouched to the fall's own screen, the
+  bell steps aside, and Notices open when you fall closes. It does not pause the world (a
+  glance, like the chat): its list grows and its times stay fresh while it is open (§41.4). Settings are grouped into a few tabs (Game, Controls, Sound & voices, Minds
   (Claude), Display), each option exactly once, with short plain explanations; nothing
   duplicated between the settings, the menu and the HUD.
 - **Game → Practice** (r12; the author: "can you add in the settings a thing that will
