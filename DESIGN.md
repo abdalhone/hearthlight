@@ -4679,7 +4679,16 @@ Every builder's tests and check script are kept. Then the seams, each proved by 
 - **`scripts/r16_story.mjs`** walks the author's four decisions, all 45 items and these seams in a
   real browser on the computer, the phone held sideways (4x CPU) and upright: it runs the four
   builders' checks one after another, plays its own probes, runs the seam and talk tests, and prints
-  one table (item | pass/fail | evidence).
+  one table (item | pass/fail | evidence). On the merged head all 55 rows pass: the four
+  decisions (publishing is the orchestrator's), the 45 items and seven seams; the builders' checks
+  pass whole on this build (r16_base 81/81, r16_bosses 129/129, r16_talk 155/155, r16_screens
+  154/154).
+- **Every check in the brief** on the merged head, one heavy script at a time: all green, except
+  ui3_check 56/70 (exactly the 14 that failed in Version 11) and three timing-sensitive scripts
+  that failed once under load in the batch and pass alone (minds_play; polish_check's upright
+  4x-CPU frame rate; verify_b item 15, where Bram was not finished in time and the script then
+  stopped: 80/80 alone). The Hollow Stag's move out of the vale brings blood_check (74/74),
+  verify_b (80/80) and r14b_story (386/386) back to Version 12's marks.
 
 ### 41.1 Base
 

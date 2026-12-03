@@ -48,6 +48,8 @@
 //   tests:    the seam, talk and magic test files (node --test), for the items with no screen.
 //
 // --batch FILE: the summary of the brief's checks (one line per check) for #39's row.
+// --skip-children reads the children's logs already in $OUT; --only tests --reuse-own rebuilds the
+// table from the same run's own evidence ($OUT/own.json) without playing it again.
 // Screenshots at deviceScaleFactor 1 into $OUT (default screenshots/r16_story). Exit 1 on a fail.
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile, copyFile, rm } from 'node:fs/promises';
@@ -131,7 +133,7 @@ async function runChild(script) {
     // "[desk] book: …" (base, bosses, screens) or "desk offline: …" (talk)
     let size = null;
     let section = null;
-    let mm = /^\[(\w+)\]\s+(\w+):/.exec(text);
+    let mm = /^\[(\w+)\]\s+(\w+)\b/.exec(text);
     if (mm) [, size, section] = mm;
     else if ((mm = /^(desk|land|small|port)\s+(\w+)/.exec(text))) [, size, section] = mm;
     rows.push({ ok: m[1] === 'PASS', size, section, text });
@@ -141,13 +143,14 @@ async function runChild(script) {
   console.log(`== ${script}: ${pass}/${rows.length} (log ${log})`);
 }
 
-// A child's section: passes when it ran on the computer and both phones and failed nowhere.
-function childEvidence(script, section) {
+// A child's section: passes when it ran on the screens it is for (the computer and both phones,
+// unless the item lives on one kind of screen only) and failed nowhere.
+function childEvidence(script, section, only = null) {
   const rows = (children[script] || []).filter((r) => r.section === section);
   if (!rows.length) return { ok: false, text: `${script} ${section}: not run` };
   const fails = rows.filter((r) => !r.ok);
   const sizes = [...new Set(rows.map((r) => r.size))];
-  const want = ['desk', 'land', 'port'].filter((s) => SIZES_WANT.includes(s));
+  const want = (only || ['desk', 'land', 'port']).filter((s) => SIZES_WANT.includes(s));
   const missing = want.filter((s) => !sizes.includes(s));
   const ok = !fails.length && !missing.length;
   return { ok, text: `${script} ${section} ${rows.length - fails.length}/${rows.length} on ${sizes.join('+')}${fails.length ? ` FAIL: ${fails[0].text.slice(0, 120)}` : ''}${missing.length ? ` (missing ${missing.join(',')})` : ''}` };
@@ -1072,7 +1075,7 @@ function docsCheck() {
 // ------------------------------------------------------------------ tests
 
 async function runTests() {
-  const files = ['tests/r16_merge.test.mjs', 'tests/r16_talk.test.mjs', 'tests/r16_base.test.mjs', 'tests/r16_bosses.test.mjs', 'tests/r16_screens.test.mjs', 'tests/magic_fx.test.mjs', 'tests/magic_combos.test.mjs', 'tests/brain.test.mjs'];
+  const files = ['tests/r16_merge.test.mjs', 'tests/r16_talk.test.mjs', 'tests/r16_base.test.mjs', 'tests/r16_bosses.test.mjs', 'tests/r16_screens.test.mjs', 'tests/brain.test.mjs'];
   const log = path.join(OUT, 'tests.log');
   await new Promise((resolve) => {
     const out = createWriteStream(log);
@@ -1083,7 +1086,18 @@ async function runTests() {
   });
   for (const l of (await readFile(log, 'utf8')).split('\n')) {
     const m = /^\s*(ok|not ok) \d+ - (.*)$/.exec(l);
-    if (m && !/^tests\//.test(m[2])) tests[m[2].trim()] = m[1] === 'ok';
+    if (m && !/^tests\//.test(m[2])) tests[m[2].replace(/\\#/g, '#').trim()] = m[1] === 'ok';
+  }
+  // The two restored magic files on their own: every pair runs, none skipped (#38).
+  for (const f of ['tests/magic_fx.test.mjs', 'tests/magic_combos.test.mjs']) {
+    const out = await new Promise((resolve) => {
+      let txt = '';
+      const p = spawn(process.execPath, ['--test', '--test-reporter=tap', f], { cwd: HERE });
+      p.stdout.on('data', (d) => (txt += d));
+      p.on('exit', (code) => resolve({ code, txt }));
+    });
+    const skipped = Number(/# skipped (\d+)/.exec(out.txt)?.[1] || 0);
+    tests[`file: ${f}`] = out.code === 0 && skipped === 0;
   }
   const n = Object.keys(tests).length;
   console.log(`== tests: ${Object.values(tests).filter(Boolean).length}/${n} (log ${log})`);
@@ -1091,7 +1105,7 @@ async function runTests() {
 
 // ------------------------------------------------------------------ the items
 
-const C = (s, sec) => () => childEvidence(s, sec);
+const C = (s, sec, only) => () => childEvidence(s, sec, only);
 const O = (k) => () => ownEvidence(k);
 const T = (re) => () => testEvidence(re);
 const B = (names) => () => batchEvidence(names);
@@ -1105,16 +1119,16 @@ const ROWS = [
   [2, 'Leech and Harvest stun-lock bosses', [C('r16_base_check', 'leech'), C('r16_base_check', 'book')]],
   [3, 'Practice Harvest takes villagers\' souls', [C('r16_base_check', 'book'), C('r16_base_check', 'practice'), O('oldsave_ag')]],
   [4, 'Hollow Stag on the meadow path', [C('r16_bosses_check', 'meadow'), O('vale'), O('warnwalk')]],
-  [5, 'Lyra knows the Unkindling; lore breaks canon', [C('r16_base_check', 'lyra'), T(/^#5|lore|canon/i)]],
+  [5, 'Lyra knows the Unkindling; lore breaks canon', [C('r16_base_check', 'lyra'), T(/nobody knows the Unkindling by name|was told "The Unkindling"|#5/)]],
   [6, 'API key refused for saved Version 12 settings', [C('r16_talk_check', 'key'), T(/^#6|request every current model/i)]],
-  [7, 'No sign when the offline mind answers', [C('r16_talk_check', 'offline'), C('r16_talk_check', 'nosample'), O('offline')]],
+  [7, 'No sign when the offline mind answers', [C('r16_talk_check', 'offline'), C('r16_talk_check', 'nosample', ['desk', 'land']), O('offline')]],
   [8, '"Nobody answers", then Lyra answers', [C('r16_talk_check', 'offline'), T(/^#8/)]],
   [9, 'Tempter ignores plain consent', [C('r16_talk_check', 'tempter'), T(/plain consent and his chip/)]],
   [10, 'Body found mid-carry returns to its old spot', [C('r16_screens_check', 'carry')]],
   [11, "Lake's Hum price shard in water", [C('r16_bosses_check', 'lake')]],
   [12, 'Mother of Slimes cannot hop water', [C('r16_bosses_check', 'mother')]],
   [13, 'Lyra remembers fights she was not in', [C('r16_bosses_check', 'lyra'), T(/^merge: (Lyra joins|a stray hit|down in a boss|Bram walks|the Last Stand)/)]],
-  [14, 'Right-click icon and texts', [C('r16_screens_check', 'rmb')]],
+  [14, 'Right-click icon and texts', [C('r16_screens_check', 'rmb', ['desk'])]],
   [15, 'Villager companion leaves on a stray hit', [O('forgive'), T(/^#15/)]],
   [16, 'Lyra forgives every sword blow in a boss fight', [O('forgive'), T(/^#16/)]],
   [17, 'Harvest accepts Poison and Raw', [C('r16_base_check', 'book'), T(/every shape takes every essence/i)]],
@@ -1123,11 +1137,11 @@ const ROWS = [
   [20, 'play.bat never builds', [O('server'), T(/^#20/)]],
   [21, 'Docs lost and stale', [O('docs')]],
   [22, 'Notices times and history', [C('r16_screens_check', 'notices'), C('r16_screens_check', 'save'), O('oldsave_ag')]],
-  [23, 'Notices queue on phones', [C('r16_screens_check', 'burst')]],
+  [23, 'Notices queue on phones', [C('r16_screens_check', 'burst', ['land', 'port'])]],
   [24, '"spare you" read as threat', [C('r16_talk_check', 'offline'), T(/^#24/)]],
   [25, 'Offline villagers miss plain questions', [C('r16_talk_check', 'offline')]],
   [26, 'Offline Lyra and threats', [C('r16_talk_check', 'offline')]],
-  [27, 'Lyra waits minutes on a stalled call', [C('r16_talk_check', 'hang')]],
+  [27, 'Lyra waits minutes on a stalled call', [C('r16_talk_check', 'hang', ['desk'])]],
   [28, '403 blocks the key after a model fix', [T(/^#28/)]],
   [29, 'Aloud floods notes', [O('aloud'), T(/^#29/)]],
   [30, 'Give back only from the Journal', [C('r16_screens_check', 'board')]],
@@ -1138,9 +1152,9 @@ const ROWS = [
   [35, 'Vale re-carved without IMPACT', [O('vale'), C('r16_bosses_check', 'save')]],
   [36, 'Dev server open to the LAN', [O('server'), T(/^#36/)]],
   [37, 'Key readable on localhost:5173', [O('server'), C('r16_talk_check', 'offline')]],
-  [38, 'Tests loosened', [T(/request every current model|every shape takes every essence/i), T(/^tests? /i)]],
+  [38, 'Tests loosened', [T(/request every current model|every shape takes every essence/i), T(/^file: tests\/magic_(fx|combos)\.test\.mjs$/)]],
   [39, 'Stale check scripts', [B(['controls_check', 'verify_a', 'hands_check', 'party_check', 'r14b_story', 'verify_b', 'soul_check'])]],
-  [40, '"that the air"', [C('r16_base_check', 'save'), T(/^#40|dark_words|names a creature/i)]],
+  [40, '"that the air"', [C('r16_base_check', 'save'), T(/dark_suspicion speaks the canon|what they saw is named properly|an Antigravity-build save that wrote/)]],
   [41, 'Stag "summer" line', [O('stagline')]],
   [42, 'Notices icon', [C('r16_screens_check', 'hud')]],
   [43, 'Lock bracket in the killing scene', [C('r16_screens_check', 'lock')]],
@@ -1206,6 +1220,7 @@ if (PARTS.includes('own')) {
   }
 }
 
+if (!PARTS.includes('own') && argv.includes('--reuse-own') && existsSync(path.join(OUT, 'own.json'))) Object.assign(own, JSON.parse(await readFile(path.join(OUT, 'own.json'), 'utf8')));
 if (PARTS.includes('tests')) await runTests();
 
 // ------------------------------------------------------------------ the table
