@@ -15,7 +15,7 @@
 import { SpeechGen, speechContext } from './speech_gen.js';
 import { parseMessage, nluEnv, AMOUNT_FREE, COMMAND_THRESHOLD } from './nlu.js';
 import { LocalBrain, usedMemories } from './local_brain.js';
-import { ProviderSet, BrainError, toBrainError, PROVIDER_LABELS } from './providers.js';
+import { ProviderSet, BrainError, toBrainError, PROVIDER_LABELS, offlineWords } from './providers.js';
 import { buildChatPrompt, buildRules, buildReflectionTask, buildConversationTask, RESPONSE_SCHEMA, REFLECTION_SCHEMA, CONVERSATION_SCHEMA, clip } from './prompt.js';
 import { coerceResponse, coerceReflection, coerceConversation, dedupeActions, MAX_ACTIONS, extractJson } from './claude_brain.js';
 import { coerceMemoryEdits, applyMemoryEdits } from '../mind/memory_edits.js';
@@ -33,6 +33,10 @@ import { decideActs } from '../social/acts_effects.js';
 const REFLECT_WAIT = 20; // seconds the wake-up waits for Claude's diary before using her own
 const ICON_EVERY = 2.2;
 const NOTICE_REPEAT = 180; // seconds before the same transient notice repeats
+// Failures after which the offline mind answered (round 16, scan #7): the chat shows the
+// offline mark until a call succeeds again. A refusal is Claude's own answer; a cancelled
+// call was superseded.
+const NOT_OFFLINE = new Set(['refused', 'cancelled']);
 const TALK_ORDER_WINDOW = 300; // a conversation may call Claude this long after a "talk to" order
 const REFUSAL_MEMORY = 120; // "why not?" refers to a refusal this recent
 const OFFER_WINDOW = 60; // a bare coin offer sweetens a refusal this recent
@@ -90,7 +94,11 @@ export class Brain {
     this._providerId = this.providers.currentId();
     g.bus?.on('settings_changed', (p) => {
       if (!p) return;
-      if (p.key === 'brain' || p.key === 'apiKey' || p.key === 'apiModel') this._providerChanged(p.key === 'brain' || p.key === 'apiKey');
+      if (p.key === 'brain' || p.key === 'apiKey' || p.key === 'apiModel') {
+        // A new mind, key or model starts clean: the last failure was the old one's.
+        this.lastError = null;
+        this._providerChanged(p.key === 'brain' || p.key === 'apiKey');
+      }
     });
     try {
       g.runtime?.onChange?.(() => this._providerChanged(false));
@@ -157,9 +165,38 @@ export class Brain {
     return !!this.providers.current();
   }
 
+  // offline: no AI answers right now (no provider, or the last call failed), with its reason
+  // code and words; while offline the label never names Claude (round 16, scan #7).
   status() {
     const id = this.providers.currentId();
-    return { provider: id, label: PROVIDER_LABELS[id], busy: this.busy, lastError: this.lastError };
+    const reason = this.offlineCode();
+    return { provider: id, label: reason ? PROVIDER_LABELS.local : PROVIDER_LABELS[id], busy: this.busy, lastError: this.lastError, offline: !!reason, reason, words: reason ? offlineWords(reason) : null };
+  }
+
+  // Why the offline mind answers now: no provider's reason, else the last call's failure.
+  offlineCode() {
+    const none = this.providers.offlineReason?.();
+    if (none) return none;
+    return this.lastError && !NOT_OFFLINE.has(this.lastError) ? this.lastError : null;
+  }
+
+  // A villager's (or the tempter's) call failed: the same record and the same notice as
+  // Lyra's (round 16, scan #7). -> the notice's words, or null while it is throttled for
+  // this thread.
+  noteFailure(e, thread = 'village') {
+    const err = e instanceof BrainError ? e : toBrainError(e);
+    if (NOT_OFFLINE.has(err.code)) return null;
+    this.lastError = err.code;
+    const key = `${thread}:${err.code}`;
+    const last = this.visitNotices.get(key);
+    if (last != null && this.now() - last < NOTICE_REPEAT) return null;
+    this.visitNotices.set(key, this.now());
+    return offlineWords(err.code);
+  }
+
+  // A call (anyone's) came back: Claude answers again.
+  noteSuccess() {
+    this.lastError = null;
   }
 
   // One line in her voice for a situation of the line banks (for other modules).
@@ -731,6 +768,7 @@ export class Brain {
   async _failed(e, provider, turn) {
     const err = e instanceof BrainError ? e : toBrainError(e);
     if (!(e instanceof BrainError) && !(e && typeof e === 'object' && typeof e.code === 'string')) console.warn('[brain] reply failed', e);
+    else if (err.code === 'invalid_request') console.warn('[brain] Claude did not accept the request:', err.message);
     this.lastError = err.code;
     const g = this.game;
     switch (err.code) {
@@ -741,10 +779,7 @@ export class Brain {
       case 'capability_removed':
       case 'not_available':
         provider.disable?.();
-        this._noticeOnce('sample_off', "Claude isn't available in this view, so Lyra is thinking with her own instincts for now.");
-        break;
-      case 'rate_limited':
-        this._noticeThrottled('rate_limited', 'Claude is busy right now (too many requests). Lyra answered on her own; try again in a little while.');
+        this._noticeOnce('sample_off', offlineWords('withheld'));
         break;
       case 'refused': {
         const reply = { say: this.line('deflect') || "Let's not go down that road.", thought: null, emotion: { name: 'embarrassment', intensity: 0.15 }, memories: [], relationships: [], goal: null };
@@ -753,25 +788,19 @@ export class Brain {
       }
       case 'invalid_json': {
         const salvaged = err.text ? coerceResponse(err.text, { actionNames: g.actions?.names?.() || null }) : null;
-        if (salvaged && salvaged.say) return this._applyClaude(salvaged, turn, provider.id);
+        if (salvaged && salvaged.say) {
+          this.lastError = null;
+          return this._applyClaude(salvaged, turn, provider.id);
+        }
+        this._noticeThrottled('upstream', offlineWords('upstream'));
         break;
       }
-      case 'auth':
-        this._noticeThrottled('auth', "Your Claude API key wasn't accepted, so Lyra is using her own instincts. Check the key in Settings.");
-        break;
-      case 'connection':
-        this._noticeThrottled('connection', "Couldn't reach Claude. Lyra answered on her own.");
-        break;
-      case 'invalid_request':
-        this._noticeThrottled('invalid_request', `Claude didn't accept the request (${String(err.message || '').slice(0, 120)}). Check the model name in Settings.`);
-        break;
-      case 'session_expired':
-        this._noticeThrottled('session_expired', 'Your claude.ai session expired. Sign in again to bring Claude back; Lyra is on her own until then.');
-        break;
       case 'cancelled':
         break;
       default:
-        this._noticeThrottled('upstream', "Lyra's connection to Claude faltered, so she answered on instinct.");
+        // One sentence for each failure, the same for the villagers (providers.OFFLINE_WORDS):
+        // never the model's name for a request it did not accept, never raw JSON.
+        this._noticeThrottled(err.code, offlineWords(err.code));
     }
     return this._localTurn(turn);
   }
@@ -787,6 +816,8 @@ export class Brain {
       try {
         const msg = { from: 'lyra', text: say, name: lyra?.name || g.settings?.companionName || 'Lyra' };
         if (reply.chips?.length) msg.memories = reply.chips;
+        // The offline mind's words carry why (the chat marks the first of a run, scan #7).
+        if (providerId === 'local') msg.offline = this.offlineCode() || 'chosen';
         g.ui?.chat?.addMessage?.(msg);
       } catch (err) {
         console.error('[brain] chat failed', err);
@@ -1010,10 +1041,10 @@ export class Brain {
 
   _reflectFailed(e, provider) {
     const err = e instanceof BrainError ? e : toBrainError(e);
-    this.lastError = err.code;
+    if (!NOT_OFFLINE.has(err.code)) this.lastError = err.code;
     if (err.permanent) {
       provider.disable?.();
-      this._noticeOnce('sample_off', "Claude isn't available in this view, so Lyra is thinking with her own instincts for now.");
+      this._noticeOnce('sample_off', offlineWords('withheld'));
     }
   }
 

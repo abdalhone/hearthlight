@@ -4,12 +4,18 @@
 //   provider.available() -> bool
 //
 // Every failure becomes a BrainError with a stable `code`, so the brain decides what
-// to do from the code alone (DESIGN §13). Neither provider ever retries by itself.
+// to do from the code alone (DESIGN §13). Neither provider ever retries by itself, and
+// no call waits longer than CALL_LIMIT_MS (round 16, DESIGN §41.3): then it fails as
+// 'timeout' and the offline mind answers.
 
-import { DEFAULT_SETTINGS } from '../../core/settings.js';
+import { DEFAULT_SETTINGS, AUTO_MODEL } from '../../core/settings.js';
 import { extractJson } from './claude_brain.js';
 
-export const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.39.0/+esm';
+// Version 12's library and request shape (round 16, scan #6): structured output through
+// output_config.format, never a forced tool.
+export const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.6.0/+esm';
+export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+export const CALL_LIMIT_MS = 25000;
 
 export const PROVIDER_LABELS = {
   'claude.ai': 'Claude (claude.ai)',
@@ -46,6 +52,42 @@ export function toBrainError(e) {
   const code = e && typeof e === 'object' && typeof e.code === 'string' ? e.code : null;
   const known = code && KNOWN_SAMPLE_CODES.has(code) ? code : 'upstream_error';
   return new BrainError(known, (e && e.message) || String(e || 'unknown error'), { text: typeof e?.text === 'string' ? e.text : null });
+}
+
+// Run fn(signal) for at most `ms`: past it the call is aborted and fails as 'timeout'.
+// An outer signal that aborts first fails it as 'cancelled'. Nothing is ever retried.
+export function withDeadline(outer, ms, fn) {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = null;
+  let onOuter = null;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        ctrl?.abort?.();
+      } catch {
+        /* ignore */
+      }
+      reject(new BrainError('timeout', `no answer within ${Math.round(ms / 1000)} seconds`));
+    }, ms);
+    if (outer) {
+      onOuter = () => {
+        try {
+          ctrl?.abort?.();
+        } catch {
+          /* ignore */
+        }
+        reject(new BrainError('cancelled', 'cancelled'));
+      };
+      if (outer.aborted) onOuter();
+      else outer.addEventListener?.('abort', onOuter, { once: true });
+    }
+  });
+  const run = Promise.resolve().then(() => fn(ctrl?.signal || outer || undefined));
+  run.catch(() => {}); // a late failure after the deadline is nobody's business
+  return Promise.race([run, limit]).finally(() => {
+    clearTimeout(timer);
+    if (outer && onOuter) outer.removeEventListener?.('abort', onOuter);
+  });
 }
 
 // ------------------------------------------------------------- claude.ai
@@ -92,9 +134,16 @@ export class ClaudeAiProvider {
     if (!sample) throw new BrainError('not_available', 'sample capability is not available');
     const prompt = `${rules}\n\n${task}`;
     const options = { modelTier: tier === 'default' || tier === 'complex' ? tier : 'quick', cache: false };
-    if (signal) options.signal = signal;
     const withTools = Array.isArray(tools) && tools.length && !this.toolsOff;
     if (withTools) options.tools = tools;
+    // The same limit as a key's call (round 16, scan #27): past it, her offline mind answers.
+    return withDeadline(signal, CALL_LIMIT_MS, (sig) => {
+      if (sig) options.signal = sig;
+      return this._complete(sample, prompt, options, withTools);
+    });
+  }
+
+  async _complete(sample, prompt, options, withTools) {
     try {
       return await this._call(sample, prompt, options);
     } catch (e) {
@@ -144,17 +193,35 @@ export function scrub(text, key) {
   return s.replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]');
 }
 
+// The API's own one-line reason, never its raw JSON (the SDK's message is "400 {json}").
+export function apiReason(e) {
+  const inner = e?.error?.error?.message ?? e?.error?.message;
+  if (typeof inner === 'string' && inner.trim()) return inner.trim().slice(0, 160);
+  const m = String(e?.message || '').replace(/^\d{3}\s+/, '');
+  if (!m || /^[{[]/.test(m.trim())) {
+    const j = extractJson(m);
+    const t = j?.error?.message ?? j?.message;
+    return typeof t === 'string' ? t.slice(0, 160) : '';
+  }
+  return m.slice(0, 160);
+}
+
+// 'auth' (the key itself), 'model_denied' (this key may not use this model: a 403, or a
+// 404 naming the model; the key stays usable), 'invalid_request' (how the game asked),
+// 'rate_limited', 'connection', 'timeout', 'cancelled', 'upstream_error'.
 export function classifyApiError(e, SDK, key = '') {
   if (e instanceof BrainError) return e;
   const is = (cls) => typeof cls === 'function' && e instanceof cls;
   const status = Number.isFinite(e?.status) ? e.status : null;
-  const msg = scrub(e?.message || String(e), key);
+  const reason = scrub(apiReason(e), key);
+  const msg = reason || scrub(String(e?.message || e), key).slice(0, 160);
+  if (is(SDK?.APIConnectionTimeoutError) || e?.name === 'APIConnectionTimeoutError') return new BrainError('timeout', 'no answer in time', { status });
   if (e?.name === 'AbortError' || is(SDK?.APIUserAbortError)) return new BrainError('cancelled', msg, { status });
   if (is(SDK?.AuthenticationError) || status === 401) return new BrainError('auth', 'The API key was rejected.', { status });
-  if (is(SDK?.PermissionDeniedError) || status === 403) return new BrainError('auth', 'The API key is not allowed to use this model.', { status });
+  if (is(SDK?.PermissionDeniedError) || status === 403) return new BrainError('model_denied', msg || 'This key is not allowed to use that model.', { status });
   if (is(SDK?.RateLimitError) || status === 429) return new BrainError('rate_limited', msg, { status });
   if (is(SDK?.APIConnectionError) || (!status && /fetch|network|connect|timed? ?out/i.test(msg))) return new BrainError('connection', msg, { status });
-  if (is(SDK?.NotFoundError) || status === 404) return new BrainError('invalid_request', 'That model name was not found.', { status });
+  if (is(SDK?.NotFoundError) || status === 404) return /\bmodel\b/i.test(msg) || !msg ? new BrainError('model_denied', msg || 'That model was not found for this key.', { status }) : new BrainError('invalid_request', msg, { status });
   if (is(SDK?.BadRequestError) || status === 400) return new BrainError('invalid_request', msg, { status });
   if (is(SDK?.APIError) || status) return new BrainError('upstream_error', msg, { status });
   return new BrainError('upstream_error', msg, { status });
@@ -163,6 +230,78 @@ export function classifyApiError(e, SDK, key = '') {
 // esbuild leaves import() of a variable alone, so the SDK is fetched at run time only.
 function defaultLoadSdk(url) {
   return import(/* @vite-ignore */ url);
+}
+
+// The model the player typed, or null for automatic (empty, 'auto', or never set).
+export function typedModel(v) {
+  const s = String(v ?? '').trim();
+  return s && s.toLowerCase() !== AUTO_MODEL ? s : null;
+}
+
+// Automatic choice keeps to the family of the pre-existing default: everything before the
+// default's first digit, worked out here at run time, so no model name is written anywhere.
+export function modelFamily(seed = DEFAULT_SETTINGS.apiModel) {
+  return (/^[^0-9]*/.exec(String(seed || '')) || [''])[0];
+}
+
+// What a model entry from the Models API says it can take (null fields: not said).
+export function capsOf(m) {
+  if (!m || typeof m !== 'object') return null;
+  const c = m.capabilities && typeof m.capabilities === 'object' ? m.capabilities : null;
+  const leaf = (x) => (x && typeof x === 'object' && typeof x.supported === 'boolean' ? x.supported : null);
+  return {
+    structured: c ? leaf(c.structured_outputs) : null,
+    effortLow: c ? leaf(c.effort?.low) === true : false,
+    fallbacks: Array.isArray(m.allowed_fallback_models) && m.allowed_fallback_models.length > 0,
+  };
+}
+
+// Newest first (the Models API lists the most recent first): the first of the family the
+// key has not been refused, or null.
+export function pickAutoModel(models, { family = modelFamily(), skip = new Set() } = {}) {
+  for (const m of Array.isArray(models) ? models : []) {
+    const id = typeof m?.id === 'string' ? m.id : '';
+    if (id && family && id.startsWith(family) && !skip.has(id)) return m;
+  }
+  return null;
+}
+
+// The one request shape (round 16, scan #6 and #38): what every current model accepts -
+// the model, max_tokens, the rules as a cached system block and one user turn - plus only
+// what the Models API says this model takes: structured output (output_config.format, a
+// JSON schema; sent unless the model says it cannot), low effort, server-side fallbacks.
+// Never tools, never a forced tool_choice, never sampling or thinking settings.
+export function requestBody({ model, rules, task, schema = null, maxTokens = 2048, caps = null }) {
+  const body = {
+    model,
+    max_tokens: maxTokens,
+    system: [{ type: 'text', text: String(rules ?? ''), cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: String(task ?? '') }],
+  };
+  const oc = {};
+  if (schema && caps?.structured !== false) oc.format = { type: 'json_schema', schema };
+  if (caps?.effortLow) oc.effort = 'low';
+  if (Object.keys(oc).length) body.output_config = oc;
+  if (caps?.fallbacks) {
+    body.betas = [FALLBACK_BETA];
+    body.fallbacks = 'default';
+  }
+  return body;
+}
+
+// A reply's JSON: the text block (thinking and fallback blocks may come first).
+export function replyJson(resp) {
+  if (resp?.stop_reason === 'refusal') throw new BrainError('refused', 'declined');
+  const block = Array.isArray(resp?.content) ? resp.content.find((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim()) : null;
+  const text = block?.text ?? '';
+  if (!text.trim()) throw new BrainError('empty_completion', 'no text in reply');
+  try {
+    return JSON.parse(text);
+  } catch {
+    const data = extractJson(text);
+    if (data != null) return data;
+    throw new BrainError('invalid_json', 'reply was not JSON', { text });
+  }
 }
 
 export class ApiKeyProvider {
@@ -175,7 +314,12 @@ export class ApiKeyProvider {
     this._sdk = null;
     this._client = null;
     this._clientKey = null;
-    this.rejectedKey = null; // a key the API refused; unusable until it changes
+    this.rejectedKey = null; // a key the API refused (401); unusable until it changes
+    this.deniedModel = null; // { key, model }: a typed model this key may not use, until either changes
+    this.skipModels = new Set(); // automatic: models this key was refused, skipped from now on
+    this._auto = null; // { key, id, caps }: the automatic choice, kept for the session
+    this._models = null; // { key, list } from the Models API, once per key and session
+    this._autoSpent = null; // a key for which every model of the family was refused
   }
 
   key() {
@@ -187,7 +331,22 @@ export class ApiKeyProvider {
     if (!k || k === this.rejectedKey) return false;
     // A claude.ai-hosted page has no outbound network.
     if (this.game?.runtime?.hostPresent) return false;
+    const typed = typedModel(this.game?.settings?.apiModel);
+    // A refused model blocks only itself: another model (or a new key) clears it (scan #28).
+    if (typed && this.deniedModel && this.deniedModel.key === k && this.deniedModel.model === typed) return false;
+    if (!typed && this._autoSpent === k) return false;
     return true;
+  }
+
+  // Why this key cannot answer now, or null: 'no_key', 'key_rejected', 'model_denied'.
+  blockedReason() {
+    const k = this.key();
+    if (!k) return 'no_key';
+    if (k === this.rejectedKey) return 'key_rejected';
+    const typed = typedModel(this.game?.settings?.apiModel);
+    if (typed && this.deniedModel?.key === k && this.deniedModel.model === typed) return 'model_denied';
+    if (!typed && this._autoSpent === k) return 'model_denied';
+    return null;
   }
 
   // Page tools are a claude.ai capability; this path sends the pre-selected context only.
@@ -195,8 +354,16 @@ export class ApiKeyProvider {
     return 0;
   }
 
+  // The model in use: the typed one, else the automatic choice once made, else the seed.
   model() {
-    return String(this.game?.settings?.apiModel || DEFAULT_SETTINGS.apiModel).trim() || DEFAULT_SETTINGS.apiModel;
+    const typed = typedModel(this.game?.settings?.apiModel);
+    if (typed) return typed;
+    if (this._auto && this._auto.key === this.key()) return this._auto.id;
+    return DEFAULT_SETTINGS.apiModel;
+  }
+
+  isAuto() {
+    return !typedModel(this.game?.settings?.apiModel);
   }
 
   // -> { Anthropic, errors } with the SDK's typed error classes (static on the class
@@ -219,7 +386,7 @@ export class ApiKeyProvider {
       throw new BrainError('connection', 'The Claude library did not load correctly.');
     }
     const errors = {};
-    for (const n of ['APIError', 'APIUserAbortError', 'APIConnectionError', 'AuthenticationError', 'PermissionDeniedError', 'RateLimitError', 'NotFoundError', 'BadRequestError']) {
+    for (const n of ['APIError', 'APIUserAbortError', 'APIConnectionError', 'APIConnectionTimeoutError', 'AuthenticationError', 'PermissionDeniedError', 'RateLimitError', 'NotFoundError', 'BadRequestError']) {
       errors[n] = Anthropic[n] || mod?.[n] || null;
     }
     this._sdk = { Anthropic, errors };
@@ -231,70 +398,115 @@ export class ApiKeyProvider {
     if (!key) throw new BrainError('auth', 'No API key is set.');
     const { Anthropic, errors } = await this.sdk();
     if (!this._client || this._clientKey !== key) {
-      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
+      // One try, at most CALL_LIMIT_MS: the offline mind answers rather than keep the
+      // player waiting (round 16, scan #27).
+      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: CALL_LIMIT_MS });
       this._clientKey = key;
+      this._models = null;
+      this._auto = null;
+      this.skipModels = new Set();
     }
     return { client: this._client, SDK: errors };
   }
 
+  // The Models API's first page (newest first), once per key and session. Listed with the
+  // fallback beta first, which shows each model's allowed fallbacks; an account without
+  // that beta gets the plain list. null when the list cannot be read.
+  async models(client, signal) {
+    const key = this.key();
+    if (this._models && this._models.key === key) return this._models.list;
+    const read = async (headers) => {
+      const page = await client.models.list({ limit: 100 }, { signal, ...(headers ? { headers } : {}) });
+      return Array.isArray(page?.data) ? page.data : Array.isArray(page) ? page : [];
+    };
+    // Kept for the session: a list, or a lasting refusal of it. A slow or busy moment is
+    // not kept: the list is asked for again with the next call.
+    const lasting = (e) => [400, 403, 404].includes(Number(e?.status));
+    let list = null;
+    try {
+      list = await read({ 'anthropic-beta': FALLBACK_BETA });
+    } catch (e) {
+      if (Number(e?.status) === 401) throw e;
+      if (Number(e?.status) !== 400) {
+        if (!lasting(e)) return null;
+      } else {
+        try {
+          list = await read(null);
+        } catch (e2) {
+          if (Number(e2?.status) === 401) throw e2;
+          if (!lasting(e2)) return null;
+        }
+      }
+    }
+    this._models = { key, list };
+    return list;
+  }
+
+  // -> { id, auto, caps }
+  async choose(client, signal) {
+    const key = this.key();
+    const typed = typedModel(this.game?.settings?.apiModel);
+    let list = null;
+    try {
+      list = await this.models(client, signal);
+    } catch (e) {
+      if (Number(e?.status) === 401) throw e;
+      list = null;
+    }
+    if (typed) return { id: typed, auto: false, caps: capsOf((list || []).find((m) => m?.id === typed)) };
+    if (this._auto && this._auto.key === key) return { id: this._auto.id, auto: true, caps: this._auto.caps };
+    const m = pickAutoModel(list, { skip: this.skipModels });
+    if (m) {
+      this._auto = { key, id: m.id, caps: capsOf(m) };
+      return { id: m.id, auto: true, caps: this._auto.caps };
+    }
+    // Nothing listed (or the list unreadable): the default itself, unless it was refused too.
+    if (this.skipModels.has(DEFAULT_SETTINGS.apiModel)) {
+      this._autoSpent = key;
+      throw new BrainError('model_denied', 'No model of the family is open to this key.');
+    }
+    if (list) this._auto = { key, id: DEFAULT_SETTINGS.apiModel, caps: null };
+    return { id: DEFAULT_SETTINGS.apiModel, auto: true, caps: null };
+  }
+
   async complete({ rules, task, schema, signal, maxTokens = 2048 } = {}) {
+    return withDeadline(signal, CALL_LIMIT_MS, (sig) => this._complete({ rules, task, schema, signal: sig, maxTokens }));
+  }
+
+  async _complete({ rules, task, schema, signal, maxTokens }) {
     const key = this.key();
     const { client, SDK } = await this.client();
-    // Use the standard messages API with a tool so the response is always valid JSON
-    // regardless of model tier or beta access – no beta headers needed.
-    const tool = schema
-      ? { name: 'reply', description: 'Structured reply', input_schema: schema }
-      : { name: 'reply', description: 'Structured reply', input_schema: { type: 'object' } };
+    let pick;
+    try {
+      pick = await this.choose(client, signal);
+    } catch (e) {
+      const err = classifyApiError(e, SDK, key);
+      if (err.code === 'auth') this.rejectedKey = key;
+      throw err;
+    }
+    const body = requestBody({ model: pick.id, rules, task, schema, maxTokens, caps: pick.caps });
+    const opts = signal ? { signal } : undefined;
     let resp;
     try {
-      resp = await client.messages.create(
-        {
-          model: this.model(),
-          max_tokens: maxTokens,
-          system: rules,
-          messages: [{ role: 'user', content: task }],
-          tools: [tool],
-          tool_choice: { type: 'tool', name: 'reply' },
-        },
-        signal ? { signal } : undefined,
-      );
+      resp = body.betas ? await client.beta.messages.create(body, opts) : await client.messages.create(body, opts);
     } catch (e) {
-      // "model output must contain either output text or tool calls … cannot both be empty"
-      // is a transient API-side constraint; fall through to plain-text mode instead of failing.
-      const isEmptyOutput = e && typeof e.message === 'string' && /output.*empty|cannot both be empty/i.test(e.message);
-      if (!isEmptyOutput) {
-        const err = classifyApiError(e, SDK, key);
-        if (err.code === 'auth') this.rejectedKey = key;
-        throw err;
-      }
-      // Retry without forced tool_choice so the model can produce a text response.
-      try {
-        resp = await client.messages.create(
-          { model: this.model(), max_tokens: maxTokens, system: rules, messages: [{ role: 'user', content: task }] },
-          signal ? { signal } : undefined,
-        );
-      } catch (e2) {
-        const err2 = classifyApiError(e2, SDK, key);
-        if (err2.code === 'auth') this.rejectedKey = key;
-        throw err2;
-      }
+      const err = classifyApiError(e, SDK, key);
+      if (err.code === 'auth') this.rejectedKey = key;
+      if (err.code === 'model_denied') this.refuse(key, pick);
+      throw err;
     }
-    if (resp?.stop_reason === 'refusal') throw new BrainError('refused', 'declined');
-    // Prefer tool_use block (parsed JSON already); fall back to text + extractJson.
-    const toolBlock = Array.isArray(resp?.content)
-      ? resp.content.find((b) => b && b.type === 'tool_use' && b.name === 'reply')
-      : null;
-    if (toolBlock?.input != null) return toolBlock.input;
-    const textBlock = Array.isArray(resp?.content) ? resp.content.find((b) => b && b.type === 'text') : null;
-    const text = textBlock?.text ?? '';
-    if (!text.trim()) throw new BrainError('empty_completion', 'no text in reply');
-    try {
-      return JSON.parse(text);
-    } catch {
-      const data = extractJson(text);
-      if (data != null) return data;
-      throw new BrainError('invalid_json', 'reply was not JSON', { text });
+    return replyJson(resp);
+  }
+
+  // This key may not use this model: a typed one is blocked until the model or the key
+  // changes; an automatic one is skipped, and the next newest is chosen next time.
+  refuse(key, pick) {
+    if (!pick?.auto) {
+      this.deniedModel = { key, model: pick?.id };
+      return;
     }
+    this.skipModels.add(pick.id);
+    if (this._auto?.id === pick.id) this._auto = null;
   }
 }
 
@@ -342,4 +554,48 @@ export class ProviderSet {
   label(id = this.currentId()) {
     return PROVIDER_LABELS[id] || PROVIDER_LABELS.local;
   }
+
+  // Why no AI answers right now (null while one does): 'chosen' (Settings say offline),
+  // 'starting' (claude.ai still answering whether the page may use Claude), 'withheld'
+  // (claude.ai did not let this page use Claude), 'not_claude_ai' (claude.ai chosen, played
+  // elsewhere), 'no_key', 'key_rejected', 'model_denied'.
+  offlineReason() {
+    if (this.currentId() !== 'local') return null;
+    const g = this.game;
+    const pref = PREFS[String(g?.settings?.brain || 'auto').toLowerCase()] || 'auto';
+    if (pref === 'local') return 'chosen';
+    const rt = g?.runtime;
+    if (rt?.hostPresent) {
+      if (!rt.resolved && !this.claudeAi.disabled) return 'starting';
+      return 'withheld';
+    }
+    if (pref === 'claude') return 'not_claude_ai';
+    return this.api.blockedReason() || 'no_key';
+  }
+}
+
+// What the player is told when no AI answers (round 16, scan #7): one sentence per reason,
+// the same for Lyra and the villagers. Never the model's name, never raw JSON.
+export const OFFLINE_WORDS = {
+  chosen: 'Offline mind: you chose it in Settings.',
+  starting: 'Offline mind for now: claude.ai has not yet said whether this page may use Claude.',
+  withheld: 'Offline mind: claude.ai did not let this page use Claude.',
+  not_claude_ai: 'Offline mind: "Claude via claude.ai" works only when the game runs on claude.ai.',
+  no_key: 'Offline mind: no Claude here (not on claude.ai, and no API key in Settings).',
+  key_rejected: "Offline mind: your Claude API key wasn't accepted. Check the key in Settings.",
+  model_denied: "Offline mind: your key may not use the model in Settings. Pick another, or leave it on Automatic.",
+  timeout: 'Claude took longer than 25 seconds, so the offline mind answered.',
+  connection: "Couldn't reach Claude, so the offline mind answered.",
+  rate_limited: 'Claude is busy right now (too many requests), so the offline mind answered. Try again in a little while.',
+  invalid_request: "Claude didn't accept how the game asked, so the offline mind answered.",
+  auth: "Your Claude API key wasn't accepted, so the offline mind answered. Check the key in Settings.",
+  session_expired: 'Your claude.ai session expired. Sign in again to bring Claude back; the offline mind answers until then.',
+  upstream: 'The connection to Claude faltered, so the offline mind answered.',
+};
+
+export function offlineWords(code) {
+  if (!code) return null;
+  if (OFFLINE_WORDS[code]) return OFFLINE_WORDS[code];
+  if (PERMANENT_CODES.has(code)) return OFFLINE_WORDS.withheld;
+  return OFFLINE_WORDS.upstream;
 }

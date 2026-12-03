@@ -38,6 +38,19 @@ export const DEFAULT_SETTINGS = Object.freeze({
   oldAge: true,
 });
 
+// The model used with an API key (round 16, DESIGN §41.3): AUTO_MODEL, unless the player
+// typed one. Automatic takes the newest model the key may use, of the same family as
+// DEFAULT_SETTINGS.apiModel (src/ai/brain/providers.js); that string stays only as the
+// family's seed and the fallback when the list of models cannot be read.
+export const AUTO_MODEL = 'auto';
+
+// Settings carry the round that wrote them. Settings saved before this marker existed (any
+// earlier version, the player's own key setup included) go back to the automatic model:
+// their stored model was the default of its day, and a newer one may refuse how the game
+// asks now (scan #6). Decided by the marker alone, never by the model's name.
+export const SETTINGS_REV = 16;
+const REV_KEY = 'settingsRev';
+
 export function loadSettings() {
   let stored = {};
   try {
@@ -45,7 +58,9 @@ export function loadSettings() {
   } catch {
     stored = {};
   }
-  return { ...DEFAULT_SETTINGS, ...migrateSettings(stored) };
+  const out = { ...DEFAULT_SETTINGS, apiModel: AUTO_MODEL, ...migrateSettings(stored) };
+  delete out[REV_KEY];
+  return out;
 }
 
 // Settings saved before voices became cutscene-only (DESIGN §21): there, "Spoken lines" and
@@ -55,18 +70,24 @@ export function loadSettings() {
 const LEGACY_VOICE_KEYS = ['voiceLyra', 'voiceVillagers', 'voiceNarrator', 'kokoroLive', 'browserVoice', 'voiceName', 'voice'];
 export function migrateSettings(stored) {
   if (!stored || typeof stored !== 'object') return {};
-  if (!LEGACY_VOICE_KEYS.some((k) => k in stored)) return stored;
+  const old = !(Number(stored[REV_KEY]) >= SETTINGS_REV);
+  const voices = LEGACY_VOICE_KEYS.some((k) => k in stored);
+  if (!voices && !old) return stored;
   const out = { ...stored };
-  for (const k of LEGACY_VOICE_KEYS) delete out[k];
-  out.voices = true;
-  out.voiceVol = Number(stored.voiceVol) > 0.05 ? Number(stored.voiceVol) : DEFAULT_SETTINGS.voiceVol;
+  if (voices) {
+    for (const k of LEGACY_VOICE_KEYS) delete out[k];
+    out.voices = true;
+    out.voiceVol = Number(stored.voiceVol) > 0.05 ? Number(stored.voiceVol) : DEFAULT_SETTINGS.voiceVol;
+  }
+  // An older version's settings: the model goes back to automatic (round 16, scan #6).
+  if (old && 'apiModel' in out) out.apiModel = AUTO_MODEL;
   saveSettings(out);
   return out;
 }
 
 export function saveSettings(settings) {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, [REV_KEY]: SETTINGS_REV }));
   } catch {
     /* storage blocked: settings last for this visit only */
   }

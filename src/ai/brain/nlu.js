@@ -411,6 +411,18 @@ export const BUILTIN_INTENTS = [
       /^(?:my love|sweetheart|darling|babe|honey)$/,
     ],
   },
+  // A threat to her (round 16, scan #26): to hurt or kill her, or a life "spared" on a
+  // condition ("hear me and I'll spare you"). A kind "I'll spare you the details" is none.
+  {
+    id: 'social.threat', kind: 'social', confidence: 0.86,
+    patterns: [
+      /\b(?:i will|i am going to|i am gonna|i shall|i gonna|i could|i can) (?:kill|hurt|hit|stab|burn|beat|end|smash|cut|break|gut|strangle|drown|finish) (?:you|every one of you|all of you|everyone|the lot of you)\b/,
+      /\b(?:you are dead|you are going to die|you will die|watch your back|or else|i will make you pay|you will pay for (?:this|that)|you will regret (?:this|that|it))\b/,
+      /\b(?:hear me|listen to me|listen|obey(?: me)?|kneel|bow(?: to me)?|submit|surrender|yield|serve me|pay me|do as i (?:say|tell you)|give me [a-z' ]{1,30}),? (?:and|then) i (?:will|might|may) (?:let you live|spare (?:you|your life)(?! the\b))/,
+      /\bif you\b[^.?!;]{1,50}\bi (?:will|might|may) (?:let you live|spare (?:you|your life)(?! the\b))/,
+      /\b(?:let you live|spare (?:you|your life)(?! the\b))[^.?!;]{0,12}\b(?:if you|only if|unless|provided|as long as|so long as|or else|or you die|or die)\b/,
+    ],
+  },
   {
     id: 'social.insult', kind: 'social', confidence: 0.85,
     patterns: [
