@@ -16,7 +16,8 @@ import { BODY_CAP } from '../src/magic/balance.js';
 // the eight prices one by one, then every price with every shape (and with essences and
 // twists), the way the magic tests check the other three families.
 
-const EIGHT = ['bloodprice', 'berserk', 'glass', 'overdraw', 'emberblood', 'lastlight', 'laststand', 'oath'];
+// Round 16 (DESIGN §41.2): the last three bosses carry rime, toll and ironbound.
+const EIGHT = ['bloodprice', 'berserk', 'glass', 'overdraw', 'emberblood', 'lastlight', 'laststand', 'rime', 'toll', 'ironbound', 'oath'];
 
 function arena(opts = {}) {
   const g = makeGame({ foes: 3, ...opts });
@@ -57,7 +58,7 @@ function fresh(g) {
 const weave = (price, shape = 'bolt', essences = ['raw'], twists = []) => ({ shape, essences, twists, prices: [price] });
 const cast = (g, w) => g.magic.cast(g.player, w, AIM, { free: true });
 
-test('eight prices, each a gain and a cost in words; the surge shape is a registry entry', () => {
+test('eleven prices, each a gain and a cost in words; the surge shape is a registry entry', () => {
   assert.deepEqual(Object.keys(PRICES), EIGHT);
   for (const id of EIGHT) {
     const d = Prices.get(id);
@@ -96,7 +97,7 @@ test('a price rides on a weave like a twist: name, words, key, locks and one slo
   assert.ok(g.magic.compile(weave('glass')).ok);
   assert.equal(g.magic.compile({ shape: 'bolt', essences: ['raw'], prices: ['glass', 'oath'] }).code, 'too_many');
   assert.equal(compileWeave({ shape: 'bolt', prices: ['nope'] }).code, 'unknown');
-  assert.ok(g.magic.catalog().prices.length === 8);
+  assert.ok(g.magic.catalog().prices.length === EIGHT.length);
 });
 
 test('bloodprice: +20% damage for 15 s, max health −40% for 2 min', () => {

@@ -127,7 +127,7 @@ function play(price, { seconds = 60, recastOverdraw = false, sword = false, take
 const rows = [];
 const base = play(null);
 rows.push(base);
-for (const id of ['bloodprice', 'glass', 'overdraw', 'emberblood', 'lastlight', 'oath']) rows.push(play(id));
+for (const id of ['bloodprice', 'glass', 'overdraw', 'emberblood', 'lastlight', 'oath', 'rime', 'toll', 'ironbound']) rows.push(play(id));
 rows.push({ ...play('overdraw', { recastOverdraw: true }), price: 'overdraw, recast' });
 // Berserk is a sword price (strength x2): the sword swings once a second here.
 const swordBase = play(null, { seconds: 150, sword: true });

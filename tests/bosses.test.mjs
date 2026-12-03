@@ -49,18 +49,11 @@ const REWARDS = {
     ['essence', 'dark'],
     ['twist', 'chain'],
   ],
-  hollow_stag: [
-    ['essence', 'frost'],
-    ['twist', 'pierce'],
-  ],
-  storm_echo: [
-    ['essence', 'storm'],
-    ['twist', 'homing'],
-  ],
-  iron_shepherd: [
-    ['essence', 'iron'],
-    ['twist', 'echo'],
-  ],
+  // Round 16 (scan #34): the last three drop no glyph a mission gives; their own price and
+  // gear are theirs (tests/r16_bosses.test.mjs).
+  hollow_stag: [],
+  storm_echo: [],
+  iron_shepherd: [],
 };
 
 // ---------------------------------------------------------------- a real world, a light game
@@ -348,7 +341,7 @@ for (const id of BOSS_IDS) {
       REWARDS[id].map(([k, gid]) => [k, gid, `boss:${id}`]).sort(),
       'unlocked through game.magic.unlock',
     );
-    assert.equal(log.filter((e) => e.type === 'glyph_shard').length, 2, 'two reveals');
+    assert.equal(log.filter((e) => e.type === 'glyph_shard').length, REWARDS[id].length, 'a reveal for each shard');
     assert.ok(Object.values(g.flags.bosses[id].shards).every((v) => v === 'taken'));
   });
 }

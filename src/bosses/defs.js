@@ -1,4 +1,4 @@
-// The five bosses of the Weave (DESIGN §22.3): who they are, how tough, where they live,
+// The eight bosses (DESIGN §22.3; the last three since round 16, DESIGN §41.2): who they are, how tough, where they live,
 // what they leave behind and what they say. Round 15 (the author: "bosses are too easy … I
 // don't think the 3 or 2 minutes fights are enough … if I wanted to do it alone, like 4
 // minutes or like something that is really hard … make it have a really good damage and a
@@ -193,10 +193,9 @@ export const BOSSES = {
     mass: 4,
     xp: 165,
     phases: [0.5],
-    rewards: [
-      ['essence', 'frost'],
-      ['twist', 'pierce'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_stag',
     lyraDread: 0.15,
     accent: '#9fe3ff',
@@ -221,10 +220,9 @@ export const BOSSES = {
     mass: 5,
     xp: 190,
     phases: [0.5],
-    rewards: [
-      ['essence', 'storm'],
-      ['twist', 'homing'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_storm',
     flying: true,
     lyraDread: 0.2,
@@ -250,10 +248,9 @@ export const BOSSES = {
     mass: 7,
     xp: 220,
     phases: [0.5],
-    rewards: [
-      ['essence', 'iron'],
-      ['twist', 'echo'],
-    ],
+    // Round 16 (scan #34): no glyph a mission already gives; its own gear and its own price
+    // (gear_data.js BOSS_GEAR, progression/index.js BOSS_PRICES) are what it carries.
+    rewards: [],
     intro: 'boss_shepherd',
     lyraDread: 0.25,
     accent: '#b8c8dc',
@@ -270,9 +267,6 @@ export const GLYPH_TEXT = {
     poison: 'What the rain-pools grew.',
     water: 'Still water, given a voice.',
     dark: 'Gravelight. Every Moot forbids it.',
-    frost: 'The winter carried by the Hollow Wind.',
-    storm: 'Lightning kept in a Lanternwright bell.',
-    iron: 'Forged to hold the King\'s Road.',
   },
   twist: {
     volley: 'Three in quick succession.',
@@ -280,9 +274,6 @@ export const GLYPH_TEXT = {
     split: 'Hit hard, and it divides.',
     bounce: 'It skips like a stone on the lake.',
     chain: 'It leaps from foe to foe.',
-    pierce: 'Like frost-antlers, it passes straight through.',
-    homing: 'It bends toward whatever draws breath.',
-    echo: 'Strike once, and the working strikes again.',
   },
 };
 

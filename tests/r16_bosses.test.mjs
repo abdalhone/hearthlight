@@ -445,3 +445,83 @@ test('#35 a game saved standing where a clearing used to be: the stranger stands
   assert.equal(g.entities.blockedAt(g.player, g.player.x, g.player.y), false);
   assert.ok(Math.hypot(g.player.x - tree.tx * TILE, g.player.y - tree.ty * TILE) < 64, 'beside it');
 });
+
+// ------------------------------------------------------------------ #18 #34 built like the first five
+
+import { BOSSES } from '../src/bosses/defs.js';
+import { TRAILS } from '../src/world/boss_trails.js';
+import { BOSS_GEAR, SHOP_STOCK } from '../src/gear/gear_data.js';
+import { BOSS_PRICES } from '../src/progression/index.js';
+import { STING_ROOTS } from '../src/bosses/sting.js';
+import { BOSS_REWARDS, BOSS_NAMES, BOSS_PLACES } from '../src/missions/components.js';
+import { MISSIONS } from '../src/missions/data.js';
+import { PRICES } from '../src/magic/prices.js';
+import { BOSS_SCRIPTS, BOSS_INTRO, LYRA_BOSS_LINES } from '../src/story/scripts_bosses.js';
+import { PRICE_GLYPH, PRICE_HINTS } from '../src/ui/stats_style.js';
+import { GLYPHS } from '../src/art/faces_art.js';
+
+const NEW3 = ['hollow_stag', 'storm_echo', 'iron_shepherd'];
+const FIRST5 = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden'];
+
+test('#18 the three new bosses have every part the first five have: trail, tellers, map place, gear, price, sting, names, a mission, an intro', () => {
+  for (const id of NEW3) {
+    const T0 = TRAILS[id];
+    assert.ok(T0 && T0.name && T0.where && T0.place, `${id}: a trail`);
+    assert.ok(T0.signs.length >= 2, `${id}: signs on the way`);
+    assert.ok(Object.keys(T0.tellers).length >= 3, `${id}: people who tell of it`);
+    assert.ok(world().locations.get?.(T0.place) || world().locations.all?.().some((l) => l.id === T0.place), `${id}: its place is on the map`);
+    for (const k of T0.signs) assert.ok(world().objects.list.some((o) => o.trailBoss === id && Math.hypot(o.tx - k[0], o.ty - k[1]) <= 3), `${id}: sign near ${k}`);
+    assert.ok(BOSS_GEAR[id]?.length, `${id}: gear`);
+    assert.ok(BOSS_PRICES[id] && PRICES[BOSS_PRICES[id]], `${id}: a price`);
+    assert.ok(Number.isFinite(STING_ROOTS[id]), `${id}: its own sting root`);
+    assert.ok(BOSS_REWARDS[id]?.length && BOSS_NAMES[id] && BOSS_PLACES[id], `${id}: mission components know it`);
+    assert.ok(MISSIONS.some((m) => m.objectives.some((o) => o.target === `boss:${id}`)), `${id}: a mission points at it`);
+    const intro = BOSS_SCRIPTS[BOSS_INTRO[id]];
+    assert.ok(intro && intro.steps.some((s) => s.narrate || s.say), `${id}: an intro`);
+    for (const kind of ['join', 'decline', 'win', 'warn']) assert.ok(LYRA_BOSS_LINES[kind][id], `${id}: Lyra's ${kind} line`);
+    assert.ok(PRICE_HINTS[BOSS_PRICES[id]] && GLYPHS[PRICE_GLYPH[BOSS_PRICES[id]]], `${id}: its price has a hint and a mark of its own`);
+    assert.ok(BOSSES[id].warn, `${id}: warned of before its arena`);
+  }
+  // Every boss's sting has its own key.
+  const roots = [...FIRST5, ...NEW3].map((id) => STING_ROOTS[id]);
+  assert.equal(new Set(roots).size, roots.length);
+});
+
+test('#34 the new bosses reward with things of their own: no glyph a mission gives, a price and gear nobody else gives', () => {
+  const missionMagic = new Set(MISSIONS.flatMap((m) => (m.rewards || []).filter((r) => r.magic).map((r) => `${r.magic.kind}:${r.magic.id}`)));
+  const missionPrices = new Set(MISSIONS.flatMap((m) => (m.rewards || []).filter((r) => r.price).map((r) => r.price)));
+  const missionItems = new Set(MISSIONS.flatMap((m) => (m.rewards || []).filter((r) => r.items).flatMap((r) => r.items.map(([id]) => id))));
+  const shopItems = new Set(Object.values(SHOP_STOCK).flat().map((x) => x.id));
+  const otherPrices = new Set(FIRST5.map((id) => BOSS_PRICES[id]).filter(Boolean));
+  const otherGear = new Set(FIRST5.flatMap((id) => BOSS_GEAR[id] || []));
+  for (const id of NEW3) {
+    for (const [kind, gid] of BOSSES[id].rewards) {
+      assert.ok(!missionMagic.has(`${kind}:${gid}`), `${id}: ${kind} ${gid} is not a mission's`);
+      assert.ok(!['frost', 'pierce', 'storm', 'homing', 'iron', 'echo'].includes(gid), `${id}: not ${gid} again`);
+    }
+    const price = BOSS_PRICES[id];
+    assert.ok(!missionPrices.has(price) && !otherPrices.has(price), `${id}: ${price} is its own`);
+    for (const item of BOSS_GEAR[id]) {
+      assert.ok(!missionItems.has(item) && !shopItems.has(item) && !otherGear.has(item), `${id}: ${item} is its own`);
+    }
+  }
+  assert.equal(new Set(NEW3.map((id) => BOSS_PRICES[id])).size, 3, 'three different prices');
+});
+
+test('#34 beaten, each new boss leaves its own gear and its own price shard, on dry ground', () => {
+  for (const id of NEW3) {
+    const g0 = makeGame({ level: 12, hour: 12 });
+    const a = g0.bosses.arenaFor(id);
+    const { drops } = killAt(id, a.home.x, a.home.y);
+    assert.ok(drops.some((d) => d.glyph && d.kind === 'price' && d.glyphId === BOSS_PRICES[id]), `${id}: ${BOSS_PRICES[id]} shard`);
+    for (const item of BOSS_GEAR[id]) assert.ok(drops.some((d) => d.type === 'pickup' && d.itemId === item), `${id}: ${item}`);
+  }
+});
+
+// ------------------------------------------------------------------ #41 any season
+
+test("#41 the Hollow Stag's win line fits any season (the game starts in autumn)", () => {
+  const line = LYRA_BOSS_LINES.win.hollow_stag;
+  assert.doesNotMatch(line, /summer|autumn|winter|spring|harvest/i);
+  for (const s of BOSS_SCRIPTS.boss_stag.steps) assert.doesNotMatch(String(s.text || s.narrate || ''), /summer|autumn|spring/i);
+});

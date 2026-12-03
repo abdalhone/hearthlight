@@ -138,7 +138,9 @@ const STINGS = {
   },
 };
 
-const ROOTS = { varek: 52, greyjaw: 50, mother_of_slimes: 53, lakes_hum: 48, bone_warden: 47 };
+// Each boss's own key for its stings (round 16: the last three have theirs; none falls back to 50).
+const ROOTS = { varek: 52, greyjaw: 50, mother_of_slimes: 53, lakes_hum: 48, bone_warden: 47, hollow_stag: 54, storm_echo: 49, iron_shepherd: 45 };
+export const STING_ROOTS = ROOTS;
 
 export class BossSfx {
   constructor(game) {

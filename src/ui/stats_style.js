@@ -144,9 +144,9 @@ export function ensureStatsStyle() {
 
 // One mark per price (round 15, item 2: drawn by the game, src/art/faces_art.js GLYPHS, never
 // a character a phone turns into its own colour emoji: the old heart, hot-spring and skull characters did).
-export const PRICE_GLYPH = { bloodprice: 'heart', berserk: 'burst', glass: 'diamond', overdraw: 'infinity', emberblood: 'steam', lastlight: 'star', oath: 'rings', laststand: 'skull' };
+export const PRICE_GLYPH = { bloodprice: 'heart', berserk: 'burst', glass: 'diamond', overdraw: 'infinity', emberblood: 'steam', lastlight: 'star', oath: 'rings', laststand: 'skull', rime: 'snowflake', toll: 'bell', ironbound: 'anvil' };
 // Its words, for a screen reader and a tooltip.
-export const PRICE_GLYPH_WORDS = { heart: 'a heart', burst: 'a burst', diamond: 'a diamond', infinity: 'an endless loop', steam: 'a steaming flame', star: 'a star', rings: 'two rings', skull: 'a skull' };
+export const PRICE_GLYPH_WORDS = { heart: 'a heart', burst: 'a burst', diamond: 'a diamond', infinity: 'an endless loop', steam: 'a steaming flame', star: 'a star', rings: 'two rings', skull: 'a skull', snowflake: 'a snowflake', bell: 'a bell', anvil: 'an anvil' };
 
 // Where each price is found, for the Spellbook's locked tiles (never a hidden truth).
 export const PRICE_HINTS = {
@@ -158,6 +158,10 @@ export const PRICE_HINTS = {
   lastlight: 'Sister Aveline keeps a light for the last dark. Ask at the chapel.',
   oath: 'Something Lyra would only give someone she trusts.',
   laststand: 'The Bone Warden stood long after it should have fallen. What kept it standing is in its shard.',
+  // Round 16: the three great ones of the wider world.
+  rime: 'The Hollow Stag carries it, in the Rime Hollow off the Crown path.',
+  toll: 'The Thundercrown keeps it, on Bell Hill east of the Owlsend track.',
+  ironbound: 'The Iron Shepherd holds it, at the Broken Fold past the far fields.',
 };
 
 // A glyph for the self-cast surge shape (the Spellbook's tiles and the hotbar).

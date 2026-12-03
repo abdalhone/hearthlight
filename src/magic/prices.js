@@ -129,6 +129,48 @@ export const PRICES = {
     refresh: false,
     confirm: true,
   },
+  // Round 16 (DESIGN §41.2, scan #34): the three great ones of the wider world carry a price
+  // each, their own, that no mission and no other boss gives. Plain gain and cost, the
+  // default runtime (both start at the cast).
+  // The Hollow Stag's winter: you run like the hollow wind, and the cold stays in you after.
+  rime: {
+    name: 'Rime',
+    adj: 'Rimed',
+    color: '#bfefff',
+    gain: { label: '+30% speed (of your normal pace), +8% dodge', seconds: 15, pct: { speed: 0.3 }, add: { dodge: 0.08 } },
+    cost: { label: 'No health comes back, casts 20% slower', seconds: 60, mul: { hpRegen: 0 }, pct: { castSpeed: -0.2 } },
+    gainText: '+30% speed (of your normal pace) and +8% dodge for 15 s',
+    costText: 'no health comes back and your casts are 20% slower for 1 min',
+    sentence: "The stag's winter in your blood: you run like the hollow wind, and the cold stays in you after.",
+    lyra: "Your lips are blue. That's the stag's cold in you. Get warm. Now.",
+    refresh: false,
+  },
+  // The Thundercrown's toll: a quick bright storm in your hands, then every weave costs more to ring.
+  toll: {
+    name: 'Toll',
+    adj: 'Tolling',
+    color: '#ffe45c',
+    gain: { label: '+40% of your weave power, casts 25% faster', seconds: 12, pct: { spellPower: 0.4, castSpeed: 0.25 } },
+    cost: { label: 'Weaves cost 50% more mana', seconds: 30, mul: { manaCost: 1.5 } },
+    gainText: '+40% of your weave power and casts 25% faster for 12 s',
+    costText: 'your weaves cost 50% more mana for 30 s',
+    sentence: 'The bell rings in your hands: a quick, bright storm, and every weave costs more to ring until it fades.',
+    lyra: "I can hear it on you. Like a bell still humming after it's struck.",
+    refresh: false,
+  },
+  // The Iron Shepherd's iron: hard to hurt and impossible to stagger, and as slow as it was.
+  ironbound: {
+    name: 'Ironbound',
+    adj: 'Ironbound',
+    color: '#b8c8dc',
+    gain: { label: '+60% of your armor, no stagger', seconds: 30, pct: { def: 0.6 }, add: { poise: 1 } },
+    cost: { label: '25% slower (of your normal pace), swings 20% slower', seconds: 30, pct: { speed: -0.25, swing: -0.2 } },
+    gainText: '+60% of your armor and nothing staggers you for 30 s',
+    costText: '25% slower on your feet (of your normal pace) and 20% slower swings for 30 s',
+    sentence: 'You turn to iron: hard to hurt and impossible to stagger, and as slow as the thing that carried it.',
+    lyra: "You walk like it did. Heavy. Don't let it keep you.",
+    refresh: true,
+  },
   oath: {
     name: 'Oath',
     adj: 'Oathbound',

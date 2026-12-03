@@ -8,7 +8,7 @@ import { applyGearLook } from '../gear/looks.js';
 
 // Prices the bosses carry (DESIGN §25: "earned like other components"): a glyph-shard
 // of each lies where the boss fell, beside its own.
-export const BOSS_PRICES = Object.freeze({ varek: 'berserk', greyjaw: 'bloodprice', lakes_hum: 'glass', bone_warden: 'overdraw' });
+export const BOSS_PRICES = Object.freeze({ varek: 'berserk', greyjaw: 'bloodprice', lakes_hum: 'glass', bone_warden: 'overdraw', hollow_stag: 'rime', storm_echo: 'toll', iron_shepherd: 'ironbound' }); // round 16: the last three (DESIGN §41.2)
 // A second shard some bosses carry, under its own key (so taking one never marks the other):
 // the Bone Warden stood long after it should have fallen, and the last stand is in it.
 export const BOSS_SECOND_PRICES = Object.freeze({ bone_warden_laststand: { boss: 'bone_warden', id: 'laststand' } });

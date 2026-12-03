@@ -75,6 +75,18 @@ export const GEAR = {
     tint: '#e8e2d0',
     from: 'Taken from Greyjaw in deep Whisperwood.',
   },
+  // Round 16 (DESIGN §41.2, scan #34): the Iron Shepherd's own weapon.
+  shepherds_halberd: {
+    name: "The Shepherd's Halberd",
+    slot: 'weapon',
+    rarity: 'epic',
+    value: 330,
+    desc: 'Forgesung iron as tall as a door, with no smith\'s mark on it anywhere. It swings slow, and nothing stays standing in front of it.',
+    stats: { add: { atk: 10, crit: 0.02 }, pct: { swing: -0.12 } },
+    up: { add: { atk: 1.8 } },
+    tint: '#b8c8dc',
+    from: 'Kept by the Iron Shepherd at the Broken Fold.',
+  },
   warden_bonebrand: {
     name: "The Warden's Bonebrand",
     slot: 'weapon',
@@ -207,6 +219,17 @@ export const GEAR = {
     from: 'Left in the quarry pools by the Mother of Slimes.',
   },
 
+  // Round 16: the Hollow Stag's own cloak.
+  rimeheart_cloak: {
+    name: 'Rimeheart Cloak',
+    slot: 'cloak',
+    rarity: 'rare',
+    value: 200,
+    desc: "The white stag's hide, cold on the outside and never on the inside. The hollow wind slides off it.",
+    stats: { add: { def: 1, dodge: 0.04, resist: 0.1 } },
+    tint: '#dff6ff',
+    from: 'Left in the Rime Hollow by the Hollow Stag.',
+  },
   // ---------------------------------------------------------------- charms (Garrick and others)
   hearth_charm: {
     name: 'Hearth Charm',
@@ -267,6 +290,17 @@ export const GEAR = {
     stats: { add: { maxMana: 12 }, pct: { castSpeed: 0.06 } },
     tint: '#8ad8ff',
     from: "Corran's thanks for a still lake.",
+  },
+  // Round 16: the Thundercrown's own charm.
+  bell_clapper: {
+    name: 'Bell Clapper',
+    slot: 'charm',
+    rarity: 'epic',
+    value: 300,
+    desc: 'The brass clapper of the storm-bell, warm to the touch and never still. Weaves leave your hands to its beat.',
+    stats: { add: { maxMana: 10 }, pct: { castSpeed: 0.08, cooldown: -0.06 } },
+    tint: '#ffe45c',
+    from: 'Fallen from the Thundercrown on Bell Hill.',
   },
   lanternwright_glyph: {
     name: 'Lanternwright Glyph',
@@ -405,4 +439,8 @@ export const BOSS_GEAR = {
   mother_of_slimes: ['gelstep_boots'],
   lakes_hum: ['lakeglass_mail'],
   bone_warden: ['warden_bonebrand', 'lanternwright_glyph'],
+  // Round 16: the three great ones of the wider world, each its own.
+  hollow_stag: ['rimeheart_cloak'],
+  storm_echo: ['bell_clapper'],
+  iron_shepherd: ['shepherds_halberd'],
 };

@@ -2,7 +2,7 @@
 // (src/missions/system.js). Every mission is written in its giver's voice (docs/LORE.md
 // §6, §11) and never says a truth LORE §9 keeps hidden (tests/missions.test.mjs checks
 // every line). Together they grant every shape, essence and twist except the starting
-// bolt and the five bosses' ten drops, each exactly once (raw, the violet the stranger
+// bolt and the first five bosses' ten drops, each exactly once (raw, the violet the stranger
 // wakes weaving, is named in the first lesson).
 //
 // Mission:
@@ -553,6 +553,75 @@ export const MISSIONS = [
     turnin: ['Mm. Good.', 'The pack\'ll scatter now. Fewer at the hem by winter.', 'Here. A wardrunner\'s knots. You\'ll find room for another twist in your weaving. Don\'t ask me how I know that. I don\'t.'],
     rewards: [{ slot: 'twist' }, { items: [['venison', 2]] }, { coins: 25 }, { xp: 70 }],
     lyra: { accept: "Deep wood at dusk. I'll come. If it turns bad, we leave first. The deep pays the one who leaves first.", done: 'Hess will drink to that at the Kettle tonight. More than she should.' },
+  },
+
+  // ------------------------------------------------------------------ the great ones of the wider world
+  // Round 16 (DESIGN §41.2, scan #18): each of the last three bosses has a mission that points
+  // at it, offered only once the stranger is grown to the fight it is (requires.level), by
+  // someone who would know. Rewards are coin, experience and goods: the boss's own price and
+  // gear are its alone.
+  {
+    id: 'white_stag',
+    giver: 'hess',
+    title: 'The White Stag',
+    summary: 'Hess has found a white stag in the high wood off the Crown path. She says it is the hollow wind, stood up on four legs.',
+    hint: 'Hess has been up the Crown path, and come back cold.',
+    requires: { missions: ['grey_one'], level: 8 },
+    danger: 'rime_hollow',
+    offer: [
+      "Mm. You've seen my blaze off the Crown path. Below the treeline, a track goes west.",
+      "There's a white stag in the hollow at the end of it. It's the hollow wind, stood up. It took the warmth out of a wolf I was tracking, from forty paces.",
+      "I can't put it down. You might. You've Greyjaw's measure now.",
+    ],
+    accept: ['Mm. By day. Keep moving. Don\'t stand in the white.'],
+    decline: ['Mm. Good. Means you can count.'],
+    progress: ['West off the Crown path, below the treeline. My blaze marks the turning.'],
+    objectives: [{ type: 'defeat', target: 'boss:hollow_stag', count: 1, label: 'Bring down the Hollow Stag in the Rime Hollow', where: 'rime_hollow' }],
+    turnin: ["It's gone? ...The wind'll come down off the Crownfells all the same. Not with legs on, though.", 'A hollow wind took my mother and father. I don\'t know why I\'m telling you that. Here.'],
+    rewards: [{ items: [['venison', 2], ['swiftfoot_draught', 2]] }, { coins: 40 }, { xp: 100 }],
+    lyra: { accept: "The stag? ...I'll come. Hess will want to hear it from both of us.", done: "I couldn't feel my fingers for an hour. Worth it." },
+  },
+  {
+    id: 'bell_on_the_hill',
+    giver: 'garrick',
+    title: 'The Bell on the Hill',
+    summary: "Garrick's Cinderwick carters lost horses to lightning out of a clear sky, under a hill where a bell rings with nobody to ring it.",
+    hint: 'Garrick has a carters\' problem north of the fork.',
+    requires: { done: 8, level: 10 },
+    danger: 'bell_hill',
+    offer: [
+      "My Cinderwick carters won't come by the Owlsend road any more. Two horses, struck dead under a clear sky.",
+      "They say a bell rings on a hill east of the track, with nobody to ring it, and the lightning comes down where it rings. Stop it ringing and I'll make it worth your while.",
+      "Not a word to Elda. She'll say I'm sending you to your death for oil money. I am, a bit.",
+    ],
+    accept: ["Ha! Good. North past the fork, up the Owlsend track. The carters' board marks the way east."],
+    decline: ["Can't blame you. Neither will I, out loud."],
+    progress: ['North of the fork, up the Owlsend track, east into the pines. Follow the scorched stones.'],
+    objectives: [{ type: 'defeat', target: 'boss:storm_echo', count: 1, label: 'Silence the Thundercrown on Bell Hill', where: 'bell_hill' }],
+    turnin: ["Quiet? Truly quiet? I'll write to the Carters' Hall tonight.", "Here. And a little extra. Don't tell Elda that either."],
+    rewards: [{ items: [['clearmind_tincture', 2]] }, { coins: 60 }, { xp: 120 }],
+    lyra: { accept: "A Lanternwright bell. Maren would have given a year to stand under one. I'll come.", done: "It's still humming, a little. I think it always will." },
+  },
+  {
+    id: 'iron_in_the_fields',
+    giver: 'bram',
+    title: 'Iron in the Fields',
+    summary: 'Something iron walks a circle round a broken waystone at the east end of the far fields. Bram says it was forgesung, long before any smith he knows of.',
+    hint: 'Bram has heard iron ringing out past the bridge.',
+    requires: { done: 10, level: 11 },
+    danger: 'broken_fold',
+    offer: [
+      'Hmph. There\'s iron walking in the far fields. East, past the bridge, at the old broken waystone.',
+      "Forgesung. Older than anything I could make. It's keeping a stone that went dark, and it'll keep it till it rusts or somebody stops it.",
+      "I'd like to hear it go quiet. I'd like to see what it's made of more.",
+    ],
+    accept: ['Hmph. Bring me a flake of it if you can. Don\'t die for it.'],
+    decline: ['Good. Iron that old doesn\'t forgive.'],
+    progress: ["The drovers' track off the east road. Keep out of its circle till you mean it."],
+    objectives: [{ type: 'defeat', target: 'boss:iron_shepherd', count: 1, label: 'Still the Iron Shepherd at the Broken Fold', where: 'broken_fold' }],
+    turnin: ['...So it\'s still. Good.', "Whoever sang that iron knew what they were about. I'd have liked to meet them. Here. You've earned it."],
+    rewards: [{ items: [['iron_ore', 3]] }, { points: 1 }, { coins: 50 }, { xp: 140 }],
+    lyra: { accept: "An old keeper of a waystone. ...Yes. I'll come. Someone should be there when it stops.", done: 'It kept that stone longer than anyone ever kept anything. I hope it rests.' },
   },
 
   // ------------------------------------------------------------------ the lake

@@ -254,14 +254,15 @@ test('every piece of the Weave but bolt and the boss drops comes from exactly on
     assert.equal(given.get(k)?.length, 1, `${k} is granted by exactly one mission (got ${given.get(k)?.join(', ') || 'none'})`);
   }
   assert.ok(!given.has('shape:bolt'), 'bolt is where you start');
-  const boss = Object.values(BOSS_REWARDS).flat();
+  // The first five bosses' ten glyphs (round 16: the last three carry a price and gear of their own).
+  const boss = Object.values(BOSS_REWARDS).flat().filter((b) => KINDS[b.kind]);
   assert.equal(boss.length, 10);
   for (const b of boss) assert.ok(!given.has(`${b.kind}:${b.id}`), `${b.kind} ${b.id} is a boss drop`);
   // Slot unlocks: two weave slots, a third essence, a third and fourth twist.
   const slots = MISSIONS.flatMap((m) => (m.rewards || []).filter((r) => r.slot).map((r) => r.slot)).sort();
   assert.deepEqual(slots, ['essence', 'twist', 'twist', 'weave', 'weave']);
   assert.ok(MISSIONS.some((m) => m.rewards.some((r) => r.maxMana)), 'missions grow max mana');
-  // Boss-pointing missions exist for all five.
+  // Boss-pointing missions exist for all eight.
   for (const id of Object.keys(BOSS_REWARDS)) assert.ok(MISSIONS.some((m) => m.objectives.some((o) => o.target === `boss:${id}`)), `a mission points at ${id}`);
 });
 
@@ -319,7 +320,16 @@ test('every mission can be finished by simulated events, in an order the require
   prepare(game);
   const order = [];
   for (let round = 0; round < MISSIONS.length + 2; round++) {
-    const next = ms.available()[0];
+    let next = ms.available()[0];
+    // Round 16: the last three bosses' missions wait for the level they are meant for; a
+    // stranger who has done everything else has grown that far by playing.
+    if (!next && game.player) {
+      const need = MISSIONS.filter((m) => !order.includes(m.id) && m.requires?.level > (game.player.level || 1)).map((m) => m.requires.level);
+      if (need.length) {
+        game.player.level = Math.min(...need);
+        next = ms.available()[0];
+      }
+    }
     if (!next) break;
     assert.ok(ms.accept(next.id), `accept ${next.id}`);
     play(game, next.id);
