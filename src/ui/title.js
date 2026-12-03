@@ -9,6 +9,7 @@ import { HOW_TO_PLAY, TITLE_TAGLINES, CONTROL_DEVICES, controlsFor } from './con
 import { SAVE_KEY, DAY_SECONDS } from '../core/constants.js';
 import { openCodex } from './codex.js';
 import { openPastLives } from './memorial.js';
+import { canOfferMove, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
 import { readPastLives } from '../survival/past_lives.js';
 import { menuIcon } from './overlays.js';
 
@@ -62,6 +63,11 @@ export class TitleScreen {
     this.pastBtn.hidden = true;
     const settingsBtn = menuButton('settings', 'Settings', 'btn-ghost', () => this.ui.openSettings());
     const howBtn = menuButton('howTo', 'How to play', 'btn-ghost', () => this.openHowTo());
+    // A game played at the old address (round 16 verify, src/core/old_address.js): brought over
+    // on the player's word, shown only on the game's own address with no save of its own.
+    this.moveBtn = button('Bring your game from localhost:5173', { cls: 'btn-ghost title-moveGame', title: 'A game played before at http://localhost:5173 is kept there by the browser: bring it here', onClick: () => this.onMove() });
+    this.moveBtn.prepend(menuIcon('home'));
+    this.moveBtn.hidden = true;
     this.mindLine = h('p', { class: 'mind-line' });
     const tagline = TITLE_TAGLINES[0];
     this.el = h(
@@ -74,7 +80,7 @@ export class TitleScreen {
         { class: 'title-card' },
         h('div', { class: 'logo' }, h('span', { class: 'logo-flame', 'aria-hidden': 'true' }, icon('flame')), h('h1', { class: 'logo-text', text: 'Hearthlight' })),
         h('p', { class: 'tagline', text: tagline }),
-        h('nav', { class: 'title-menu', 'aria-label': 'Main menu' }, h('div', { class: 'title-main' }, this.continueBtn, this.newBtn), h('div', { class: 'title-row title-story' }, prologueBtn, bookBtn, this.pastBtn), h('div', { class: 'title-row title-sys' }, settingsBtn, howBtn)),
+        h('nav', { class: 'title-menu', 'aria-label': 'Main menu' }, h('div', { class: 'title-main' }, this.continueBtn, this.newBtn), h('div', { class: 'title-row title-story' }, prologueBtn, bookBtn, this.pastBtn), h('div', { class: 'title-row title-sys' }, settingsBtn, howBtn), this.moveBtn),
         this.mindLine,
       ),
       h('footer', { class: 'title-foot', text: 'All art and sound are made in your browser as you play.' }),
@@ -129,11 +135,36 @@ export class TitleScreen {
     this.hasSave = !!has;
     if (!this.el || this.el.hidden) return;
     this.continueBtn.hidden = !this.hasSave;
+    this.moveBtn.hidden = this.hasSave || !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
     if (this.hasSave) {
       const local = safe(() => JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'));
       const day = local?.clock?.t != null ? Math.floor(local.clock.t / DAY_SECONDS) + 1 : null;
       setText(this.continueInfo, day ? `Day ${day}` : '');
     }
+  }
+
+  // Open the old address's move page; it posts what it keeps back to this window only.
+  onMove() {
+    if (this.moving) return;
+    const done = (text, tone = 'info') => {
+      this.moving = false;
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      this.ui.toast(text, tone);
+      this.checkSave();
+    };
+    const onMsg = (e) => {
+      if (e.origin !== OLD_ORIGIN) return;
+      const r = acceptMove(e, localStorage);
+      if (r.ok) done(e.data?.hadKey ? 'Your game is here now. Your API key stayed at the old address: enter it again in Settings → Minds.' : 'Your game is here now. Continue where you left it.', 'good');
+      else if (r.why === 'no_save') done('No Hearthlight game is kept at localhost:5173.', 'warn');
+      else if (r.why === 'has_save') done('A game is already saved here; nothing was moved.', 'warn');
+      else done('That did not look like a Hearthlight game; nothing was moved.', 'warn');
+    };
+    window.addEventListener('message', onMsg);
+    const win = moveRequest(window);
+    this.moving = true;
+    const timer = setTimeout(() => done(win ? 'Nothing came from localhost:5173. Start the game with play.bat and try again.' : 'The browser blocked the small window. Allow pop-ups for this page and try again.', 'warn'), 12000);
   }
 
   async onContinue() {

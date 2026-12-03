@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthlight: bring your game</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14112a; color: #efe6d2; font: 16px/1.5 Georgia, serif; }
+  main { max-width: 26rem; padding: 1.5rem; text-align: center; }
+  h1 { font-size: 1.2rem; margin: 0 0 .75rem; color: #f2b45a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hearthlight</h1>
+  <p id="say">Looking for the game you played at this address…</p>
+</main>
+<script>
+  // Round 16 (DESIGN §41.5; src/core/old_address.js): the game moved from this address to
+  // http://127.0.0.1:41763, and the browser keeps a game per address. Opened from the game's
+  // title, this page sends what this address keeps for Hearthlight (never the API key) back to
+  // that window only. Nothing leaves this computer.
+  (function () {
+    var TO = 'http://127.0.0.1:41763';
+    var say = document.getElementById('say');
+    var keys = {};
+    var n = 0;
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (/^hearthlight[.:]/.test(k) && k !== 'hearthlight.apikey.v1') {
+          keys[k] = localStorage.getItem(k);
+          n++;
+        }
+      }
+    } catch (e) {
+      say.textContent = 'This browser would not let the page read what it keeps here.';
+      return;
+    }
+    if (!keys['hearthlight.save.v1']) {
+      say.textContent = 'No Hearthlight game is kept at this address. You can close this window.';
+      return;
+    }
+    if (!window.opener) {
+      say.textContent = 'Open this from the game: on its title, "Bring your game from localhost:5173".';
+      return;
+    }
+    var hadKey = false;
+    try { hadKey = !!localStorage.getItem('hearthlight.apikey.v1'); } catch (e) { hadKey = false; }
+    window.opener.postMessage({ type: 'hearthlight-move', keys: keys, hadKey: hadKey }, TO);
+    say.textContent = 'Sent to the game. This window closes by itself.';
+    setTimeout(function () { window.close(); }, 1500);
+  })();
+</script>
+</body>
+</html>

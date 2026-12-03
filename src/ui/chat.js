@@ -29,6 +29,15 @@ const ALOUD_CHIPS = ['Hello, everyone!', 'Good morning, Hearthvale!', 'Has anyon
 const HIM = new Set(['hobb', 'bram', 'pip', 'rowan', 'tobias', 'garrick', 'alder', 'corran', 'wys']);
 const pronounOf = (id) => (HIM.has(id) ? 'him' : 'her');
 
+// Heard only muffled: what muffled the voice (village.sayAloud's `through`). Walls are Version
+// 12's line; a wood muffles too since round 15 (§40.5), and a wood has no walls.
+export function muffledWords(hearers = []) {
+  const by = new Set((hearers || []).filter((h) => h?.how === 'muffled').map((h) => h.through || 'walls'));
+  if (by.has('trees') && !by.has('walls')) return 'Somewhere among the trees, someone may have heard a voice.';
+  if (by.has('trees')) return 'Somewhere out of sight, someone may have heard a voice.';
+  return 'Somewhere behind the walls, someone may have heard a voice.';
+}
+
 export class Chat {
   constructor(ui) {
     this.ui = ui;
@@ -1309,7 +1318,7 @@ export class Chat {
       return;
     }
     if (!heardClear.length) {
-      this.pushVillager(NEAR, { from: 'system', text: 'Somewhere behind the walls, someone may have heard a voice.', act: true });
+      this.pushVillager(NEAR, { from: 'system', text: muffledWords(res.hearers), act: true });
       return;
     }
     // Let the player know who heard their public words.

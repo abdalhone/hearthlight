@@ -18,7 +18,7 @@ import { WEAVE_RUMORS } from '../../missions/rumors.js';
 import { Commitments } from './commitments.js';
 import { murderLine } from '../../murder/lines.js';
 import { seesPoint } from '../sight.js';
-import { hears, hearsWords, heardFrom, cryLoudness, placeOfSound } from '../hearing.js';
+import { hears, hearsWords, heardFrom, cryLoudness, placeOfSound, wallsBetween } from '../hearing.js';
 import { silenceAct, turnAway, actionText, normalizeAction } from '../silence.js';
 import { detectInvite } from './invite.js';
 import { parseActs } from './acts.js';
@@ -1430,7 +1430,9 @@ export class Village {
     const people = this.villagers().filter((e) => alive(e) && !e.absent);
     if (L && alive(L)) people.push(L);
     const heard = heardFrom(g, P.x, P.y, reach, people, { exclude: [P] });
-    out.hearers = heard.map((h) => ({ id: h.id, how: h.how }));
+    // A muffled hearer says what muffled the voice (round 16, verify): a wall, or trees in the
+    // open (round 15's muffling wood, §40.5), so the chat never speaks of walls in a wood.
+    out.hearers = heard.map((h) => (h.how === 'muffled' ? { id: h.id, how: h.how, through: safe(() => wallsBetween(g, h.e.x, h.e.y - 6, P.x, P.y - 6), 0) ? 'walls' : 'trees' } : { id: h.id, how: h.how }));
     const clear = heard.filter((h) => h.how === 'clear').map((h) => h.e);
     out.muffled = heard.filter((h) => h.how === 'muffled').map((h) => h.id);
     // Muffled: a voice over there (a place, never a person, never the words).
