@@ -113,3 +113,100 @@ test('#12 a hop aimed into the middle of a pool comes down on its dry edge (the 
   assert.equal(g.map.isWater(tileOf(m.tx), tileOf(m.ty)), false, 'the marker is on dry ground');
   assert.equal(g.map.isWater(tileOf(b.x), tileOf(b.y)), false, 'she landed dry');
 });
+
+// ------------------------------------------------------------------ #11 drops on dry ground
+
+import { BOSS_IDS } from '../src/bosses/defs.js';
+import { step } from '../scripts/stats_sim.mjs';
+import { dropGlyphShard } from '../src/bosses/shard.js';
+
+// Tiles the stranger can walk to from (x, y) (4-way, within `span` tiles).
+function walkable(g, x, y, span = 40) {
+  const start = [tileOf(x), tileOf(y)];
+  const seen = new Set([start.join(',')]);
+  const q = [start];
+  while (q.length) {
+    const [cx, cy] = q.shift();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      const k = `${nx},${ny}`;
+      if (seen.has(k) || Math.abs(nx - start[0]) > span || Math.abs(ny - start[1]) > span || g.isBlockedTile(nx, ny, g.player)) continue;
+      seen.add(k);
+      q.push([nx, ny]);
+    }
+  }
+  return seen;
+}
+
+function killAt(id, x, y) {
+  const g = makeGame({ level: 12, hour: 23 });
+  const a = g.bosses.arenaFor(id);
+  g.player.invuln = 1e9;
+  g.player.x = a.x;
+  g.player.y = a.y;
+  const b = g.bosses.startFight(id);
+  b.x = x;
+  b.y = y;
+  b.beginDefeat(g.player);
+  for (let k = 0; k < 60 * 14; k++) {
+    g.player.x = a.x;
+    g.player.y = a.y - 600; // out of the shards' reach: they settle on their own
+    step(g, 1 / 60);
+  }
+  const drops = g.entities.list.filter((e) => !e.removed && (e.glyph || e.type === 'pickup'));
+  return { g, a, drops };
+}
+
+test("#11 the Lake's Hum's price shard (and every gift of hers) lands on her island from every rise spot", () => {
+  const g0 = makeGame({ level: 7, hour: 12 });
+  const spots = g0.bosses.arenaFor('lakes_hum').spots || [];
+  assert.ok(spots.length >= 6, 'she rises at several spots round the island');
+  for (const [i, sp] of spots.entries()) {
+    const { g, a, drops } = killAt('lakes_hum', sp.x, sp.y);
+    const reach = walkable(g, a.x, a.y);
+    assert.ok(drops.some((d) => d.glyph && d.kind === 'price'), `spot ${i}: the price shard dropped`);
+    for (const d of drops) {
+      const t = [tileOf(d.x), tileOf(d.y)];
+      assert.equal(g.map.isWater(...t), false, `spot ${i}: ${d.glyph ? d.kind + ':' + d.glyphId : d.itemId} is not in the water`);
+      assert.ok(reach.has(t.join(',')), `spot ${i}: ${d.glyph ? d.kind + ':' + d.glyphId : d.itemId} can be walked to from the island`);
+    }
+  }
+});
+
+test('#11 every boss: whatever it leaves lies on dry ground the stranger can walk to', () => {
+  for (const id of BOSS_IDS) {
+    const g0 = makeGame({ level: 12, hour: 23 });
+    const a = g0.bosses.arenaFor(id);
+    // Where it stood at home, and the wettest point of its arena (water if it has any).
+    let wet = null;
+    for (let r = 0; r <= a.r && !wet; r += 8) for (let k = 0; k < 16 && !wet; k++) {
+      const x = a.x + Math.cos((k / 16) * Math.PI * 2) * r;
+      const y = a.y + Math.sin((k / 16) * Math.PI * 2) * r;
+      if (g0.map.isWater(tileOf(x), tileOf(y))) wet = { x, y };
+    }
+    for (const at of [a.home, wet].filter(Boolean)) {
+      const { g, drops } = killAt(id, at.x, at.y);
+      assert.ok(drops.length > 0, `${id}: it left something`);
+      const reach = walkable(g, a.x, a.y, 48);
+      for (const d of drops) {
+        const t = [tileOf(d.x), tileOf(d.y)];
+        const what = `${id}: ${d.glyph ? d.kind + ':' + d.glyphId : d.itemId}`;
+        assert.equal(g.map.isWater(...t), false, `${what} is not in water`);
+        assert.equal(g.isBlockedTile(...t, null), false, `${what} is not in a wall`);
+        assert.ok(reach.has(t.join(',')), `${what} can be walked to`);
+      }
+    }
+  }
+});
+
+test('#11 a glyph-shard that comes down over water floats ashore', () => {
+  const g = makeGame({ level: 7, hour: 12 });
+  const a = g.bosses.arenaFor('lakes_hum');
+  const sp = a.spots[0];
+  assert.ok(g.map.isWater(tileOf(sp.x), tileOf(sp.y)), 'the rise spot is water');
+  const s = dropGlyphShard(g, 'twist', 'bounce', sp.x, sp.y, { rise: true, vx: 0, vy: 18 });
+  g.player.y = a.y - 600;
+  for (let k = 0; k < 60 * 6; k++) step(g, 1 / 60);
+  assert.equal(g.map.isWater(tileOf(s.x), tileOf(s.y)), false);
+});

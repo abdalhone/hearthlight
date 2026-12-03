@@ -4,6 +4,7 @@
 // keeps it in game.flags.pendingUnlocks for the runtime to pick up), and shows the reveal.
 //
 //   dropGlyphShard(game, kind, id, x, y, { source, boss, rise }) -> GlyphShard
+//   dryGroundNear(game, x, y) -> { x, y }: where a drop at (x, y) can be walked up to
 //   grantGlyph(game, kind, id, source) -> 'magic' | 'pending' | 'known'
 
 import { Entity } from '../entities/entity.js';
@@ -12,6 +13,47 @@ import { GLYPH_PALETTE } from './defs.js';
 
 const COLLECT_RADIUS = 10;
 const MAGNET_RADIUS = 30;
+const DRIFT_SPEED = 70; // px/s: a shard that came down over water floats to the shore
+
+// Round 16 (scan #11, the author's "lake boss loot in the water"): nothing a boss leaves
+// lies in water, nor inside a wall. The nearest open, dry ground to (x, y): the centre of
+// the closest tile that is neither water nor blocked, searched ring by ring out to
+// `maxTiles`; (x, y) itself when it is already dry, or when nothing dry is that near.
+export function dryGroundNear(game, x, y, maxTiles = 14) {
+  const map = game?.map;
+  if (!map || !Number.isFinite(x) || !Number.isFinite(y)) return { x, y };
+  const T = 16;
+  const ok = (tx, ty) => {
+    try {
+      if (map.inBounds && !map.inBounds(tx, ty)) return false;
+      if (map.isWater?.(tx, ty)) return false;
+      return !game.isBlockedTile?.(tx, ty, null);
+    } catch {
+      return false;
+    }
+  };
+  const tx0 = Math.floor(x / T);
+  const ty0 = Math.floor(y / T);
+  if (ok(tx0, ty0)) return { x, y };
+  for (let r = 1; r <= maxTiles; r++) {
+    let best = null;
+    let bd = Infinity;
+    for (let ty = ty0 - r; ty <= ty0 + r; ty++) {
+      for (let tx = tx0 - r; tx <= tx0 + r; tx++) {
+        if (Math.max(Math.abs(tx - tx0), Math.abs(ty - ty0)) !== r || !ok(tx, ty)) continue;
+        const cx = tx * T + T / 2;
+        const cy = ty * T + T / 2;
+        const d = Math.hypot(cx - x, cy - y);
+        if (d < bd) {
+          bd = d;
+          best = { x: cx, y: cy };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { x, y };
+}
 export const SOUL_GONE = 3.2; // s: the soul-rise's whole length (vendor soul-rise meta.duration)
 
 let seq = 1;
@@ -111,6 +153,27 @@ export class GlyphShard extends Entity {
         this.z = 10;
         this.vz = 0;
         this.vx = this.vy = 0;
+      }
+    }
+    // Come to rest over water (or in a wall)? It floats to the nearest dry ground, where
+    // the stranger can walk up to it (round 16, scan #11).
+    if (!this.shoreChecked && this.vz === 0 && this.z <= 10) {
+      this.shoreChecked = true;
+      const s = dryGroundNear(this.game, this.x, this.y);
+      if (s.x !== this.x || s.y !== this.y) this.drift = s;
+    }
+    if (this.drift) {
+      const dx = this.drift.x - this.x;
+      const dy = this.drift.y - this.y;
+      const d = Math.hypot(dx, dy);
+      const step = DRIFT_SPEED * dt;
+      if (d <= step) {
+        this.x = this.drift.x;
+        this.y = this.drift.y;
+        this.drift = null;
+      } else {
+        this.x += (dx / d) * step;
+        this.y += (dy / d) * step;
       }
     }
     if (Math.random() < dt * 5) {
