@@ -4672,7 +4672,7 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
   check scripts): a run whose bandit or Bram breaks free (the Unkindling's odds, 91% and 90%,
   the same on `09f75ad`) fails the steps after it, and Bram's stops the script with a TypeError
   at `soul_check.mjs:370`; step 12 holds without checking the dark hand was found (one upright
-  run held nothing and Hobb saw nothing). minds_play passes alone; two runs had Talk pick
+  run held nothing and Hobb saw nothing). minds_play passes alone (twice); two runs had Talk pick
   Garrick, wandering by, beside Elda (no chip for her in the To row), which the base does not
   touch.
 
