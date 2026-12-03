@@ -29,6 +29,11 @@ import { fightAbility } from '../entities/npc_companion.js';
 const CHECK_EVERY = 0.2;
 const LEAVE_MARGIN = 96; // px past the arena's edge before walking away counts
 const LEAVE_SECONDS = 6;
+// Round 16 (scan #13): Lyra keeps a fight only if she was there, and speaks only where
+// she can be heard. THERE: within this far of the arena's edge at some point of the fight
+// (the reach companionJoins uses to call anyone in); EARSHOT: a bubble carries this far.
+export const LYRA_THERE = 170; // px past the arena's edge
+export const LYRA_EARSHOT = 300; // px from the stranger
 
 const px = (t) => t * TILE + TILE / 2;
 
@@ -67,6 +72,15 @@ export class BossManager {
       if (p?.entity && p.entity === game.player && this.active) this.lose('player_down');
     });
     bus?.on?.('glyph_shard', (p) => this.onShardTaken(p));
+    // Lyra's own blows on the boss of the fight (her sword, her weaves, her bolts).
+    bus?.on?.('damage', (ev) => {
+      const A = this.active;
+      if (!A || !ev || ev.target !== A.boss || !(ev.amount > 0)) return;
+      const L = game.companion;
+      const s = ev.source;
+      const who = s && (s.type === 'projectile' ? s.owner : s.caster || s.owner || s);
+      if (L && (s === L || who === L)) A.lyraHit = true;
+    });
   }
 
   // Saved with the game: { [id]: { defeated, day, shards: { 'essence:fire': 'dropped'|'taken' } } }
@@ -343,13 +357,18 @@ export class BossManager {
     b.t = 0;
     b.setVeiled(false);
     b.faction = b.baseFaction;
-    this.active = { id, boss: b, t: 0, outT: 0, lyra: 'absent', told: false };
+    // lyra: whoever walks with you ('joined' | 'declined' | 'absent'); lyraSelf: Lyra's
+    // own part, whatever the role (her own verdict when she holds it, else 'absent');
+    // lyraSaw / lyraHit: she came within LYRA_THERE of the arena / struck the boss herself.
+    this.active = { id, boss: b, t: 0, outT: 0, lyra: 'absent', lyraSelf: 'absent', lyraSaw: false, lyraHit: false, told: false };
     try {
       b.brain?.start?.(b);
     } catch (err) {
       console.error('[bosses] start failed', err);
     }
     this.active.lyra = this.companionJoins(b);
+    if (holderOf(g)?.id === 'lyra') this.active.lyraSelf = this.active.lyra;
+    this.watchLyra(this.active);
     g.bus?.emit?.('boss_started', { id, boss: b, name: b.info.name });
     this.sfx.sting('intro', id);
     try {
@@ -372,6 +391,7 @@ export class BossManager {
     }
     this.ui?.update?.(b, dt);
     this.frameCamera(b, dt);
+    this.watchLyra(A);
     if (b.mode === 'defeat') return;
     // Walking away ends it; the boss goes home and mends.
     const p = g.player;
@@ -439,21 +459,40 @@ export class BossManager {
     } catch {
       /* music is optional */
     }
-    const lyraNear = g.companion && !g.companion.downed && Math.hypot(g.companion.x - b.x, g.companion.y - b.y) < 220;
+    // Lyra's own memory of it (round 16, scan #13): only if she was there, by her own
+    // verdict or by standing near; "together" only if she herself fought. Whoever else
+    // walked with you is not her: Bram fighting at your side is not Lyra fighting.
+    const A = this.active?.boss === b ? this.active : null;
+    if (A) this.watchLyra(A);
+    const L = g.companion;
+    const lyraUp = !!L && !L.removed && !L.downed && !lyraDead(g);
+    const lyraNear = lyraUp && Math.hypot(L.x - b.x, L.y - b.y) < 220;
     if (lyraNear) this.later(1.4, () => this.lyraSay(LYRA_BOSS_LINES.win[id]));
-    try {
-      const mind = g.companion?.mind;
-      const fought = this.active?.lyra === 'joined';
-      mind?.remember?.(fought ? `We beat ${b.info.name} together.` : `The stranger beat ${b.info.name}. I watched.`, {
-        importance: 7,
-        about: ['player'],
-        tags: ['boss', id],
-        emotion: fought ? 'joy' : 'surprise',
-        type: 'event',
-      });
-    } catch {
-      /* her memory is optional */
+    const fought = !!A && (A.lyraSelf === 'joined' || A.lyraHit);
+    const there = fought || lyraNear || (!!A && (A.lyraSelf === 'declined' || A.lyraSaw));
+    if (there && !lyraDead(g)) {
+      try {
+        L?.mind?.remember?.(fought ? `We beat ${b.info.name} together.` : `The stranger beat ${b.info.name}. I watched.`, {
+          importance: 7,
+          about: ['player'],
+          tags: ['boss', id],
+          emotion: fought ? 'joy' : 'surprise',
+          type: 'event',
+        });
+      } catch {
+        /* her memory is optional */
+      }
     }
+  }
+
+  // Was Lyra there (near the arena, up), and has she struck the boss herself?
+  watchLyra(A) {
+    if (!A?.boss) return;
+    const g = this.game;
+    const L = g.companion;
+    if (!L || L.removed || L.downed || lyraDead(g) || g.flags?.lyra_gone) return;
+    const a = A.boss.arena || this.arenas[A.id];
+    if (a && Math.hypot(L.x - a.x, L.y - a.y) <= a.r + LYRA_THERE) A.lyraSaw = true;
   }
 
   // Its defeat has played out: the shards (if the brain did not already free them).
@@ -619,12 +658,16 @@ export class BossManager {
     }
   }
 
+  // A line in her voice, if she can be heard (round 16, scan #13): up, alive, still with
+  // the stranger's story, and within LYRA_EARSHOT of them when the line comes.
   lyraSay(text, delay = 0) {
     if (!text) return;
     const g = this.game;
     const say = () => {
       const l = g.companion;
-      if (!l || l.removed || l.downed) return;
+      if (!l || l.removed || l.downed || lyraDead(g) || g.flags?.lyra_gone) return;
+      const p = g.player;
+      if (p && Math.hypot(l.x - p.x, l.y - p.y) > LYRA_EARSHOT) return;
       try {
         if (l.mind?.say) l.mind.say(text, { target: g.player });
         else g.bubbles?.say?.(l, text, { kind: 'say' });

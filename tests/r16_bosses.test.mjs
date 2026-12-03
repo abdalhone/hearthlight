@@ -210,3 +210,69 @@ test('#11 a glyph-shard that comes down over water floats ashore', () => {
   for (let k = 0; k < 60 * 6; k++) step(g, 1 / 60);
   assert.equal(g.map.isWater(tileOf(s.x), tileOf(s.y)), false);
 });
+
+// ------------------------------------------------------------------ #13 Lyra remembers only what she saw
+
+import { BossManager, LYRA_EARSHOT } from '../src/bosses/manager.js';
+
+// The real BossManager's defeat path on a small stage: Lyra at (lx, ly), the boss and its
+// arena at (100, 100), the stranger beside it. `active` is the fight as begin() left it.
+function defeatWith({ lx, ly, active, playerAt = { x: 110, y: 100 } }) {
+  const remembered = [];
+  const said = [];
+  const lyra = { id: 'lyra', x: lx, y: ly, downed: false, mind: { remember: (t) => remembered.push(t), say: (t) => said.push(t) } };
+  const g = { companion: lyra, player: { id: 'player', ...playerAt }, clock: { day: 3 }, flags: {}, bus: { emit() {} }, audio: null };
+  const m = Object.create(BossManager.prototype);
+  Object.assign(m, { game: g, arenas: {}, timers: [], sfx: { sting() {} }, ui: null });
+  m.record = () => ({ shards: {} });
+  const boss = { bossId: 'varek', x: 100, y: 100, arena: { x: 100, y: 100, r: 176 }, info: { name: 'Varek One-Eye', rewards: [] } };
+  m.active = { id: 'varek', boss, lyra: 'absent', lyraSelf: 'absent', lyraSaw: false, lyraHit: false, ...active };
+  m.onDefeatBegin(boss);
+  m.runTimers(5);
+  return { remembered, said, m, g, lyra };
+}
+
+test('#13 the stranger beats a boss alone while Lyra is far away: she remembers nothing of it', () => {
+  const { remembered, said } = defeatWith({ lx: 5000, ly: 5000, active: { lyra: 'absent' } });
+  assert.deepEqual(remembered, []);
+  assert.deepEqual(said, [], 'and says no win line from across the world');
+});
+
+test('#13 Bram walked with you and fought; Lyra was far away: not "together", and not "I watched"', () => {
+  const { remembered } = defeatWith({ lx: 5000, ly: 5000, active: { lyra: 'joined', lyraSelf: 'absent' } });
+  assert.deepEqual(remembered, []);
+});
+
+test('#13 Bram fought; Lyra stood by the arena and watched: "I watched", never "together"', () => {
+  const { remembered } = defeatWith({ lx: 160, ly: 120, active: { lyra: 'joined', lyraSelf: 'absent' } });
+  assert.equal(remembered.length, 1);
+  assert.match(remembered[0], /I watched/);
+});
+
+test('#13 Lyra herself joined the fight: "We beat … together"', () => {
+  const { remembered } = defeatWith({ lx: 140, ly: 100, active: { lyra: 'joined', lyraSelf: 'joined' } });
+  assert.deepEqual(remembered, ['We beat Varek One-Eye together.']);
+});
+
+test('#13 Lyra held back (her own verdict) and saw it from the gate: "I watched"', () => {
+  const { remembered } = defeatWith({ lx: 420, ly: 100, active: { lyra: 'declined', lyraSelf: 'declined', lyraSaw: true } });
+  assert.equal(remembered.length, 1);
+  assert.match(remembered[0], /I watched/);
+});
+
+test('#13 Lyra came, struck the boss, then fell back far: she fought, so "together"', () => {
+  const { remembered } = defeatWith({ lx: 3000, ly: 100, active: { lyra: 'declined', lyraSelf: 'declined', lyraSaw: true, lyraHit: true } });
+  assert.deepEqual(remembered, ['We beat Varek One-Eye together.']);
+});
+
+test('#13 lyraSay is gated on distance: a line from across the map is not heard', () => {
+  const { m, g, lyra } = defeatWith({ lx: 5000, ly: 5000, active: { lyra: 'absent' } });
+  const said = [];
+  lyra.mind.say = (t) => said.push(t);
+  m.lyraSay('Dark. Be careful with it.');
+  assert.deepEqual(said, [], 'far: nothing');
+  lyra.x = g.player.x + LYRA_EARSHOT - 20;
+  lyra.y = g.player.y;
+  m.lyraSay('Dark. Be careful with it.');
+  assert.deepEqual(said, ['Dark. Be careful with it.'], 'near: heard');
+});
