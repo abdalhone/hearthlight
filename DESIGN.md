@@ -4663,12 +4663,18 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
   right click, the sideways roll), menu 189/195 and phone 6 of 1327 (screens: Notices), party
   134/137 (screens: Pip; its "Bram fights" item is flaky in Version 12 too), r14b_story
   369/386 and verify_b 75/80 (screens: the killing scene, the shop's box, the odds, Pip's line;
-  bosses: the stag), ui3 56/70 (all failed in Version 11), soul 163/164 (the 4x-CPU frame rate
-  of the hold, as on the scan's first run; the code it draws is the round-15 merge's unchanged).
+  bosses: the stag), ui3 56/70 (all failed in Version 11). soul_check alone 164/164; under load
+  163/164 (the 4x-CPU frame rate of the hold, as on the scan's first run; the code it draws is
+  the round-15 merge's unchanged).
   blood_check 70/74 on the computer is the Hollow Stag alone: the meadow scene draws it into a
   fight and the player falls (its boss bar in the screenshots); with only the stag removed after
-  `newGame` the same build passes 74/74 (bosses, scan #4). A soul_check run whose bandit breaks
-  free (the Unkindling's odds, 91% on a bandit, the same on `09f75ad`) fails the steps after it.
+  `newGame` the same build passes 74/74 (bosses, scan #4). soul_check itself is fragile (screens,
+  check scripts): a run whose bandit or Bram breaks free (the Unkindling's odds, 91% and 90%,
+  the same on `09f75ad`) fails the steps after it, and Bram's stops the script with a TypeError
+  at `soul_check.mjs:370`; step 12 holds without checking the dark hand was found (one upright
+  run held nothing and Hobb saw nothing). minds_play passes alone; two runs had Talk pick
+  Garrick, wandering by, beside Elda (no chip for her in the To row), which the base does not
+  touch.
 
 ### 41.2 Bosses
 
