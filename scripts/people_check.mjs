@@ -804,19 +804,28 @@ async function people(size, P) {
     check(`[${size.name}] people (${how}): Ask Bram, and he walks with you, his own drawn face on the card`, !!asked && holder === 'bram' && /Bram/.test(card || '') && face?.drawn && face.loaded, JSON.stringify({ holder, card, face }));
     if (how === 'left') {
       // Chips: Pip (a child) is never asked; Bram (with you now) can be sent home.
+      // The chat turns only to someone in earshot (else it keeps the last one's chips): Pip
+      // and Bram are brought beside you, and the chips are read only when the chat is theirs.
       const chipsOf = async (id) => {
-        await page.evaluate((id) => {
+        const target = await page.evaluate((id) => {
           const g = window.__game;
+          const e = g.entities.get(id);
+          if (e) {
+            e.x = g.player.x + (id === 'pip' ? -2 : 2);
+            e.y = g.player.y + 1;
+          }
           g.ui.chat.selectTarget(id, { from: 'chip' });
           g.ui.chat.open(false);
+          return { to: g.ui.chat.target, why: e ? { absent: !!e.absent, dead: !!(e.dead || e.removed), down: !!e.downed, carried: !!e.carriedBy, d: Math.round(Math.hypot(e.x - g.player.x, e.y - g.player.y)), state: g.state } : 'none' };
         }, id);
         await wait(600);
-        return page.evaluate(() => [...document.querySelectorAll('.chat-chips .chip')].map((b) => b.textContent.trim()));
+        const chips = await page.evaluate(() => [...document.querySelectorAll('.chat-chips .chip')].map((b) => b.textContent.trim()));
+        return { target: target.to, why: target.why, chips };
       };
       const pip = await chipsOf('pip');
-      check(`[${size.name}] people: Pip's chat never offers "Will you travel with me?"`, pip.length && !pip.includes('Will you travel with me?'), pip.join(' | '));
+      check(`[${size.name}] people: Pip's chat never offers "Will you travel with me?"`, pip.target === 'pip' && pip.chips.length && !pip.chips.includes('Will you travel with me?'), `to ${pip.target} ${pip.target === 'pip' ? '' : JSON.stringify(pip.why)}: ${pip.chips.join(' | ')}`);
       const bram = await chipsOf('bram');
-      check(`[${size.name}] people: the one with you can be sent home from his chat`, bram.includes('You can go home now. Thank you.'), bram.join(' | '));
+      check(`[${size.name}] people: the one with you can be sent home from his chat`, bram.target === 'bram' && bram.chips.includes('You can go home now. Thank you.'), `to ${bram.target}: ${bram.chips.join(' | ')}`);
       await page.evaluate(() => window.__game.ui.chat.close?.());
     }
   }
