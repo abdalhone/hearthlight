@@ -5056,3 +5056,36 @@ then talking: he keeps four tiles or so and still answers), A5 (said aloud in a 
 listener hears, the one behind trees does not; the line names trees) and A12 (after Lyra leaves,
 cuts ties or dies: the empty slot, People's Ask buttons, Bram along with his own face, no child
 asked) on the four screens.
+
+### 41.6 Verification B
+
+An independent pass over the merged head (`d5c9e69`) for the base's and the bosses' items, the
+Harvest decision, round 15's A3, A7–A11, A13 and A14, and three saves (Version 12, Antigravity's
+build, fresh), played on 1280x720 (keys and mouse), 844x390 (4x CPU), 667x375 and 390x844 (taps
+and the stick). The scan's own probes were re-run against this branch first; each fix below has a
+test in `tests/r16_verify_b.test.mjs` that fails on the merged head.
+
+- **A save whose only weave was Harvest** (the merger's "still weak"). The base dropped the shape
+  and left its slot empty, so the author's own Antigravity save (Harvest on slot 1, nothing else)
+  continued with four empty slots on the computer and a lone "New" on a phone: a level-9 stranger
+  with nothing to cast. `Magic.deserialize` now gives the first slot the retired shape held the
+  starting Spark when the bar would otherwise be empty; a bar that still holds another weave, or
+  one the player emptied himself, is left as it is. The quiet line still says Harvest left.
+- **The scan's probes, re-run on this branch** (each failed on `09f75ad`): Leech on all eight
+  bosses at level 7, a bolt on real mana 5–7% disabled, on full mana 7–8% (bound 15%); in the
+  browser a held beam 4%, topped up 10%, a tapped bolt 11%. Harvest's probes (practice, the cat,
+  hens, a skeleton, bosses, a Version 12 pact save) find no Harvest and nothing happens. Lyra on day
+  one: "Never heard of unkindling. Should I have?". The Lake's Hum's price shard on dry ground from
+  every rise spot tried, picked up. The Mother leaps her pool. Lyra far away keeps no boss memory;
+  Bram fighting is not Lyra fighting. Bram forgives a stray blow in a boss fight; Lyra struck in
+  one defends herself, keeps it on her ledger and leaves. The South Meadow path ends in grass on
+  the three screens. The vale is Version 12's tile for tile (0 of 19,200 tiles differ; its objects
+  differ only by the quarry's tool chest of §40.9). The three tracks touch no water and reach their
+  clearings on foot.
+- **Walked by real input** (the stick, WASD) up each track at level 1: the warning shows 1.9–2.4 s
+  before the fight begins at a walking pace; a player who turns round one second after it shows
+  never starts the fight (three screens). The margin is short but enough; the road's post and the
+  trail's signs come first.
+- **Three saves** (Version 12 with the pact, Antigravity's with Harvest, a fresh one) continued from
+  the title by a tap or click on the four screens, cast, walked, saved from the Menu, reloaded and
+  continued: position, level, slots, parts, the pact and the Unkindling the same, no page error.

@@ -239,7 +239,7 @@ async function save(size) {
   });
   await page.screenshot({ path: `${OUT}/${size.name}-save-continued.png` });
   check(`[${size.name}] save: the Antigravity-build save continues from the title`, tapped && r.state === 'playing', JSON.stringify({ tapped, state: r.state, made }));
-  check(`[${size.name}] save: Harvest is not unlocked and hotbar slot 1 is empty`, !r.unlocked.includes('harvest') && r.slot0 === null, JSON.stringify({ slot0: r.slot0, unlocked: r.unlocked }));
+  check(`[${size.name}] save: Harvest is not unlocked and hotbar slot 1 (its only weave) holds Spark again`, !r.unlocked.includes('harvest') && r.slot0 === 'bolt', JSON.stringify({ slot0: r.slot0, unlocked: r.unlocked }));
   const said = [...r.toasts, ...r.hist].some((t) => /Harvest is no longer part of the Weave/.test(String(t)));
   check(`[${size.name}] save: one quiet line says Harvest left the Weave`, said, JSON.stringify(r.toasts.slice(0, 4)));
   check(`[${size.name}] save: Lyra knows nothing called the Unkindling`, r.knows === 0, `${r.knows} entries`);
