@@ -8,8 +8,85 @@ import { addMarker, hitShape, angleTo, dist, steerTo, faceTarget, stop, shake, p
 import { spawnHazard } from './hazards.js';
 import { spawnCreature } from '../entities/monsters.js';
 import { alive } from '../entities/creature_util.js';
+import { TILE } from '../core/constants.js';
 
 const MAX_CHILDREN = 5;
+const HOP_REACH = 92; // px
+
+// Round 16 (scan #12, the author's "the slime king should be able to jump the water"):
+// her hop is a leap. In the air she passes over water (never through a wall, a cliff or a
+// trunk: those still stop her), and she only ever comes down on dry ground inside her
+// arena. A body of her size stands at (x, y) on dry, open ground: the same footprint the
+// walker tests (entities/manager.js blockedAt), with water counted as no ground at all.
+export function dryAt(b, x, y) {
+  const g = b.game;
+  const r = b.radius;
+  const x0 = Math.floor((x - r) / TILE);
+  const x1 = Math.floor((x + r - 0.01) / TILE);
+  const y0 = Math.floor((y - r * 0.6) / TILE);
+  const y1 = Math.floor((y + r * 0.4 - 0.01) / TILE);
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      if (g.map?.isWater?.(tx, ty)) return false;
+      if (g.isBlockedTile?.(tx, ty, b)) return false;
+    }
+  }
+  return true;
+}
+
+function inArena(b, x, y) {
+  const a = b.arena;
+  if (!a || !Number.isFinite(a.x)) return true;
+  return Math.hypot(x - a.x, y - a.y) <= a.r;
+}
+
+// Where a hop aimed at (tx, ty) comes down: there if it is dry and inside the arena; else
+// the nearest such spot to it (rings of 6 px out to 64 px); else where she stands.
+export function landingSpot(b, tx, ty, { arena = true } = {}) {
+  const ok = (x, y) => (!arena || inArena(b, x, y)) && dryAt(b, x, y);
+  if (ok(tx, ty)) return { x: tx, y: ty };
+  let best = null;
+  for (let r = 6; r <= 64 && !best; r += 6) {
+    const n = Math.max(8, Math.round((r * Math.PI * 2) / 8));
+    let bd = Infinity;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      const x = tx + Math.cos(a) * r;
+      const y = ty + Math.sin(a) * r;
+      if (!ok(x, y)) continue;
+      // Of the ring, the spot nearest the line she leapt along (she lands short or long, not sideways).
+      const d = Math.hypot(x - b.x, y - b.y) - Math.hypot(tx - b.x, ty - b.y);
+      const side = Math.abs(d) * 0.25 + Math.hypot(x - tx, y - ty);
+      if (side < bd) {
+        bd = side;
+        best = { x, y };
+      }
+    }
+  }
+  return best || { x: b.x, y: b.y };
+}
+
+// Moved through the air: water is no wall to a leap (map.isSolidTile lets a flying body
+// over it), and everything else stops her as it stops a walker.
+function airMove(b, dx, dy) {
+  const was = b.flying;
+  b.flying = true;
+  try {
+    b.game.entities?.moveActor?.(b, dx, dy);
+  } finally {
+    b.flying = was;
+  }
+}
+
+// Down on dry ground: if the leap ended over water (a wall stopped her mid-air, or the move
+// was cut short), she comes down on the nearest dry spot of her arena.
+function settleDry(b) {
+  if (dryAt(b, b.x, b.y)) return;
+  let s = landingSpot(b, b.x, b.y);
+  if (s.x === b.x && s.y === b.y) s = landingSpot(b, b.x, b.y, { arena: false });
+  b.x = s.x;
+  b.y = s.y;
+}
 
 function sizeFor(b) {
   const f = b.hp / b.maxHp;
@@ -123,9 +200,11 @@ export const motherBrain = {
       begin(b, m) {
         const t = b.target;
         const a = t ? angleTo(b, t) : 0;
-        const reach = Math.min(t ? dist(b, t) : 0, 92);
-        m.tx = b.x + Math.cos(a) * reach;
-        m.ty = b.y + Math.sin(a) * reach;
+        const reach = Math.min(t ? dist(b, t) : 0, HOP_REACH);
+        // The marked circle is where she will really land: dry ground inside her arena.
+        const land = landingSpot(b, b.x + Math.cos(a) * reach, b.y + Math.sin(a) * reach);
+        m.tx = land.x;
+        m.ty = land.y;
         m.r = b.radius + 22;
         m.mk = addMarker(b, { kind: 'circle', x: m.tx, y: m.ty, r: m.r, dur: m.dur, color: '#ff6b9e' });
       },
@@ -138,11 +217,12 @@ export const motherBrain = {
         const k = Math.min(1, m.t / 0.55);
         const nx = m.sx + (m.tx - m.sx) * k;
         const ny = m.sy + (m.ty - m.sy) * k;
-        b.game.entities?.moveActor?.(b, nx - b.x, ny - b.y);
+        airMove(b, nx - b.x, ny - b.y);
         b.z = Math.sin(k * Math.PI) * 22;
         if (k >= 1 && !m.landed) {
           m.landed = true;
           b.z = 0;
+          settleDry(b);
           hitShape(b, { kind: 'circle', x: b.x, y: b.y, r: m.r }, { mul: 1.2, kind: 'bite', knockback: 180, launch: 60, heavy: true, hitSet: m.hitSet });
           shake(b, 3, 0.25);
           sound(b, 'boss_slam', { pitch: 1.5, volume: 0.6 });
@@ -153,6 +233,7 @@ export const motherBrain = {
       },
       end(b) {
         b.z = 0;
+        settleDry(b);
       },
     },
 
