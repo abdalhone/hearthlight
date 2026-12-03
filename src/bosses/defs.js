@@ -21,6 +21,8 @@
 //   lyraDread    0..1, how much the fight itself frightens Lyra (on top of her own judgment)
 //   accent       the color of the health bar and the reveal glow
 //   arena        fallback arena in tiles when worldgen gives none: { home: [tx, ty], center: [tx, ty], r }
+//   warn         round 16: it waits out in the wilds, and you are told (its level and yours)
+//                before you reach its arena (manager.js warnApproach)
 
 export const BOSS_IDS = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'];
 
@@ -179,7 +181,7 @@ export const BOSSES = {
     entityId: 'hollow_stag',
     species: 'hollow_stag',
     name: 'The Hollow Stag',
-    title: 'What the Hollow Wind left in the meadow',
+    title: 'The hollow wind, standing',
     faction: 'monster',
     kind: 'animal',
     hp: 3400,
@@ -198,7 +200,8 @@ export const BOSSES = {
     intro: 'boss_stag',
     lyraDread: 0.15,
     accent: '#9fe3ff',
-    arena: { home: [106, 105], center: [106, 105], r: 8 },
+    warn: true,
+    arena: { home: [40, -127], center: [40, -126], r: 8 }, // the Rime Hollow (wilds_layout.js BOSS_SITES)
   },
   storm_echo: {
     id: 'storm_echo',
@@ -226,7 +229,8 @@ export const BOSSES = {
     flying: true,
     lyraDread: 0.2,
     accent: '#ffe45c',
-    arena: { home: [38, 12], center: [38, 12], r: 8 },
+    warn: true,
+    arena: { home: [222, -45], center: [222, -44], r: 8 }, // Bell Hill
   },
   iron_shepherd: {
     id: 'iron_shepherd',
@@ -234,7 +238,7 @@ export const BOSSES = {
     entityId: 'iron_shepherd',
     species: 'iron_shepherd',
     name: 'The Iron Shepherd',
-    title: 'Warden of the broken waystone',
+    title: 'Keeper of the broken waystone',
     faction: 'monster',
     kind: 'monster',
     hp: 4400,
@@ -253,7 +257,8 @@ export const BOSSES = {
     intro: 'boss_shepherd',
     lyraDread: 0.25,
     accent: '#b8c8dc',
-    arena: { home: [142, 98], center: [142, 98], r: 8 },
+    warn: true,
+    arena: { home: [236, 105], center: [236, 106], r: 8 }, // the Broken Fold
   },
 };
 

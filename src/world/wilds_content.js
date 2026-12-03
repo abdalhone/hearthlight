@@ -185,6 +185,33 @@ export const WILDS_INFO = {
     aliases: ['far fields', 'east fields'],
     description: 'Old fields south of the east road, gone back to grass since the farm that worked them was abandoned.',
   },
+  // Round 16 (DESIGN §41.2): the three great ones' clearings, each at the end of its own track.
+  rime_hollow: {
+    name: 'The Rime Hollow',
+    kind: 'forest',
+    danger: 3,
+    region: 'wood',
+    parent: 'deep_whisperwood',
+    aliases: ['rime hollow', 'the hollow', "the stag's clearing", 'white stag'],
+    description: "A hollow in the high wood west of the Crown path, where the hollow wind comes down off the Crownfells and pools. The grass is white with a rime that never melts, and a white stag beds down in it.",
+  },
+  bell_hill: {
+    name: 'Bell Hill',
+    kind: 'field',
+    danger: 3,
+    region: 'pine',
+    aliases: ['bell hill', 'the bell ring', 'the stone ring', 'thundercrown'],
+    description: 'A bald hill in the pines east of the Owlsend track, ringed with old stones. On clear nights a bell rings there with nobody to ring it, and the air over the hilltop snaps with sparks.',
+  },
+  broken_fold: {
+    name: 'The Broken Fold',
+    kind: 'field',
+    danger: 3,
+    region: 'east',
+    parent: 'far_fields',
+    aliases: ['broken fold', 'the fold', 'broken waystone', 'iron shepherd'],
+    description: 'At the east end of the far fields a waystone older than the King\'s Road lies broken in two, and round it an iron figure walks a circle in the grass, the way a shepherd walks round a fold.',
+  },
 };
 
 export const WILDS_TEXT = {
@@ -214,6 +241,20 @@ export const WILDS_TEXT = {
     sign_east_fork: { title: 'Fingerpost', text: "CINDERWICK, east by the oil track: four days. OWLSEND, north: three days, and someone has chalked a question mark after it. HEARTHVALE, south-west round the lake. BRIGHTWATER, back past the bridge and south." },
     sign_oil_track: { title: 'Notice', text: 'Nailed to a post before the slide: "Oil track closed by the spring slide. Cinderwick carts come round by Brightwater till it is cleared. - The Carters\' Hall." It has not been cleared.' },
     sign_owlsend: { title: 'The Owlsend track', text: 'OWLSEND, three days north. The post leans. The snow brought the pines down across the track at midsummer, and nobody has come down this way to clear them. Nobody has come down this way at all.' },
+  },
+  // Round 16: the warning posts where the great ones' tracks leave the road (wilds.js bossSites).
+  posts: {
+    rime_hollow: { title: "Hess's blaze", text: 'A wardrunner\'s blaze cut into a pine where a track goes off west, and under it, in Hess Morrow\'s charcoal: "The white stag beds down at the end of this. It is the hollow wind with legs on. Turn round unless Greyjaw and the Warden are both behind you."' },
+    bell_hill: { title: 'Carter\'s warning', text: 'A board nailed to a pine, in a carter\'s capitals: "BELL ON THE HILL. Do not go up. It rings with no wind and the lightning comes down where it rings. Two horses lost." A track goes off east into the pines all the same.' },
+    broken_fold: { title: "Drovers' stone", text: 'A drovers\' marker where an old track leaves the road for the far fields. Someone has painted a ring on it in red, and a figure inside the ring, and a stroke through the figure. Under it: "IRON. Keep out of its circle." The paint is old.' },
+  },
+  sites: {
+    ringStones: [
+      'A standing stone of the ring, its Lanternwright script worn almost away. The face toward the hilltop is scorched black in long streaks, the way lightning marks a tree.',
+      'A broken stone. The top half lies in the grass, split clean, its edges glassy where something very hot ran over them.',
+      'A stone of the ring. When you lay a hand on it you feel it hum, faintly, in time with nothing you can hear.',
+    ],
+    waystone: "A waystone, older and squarer than the King's Road ones, broken off at a man's height. Its top lies in the grass beside it, lamp niche and all, cold. Round it the grass is worn to earth in a perfect circle, the width of a fold, as if something has walked round and round it for a very long time.",
   },
   looks: {
     mile_log: 'A fallen log by the dead waystone, worn smooth where people have sat. Lyra sat here all that night, she says, watching the lamp she lit.',

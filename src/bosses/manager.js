@@ -34,6 +34,11 @@ const LEAVE_SECONDS = 6;
 // (the reach companionJoins uses to call anyone in); EARSHOT: a bubble carries this far.
 export const LYRA_THERE = 170; // px past the arena's edge
 export const LYRA_EARSHOT = 300; // px from the stranger
+// Round 16 (scan #4): a boss that waits out in the wilds (def.warn) is announced before you
+// reach its arena, with its level and yours, so a stranger who is not ready can turn back:
+// once WARN_AT tiles past the arena's edge, again only after leaving WARN_RESET tiles past it.
+export const WARN_AT = 9;
+export const WARN_RESET = 24;
 
 const px = (t) => t * TILE + TILE / 2;
 
@@ -194,6 +199,9 @@ export class BossManager {
   // A loaded game: beaten bosses stay beaten; shards nobody picked up are still there.
   afterLoad() {
     const g = this.game;
+    // Round 16 (scan #35): a game saved by the build that carved clearings into the vale
+    // may have been saved standing where a tree has grown back: stand up beside it.
+    for (const a of [g.player, g.companion]) this.unwedge(a);
     for (const id of BOSS_IDS) {
       const rec = this.data[id];
       if (!rec?.defeated) continue;
@@ -210,6 +218,23 @@ export class BossManager {
         dropGlyphShard(g, kind, gid, arena.x + (i - (left.length - 1) / 2) * 18, arena.y, { source: rewardSource(id), boss: id, collectDelay: 0.3 });
       });
     }
+  }
+
+  // A body standing inside a wall or a trunk is set on the nearest open ground.
+  unwedge(a) {
+    const g = this.game;
+    if (!a || a.removed || !g.entities?.blockedAt || !g.entities.blockedAt(a, a.x, a.y)) return false;
+    for (let r = 8; r <= 160; r += 8) {
+      for (let k = 0; k < 16; k++) {
+        const x = a.x + Math.cos((k / 16) * Math.PI * 2) * r;
+        const y = a.y + Math.sin((k / 16) * Math.PI * 2) * r;
+        if (g.entities.blockedAt(a, x, y) || g.map?.isWater?.(Math.floor(x / TILE), Math.floor(y / TILE))) continue;
+        a.x = x;
+        a.y = y;
+        return true;
+      }
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ per step
@@ -243,7 +268,44 @@ export class BossManager {
     if (this.checkT > 0) return;
     this.checkT = CHECK_EVERY;
     this.updatePresence();
-    if (!this.active && !this.starting) this.checkArenas();
+    if (!this.active && !this.starting) {
+      this.warnApproach();
+      this.checkArenas();
+    }
+  }
+
+  // Before the arena: its name, the level it is meant for and yours, and a word from Lyra
+  // if she is with you and you are not ready (round 16, scan #4).
+  warnApproach() {
+    const g = this.game;
+    const p = g.player;
+    if (!p || p.removed || !alive(p)) return;
+    const W = this.warned || (this.warned = {});
+    for (const id of BOSS_IDS) {
+      const def = BOSSES[id];
+      if (!def?.warn || this.isDefeated(id)) continue;
+      const a = this.arenas[id];
+      if (!a) continue;
+      const d = Math.hypot(p.x - a.x, p.y - a.y);
+      if (d > a.r + WARN_RESET * TILE) {
+        W[id] = false;
+        continue;
+      }
+      if (W[id] || d > a.r + WARN_AT * TILE) continue;
+      W[id] = true;
+      const lv = Math.max(1, Math.floor(p.level || 1));
+      const ready = lv >= def.level;
+      const text = ready
+        ? `Ahead: ${def.name}, a fight for level ${def.level}. Step into the clearing when you are ready.`
+        : `Ahead: ${def.name}, a fight for level ${def.level}. You are level ${lv}. Turn back, or step into the clearing only if you mean it.`;
+      try {
+        g.ui?.toast?.(text, 'warn', { key: `boss_warn:${id}`, title: def.name });
+      } catch {
+        /* the UI is optional */
+      }
+      if (!ready) this.lyraSay(LYRA_BOSS_LINES.warn?.[id], 0.8);
+      g.bus?.emit?.('boss_warned', { id, level: def.level, playerLevel: lv });
+    }
   }
 
   // Greyjaw keeps the dark: out from dusk, gone by morning (never while you watch).

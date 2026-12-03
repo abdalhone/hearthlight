@@ -828,6 +828,8 @@ export class MissionSystem {
     }
   }
 
+  // Round 16 (scan #4): nothing an errand spawns stands in a boss's arena (nor two tiles
+  // round it), so an errand never starts a boss fight by accident.
   spawnSpot(at, min, max, i, n) {
     const g = this.game;
     const pl = g.player;
@@ -842,7 +844,7 @@ export class MissionSystem {
       const tx = Math.floor(x / TILE);
       const ty = Math.floor(y / TILE);
       const blocked = safe(() => g.isBlockedTile?.(tx, ty, null), false) || safe(() => g.map?.isWater?.(tx, ty), false);
-      if (blocked) continue;
+      if (blocked || inBossArena(g, (tx + 0.5) * TILE, (ty + 0.5) * TILE)) continue;
       return { x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE };
     }
     return null;
@@ -1403,3 +1405,14 @@ function dropPickup(g, item, x, y) {
 }
 
 export { missionById };
+
+// Inside a waiting boss's arena, or within two tiles of its edge (round 16, scan #4)?
+export function inBossArena(game, x, y) {
+  const B = game?.bosses;
+  if (!B?.arenas) return false;
+  for (const [id, a] of Object.entries(B.arenas)) {
+    if (!a || !Number.isFinite(a.x) || safe(() => B.isDefeated?.(id), false)) continue;
+    if (Math.hypot(x - a.x, y - a.y) < a.r + 2 * TILE) return true;
+  }
+  return false;
+}

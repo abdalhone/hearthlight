@@ -166,6 +166,12 @@ export const LYRA_BOSS_LINES = {
   lost: {
     any: "We'll go back when you can stand. It'll still be there.",
   },
+  // Round 16 (scan #4): before the arena, when the stranger is not ready for it.
+  warn: {
+    hollow_stag: "Feel that cold? That's the stag's hollow. We're not ready for it. Not yet.",
+    storm_echo: "That's the bell, up on the hill. We're not ready for that. Let's turn round.",
+    iron_shepherd: "That's its circle in the grass. Step inside it and it comes. We're not ready.",
+  },
   // When the player takes up a glyph she has feelings about.
   glyph: {
     dark: "Dark. That's gravelight in your hands. Be careful with it. Please.",

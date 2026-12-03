@@ -276,3 +276,172 @@ test('#13 lyraSay is gated on distance: a line from across the map is not heard'
   m.lyraSay('Dark. Be careful with it.');
   assert.deepEqual(said, ['Dark. Be careful with it.'], 'near: heard');
 });
+
+// ------------------------------------------------------------------ #4 #35 #44 the arenas
+
+import { generateWorld } from '../src/world/worldgen.js';
+import { EventBus } from '../src/core/events.js';
+import { RNG } from '../src/core/rng.js';
+import { BOSS_SITES, ROADS, inVale } from '../src/world/wilds_layout.js';
+import { inBossArena, MissionSystem } from '../src/missions/system.js';
+
+const GAME_SEED = 20261123; // src/core/game.js
+let WORLD = null;
+function world() {
+  if (!WORLD) {
+    const g = { bus: new EventBus(), rng: new RNG(7), flags: {}, time: 0, clock: { t: 0, hour: 8 }, entities: { list: [], nearest: () => null } };
+    WORLD = generateWorld(g, GAME_SEED);
+  }
+  return WORLD;
+}
+
+test("#35 the vale's tiles are Version 12's exactly (ground and ground details, every tile; every tree back)", () => {
+  const m = world().map;
+  let h = 0x811c9dc5;
+  const mix = (v) => {
+    h ^= v & 0xff;
+    h = Math.imul(h, 0x01000193) >>> 0;
+    h ^= (v >>> 8) & 0xff;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  };
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 160; x++) {
+    mix(m.ground[m.idx(x, y)]);
+    mix(m.deco[m.idx(x, y)]);
+  }
+  // Measured on Version 12 (c484794) with the same function and seed.
+  assert.equal(h.toString(16), '362002c3');
+  const trees = world().objects.list.filter((o) => o.objType === 'tree' && inVale(o.tx, o.ty)).length;
+  assert.equal(trees, 686, 'the 33 trees the clearings took are standing again');
+});
+
+const SITES = Object.entries(BOSS_SITES);
+const segDist = (px, py, [ax, ay], [bx, by]) => {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+};
+
+test('#4 the three new arenas are out in the wider world, well off every road and errand', () => {
+  const B = world().spawns.bosses;
+  assert.equal(SITES.length, 3);
+  for (const [id, S] of SITES) {
+    const a = B[id];
+    assert.ok(a, `${id} has its arena`);
+    const tx = tileOf(a.center.x);
+    const ty = tileOf(a.center.y);
+    assert.ok(!inVale(tx, ty), `${id} is beyond the vale`);
+    for (let y = ty - S.r - 4; y <= ty + S.r + 4; y++) for (let x = tx - S.r - 4; x <= tx + S.r + 4; x++) assert.ok(!inVale(x, y), `${id}'s ground never touches the vale`);
+    // Far from every road but its own dead-end track.
+    const own = { hollow_stag: 'rime_track', storm_echo: 'bell_track', iron_shepherd: 'fold_track' }[id];
+    for (const R of ROADS) {
+      if (R.id === own) continue;
+      let d = Infinity;
+      for (let k = 0; k < R.points.length - 1; k++) d = Math.min(d, segDist(tx, ty, R.points[k], R.points[k + 1]));
+      assert.ok(d >= S.r + 14, `${id} is ${d.toFixed(1)} tiles from ${R.id}`);
+    }
+    // No water in the fight.
+    for (let y = ty - S.r; y <= ty + S.r; y++) for (let x = tx - S.r; x <= tx + S.r; x++) {
+      if (Math.hypot(x - tx, y - ty) <= S.r) assert.equal(world().map.isWater(x, y), false, `${id}: water at ${x},${y}`);
+    }
+  }
+});
+
+test('#44 every track reaches its clearing on foot, from the warning post by the road', () => {
+  const W = world();
+  const game = { map: W.map, objects: W.objects };
+  const blocked = (x, y) => W.map.isSolidTile(x, y, null) || W.objects.isBlockingTile(x, y, null);
+  for (const [id, S] of SITES) {
+    const post = W.objects.list.find((o) => o.id === `post_${S.place}`);
+    assert.ok(post, `${id}: its warning post stands`);
+    assert.equal(post.trailBoss, id, 'reading it marks the boss on the map');
+    // Walk from beside the post to the arena's centre.
+    let start = null;
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) if (!start && !blocked(post.tx + dx, post.ty + dy)) start = [post.tx + dx, post.ty + dy];
+    const goal = `${S.c.x},${S.c.y}`;
+    const seen = new Set([start.join(',')]);
+    const q = [start];
+    let found = false;
+    while (q.length && !found) {
+      const [cx, cy] = q.shift();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        const k = `${nx},${ny}`;
+        if (seen.has(k) || Math.abs(nx - S.c.x) > 90 || Math.abs(ny - S.c.y) > 90 || blocked(nx, ny)) continue;
+        seen.add(k);
+        if (k === goal) found = true;
+        q.push([nx, ny]);
+      }
+    }
+    assert.ok(found, `${id}: the way from the post reaches the clearing`);
+    // The track itself ends inside the clearing's open ground, never at water.
+    const R = ROADS.find((r) => r.id === { hollow_stag: 'rime_track', storm_echo: 'bell_track', iron_shepherd: 'fold_track' }[id]);
+    const end = R.points[R.points.length - 1];
+    assert.ok(Math.hypot(end[0] - S.c.x, end[1] - S.c.y) <= S.clearing.rx + 0.5, `${id}: the track ends at the clearing`);
+    for (const [x, y] of R.points) assert.equal(W.map.isWater(Math.floor(x), Math.floor(y)), false, `${id}: no track point in water`);
+    void game;
+  }
+});
+
+test('#4 a mission never spawns its foes or finds inside a waiting boss arena', () => {
+  const g = makeGame({ level: 1, hour: 12 });
+  const a = g.bosses.arenas.hollow_stag;
+  assert.equal(inBossArena(g, a.x, a.y), true);
+  assert.equal(inBossArena(g, a.x + a.r + TILE, a.y), true, 'nor right at its edge');
+  assert.equal(inBossArena(g, a.x + a.r + 3 * TILE, a.y), false);
+  // An errand's spawn round a stranger standing at the arena's edge lands outside it.
+  const spawnSpot = (...args) => MissionSystem.prototype.spawnSpot.call({ game: g }, ...args);
+  g.player.x = a.x + a.r + 2 * TILE;
+  g.player.y = a.y;
+  let n = 0;
+  for (let i = 0; i < 40; i++) {
+    const s = spawnSpot(null, 40, 200, i % 3, 3);
+    if (!s) continue;
+    n++;
+    assert.equal(inBossArena(g, s.x, s.y), false, 'spawned outside the arena');
+  }
+  assert.ok(n > 20, 'and it still finds room');
+  g.flags.bosses = { hollow_stag: { defeated: true, shards: {} } };
+  assert.equal(inBossArena(g, a.x, a.y), false, 'a beaten boss leaves its clearing to the world');
+});
+
+test('#4 before the arena: its name, its level and yours, and the fight only starts inside', () => {
+  const g = makeGame({ level: 1, hour: 12 });
+  const toasts = [];
+  g.ui.toast = (t) => toasts.push(t);
+  for (const id of ['hollow_stag', 'storm_echo', 'iron_shepherd']) {
+    const a = g.bosses.arenas[id];
+    toasts.length = 0;
+    g.player.x = a.x + a.r + 6 * TILE;
+    g.player.y = a.y;
+    g.bosses.checkT = 0;
+    g.bosses.update(0.25);
+    assert.equal(toasts.length, 1, `${id}: one warning`);
+    assert.match(toasts[0], /level \d+\. You are level 1/);
+    assert.equal(g.bosses.status(id), 'waiting', 'the boss has not started');
+    g.bosses.checkT = 0;
+    g.bosses.update(0.25);
+    assert.equal(toasts.length, 1, 'said once, not every step');
+  }
+  // Walking in starts it.
+  const a = g.bosses.arenas.hollow_stag;
+  g.player.x = a.x;
+  g.player.y = a.y + 3 * TILE;
+  g.bosses.checkT = 0;
+  g.bosses.update(0.25);
+  assert.equal(g.bosses.status('hollow_stag'), 'fighting');
+});
+
+test('#35 a game saved standing where a clearing used to be: the stranger stands up beside the tree, not inside it', () => {
+  const g = makeGame({ level: 1, hour: 12 });
+  // A tree the Antigravity build had cut for the stag's meadow clearing (106, 105) is back.
+  const tree = g.objects.list.find((o) => o.objType === 'tree' && Math.hypot(o.tx - 106, o.ty - 105) <= 6);
+  assert.ok(tree, 'a tree stands in the old clearing again');
+  g.player.x = tree.tx * TILE + 8;
+  g.player.y = tree.ty * TILE + 8;
+  assert.ok(g.entities.blockedAt(g.player, g.player.x, g.player.y), 'saved inside its trunk');
+  g.bosses.afterLoad();
+  assert.equal(g.entities.blockedAt(g.player, g.player.x, g.player.y), false);
+  assert.ok(Math.hypot(g.player.x - tree.tx * TILE, g.player.y - tree.ty * TILE) < 64, 'beside it');
+});

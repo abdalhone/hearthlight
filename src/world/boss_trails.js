@@ -91,6 +91,57 @@ export const TRAILS = {
       petra: "The ruins, duckling. South-west, past the farm. They took Maren. Something at the bottom keeps the dead on their feet.",
     },
   },
+  // Round 16 (DESIGN §41.2): the three great ones of the wider world. Their signs stand out
+  // there, along each one's own track (wilds.js bossSites places them; worldgen.js only the
+  // vale's), past a warning post where the track leaves the road.
+  hollow_stag: {
+    name: 'The Hollow Stag',
+    where: 'the Rime Hollow, high in the deep Whisperwood, down a track west off the Crown path below the treeline',
+    place: 'rime_hollow',
+    signs: [
+      [59, -121],
+      [53, -123],
+    ],
+    sign: { objType: 'trail_claws', name: 'Rimed trunk', text: 'Bark stripped from a pine in long pale strokes, higher than your head, and the wood under it white with rime on a dry day. Antlers did that. The cold comes from further west, down the track.' },
+    tellers: {
+      hess: "There's a white stag in the high wood, west off the Crown path below the treeline, where the hollow wind comes down. It isn't a stag. It's the wind with legs on. I blazed the turning. Read the blaze and keep walking up.",
+      mira: "The herbs in the high wood west of the Crown path come down frostbitten in the middle of a dry week. Hess says it's the white stag's hollow. I don't pick there any more.",
+      tansy: "Hess showed me the white stag's hollow from the Crown path. We didn't go down the track. The cold came up it to meet us. I'm not scared, I'm cold.",
+      wenna: "Hess says a hollow wind has stood up in the high wood and walks about as a stag. Keep your flame lit, child. That wind took enough of ours.",
+    },
+  },
+  storm_echo: {
+    name: 'The Thundercrown',
+    where: 'Bell Hill, a bald hill in the pines east of the Owlsend track, north of the Cinderwick fork',
+    place: 'bell_hill',
+    signs: [
+      [203, -39],
+      [209, -41],
+    ],
+    sign: { objType: 'standing_stone', variant: 'broken', name: 'Scorched stone', text: 'A stone of some old ring, rolled down off the hill. One face is scorched black in a star, and the pine needles round it are burned to the ground in a circle. Up the track the air smells like a struck flint.' },
+    tellers: {
+      corran: "North of the fork there's a bell that rings on a hill with no wind and no ringer. Carters heard it on clear nights. Then the lightning came down where it rang. They go round by Brightwater now.",
+      garrick: "Two of the Cinderwick carters lost horses to lightning off a hill east of the Owlsend track, under a clear sky. They say a bell rang first. I've stopped asking them to come that way.",
+      tilly: 'There is a BELL on a hill past the fork that rings by ITSELF and the lightning comes down. Da says it is Lanternwright work. I want to see how it hangs on nothing.',
+      aveline: "The old teaching speaks of Lanternwright bells hung in rings of stone to catch the thunder. The carters say one rings on a hill past the fork. Some of their work outlives its reasons.",
+    },
+  },
+  iron_shepherd: {
+    name: 'The Iron Shepherd',
+    where: "the Broken Fold, at the east end of the far fields, down a drovers' track from the King's Road past the bridge",
+    place: 'broken_fold',
+    signs: [
+      [192, 96],
+      [216, 102],
+    ],
+    sign: { objType: 'standing_stone', variant: 'broken', name: 'Struck stone', text: 'A field stone with a bright gouge across it, as if struck with a blade taller than a man. Rust flakes lie in the grass, and round prints, each the size of a shield, go east along the track and come back again.' },
+    tellers: {
+      bram: "There's iron walking in the far fields, east past the bridge. Forgesung, older than any smith I know of, and it rings when it moves. It keeps a broken waystone. It doesn't want company.",
+      hobb: "There's a waystone at the end of the far fields older than the King's Road, broken in two. Something walks round it now, Bram says, like a shepherd round a fold. A stone should be kept. Not like that.",
+      tobias: "The old drovers took sheep across the far fields to a fold by a broken stone. Nobody drives there now. Something iron walks a ring round that stone and lets nothing in.",
+      garrick: "The drovers' track off the east road ends at a broken waystone and a walking heap of iron. Don't sell it scrap, don't sell it anything. Just don't go.",
+    },
+  },
 };
 
 // What villagers say of the roads beyond the vale (once they have told you their boss).

@@ -1,8 +1,9 @@
 import { TILE, WORLD_X0, WORLD_Y0, WORLD_W, WORLD_H } from '../core/constants.js';
 import { T, DECO, SOLID, WATERY } from './tiles.js';
 import { makeObject } from './objects.js';
-import { LAND, ROADS, WATERS, P, regionAt, inVale } from './wilds_layout.js';
+import { LAND, ROADS, WATERS, P, BOSS_SITES, regionAt, inVale } from './wilds_layout.js';
 import { WILDS_INFO, WILDS_TEXT } from './wilds_content.js';
+import { trailSigns } from './boss_trails.js';
 
 // The wider world around the vale (DESIGN §32, docs/LORE.md §1 and §10), built into the
 // same map after the vale: west along the King's Road to the dead waystone, the Long
@@ -184,6 +185,7 @@ const WILDS_METHODS = {
     this.brindlecombe();
     this.northPlaces();
     this.eastPlaces();
+    this.bossSites();
     this.scatterWilds();
     this.decorateWilds();
     this.finishFences();
@@ -766,6 +768,76 @@ const WILDS_METHODS = {
     this.places.owlsend_track = { x: px(O.x), y: px(O.y) };
   },
 
+  // ------------------------------------------------------------------ the great ones
+
+  // Round 16 (DESIGN §41.2, scan #4, #35, #44): the Hollow Stag, the Thundercrown and the
+  // Iron Shepherd live out here (BOSS_SITES), each in a clearing at the end of its own
+  // dead-end track, with a warning post where the track leaves the road and the signs of
+  // its trail along the way (boss_trails.js). spawns.bosses gives the boss manager their
+  // arenas, as worldgen.js does for the vale's five.
+  bossSites() {
+    const B = this.spawns.bosses || (this.spawns.bosses = {});
+    const at = (x, y) => ({ x: x * TILE + TILE / 2, y: y * TILE + TILE / 2 });
+    for (const [id, S] of Object.entries(BOSS_SITES)) {
+      const { c } = S;
+      // The clearing: open ground the wood keeps back from, no water in it.
+      this.ellipse(c.x + 0.5, c.y + 0.5, S.clearing.rx, S.clearing.ry, (x, y, r) => {
+        if (r >= 1 || !this.inb(x, y)) return;
+        const i = this.ix(x, y);
+        this.clear[i] = 1;
+        if (this.open[i] < 1) this.open[i] = 1;
+        this.set(x, y, this.siteGround(id, x, y, r));
+      });
+      this.siteProps(id, S);
+      B[id] = { home: at(c.x, c.y - 1), center: at(c.x, c.y), r: S.r * TILE };
+      this.places[S.place] = at(c.x, c.y);
+      // The warning post where the track leaves the road: reading it puts the boss on the map.
+      const W0 = WILDS_TEXT.posts[S.place];
+      this.near({ objType: 'sign', id: `post_${S.place}`, title: W0.title, name: W0.title, text: W0.text, label: 'Read', solid: true, low: true, trailBoss: id, words: ['post', 'sign', 'warning', 'blaze'] }, S.post.x, S.post.y, 3);
+    }
+    // The signs of their trails that stand out here (the vale's five stand in the vale).
+    for (const t of trailSigns()) {
+      if (inVale(t.tx, t.ty)) continue;
+      const desc = { objType: t.objType, id: t.id, tx: t.tx, ty: t.ty, name: t.name, title: t.name, text: t.text, label: 'Look', trailBoss: t.boss, solid: true, low: true };
+      if (t.variant) desc.variant = t.variant;
+      if (!this.near(desc, t.tx, t.ty, 3)) this.problems.push(`no room for ${t.id}`);
+    }
+  },
+
+  siteGround(id, x, y, r) {
+    const n = this.hash(x, y, 481);
+    if (id === 'hollow_stag') return r < 0.72 ? (n < 0.55 ? T.DEAD_GRASS : T.GRASS) : T.GRASS; // rime-white grass
+    if (id === 'storm_echo') return r < 0.6 ? T.GRAVEL : r < 0.8 && n < 0.4 ? T.GRAVEL : T.GRASS; // the bald hilltop
+    return r < 0.55 ? T.GRAVEL : T.GRASS; // the fold's stone apron
+  },
+
+  siteProps(id, S) {
+    const { c } = S;
+    const L = WILDS_TEXT.sites;
+    if (id === 'hollow_stag') {
+      // Bones of what it caught, at the rim.
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        const x = Math.round(c.x + Math.cos(a) * (S.clearing.rx - 1.5));
+        const y = Math.round(c.y + Math.sin(a) * (S.clearing.ry - 1.5));
+        if (this.hash(x, y, 482) < 0.5) this.map.deco[this.ix(x, y)] = DECO.BONES;
+      }
+    } else if (id === 'storm_echo') {
+      // A ring of old stones round the hilltop, just outside where the fight is.
+      const N = 9;
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.round(c.x + Math.cos(a) * (S.r + 1.6));
+        const y = Math.round(c.y + Math.sin(a) * (S.r + 0.8));
+        this.must({ objType: 'standing_stone', id: `bell_stone_${k + 1}`, tx: x, ty: y, variant: k % 3 === 1 ? 'broken' : 'mossy', solid: true, name: 'Ring stone', title: 'A stone of the bell ring', text: L.ringStones[k % L.ringStones.length], label: 'Read', words: ['ring stone', 'standing stone', 'stone'], shadow: { dx: 2, dy: -1, rx: 7, ry: 3 } });
+      }
+    } else {
+      // The broken waystone at the fold's north edge, its top lying where it fell.
+      this.must({ objType: 'standing_stone', id: 'fold_waystone', tx: c.x, ty: c.y - (S.r - 1), variant: 'broken', solid: true, name: 'Broken waystone', title: 'The broken waystone', text: L.waystone, label: 'Look', words: ['waystone', 'broken waystone', 'stone'], shadow: { dx: 2, dy: -1, rx: 8, ry: 3 } });
+      this.put({ objType: 'rock', tx: c.x + 3, ty: c.y - (S.r - 2), v: 2 });
+    }
+  },
+
   // ------------------------------------------------------------------ scatter
 
   scatterWilds() {
@@ -905,6 +977,11 @@ const WILDS_METHODS = {
     this.loc('oil_track', { x: 206, y: 12, w: 50, h: 22 }, [222, 22]);
     this.loc('owlsend_track', { x: 180, y: -90, w: 30, h: 98 }, [193, -30]);
     this.loc('far_fields', { x: 160, y: 86, w: 96, h: 34 }, [196, 100]);
+    // Round 16: the three great ones' clearings (BOSS_SITES), each its own place.
+    for (const S of Object.values(BOSS_SITES)) {
+      const { c, clearing: K } = S;
+      this.loc(S.place, { x: c.x - K.rx, y: c.y - K.ry, w: K.rx * 2 + 1, h: K.ry * 2 + 1 }, [c.x, c.y + 2]);
+    }
   },
 
   makeWildsSpawns() {
