@@ -257,6 +257,10 @@ export const STORY = {
     { id: 'p_cinderwick_fork', locationId: 'cinderwick_fork', title: 'The Cinderwick fork', text: "Round the far shore of Mirror Lake the King's Road meets the oil track to Cinderwick. Its waystone burns red in Cinderwick oil; carters camp under it. The bandits watch it from the hill.", tags: ['road', 'fork', 'waystone', 'cinderwick'], knownBy: ALL },
     { id: 'p_bandit_lookout', locationId: 'bandit_lookout', title: "The bandits' lookout", text: "A stake fence, a brazier and a red banner on the hill above the fork, where Varek's men watch both roads.", tags: ['bandits', 'danger'], knownBy: ALL },
     { id: 'p_owlsend_track', locationId: 'owlsend_track', title: 'The Owlsend track', text: "North from the fork, three days to Owlsend under the mountains. The snow brought pines down across it at midsummer, and nobody has come down it since.", tags: ['road', 'owlsend'], knownBy: ALL },
+    // Round 16 (DESIGN §41.2): the three great ones' clearings, known to those who tell of them.
+    { id: 'p_rime_hollow', locationId: 'rime_hollow', title: 'The Rime Hollow', text: "A hollow in the high wood west off the Crown path, below the treeline, where the hollow wind comes down. Its grass is white with rime on a dry day. Hess blazed the turning.", tags: ['wood', 'hollow_wind', 'danger'], knownBy: ['hess', 'mira', 'tansy', 'wenna', 'lyra'] },
+    { id: 'p_bell_hill', locationId: 'bell_hill', title: 'Bell Hill', text: 'A bald hill in the pines east of the Owlsend track, ringed with old stones. A bell rings there with nobody to ring it, and the carters go round by Brightwater.', tags: ['hill', 'stones', 'lanternwright', 'danger'], knownBy: ['lyra', 'aveline', 'garrick', 'corran', 'tilly'] },
+    { id: 'p_broken_fold', locationId: 'broken_fold', title: 'The Broken Fold', text: "At the east end of the far fields, a waystone older than the King's Road lies broken in two, and the grass round it is worn to earth in a circle.", tags: ['fields', 'waystone', 'danger'], knownBy: ['bram', 'hobb', 'garrick', 'tobias', 'lyra'] },
   ],
 
   people: [
@@ -704,7 +708,7 @@ export const BOOK_CHAPTERS = [
   {
     id: 'roads_beyond', title: 'The Roads Beyond', unlock: 'seen',
     blurb: 'West to the dead village, north to the ring, east to the fork: the country past the hem, as you walk it.',
-    entries: keys('place', ['p_dead_waystone', 'p_long_mile', 'p_west_fork', 'p_greyford', 'p_brindlecombe', 'p_deep_whisperwood', 'p_treeline_camp', 'p_hollowcrown', 'p_crown_ring', 'p_cinderwick_fork', 'p_bandit_lookout', 'p_owlsend_track']),
+    entries: keys('place', ['p_dead_waystone', 'p_long_mile', 'p_west_fork', 'p_greyford', 'p_brindlecombe', 'p_deep_whisperwood', 'p_treeline_camp', 'p_hollowcrown', 'p_crown_ring', 'p_cinderwick_fork', 'p_bandit_lookout', 'p_owlsend_track', 'p_rime_hollow', 'p_bell_hill', 'p_broken_fold']),
   },
   {
     id: 'places', title: 'Places', unlock: 'seen',
