@@ -130,7 +130,7 @@ test('#37: a game played at the old address (localhost:5173) can be brought to t
   assert.equal(canOfferMove({ protocol: 'https:', hostname: 'claude.ai', port: '' }, st), false, 'not on claude.ai');
   assert.equal(canOfferMove(here, st, { hostPresent: true }), false);
   assert.equal(movableKey('hearthlight.apikey.v1'), false, 'the key stays per address');
-  const keys = { 'hearthlight.save.v1': JSON.stringify({ clock: { t: 3000 } }), 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'sk-ant-not-a-key', 'other.site': 'x' };
+  const keys = { 'hearthlight.save.v1': JSON.stringify({ clock: { t: 3000 } }), 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'FAKE-KEY-FOR-THE-TEST', 'other.site': 'x' };
   // Only from the old address, only the right shape.
   assert.equal(acceptMove({ origin: 'http://localhost:5174', data: { type: MOVE_TYPE, keys } }, st).ok, false);
   assert.equal(acceptMove({ origin: OLD_ORIGIN, data: { type: 'other', keys } }, st).ok, false);
@@ -158,7 +158,7 @@ test('#37: a game played at the old address (localhost:5173) can be brought to t
   // game's window only, and of the key only whether one was kept.
   const vm = await import('node:vm');
   const code = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
-  const store = { 'hearthlight.save.v1': '{"clock":{"t":1}}', 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'sk-ant-not-a-key', 'other.site': 'x' };
+  const store = { 'hearthlight.save.v1': '{"clock":{"t":1}}', 'hearthlight.settings.v1': '{}', 'hearthlight.apikey.v1': 'FAKE-KEY-FOR-THE-TEST', 'other.site': 'x' };
   const posted = [];
   const say = { textContent: '' };
   const ls = { get length() { return Object.keys(store).length; }, key: (i) => Object.keys(store)[i], getItem: (k) => (k in store ? store[k] : null) };
@@ -168,7 +168,7 @@ test('#37: a game played at the old address (localhost:5173) can be brought to t
   assert.equal(posted[0].to, 'http://127.0.0.1:41763');
   assert.deepEqual(Object.keys(posted[0].data.keys).sort(), ['hearthlight.save.v1', 'hearthlight.settings.v1']);
   assert.equal(posted[0].data.hadKey, true);
-  assert.doesNotMatch(JSON.stringify(posted[0].data), /sk-ant/);
+  assert.doesNotMatch(JSON.stringify(posted[0].data), /FAKE-KEY-FOR-THE-TEST/);
   for (const p of ['/', '/dist/index.html', '/.git/config', '/move-save.html/../package.json']) assert.equal((await fetch(`http://127.0.0.1:${port}${p}`)).status, 404, p);
   srv.close();
   // It gives the port back soon after serving the page (npm run dev may want 5173).
