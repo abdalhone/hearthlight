@@ -544,9 +544,13 @@ export class BossManager {
     const L = g.companion;
     const lyraUp = !!L && !L.removed && !L.downed && !lyraDead(g);
     const lyraNear = lyraUp && Math.hypot(L.x - b.x, L.y - b.y) < 220;
-    if (lyraNear) this.later(1.4, () => this.lyraSay(LYRA_BOSS_LINES.win[id]));
-    const fought = !!A && (A.lyraSelf === 'joined' || A.lyraHit);
-    const there = fought || lyraNear || (!!A && (A.lyraSelf === 'declined' || A.lyraSaw));
+    // She may have turned from you during the fight: the forgiveness rule (§16.2a) lets a
+    // stray blow or two go, but more count, and she fights back or leaves (round 16 merge,
+    // §41.0). Then she did not win it with you, and has no cheer for it.
+    const turned = this.lyraTurned(A);
+    if (lyraNear && !turned) this.later(1.4, () => this.lyraSay(LYRA_BOSS_LINES.win[id]));
+    const fought = !!A && !turned && (A.lyraSelf === 'joined' || A.lyraHit);
+    const there = fought || lyraNear || (!!A && !turned && (A.lyraSelf === 'declined' || A.lyraSaw));
     if (there && !lyraDead(g)) {
       try {
         const nm = String(b.info.name || '').replace(/^The /, 'the ');
@@ -561,6 +565,21 @@ export class BossManager {
         /* her memory is optional */
       }
     }
+  }
+
+  // Has Lyra turned from the stranger since this fight began? She fights them back, or she
+  // walked with them when it started (her own verdict, joined or held back) and has since
+  // left them, or she is gone from their story.
+  lyraTurned(A) {
+    const g = this.game;
+    const L = g.companion;
+    if (!L) return false;
+    if (g.flags?.lyra_gone) return true;
+    const fb = L.behavior?.fightBack;
+    if (fb && fb.target && fb.target === g.player) return true;
+    const state = L.mind?.companionship || 'together';
+    const withYou = state === 'together' || state === 'wary';
+    return !!A && (A.lyraSelf === 'joined' || A.lyraSelf === 'declined') && !withYou;
   }
 
   // Was Lyra there (near the arena, up), and has she struck the boss herself?

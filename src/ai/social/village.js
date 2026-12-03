@@ -1574,8 +1574,10 @@ export class Village {
     return mem;
   }
 
-  // What they heard others say aloud lately (scan #29), for their brief.
-  overheard(id) {
+  // What they heard others say aloud lately (scan #29), for their brief. (Named apart from
+  // overheard() below, Lyra hearing the stranger speak to someone, which a second method of
+  // the same name hid: round 16 merge, §41.0.)
+  overheardBy(id) {
     return overheardOf(this, id);
   }
 
