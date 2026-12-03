@@ -251,7 +251,16 @@ async function play(S) {
     return true;
   };
   // A finishing blow on someone already down: stand over them, hold the sword.
+  // (Round 16, scan #39 — the "No. Not a child." line that failed on phones only: since round
+  // 15 a finisher plays a 2.6 s killing scene that pins you where you stood and takes the next
+  // press as "skip" (§40.13). On a phone the step before (Lyra's death, then People opened
+  // straight from the script, which pauses the scene) left her scene still running, so the
+  // player stayed pinned at Lyra's body, out of Pip's reach, and the sword press only skipped
+  // the scene; on the computer Tab and its wait let the scene end first. Each finish now waits
+  // for any scene to end before it starts and after it strikes, as a player watches it.)
+  const sceneOver = () => page.waitForFunction(() => !window.__game._finisherScene, null, { timeout: 8000 }).catch(() => {});
   const finish = async (id) => {
+    await sceneOver();
     await ev((id) => {
       const g = window.__game;
       const v = id === 'lyra' ? g.companion : g.entities.get(id);
@@ -262,6 +271,7 @@ async function play(S) {
     }, id);
     await holdSword(1900);
     await wait(300);
+    await sceneOver();
   };
   const boot = async () => {
     await page.goto(base, { waitUntil: 'load' });
