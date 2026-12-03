@@ -260,6 +260,16 @@ async function run(S) {
     e.terror = null;
     window.__clean();
   });
+  // The news of Wys reaches Lyra now, not at some later moment of the check. By meeting or the
+  // bell it lands at no fixed time (1-8 game seconds here), and landing in item 5 or 7 it broke
+  // them: she cut you off then, the village's "Lyra has gone" news took 7.8 off Hobb's bow, and
+  // her farewell ended mid-scene with the letter on the table.
+  await ev(() => {
+    const g = window.__game;
+    for (const rec of Object.values(g.murder.dead)) if (!['knows', 'believes'].includes(g.murder.lyra[rec.id]?.belief)) rec.lyraHearsAt = g.murder.now();
+  });
+  await page.waitForFunction(() => Object.values(window.__game.murder.dead).every((rec) => ['knows', 'believes'].includes(window.__game.murder.lyra[rec.id]?.belief)), null, { timeout: 15000 }).catch(() => {});
+  await wait(600);
 
   // ---------- 4. say aloud ----------
   await ev(() => {
@@ -324,6 +334,9 @@ async function run(S) {
     hobb.y = sq.y - 70;
     hobb.think = () => {};
     hobb.moveIntent = { x: 0, y: 0 };
+    // The morning's news (Wys, item 3) has reached him already: the bow is weighed alone. (By
+    // meeting, the news reaches him at no fixed moment; landing on the bow it took 6-8 off it.)
+    for (const r of g.village?.rumors?.list || []) if (!r.heardBy.includes('hobb')) r.heardBy.push('hobb');
     hobb.opinionOfPlayer = 50;
   });
   await standBy('hobb');
@@ -407,7 +420,18 @@ async function run(S) {
     const a = L.mind.autonomy;
     a.companionship = 'together';
     delete g.flags.lyra_gone;
-    // (and the killing she heard of earlier is days behind her)
+    // (and the killing she heard of earlier is days behind her). Heard, too: the news of Wys
+    // (item 3) reaches her by the bell or by meeting at no fixed moment, and landing in her
+    // farewell it cut her off mid-scene ('gone': she walked off, the letter went to the table).
+    for (const rec of Object.values(g.murder?.dead || {})) {
+      rec.lyraTold = true;
+      rec.lyraHearsAt = null;
+      rec.lyraNewsAt = null;
+      const s = (g.murder.lyra[rec.id] ||= { belief: null, asked: null, answered: null });
+      if (s.belief !== 'knows') s.belief = 'believes';
+      s.grieved = true;
+    }
+    for (const r of g.village?.rumors?.list || []) if (!r.heardBy.includes('lyra')) r.heardBy.push('lyra');
     a.ledger = a.ledger.filter((e) => e.deed !== 'murdered_villager' && e.deed !== 'downed_lyra');
     a.parting.st = null;
     a._direct('together', 'gone');

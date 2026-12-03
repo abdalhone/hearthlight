@@ -349,6 +349,16 @@ async function run(S) {
     g.camera.snap?.();
   });
   await wait(600);
+  // The news of Tobias reaches Lyra now, not at some later moment: by meeting it lands at no fixed
+  // time, and landing in the next step it broke it (she cut you off there, bound you and ran
+  // calling for help while the step swung at her: "struck ... down" with her health still full).
+  await ev(() => {
+    const g = window.__game;
+    for (const rec of Object.values(g.murder.dead)) if (!['knows', 'believes'].includes(g.murder.lyra[rec.id]?.belief)) rec.lyraHearsAt = g.murder.now();
+  });
+  await page.waitForFunction(() => Object.values(window.__game.murder.dead).every((rec) => ['knows', 'believes'].includes(window.__game.murder.lyra[rec.id]?.belief)), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForFunction(() => !(window.__game.player.rootTime > 0), null, { timeout: 15000 }).catch(() => {});
+  await wait(400);
 
   // ---------- Lyra at full health, one real swing with 999 Might ----------
   await ev(() => {
