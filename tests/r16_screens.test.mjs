@@ -393,7 +393,9 @@ test('#14: no right-click mark on the skill bar, and no text says right click ca
   assert.ok(!('Choose a weave' in keys), 'nothing to choose on mouse and keys');
   assert.match(controlsFor('pad').find(([w]) => w === 'Choose a weave')[1], /LT \/ RB/);
   assert.ok(!/right mouse|small mouse/i.test(src('src/ui/coach.js')));
-  assert.ok(!/right button casts|small mouse/i.test(src('DESIGN.md').split('### 22.5')[0].split('### 22.4')[1]), 'DESIGN §22.4');
+  const d224 = src('DESIGN.md').split('### 22.5')[0].split('### 22.4')[1];
+  assert.ok(!/right (button|click) casts the|marked with a small mouse/i.test(d224), 'DESIGN §22.4 no longer says the right button casts a weave');
+  assert.match(d224, /right button casts nothing/i);
   assert.match(keys['Cast a weave'], /1 – 6/);
   assert.match(keys['Cast a weave'], /click on its slot/);
 });
