@@ -163,6 +163,29 @@ test('merge: a real save from Antigravity\'s build (pact with Harvest) loads: Ha
   assert.deepEqual(m2.serialize(), g.magic.serialize());
 });
 
+test('final merge: the Antigravity save brought over from localhost:5173 (verifier A) continues with Spark on slot 1 (verifier B), and the key stays behind', async () => {
+  const { acceptMove, OLD_ORIGIN, MOVE_TYPE } = await import('../src/core/old_address.js');
+  const { SAVE_KEY, SETTINGS_KEY } = await import('../src/core/constants.js');
+  const { save, settings } = oldSave('09f75ad');
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const keyName = 'hearthlight.apikey.v1';
+  const keys = { [SAVE_KEY]: JSON.stringify(save), [SETTINGS_KEY]: JSON.stringify(settings || {}), [keyName]: 'stand-in-not-a-key' };
+  const r = acceptMove({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys } }, storage);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(store.has(keyName), false, 'the API key never moves');
+  const moved = JSON.parse(store.get(SAVE_KEY));
+  assert.equal(moved.magic.slots[0].shape, 'harvest', 'the save came over as it was');
+  const { g, V } = gateWithMagic();
+  g.magic.deserialize(moved.magic);
+  V.deserialize(moved.plugins.villain);
+  assert.equal(g.magic.slots[0]?.shape, 'bolt', 'slot 1 holds Spark, not an empty bar');
+  assert.ok(!namesHarvest(g.magic), 'nothing names Harvest');
+  assert.equal(V.state.pact, 'before');
+  // A second offer never writes over the game it brought.
+  assert.equal(acceptMove({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys } }, storage).why, 'has_save');
+});
+
 test('merge: a Version 12 pact save loads with its pact, its gifts and its slot as they were', () => {
   const { save } = oldSave('c484794_pact');
   const { g, V } = gateWithMagic();
