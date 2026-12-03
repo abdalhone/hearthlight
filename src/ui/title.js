@@ -156,7 +156,7 @@ export class TitleScreen {
     const onMsg = (e) => {
       if (e.origin !== OLD_ORIGIN) return;
       const r = acceptMove(e, localStorage);
-      if (r.ok) done('Your game is here now. Continue where you left it.', 'good');
+      if (r.ok) done(e.data?.hadKey ? 'Your game is here now. Your API key stayed at the old address: enter it again in Settings → Minds.' : 'Your game is here now. Continue where you left it.', 'good');
       else if (r.why === 'no_save') done('No Hearthlight game is kept at localhost:5173.', 'warn');
       else if (r.why === 'has_save') done('A game is already saved here; nothing was moved.', 'warn');
       else done('That did not look like a Hearthlight game; nothing was moved.', 'warn');

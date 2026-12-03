@@ -46,7 +46,9 @@
       say.textContent = 'Open this from the game: on its title, "Bring your game from localhost:5173".';
       return;
     }
-    window.opener.postMessage({ type: 'hearthlight-move', keys: keys }, TO);
+    var hadKey = false;
+    try { hadKey = !!localStorage.getItem('hearthlight.apikey.v1'); } catch (e) { hadKey = false; }
+    window.opener.postMessage({ type: 'hearthlight-move', keys: keys, hadKey: hadKey }, TO);
     say.textContent = 'Sent to the game. This window closes by itself.';
     setTimeout(function () { window.close(); }, 1500);
   })();

@@ -5045,7 +5045,8 @@ in `tests/r16_verify_a.test.mjs` that failed before the fix:
   runs, its server answers on 5173 with one page only (`move-save.html`, `serve.startMoveServer`),
   which posts that address's `hearthlight.` keys, never the API key, to the game's window and
   nowhere else; the game takes them only from that address, only with a save among them, never
-  over a save of its own (`src/core/old_address.js`). The save then loads as any older save.
+  over a save of its own (`src/core/old_address.js`); when a key was kept there, the game says
+  it stayed behind and where to enter it again. The save then loads as any older save.
   play.bat says so in two lines. The old address is held only for this: a minute after the page
   is served, or after ten minutes, the port goes back (`npm run dev` may want it).
 
