@@ -276,3 +276,141 @@ test('merge: a boss already marked by a teller: the warning takes the mark\'s pl
     restore();
   }
 });
+
+// ------------------------------------------------------------------ Lyra's boss memory x being down, the call for help, any companion
+
+import { holdLyra, px } from './murder_world.mjs';
+import { wolf } from './survival_world.mjs';
+
+const lyraMems = (L) => (L.mind.memory.all?.() || []).map((m) => m.text);
+
+test('merge: down in a boss fight at Lyra\'s side: the fight is lost, she keeps no win, and H\'s call for help brings her', () => {
+  const { g, b, P, L } = varekFight();
+  const said = [];
+  const say0 = L.mind.say;
+  L.mind.say = (t, o) => (said.push(t), say0?.call(L.mind, t, o));
+  const n0 = lyraMems(L).length;
+  // A blow from the boss itself puts the stranger down.
+  P.hp = 1;
+  g.combat.damage(b, P, 999, { exact: true, crit: false });
+  step(g, 0.5);
+  assert.ok(g.survival.fallOf(P), 'down');
+  assert.equal(g.bosses.active, null, 'the fight is lost');
+  assert.equal(b.hp, b.maxHp, 'the boss goes home whole');
+  g.bosses.runTimers(5);
+  assert.ok(!lyraMems(L).slice(n0).some((t) => /beat|Varek/i.test(t)), `no memory of a win: ${lyraMems(L).slice(n0).join(' | ')}`);
+  assert.ok(!said.some((t) => /Varek/.test(t) && /down|beat|done/i.test(t)), `no win line: ${said.join(' | ')}`);
+  // H (the death view's Call for help) reaches her.
+  const rec = g.survival.fallOf(P);
+  rec.t += 60; // past the call's cooldown
+  g.survival.callForHelp(P);
+  assert.ok([...rec.responders].some((r) => (r?.id || r) === 'lyra'), `she comes: ${[...rec.responders].map((r) => r?.id || r).join(',')}`);
+});
+
+test('merge: Bram walks with you into a boss fight, Lyra back in the village: two stray hits forgiven, the boss falls, and Lyra keeps nothing and says nothing', () => {
+  const g = makeGame({ hour: 12 });
+  g.bosses = new BossManager(g);
+  g.bosses.onWorldBuilt();
+  const b = g.bosses.get('varek');
+  const a = g.bosses.arenas.varek;
+  const P = g.player;
+  const L = g.companion;
+  holdLyra(g, px(80), px(60));
+  L.behavior.setDirective?.({ type: 'stay', x: px(80), y: px(60) });
+  const bram = g.entities.get('bram');
+  bram.opinionOfPlayer = 70;
+  put(P, a.x - 20, a.y);
+  put(bram, P.x + 16, P.y);
+  g.party.invite(bram);
+  assert.equal(g.party.holderId, 'bram');
+  P.maxHp = P.hp = 5000;
+  g.bosses.begin('varek');
+  assert.equal(g.bosses.active.lyraSelf, 'absent', 'Lyra is not in this fight');
+  for (let i = 0; i < 2; i++) {
+    bram.hp = bram.maxHp;
+    put(bram, P.x + 16, P.y);
+    g.combat.damage(P, bram, 3, { exact: true, crit: false, kind: 'melee' });
+    step(g, 1);
+  }
+  assert.equal(g.party.holderId, 'bram', 'his two strays are forgiven (talk, §16.2a)');
+  const said = [];
+  L.mind.say = (t) => said.push(t);
+  const n0 = lyraMems(L).length;
+  b.hp = 0;
+  g.bosses.onDefeatBegin(b);
+  g.bosses.runTimers(5);
+  assert.deepEqual(lyraMems(L).slice(n0).filter((t) => /Varek/.test(t)), [], 'Lyra was not there');
+  assert.deepEqual(said, [], 'and is not heard from the village');
+  // Down beside him later (a wolf's bite): H's call brings him.
+  const w = wolf(g, P.x + 12, P.y);
+  P.hp = 1;
+  P.invuln = 0; // (the last blow's grace is over)
+  g.combat.damage(w, P, 999);
+  w.removed = true;
+  step(g, 0.5);
+  const rec = g.survival.fallOf(P);
+  assert.ok(rec, 'down');
+  rec.t += 60;
+  g.survival.callForHelp(P);
+  step(g, 0.2);
+  assert.ok([...rec.responders].some((r) => (r?.id || r) === 'bram'), `Bram comes: ${[...rec.responders].map((r) => r?.id || r).join(',')}`);
+});
+
+import { installProgression } from '../src/progression/index.js';
+
+test('merge: the Last Stand in a boss fight: down loses the fight, she sees you rise; a fresh fight won burning is one "together", and the burn-out leaves it so', () => {
+  const { g, b, P, L } = varekFight();
+  installProgression(g);
+  g.prices.state.laststand = 'armed';
+  const said = [];
+  const say0 = L.mind.say;
+  L.mind.say = (t, o) => (said.push(t), say0?.call(L.mind, t, o));
+  const n0 = lyraMems(L).length;
+  P.hp = 1;
+  P.invuln = 0;
+  g.combat.damage(b, P, 999, { exact: true, crit: false });
+  step(g, 0.3);
+  assert.equal(g.bosses.active, null, 'down: the fight is lost');
+  assert.equal(g.survival.riseInstead(P, 'chosen'), true, 'rises burning');
+  assert.ok(!P.downed && P.hp > 0);
+  // Back into the clearing: a fresh fight, Lyra still at the stranger's side.
+  const a = g.bosses.arenas.varek;
+  put(P, a.x - 20, a.y);
+  put(L, a.x - 36, a.y);
+  g.bosses.begin('varek');
+  assert.ok(g.bosses.active, 'a fresh fight');
+  b.hp = 0;
+  g.bosses.onDefeatBegin(b);
+  g.bosses.runTimers(5);
+  const mems = lyraMems(L).slice(n0).filter((t) => /Varek/.test(t));
+  assert.deepEqual(mems, ['We beat Varek One-Eye together.'], 'one memory of the one win');
+  g.survival.burnOut(P);
+  g.bosses.runTimers(5);
+  assert.deepEqual(lyraMems(L).slice(n0).filter((t) => /Varek/.test(t)), mems, 'her memory of it stands after the burn-out');
+});
+
+// ------------------------------------------------------------------ the new bosses' rewards x BOSS_REWARDS and the shop
+
+import { BOSS_REWARDS, isComponent, missionComponents } from '../src/missions/components.js';
+import { BOSS_GEAR } from '../src/gear/gear_data.js';
+import { BOSS_PRICES } from '../src/progression/index.js';
+import { MERCHANTS, shopOf, priceFor } from '../src/world/trade.js';
+
+test('merge: the new bosses\' rewards: BOSS_REWARDS names their own price and gear, no shop sells either, and a merchant who buys the gear pays a real price', () => {
+  const g = makeBossWorld({ level: 12, hour: 12 });
+  for (const id of ['hollow_stag', 'storm_echo', 'iron_shepherd']) {
+    const R = BOSS_REWARDS[id];
+    assert.deepEqual(R.map((r) => r.kind).sort(), ['gear', 'price'], `${id}: a price and a piece of gear`);
+    assert.equal(R.find((r) => r.kind === 'price').id, BOSS_PRICES[id], `${id}: the price is BOSS_PRICES'`);
+    assert.ok(BOSS_GEAR[id].includes(R.find((r) => r.kind === 'gear').id), `${id}: the gear is BOSS_GEAR's`);
+    for (const r of R) assert.equal(isComponent(r.kind, r.id), false, 'no Weave glyph, so no mission must grant it');
+    for (const item of BOSS_GEAR[id]) {
+      for (const m of MERCHANTS) {
+        assert.ok(!shopOf(g, m).sells.some((s) => s.id === item), `${m} never sells ${item}`);
+        const p = priceFor(g, g.entities.get(m) || m, item, 'sell');
+        assert.ok(p === null || (Number.isInteger(p) && p > 0), `${m} pays a real price for ${item}: ${p}`);
+      }
+    }
+  }
+  assert.ok(!missionComponents().some((c) => ['rime', 'toll', 'ironbound'].includes(c.id)));
+});
