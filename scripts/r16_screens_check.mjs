@@ -248,12 +248,18 @@ async function notices(size, P) {
   check(`[${size.name}] notices: no inline styles on the rows (the stylesheet draws them)`, !rows.some((r) => r.styled));
   const paused = await page.evaluate(() => !!window.__game.paused);
   check(`[${size.name}] notices: a glance, like the chat: the world goes on`, !paused);
-  // Ten game minutes pass while it is open.
+  // Ten game minutes pass while it is open. (A game minute is 0.625 s of play, so the check's
+  // own real seconds add some: the panel must say what the game clock says, to the minute.)
   await page.evaluate((d) => (window.__game.clock.t += (d / 1440) * 10), DAY);
   await wait(size.throttle ? 1600 : 900);
   rows = await noticeRows(page);
-  // (A game minute is 0.625 s of play: the real seconds of the check add a minute or four.)
-  check(`[${size.name}] notices: open, its times keep up: "10 min ago" ten game minutes on`, /^1[0-4] min ago$/.test(rows[0]?.ago || ''), JSON.stringify(rows[0]));
+  const want = await page.evaluate(() => {
+    const g = window.__game;
+    const n = g.ui.toasts.history.find((x) => x.text === 'The guards saw that');
+    return Math.floor((g.clock.t - n.gt) / (900 / 1440));
+  });
+  const shown = Number((rows[0]?.ago || '').match(/^(\d+) min ago$/)?.[1]);
+  check(`[${size.name}] notices: open, its times keep up: ten game minutes on it says so (${want} min by the clock)`, want >= 10 && Math.abs(shown - want) <= 1, JSON.stringify({ row: rows[0], want }));
   await page.evaluate(() => window.__game.ui.toast('Mira waves to you', 'info'));
   await wait(size.throttle ? 1600 : 900);
   rows = await noticeRows(page);
@@ -657,9 +663,18 @@ async function lock(size) {
   await wait(size.throttle ? 700 : 400);
   const mid = await page.evaluate(() => ({ scene: !!window.__game._finisherScene, lock: window.__game.lock?.target?.species || null }));
   await shot(page, size, 'lock-in-scene');
+  // Sampled from here too, while the scene lasts (a page timer can starve under the throttle).
+  const polled = [];
+  for (let i = 0; i < 40; i++) {
+    const s = await page.evaluate(() => ({ scene: !!window.__game._finisherScene, lock: window.__game.lock?.target?.species || null }));
+    if (!s.scene) break;
+    polled.push(s.lock);
+    await wait(150);
+  }
   await page.waitForFunction(() => !window.__game._finisherScene, null, { timeout: 10000 }).catch(() => {});
   await wait(400);
   const after = await page.evaluate(() => ({ seen: window.__sceneLock, lock: window.__game.lock?.target === window.__rabbit, dead: window.__game.murder.isDead('tobias') }));
+  after.seen = [...after.seen, ...polled];
   await shot(page, size, 'lock-after-scene');
   check(`[${size.name}] lock: during the killing scene no lock-on mark or bar`, mid.scene && !mid.lock && after.seen.length > 0 && after.seen.every((x) => x === null), JSON.stringify({ mid, seen: after.seen }));
   check(`[${size.name}] lock: after the scene the rabbit's lock comes back`, after.dead && after.lock, JSON.stringify(after));
