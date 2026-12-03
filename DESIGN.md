@@ -4632,7 +4632,54 @@ from it. Numbers in brackets are the scan's. Each builder writes its own subsect
 
 ### 41.0 Merge
 
-(The merger writes here.)
+How the three joined (branch `r16/merge`, cut from the base `ee8eda4`). Bosses, then talk, then
+screens and tools were merged with merge commits. Bosses and talk went in clean; screens met only
+documents (§40.15's msg9 bullet now names who fixed #10 and #24; IMPACT keeps both new save rows).
+Every builder's tests and check script are kept. Then the seams, each proved by a test in
+`tests/r16_merge.test.mjs` or by `scripts/r16_story.mjs` in the browser:
+
+- **The bundle.** Talk's new `village.overheard(id)` was hidden by the older
+  `overheard(e, said, local, reply)` of the same class (esbuild warned). It is `overheardBy(id)`;
+  the test fails the build on any bundling warning.
+- **Lyra's boss memory (bosses, #13) against the forgiveness rule (talk, §16.2a).** Two stray
+  blows are forgiven, more count, so Lyra can turn on you mid-fight. The memory still wrote "We beat
+  … together" and queued the win line. `BossManager.lyraTurned()` reads her fight-back target, her
+  companionship against her verdict at the start and `lyra_gone`: a Lyra who turned keeps no
+  "together" and has no cheer. Two forgiven strays keep "together".
+- **Harvest gone (base) against the pact (talk) and saves.** A save from Antigravity's build also
+  lists `harvest` among the villain's gifts, which round-tripped forever. `Villain.deserialize`
+  keeps only gifts the pact can give. Two real saves are fixtures, made in their own builds by
+  `scripts/r16_old_saves.mjs`: `tests/fixtures/save_09f75ad.json.gz` (pact before with Harvest on
+  slot 1, Lyra told of the Unkindling, the stag beaten, standing in its old meadow clearing) and
+  `save_c484794_pact.json.gz` (Version 12, pact after). Their settings carry a neutral placeholder
+  for the saved model: no model identifier enters the repository. Both load, play and round-trip,
+  in the tests and in the browser (`r16_story` oldsave_ag, oldsave_v12); plain consent and his
+  chip seal Version 12's gifts and nothing names Harvest.
+- **The new errands (bosses) against beaten bosses in saves.** An errand for a boss already beaten
+  (the stag, in an Antigravity save) waited forever for a fight that cannot come; it is done at once
+  (`missions/system.js`), and waits as before when the boss stands.
+- **The warning before an arena (bosses, #4) against the toast queue and Notices (screens).**
+  Walking up a track unannounced, the warning comes at nine tiles past the clearing's edge and the
+  sight of the clearing marks the map at six. Both used the boss's one running-notice key, so the
+  mark overwrote the warning's words half a second after they showed, on every screen, and Notices
+  lost the warning too. While a warning is up under the key, `boss_trails.note` raises the mark as a
+  notice of its own (it waits its turn on a phone); `Toasts.noteHistory` makes a keyed update that
+  changes its tone a new entry ("+5 Wood" still grows in place). The bosses builder's reordering of
+  `toasts.items` (the warning first in line on a phone) works with screens' `toast.js` as it is and
+  is kept; an `urgent` option there could replace it later. In the browser the bell opens Notices
+  with both, and the boss bar covers neither the bell nor the Menu on the three screens.
+- **Seams proved and found whole** (tests and browser, no code change): down in a boss fight at
+  Lyra's side loses the fight, she keeps no win and says none, and H's call brings her; Bram at your
+  side with Lyra in the village forgives two strays, the boss falls, Lyra keeps nothing and is not
+  heard, and the call brings Bram (screens' H while down, the death view's button on phones); the
+  Last Stand loses the fight when you go down, and a fresh fight won burning is one "together" that
+  stands after the burn-out; the offline mark lives in the chat, no offline notice piles into the
+  toasts or Notices, and the bell opens Notices after the chat; BOSS_REWARDS names each new boss's
+  own price and gear, no merchant sells either, and one who buys the gear pays a whole price.
+- **`scripts/r16_story.mjs`** walks the author's four decisions, all 45 items and these seams in a
+  real browser on the computer, the phone held sideways (4x CPU) and upright: it runs the four
+  builders' checks one after another, plays its own probes, runs the seam and talk tests, and prints
+  one table (item | pass/fail | evidence).
 
 ### 41.1 Base
 
