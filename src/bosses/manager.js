@@ -534,7 +534,8 @@ export class BossManager {
     const there = fought || lyraNear || (!!A && (A.lyraSelf === 'declined' || A.lyraSaw));
     if (there && !lyraDead(g)) {
       try {
-        L?.mind?.remember?.(fought ? `We beat ${b.info.name} together.` : `The stranger beat ${b.info.name}. I watched.`, {
+        const nm = String(b.info.name || '').replace(/^The /, 'the ');
+        L?.mind?.remember?.(fought ? `We beat ${nm} together.` : `The stranger beat ${nm}. I watched.`, {
           importance: 7,
           about: ['player'],
           tags: ['boss', id],
