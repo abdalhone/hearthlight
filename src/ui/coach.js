@@ -236,7 +236,7 @@ export class Coach {
         {
           target: () => (touch ? document.querySelector('.tcluster .wslots') : document.querySelector('.hotbar .hb-row')),
           box: touch ? () => this.clusterBox() : null,
-          text: touch ? 'Each round button is one weave, with its name on it. No switching: tap the one you want.' : 'Keys 1–4 (or a click on a slot) cast your weaves; the one with the small mouse is what the right mouse button casts.',
+          text: touch ? 'Each round button is one weave, with its name on it. No switching: tap the one you want.' : 'Each slot is one weave: its number key, or a click on the slot, casts it toward the mouse. Hold to charge it.',
         },
         {
           target: () => (touch ? document.querySelector('.tcluster .wbtn.empty:not([hidden])') || document.querySelector('.hud-menu') : document.querySelector('.hotbar .hslot.empty:not([hidden])') || document.querySelector('.hud-menu')),

@@ -13,9 +13,16 @@
 import { h, icon, setText } from './dom.js';
 import { placeStack } from './village_view.js';
 import { holderOf } from '../core/party.js';
+import { NOTICE_ICON, NOTICE_KEEP, stampNotice } from './notices.js';
 
-const ICON_FOR = { info: 'scroll', good: 'star', warn: 'heart', quest: 'scroll', lyra: 'mind', item: 'bag' };
+const ICON_FOR = NOTICE_ICON;
+// How long a notice stays: longer than Version 12's when it is alone on screen (the author
+// asked for notices that do not vanish so fast)...
 const LIFE = { info: 5.5, good: 5.5, warn: 7, quest: 8, lyra: 6, item: 4 };
+// ...but on a phone, which shows one at a time, a notice with others waiting behind it keeps
+// Version 12's time, so a burst of five is through in about Version 12's 11-13 s, not 17-19
+// (round 16, scan #23). Every notice is kept in Notices besides.
+const LIFE_WAITING = { info: 3.6, good: 3.6, warn: 5, quest: 6, lyra: 4.5, item: 2.6 };
 const MAX_VISIBLE = 4;
 const MAX_VISIBLE_SMALL = 1; // phones: one at a time, the others wait their turn
 const PLACE_EVERY = 0.1;
@@ -77,8 +84,11 @@ export class Toasts {
       document.addEventListener('pointercancel', up, true);
     }
     this.items = [];
-    /** @type {{ text: string, kind: string, title: string|null, t: number }[]} */
+    // Every notice, for the Notices panel (notices.js): { text, kind, title, gt } with gt the
+    // game clock it was raised at; the newest NOTICE_KEEP, saved with the game.
+    /** @type {{ text: string, kind: string, title: string|null, gt: number|null }[]} */
     this.history = [];
+    this.historyVersion = 0;
     this.placeT = 0;
     this.placed = false; // inline position in use (else the stylesheet places the stack)
     this.lastY = null;
@@ -129,6 +139,7 @@ export class Toasts {
         }
         same.text = msg;
         same.age = 0;
+        this.noteHistory(same, msg, kind, title);
         same.el.classList.remove('bump');
         void same.el.offsetWidth; // restart the bump animation
         same.el.classList.add('bump');
@@ -149,9 +160,8 @@ export class Toasts {
     const t = { el, textEl, titleEl, text: msg, kind, key, age: 0, life: LIFE[kind] ?? 3.6, leaving: false, inPanel: this.answersPanel() || (kind === 'lyra' && this.ui.top?.()?.id === 'mind') };
     this.items.push(t);
     this.el.appendChild(el);
-    // Keep a log of every notice for the notification history panel.
-    this.history.push({ text: msg, kind, title: title || null, t: Date.now() });
-    if (this.history.length > 200) this.history.splice(0, this.history.length - 200);
+    // Kept in Notices (stamped with the game's clock).
+    this.noteHistory(t, msg, kind, title);
     this.placeT = 0; // place the grown stack on the next step
     // Too many waiting: the oldest go (a phone keeps a short queue, not a flood).
     const cap = this.maxVisible() === MAX_VISIBLE_SMALL ? 4 : MAX_VISIBLE;
@@ -161,6 +171,31 @@ export class Toasts {
     }
     this.queue();
     return t;
+  }
+
+  // Log a notice in Notices; a keyed notice updated in place updates its one entry.
+  noteHistory(t, msg, kind, title) {
+    const entry = stampNotice(this.ui?.game, { text: msg, kind, title });
+    if (t?.hist && this.history.includes(t.hist)) Object.assign(t.hist, entry);
+    else {
+      this.history.push(entry);
+      if (t) t.hist = entry;
+      if (this.history.length > NOTICE_KEEP) this.history.splice(0, this.history.length - NOTICE_KEEP);
+    }
+    this.historyVersion++;
+  }
+
+  // A saved log back (or an empty one for a new game).
+  setHistory(list) {
+    this.history = Array.isArray(list) ? list.slice(-NOTICE_KEEP) : [];
+    this.historyVersion++;
+  }
+
+  // How long notice t stays now: on a phone, Version 12's time while others wait behind it.
+  lifeOf(t) {
+    if (this.maxVisible() !== MAX_VISIBLE_SMALL) return t.life;
+    const waiting = this.items.some((x) => x !== t && !x.leaving && x.queued);
+    return waiting ? Math.min(t.life, LIFE_WAITING[t.kind] ?? 3.6) : t.life;
   }
 
   _leave(t) {
@@ -227,7 +262,7 @@ export class Toasts {
       // A notice waiting its turn (no room for it yet) does not age.
       if (t.leaving || t.deferred || t.queued) continue;
       t.age += dt;
-      if (t.age >= t.life) this._leave(t);
+      if (t.age >= this.lifeOf(t)) this._leave(t);
     }
   }
 

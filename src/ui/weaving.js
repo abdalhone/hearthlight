@@ -1,6 +1,7 @@
 // The weave controller (DESIGN.md §22.4): every way of casting — a touch drag from a
-// weave button, a tap, the number keys toward the mouse, the right mouse button, a
+// weave button, a tap, the number keys toward the mouse, a click on a hotbar slot, a
 // gamepad trigger — ends here, and here alone talks to the runtime (game.magic, §22.2).
+// (The right mouse button casts nothing since §40.15; round 16 took its mark away.)
 // A click on a desktop hotbar slot is that slot's number key: it casts at once (a hold
 // charges), aimed by the key's rules, and selects nothing (the author: "I click the
 // button and the skill gets unselected after I hit it").
@@ -507,10 +508,15 @@ export class Weaving {
     // (A hit-stop freezes the world, not the hands: presses made in it still count.)
     const n = this.slotCount();
     if (input) {
-      const steps = input.takeWheel?.() || 0;
-      if (steps) this.cycle(steps);
-      if (input.pressed('slot_prev')) this.cycle(-1);
-      if (input.pressed('slot_next')) this.cycle(1);
+      // The chosen weave is the gamepad's alone (RT casts it; LT / RB move it). On mouse and
+      // keys a number key or a click on its slot casts each weave, so nothing there casts a
+      // choice: the wheel, Q and R choose nothing (round 16, scan #14; a mark no button
+      // casts only misled). The wheel still moves a lock-on (input.js).
+      input.takeWheel?.();
+      if (input.lastDevice === 'gamepad') {
+        if (input.pressed('slot_prev')) this.cycle(-1);
+        if (input.pressed('slot_next')) this.cycle(1);
+      }
       // Number keys: cast that slot toward the mouse (and select it).
       for (let i = 0; i < Math.min(n, WEAVE_SLOTS); i++) {
         const a = `weave${i + 1}`;
@@ -801,8 +807,8 @@ export class Weaving {
       }
       return this.autoAim(out, o, range, spot, pv);
     }
-    // Mouse (number keys, hotbar clicks and the right button aim at it while it is over
-    // the game; a click still on its slot aims like a key with the mouse away: the
+    // Mouse (number keys and hotbar clicks aim at it while it is over the game; a click
+    // still on its slot aims like a key with the mouse away: the
     // nearest foe in range, else straight ahead).
     const w = input?.mouseAiming?.(30) ? input.mouseWorld() : null;
     if (w) {

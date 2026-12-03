@@ -420,6 +420,8 @@ export function playFinisher(game, P, v, rec) {
         this.end(skip ? 'skipped' : over ? 'guard' : 'done');
         return;
       }
+      // No lock-on mark over the scene (round 16, scan #43): a lock taken meanwhile lets go.
+      if (game.lock?.target) safe(() => game.lock.clear());
       // You stand where you are while it plays (no step, no drift).
       if (P && !P.removed) {
         if (P.moveIntent) {
@@ -472,6 +474,10 @@ export function playFinisher(game, P, v, rec) {
         }
       }
       safe(() => game.finisherView?.close?.(this));
+      // The lock you held before comes back, if whoever it held can still be held (never the
+      // one just killed: the lock refuses the dead).
+      if (this.lockWas && !game.lock?.target) safe(() => game.lock?.set?.(this.lockWas));
+      this.lockWas = null;
       game.bus?.emit?.('finisher_scene_end', { id: f.id, victim: v?.id, why });
     },
     skip() {
@@ -504,6 +510,10 @@ export function playFinisher(game, P, v, rec) {
     },
   };
   if (game._finisherScene) game._finisherScene.end('replaced');
+  // The killing scene hides the lock-on (its corners and the name and bar over a head, round
+  // 16, scan #43): put aside now, given back when the scene ends.
+  scene.lockWas = safe(() => game.lock?.target, null) || null;
+  if (scene.lockWas) safe(() => game.lock.clear());
   game._finisherScene = scene;
   if (P) P._finisherPose = { id: f.id, ...poseAt(f, 0, T), until: (game.time ?? 0) + 0.2 };
   if (!brief) game.timeScale = 0.35;

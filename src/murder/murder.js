@@ -122,12 +122,18 @@ export class Murder {
       bus.on('npc_topic', (p) => safe(() => Grief.onTopic(this, p)));
       bus.on('delivered', (p) => safe(() => this.onDelivered(p)));
       bus.on('crime_cleared', (p) => safe(() => this.onCrimeCleared(p)));
+      // A body set down lies where it was set down, and is saved there. Also when it was found
+      // in your arms (a villager saw the carry, or the watch's alarm went up meanwhile):
+      // found() has already marked it 'found' and then drops it, and that drop is where it
+      // lies after a reload, not where it was killed (round 16, scan #10).
       bus.on('set_down', (p) =>
         safe(() => {
           const v = p?.entity;
           const rec = v && this.dead[v.id];
-          if (!rec || rec.state !== 'carried') return;
-          rec.state = 'lying';
+          if (!rec) return;
+          const mine = this.carrying?.id === v.id;
+          if (rec.state !== 'carried' && !mine) return;
+          if (rec.state === 'carried') rec.state = 'lying';
           rec.x = Math.round(v.x);
           rec.y = Math.round(v.y);
           this.carrying = null;

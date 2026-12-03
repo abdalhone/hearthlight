@@ -79,7 +79,6 @@ export const MENU_ICONS = Object.freeze({
   howTo: 'hand',
   spellbook: 'spellbook',
   missions: 'scroll',
-  notices: 'scroll',
   lyra: 'mind',
   people: 'mind',
   character: 'shield',
@@ -105,7 +104,9 @@ export const CONTROLS = [
   { id: 'sword', what: 'Sword', keys: 'Left click (toward the mouse), J or Space', pad: 'A', touch: 'The sword button; drag it to aim the swing' },
   { id: 'dodge', what: 'Dodge roll', keys: 'K or Shift', pad: 'B', touch: 'The swirl button beside the sword' },
   { id: 'weave', what: 'Cast a weave', keys: '1 – 6 toward the mouse, or a click on its slot (at the nearest foe; hold and drag out to aim): tap to cast, hold to charge it stronger and let go (a beam pours while held). You stand still to weave: WASD only turns you; roll to break off', pad: 'RT, aimed with the right stick: tap, or hold to charge; you stand while you weave, roll to break off', touch: 'Tap a weave button to cast at the nearest foe; hold it to charge it stronger; drag from it to aim, let go to cast, drag back onto it to cancel. You stand still to weave: the stick only turns you; roll to break off' },
-  { id: 'choose', what: 'Choose a weave', keys: 'Right click casts the weave with the small mouse on its slot; the mouse wheel or Q / R moves it (a number key moves it too)', pad: 'LT / RB', touch: 'No choosing: every round button is one weave (its name on it, its mana on its corner)' },
+  // (Round 16: on mouse and keys nothing chooses a weave — each has its own number key and
+  // slot; the gamepad's one trigger casts the weave LT / RB chose.)
+  { id: 'choose', what: 'Choose a weave', keys: null, pad: 'LT / RB choose the weave RT casts', touch: 'No choosing: every round button is one weave (its name on it, its mana on its corner)' },
   { id: 'lock', what: 'Lock on', keys: 'Middle click on someone (an empty spot lets go), or G for the nearest in front; the wheel then moves the lock', pad: 'R3 (press the right stick)', touch: 'Hold the sword button still; swipe across it to move the lock' },
   { id: 'spellbook', what: 'Spellbook', keys: 'B', pad: 'Start, then Spellbook', touch: 'Menu → Spellbook, or the + New weave button' },
   { id: 'interact', what: 'Use, open, trade (E)', keys: 'E', pad: 'X', touch: 'The round button above the sword: it says what it does (Talk to Bram, Open…)' },
@@ -115,6 +116,7 @@ export const CONTROLS = [
   { id: 'mind', what: 'People', keys: 'Tab or M, or a click on your companion’s portrait', pad: 'Back', touch: 'Tap your companion’s portrait, or Menu → People' },
   { id: 'inventory', what: 'Bag', keys: 'I', pad: 'LB', touch: 'Menu → Bag' },
   { id: 'help', what: 'Call for help when you fall', keys: 'E or H', pad: 'X', touch: 'The Call for help button' },
+  { id: 'notices', what: 'Notices (everything the game told you)', keys: 'H, or the bell top right (not while you are down: H calls for help then)', pad: null, touch: 'The bell, top right' },
   { id: 'menu', what: 'Menu (pause)', keys: 'Esc', pad: 'Start', touch: 'The Menu button, top right' },
   { id: 'close', what: 'Close a panel', keys: 'Esc, the ✕, or a click beside it', pad: 'B', touch: 'The ✕, a tap beside it, or your phone’s back gesture' },
 ];
@@ -133,7 +135,7 @@ export const HOW_TO_PLAY = [
     id: 'weaving',
     title: 'Weaving',
     text:
-      'You can do something no one in Hearthvale can: shape raw Drift with your hands. The village calls it weaving. A weave is a shape (how it leaves your hands), up to two essences (what it is made of: fire, frost, storm…) and up to two twists (how it behaves: split, bounce, homing…). You start with a small bolt of raw weave; every new shape, essence and twist is found through people who need a hand and the great foes around the valley. Make and name weaves in the Spellbook (Menu → Spellbook): 1 pick a shape, 2 add essences, 3 add twists; every change is saved onto your weave buttons at once. A cast costs mana, the blue bar, which fills again by itself. Hold a weave instead of tapping it and it gathers: let go and it flies up to two and a half times as strong and a little bigger, for up to twice the mana (a beam pours instead, and the charge twist gathers twice as fast and hits harder still). You stand still to weave: while a weave gathers or pours the stick only turns you, and every cast plants your feet for a heartbeat as it leaves your hands; roll to break off. After a cast each weave needs a moment before it comes again, longer for the big ones: its button darkens, counts down the seconds and flashes when it is ready. To try every part before you have found it, Settings → Game → Try all magic; to spend your stat points again, Reset stat points beside it.',
+      'You can do something no one in Hearthvale can: shape raw Drift with your hands. The village calls it weaving. A weave is a shape (how it leaves your hands), up to two essences (what it is made of: fire, frost, storm…) and up to two twists (how it behaves: split, bounce, homing…). You start with a small bolt of raw weave; every new shape, essence and twist is found through people who need a hand and the great foes around the valley. Make and name weaves in the Spellbook (Menu → Spellbook): 1 pick a shape, 2 add essences, 3 add twists; every change is saved onto your weave buttons at once. A cast costs mana, the blue bar, which fills again by itself. Hold a weave instead of tapping it and it gathers: let go and it flies up to two and a half times as strong and a little bigger, for up to two and a half times the mana (three times with the Charge twist; a beam pours instead, and the charge twist gathers twice as fast and hits harder still). You stand still to weave: while a weave gathers or pours the stick only turns you, and every cast plants your feet for a heartbeat as it leaves your hands; roll to break off. After a cast each weave needs a moment before it comes again, longer for the big ones: its button darkens, counts down the seconds and flashes when it is ready. To try every part before you have found it, Settings → Game → Try all magic; to spend your stat points again, Reset stat points beside it.',
   },
   {
     id: 'lyra',

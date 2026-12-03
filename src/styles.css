@@ -6249,25 +6249,6 @@ input[type='range']::-moz-range-thumb {
   width: 33px;
   height: 33px;
 }
-/* r13: a click casts the slot and selects nothing; the weave the right mouse button
-   casts wears a small mouse in its top-right corner instead of a raised, lit slot. */
-.hslot > .hb-rmb {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 10px;
-  grid-area: auto;
-  border-radius: 3px 3px 4px 4px;
-  background: linear-gradient(90deg, transparent 0 50%, var(--ember) 50% 100%) top / 100% 45% no-repeat, rgba(16, 14, 40, 0.6);
-  box-shadow: 0 0 0 1px var(--parch-dim);
-  opacity: 0.85;
-  pointer-events: none;
-  z-index: 1;
-}
-.hslot > .hb-rmb[hidden] {
-  display: none;
-}
 .hslot:active {
   transform: translateY(1px);
 }
@@ -7943,6 +7924,21 @@ input[type='range']::-moz-range-thumb {
   top: -3px;
   right: -3px;
 }
+/* Notices (round 16, DESIGN §24): a bell with its word under it, on every screen; it steps
+   aside while you are down (H and the fall's own button call for help then). */
+.hud-notices {
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-notices .px-icon {
+  --isc: 3;
+}
+.hud-notices .hud-btn-label {
+  display: block;
+}
+.player-down .hud-notices {
+  display: none !important;
+}
 .quest-line {
   border: 0;
   font: inherit;
@@ -9367,4 +9363,67 @@ body {
 .panel-map .map-zoom {
   font-size: 22px;
   line-height: 1;
+}
+
+/* ---------- Notices (round 16, DESIGN §41.4): newest first, game-time stamps ---------- */
+
+.notices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notices-list[hidden],
+.notices-empty[hidden] {
+  display: none;
+}
+.notice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(10, 9, 25, 0.5);
+  border: 1px solid var(--line-dim);
+}
+.notice-row .notice-icon {
+  flex: none;
+  margin-top: 2px;
+}
+.notice-body {
+  flex: 1;
+  min-width: 0;
+}
+.notice-title {
+  display: block;
+  font-size: 13px;
+  color: var(--ember-hot);
+}
+.notice-text {
+  display: block;
+  font-size: 14px;
+  color: var(--parch);
+  overflow-wrap: anywhere;
+}
+.notice-when {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--parch-faint);
+  white-space: nowrap;
+}
+.notice-ago {
+  color: var(--parch-dim);
+}
+.notice-warn {
+  border-color: rgba(255, 107, 94, 0.35);
+}
+.notice-quest {
+  border-color: rgba(255, 176, 71, 0.35);
 }
