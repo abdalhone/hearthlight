@@ -8,7 +8,7 @@
 
 import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
-import { saveApiKey, loadApiKey, DEFAULT_SETTINGS } from '../core/settings.js';
+import { saveApiKey, loadApiKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
 
 export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
@@ -186,7 +186,9 @@ const PROBLEMS = {
   auth: 'your API key was not accepted',
   rate_limited: 'too many requests just now; she answers on her own for a while',
   connection: 'Claude could not be reached from here',
-  invalid_request: 'the request was turned down; check the model name',
+  invalid_request: 'Claude did not accept how the game asked; she answered on her own',
+  model_denied: 'your key may not use that model; pick another, or leave it on Automatic',
+  timeout: 'Claude took longer than 25 seconds; she answered on her own',
   session_expired: 'your claude.ai session expired; sign in again',
   refused: 'Claude declined one message',
   invalid_json: 'one reply came back garbled',
@@ -733,16 +735,21 @@ export class SettingsPanel {
       e.stopPropagation();
       if (e.key === 'Enter') saveKey.click();
     });
-    const modelField = h('input', { type: 'text', class: 'field mono', value: s.apiModel || '', spellcheck: 'false', autocomplete: 'off' });
+    // Automatic unless the player typed a model (round 16, scan #6): the newest model the key
+    // may use, of the game's own family. Emptying the field goes back to Automatic.
+    const typed = String(s.apiModel || '').trim();
+    const modelField = h('input', { type: 'text', class: 'field mono', value: typed && typed.toLowerCase() !== AUTO_MODEL ? typed : '', placeholder: 'Automatic', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Claude model (empty: automatic)' });
     modelField.addEventListener('keydown', (e) => e.stopPropagation());
-    modelField.addEventListener('change', () => this.set('apiModel', modelField.value.trim() || DEFAULT_SETTINGS.apiModel));
+    modelField.addEventListener('change', () => this.set('apiModel', modelField.value.trim() || AUTO_MODEL));
     const model = this.row('apiModel', 'text', 'Model', modelField);
-    setText(model.querySelector('.set-note'), 'The Claude model your key uses.');
+    setText(model.querySelector('.set-note'), 'Empty: Automatic, the newest Claude model your key may use. Or type the one you want.');
+    // Kept per address (scan #37): another site on this same address could read it.
+    const where = safe(() => window.location.host || window.location.origin, '') || 'this address';
     return h(
       'details',
       { class: 'api-key', open: s.brain === 'apikey' },
       h('summary', { text: 'Use your own key' }),
-      h('p', { class: 'warning', text: 'Kept only in this browser, never in a save, and sent only to Anthropic when she thinks. Do not save a key on a shared computer. Keys do not work inside claude.ai.' }),
+      h('p', { class: 'warning', text: `Kept only in this browser, for this address only (${where}): any other page served from this same address could read it. Never in a save, and sent only to Anthropic when she thinks. Do not save a key on a shared computer. Keys do not work inside claude.ai.` }),
       h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
       keyStatus,
       model,

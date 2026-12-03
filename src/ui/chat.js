@@ -60,7 +60,51 @@ export class Chat {
     this.seenAt = new Map(); // villager id -> {nx, ny, px, py} when last in earshot
     this.local = {}; // villager threads when the village is not in this build
     this.unsaid = new Map(); // villager id -> [{ show, timer }]: lines of an answer still to come
+    this.offlineRun = new Map(); // thread id -> the offline reason of its last reply (null: an AI answered)
     this._scanT = 0;
+  }
+
+  // ---------- the offline mark (round 16, scan #7) ----------
+
+  // Why no AI answers now ({ code, words }), or null while Claude answers.
+  offlineNow() {
+    try {
+      const st = this.game.brain?.status?.();
+      return st?.offline ? { code: st.reason, words: st.words || '' } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  openMinds() {
+    this.ui.openSettings?.('minds');
+  }
+
+  syncOffline() {
+    if (!this.offlineBadge) return;
+    const off = this.offlineNow();
+    this.offlineBadge.hidden = !off;
+    if (off) this.offlineBadge.title = `${off.words} Tap for Settings → Minds.`;
+    toggleClass(this.el, 'is-offline', !!off);
+  }
+
+  // The first reply of a run from the offline mind carries the mark (and why).
+  markOffline(thread, code) {
+    const prev = this.offlineRun.has(thread) ? this.offlineRun.get(thread) : null;
+    this.offlineRun.set(thread, code || null);
+    return !!code && prev !== code;
+  }
+
+  offlineTag(code) {
+    let words = '';
+    try {
+      words = this.game.brain?.status?.()?.words || '';
+    } catch {
+      words = '';
+    }
+    const b = h('button', { type: 'button', class: 'msg-offline', text: 'offline mind', title: `${words || 'No AI answered this; the offline mind did.'} Tap for Settings → Minds.`, 'data-reason': String(code || '') });
+    b.addEventListener('click', () => this.openMinds());
+    return b;
   }
 
   mount() {
@@ -76,7 +120,10 @@ export class Chat {
     this.tradeBtn.hidden = true;
     // Their mood as a face the game draws (round 15, item 2), on the portrait's corner.
     this.face = faceImg('neutral', '', 'chat-face');
-    const head = h('header', { class: 'chat-head' }, h('span', { class: 'portrait-frame small chat-portrait' }, this.portrait, this.face), h('div', { class: 'chat-heading' }, this.title, this.status), this.tradeBtn, closeBtn);
+    // No AI answering (round 16, scan #7): a visible mark, one tap from Settings → Minds.
+    this.offlineBadge = h('button', { type: 'button', class: 'chat-offline', hidden: true, text: 'offline', 'aria-label': 'Offline mind: open Settings, Minds' });
+    this.offlineBadge.addEventListener('click', () => this.openMinds());
+    const head = h('header', { class: 'chat-head' }, h('span', { class: 'portrait-frame small chat-portrait' }, this.portrait, this.face), h('div', { class: 'chat-heading' }, h('div', { class: 'chat-title-row' }, this.title, this.offlineBadge), this.status), this.tradeBtn, closeBtn);
     this.toBar = new ChatTargetBar({ onPick: (id) => this.selectTarget(id, { focus: !this.ui.isTouch, from: 'chip' }) });
 
     this.log = h('div', { class: 'chat-log', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversation with Lyra' });
@@ -264,6 +311,10 @@ export class Chat {
     }
     const kind = KINDS.has(m.kind) ? m.kind : null;
     const msg = { from, text, name: m.name || null, t: now, kind, memories: refs, offer: m.offer && m.offer.name ? m.offer : null, note: m.note ? cleanLine(m.note, 300) : '', el: null };
+    if (from === 'lyra') {
+      msg.offline = m.offline || null;
+      msg.offlineMark = this.markOffline(LYRA, msg.offline);
+    }
     this.messages.push(msg);
     if (from === 'lyra') this.noteShared(refs);
     if (this.messages.length > MAX_MESSAGES) this.messages.shift();
@@ -337,6 +388,7 @@ export class Chat {
     if (m.kind === 'initiative') row.append(h('span', { class: 'msg-kicker', text: `${g.settings?.companionName || 'Lyra'}, of her own accord` }));
     if (m.kind === 'refusal') row.append(h('span', { class: 'msg-kicker', text: 'She said no' }));
     row.append(h('span', { class: 'msg-text', text: m.text }));
+    if (m.offlineMark) row.append(this.offlineTag(m.offline));
     if (m.note) row.append(h('span', { class: 'msg-note', text: `“${m.note}”` }));
     if (m.memories?.length) row.append(this.memoryChips(m.memories));
     // She asked something on her own: answering is one tap (the brain hears the words).
@@ -476,6 +528,7 @@ export class Chat {
       if (st?.label) status = status ? `${status} · ${st.label}` : st.label;
     }
     setText(this.status, status);
+    this.syncOffline();
     toggleClass(this.el, 'is-thinking', this.thinking);
     // Her face is what she feels (person_face.js), never a happy default.
     const f = personFace(g, c);
@@ -822,9 +875,14 @@ export class Chat {
       }
     }
     if (msg && m.act) msg.act = true;
+    if (msg && m.offlineMark) {
+      msg.offlineMark = true;
+      msg.offline = m.offline || null;
+    }
     if (!msg) {
       const list = (this.local[id] ||= []);
       msg = { from, text, act: !!m.act, day: this.game.clock?.day ?? 1, t: Math.round(this.game.clock?.t ?? 0) };
+      if (m.offlineMark) Object.assign(msg, { offlineMark: true, offline: m.offline || null });
       list.push(msg);
       if (list.length > 40) list.splice(0, list.length - 40);
     }
@@ -849,7 +907,7 @@ export class Chat {
   buildVillagerRow(id, m) {
     if (m.from === 'player') return h('div', { class: `msg msg-player${m.aloud ? ' msg-aloud' : ''}` }, h('span', { class: 'msg-text', text: m.text }));
     if (m.from === 'system') return h('div', { class: `msg msg-system chat-note${m.act ? ' msg-act' : ''}` }, h('span', { class: 'msg-text', text: m.text }));
-    return h('div', { class: 'msg msg-npc chat-npc-line' }, h('span', { class: 'msg-name', text: m.name || this.targetName(id) }), h('span', { class: 'msg-text', text: m.text }));
+    return h('div', { class: 'msg msg-npc chat-npc-line' }, h('span', { class: 'msg-name', text: m.name || this.targetName(id) }), h('span', { class: 'msg-text', text: m.text }), m.offlineMark ? this.offlineTag(m.offline) : null);
   }
 
   // Show the selected person's conversation.
@@ -968,6 +1026,15 @@ export class Chat {
         knows = false;
       }
       list = villagerChips(this.game, id, knows);
+      // The tempter's chat offers his choices as chips (round 16, scan #9).
+      const own = (() => {
+        try {
+          return this.game.villain?.isTempter?.(id) ? this.game.villain.chatChips?.() : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (Array.isArray(own) && own.length) list = own;
     }
     for (const c of list) {
       const b = h('button', { type: 'button', class: 'chip', text: c });
@@ -1025,6 +1092,7 @@ export class Chat {
     const lyra = g.companion;
     if (lyra && !lyra.removed && !lyra.downed && g.player && Math.hypot(lyra.x - g.player.x, lyra.y - g.player.y) <= 110) bits.push(`${this.targetName(LYRA)} can hear`);
     setText(this.status, bits.join(' · '));
+    this.syncOffline();
     toggleClass(this.el, 'is-thinking', this.waiting.has(id));
     const url = e ? portraitUrl(g, e.spriteKey || e.id, faceOf(st, this.moods.get(id))) : '';
     if (url && this.portrait.src !== url) this.portrait.src = url;
@@ -1254,7 +1322,9 @@ export class Chat {
     if (res.lyra === 'answer' && g.brain?.handlePlayerMessage) {
       Promise.resolve(g.brain.handlePlayerMessage(said)).then((r) => {
         const say = typeof r?.say === 'string' ? r.say.trim() : '';
-        if (say) this.pushVillager(NEAR, { from: 'npc', name: this.targetName(LYRA), text: say });
+        const off = r?.provider === 'local' ? g.brain?.offlineCode?.() || 'chosen' : null;
+        const mark = say && this.markOffline(`${NEAR}:lyra`, off) ? { offlineMark: true, offline: off } : {};
+        if (say) this.pushVillager(NEAR, { from: 'npc', name: this.targetName(LYRA), text: say, ...mark });
         else if (r?.silent) this.pushVillager(NEAR, { from: 'system', text: silenceAct('lyra', this.targetName(LYRA), { kind: 'gone' }), act: true });
       }, () => {});
     }
@@ -1262,9 +1332,14 @@ export class Chat {
     this.unsaid.set(NEAR, queue);
     let delay = 0;
     const speed = Math.max(0.25, Number(g.settings?.textSpeed) || 1);
+    // No AI answered them (round 16, scan #7): the notice, and the mark on the first line.
+    if (res.notice) this.pushVillager(NEAR, { from: 'system', text: res.notice });
+    let offMark = (res.replies || []).some((r) => r.lines?.length) && this.markOffline(NEAR, res.offline || null);
     for (const r of res.replies || []) {
       const e = this.entity(r.id);
-      const rows = [...(r.lines || []).map((l) => ({ from: 'npc', name: r.name, text: l, say: l })), ...(r.narration ? [{ from: 'system', text: r.narration, act: true }] : [])];
+      const mark = offMark && r.lines?.length ? { offlineMark: true, offline: res.offline } : {};
+      if (r.lines?.length) offMark = false;
+      const rows = [...(r.lines || []).map((l, i) => ({ from: 'npc', name: r.name, text: l, say: l, ...(i === 0 ? mark : {}) })), ...(r.narration ? [{ from: 'system', text: r.narration, act: true }] : [])];
       for (const row of rows) {
         const item = { show: null, timer: null };
         item.show = () => {
@@ -1289,7 +1364,8 @@ export class Chat {
       }
     }
     if (queue.length) queue[0].show();
-    else this.pushVillager(NEAR, { from: 'system', text: `${heardClear.length === 1 ? 'Someone hears' : `${heardClear.length} people hear`} you. Nobody answers.`, act: true });
+    // "Nobody answers" only when nobody will: Lyra's answer comes on its own (scan #8).
+    else if (res.lyra !== 'answer') this.pushVillager(NEAR, { from: 'system', text: `${heardClear.length === 1 ? 'Someone hears' : `${heardClear.length} people hear`} you. Nobody answers.`, act: true });
     this.refreshPeople(true);
   }
 
@@ -1303,6 +1379,7 @@ export class Chat {
     const bits = [this.waiting.has(NEAR) ? 'listening…' : n ? `${n} near enough to hear you` : 'nobody near enough to hear you'];
     bits.push('say it aloud');
     setText(this.status, bits.join(' · '));
+    this.syncOffline();
     toggleClass(this.el, 'is-thinking', this.waiting.has(NEAR));
     this.portrait.removeAttribute('src');
     if (this.face) this.face.hidden = true;
@@ -1382,6 +1459,18 @@ export class Chat {
     if (reply.mood) this.moods.set(id, String(reply.mood).toLowerCase());
     // What the player's hands did, as the game decided it (*bows*, *slaps Bram*).
     if (reply.acted) this.pushVillager(id, { from: 'system', text: reply.acted, act: true });
+    // No AI answered them: the same notice as Lyra's, and the mark on the first such reply
+    // (round 16, scan #7). An answer from Claude ends the run.
+    const off = 'offline' in reply ? { offline: reply.offline, notice: reply.notice } : (() => {
+      try {
+        return this.village()?.takeOffline?.(id) || {};
+      } catch {
+        return {};
+      }
+    })();
+    if (off.notice) this.pushVillager(id, { from: 'system', text: off.notice });
+    const offMark = this.markOffline(id, off.offline || null);
+    if (this.game.villain?.isTempter?.(id)) this.renderChips();
     if (!reply.ok || reply.silent || reply.narrationOnly) {
       // No words came: what the player sees them do instead.
       this.pushVillager(id, { from: 'system', text: reply.narration || reply.lines[0], act: true });
@@ -1401,7 +1490,7 @@ export class Chat {
         if (k < 0) return;
         queue.splice(k, 1);
         clearTimeout(item.timer);
-        this.pushVillager(id, { from: 'npc', text: line });
+        this.pushVillager(id, { from: 'npc', text: line, ...(i === 0 && offMark ? { offlineMark: true, offline: off.offline } : {}) });
         try {
           g.bubbles?.clear?.(e);
           if (typeof e.say === 'function') e.say(line, { target: g.player || null, kind: 'say' });

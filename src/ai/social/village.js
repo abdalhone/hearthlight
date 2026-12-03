@@ -11,7 +11,7 @@ import { VILLAGERS, PEOPLE, SHORT_NAMES, FAMILY_TAGS } from './bonds_data.js';
 import { VOICES, SCENES } from './voices.js';
 import { buildExchange, chooseTopic, summarize, mainTag, WEEK_TOPICS, scenesFor } from './talk.js';
 import { voiceOf, say, rnd, shortName, thirdName, fill, varsFor, topicPool, names } from './lines.js';
-import { localReply, emptyYou, cleanYou, knownName, learnName, addNote, notesOf, recentExchanges, applyTurn, understand } from './player_talk.js';
+import { localReply, emptyYou, cleanYou, knownName, learnName, addNote, notesOf, addOverheard, overheardOf, recentExchanges, applyTurn, understand } from './player_talk.js';
 import { TO_YOU } from './voices_player.js';
 import { speakable } from './hidden.js';
 import { WEAVE_RUMORS } from '../../missions/rumors.js';
@@ -39,6 +39,9 @@ const LOG_CAP = 80;
 const TALK_CAP = 6;
 const AMBIENT_CLAUDE_GAP = 45; // real seconds
 const CLAUDE_TIMEOUT_MS = 25000;
+const LATE = Symbol('late'); // the village's own limit ran out first
+const LYRA_OVERHEARD = 2; // of one crowd's answers to something said aloud, Lyra keeps this many
+const LYRA_OVERHEARD_KEEP = 8; // and this many overheard memories in all
 const SIGHT = 150;
 const MEET = 88; // px: near enough to tell someone something, face to face (DESIGN §29.2)
 const PRESS = 60; // clock seconds: spoken to again within this, the same talk goes on (terror, coldness)
@@ -1325,6 +1328,7 @@ export class Village {
     let silent = fear ? !!local.silent : !asleep && !ask && !owed && !join && this.coldSilence(e, local);
     let silentKind = fear ? 'afraid' : 'cold';
     const provider = this.provider();
+    const meta = {};
     if (provider && !asleep) {
       const brief = this.sayBrief(e, said, local, { fear });
       if (ask && dec) brief.request = cm.brief(e, ask, dec);
@@ -1332,7 +1336,7 @@ export class Village {
       if (owed && !ask) brief.owed = owed.text;
       if (actsOut?.brief) brief.acts = actsOut.brief;
       if (opts.aloud) brief.aloud = opts.aloud;
-      const r = await this.askClaude(provider, e.profile?.mind?.rules || VILLAGER_RULES, buildSayTask(brief), SAY_SCHEMA, 'say');
+      const r = await this.askClaude(provider, e.profile?.mind?.rules || VILLAGER_RULES, buildSayTask(brief), SAY_SCHEMA, 'say', meta);
       const c = coerceSay(r);
       if (c) {
         // Threats and insults weigh what they weigh, whoever words the answer.
@@ -1378,7 +1382,10 @@ export class Village {
     const name = this.name(e.id).replace(/^(Captain|Sister|Reeve)\s+/, '').split(' ')[0];
     const narration = action ? actionText(e.id, name, action, { n: Math.floor(rnd(this.rng()) * 10) }) : '';
     if (action) safe(() => this.doAction(e, action));
-    return { lines: reply.lines, mood: reply.mood || null, intent: local.intent, source: reply.source, name: reply.name || null, action, narration: narration || null, acted: actsOut?.narration || null, join: join ? { decision: join.decision } : null };
+    // Their own rules answered while no AI could (round 16, scan #7): why, for the chat's mark.
+    const offline = reply.source === 'claude' || asleep ? null : meta.failed || (provider ? null : this.offlineNow());
+    this.noteOffline(e.id, offline, meta.notice || null);
+    return { lines: reply.lines, mood: reply.mood || null, intent: local.intent, source: reply.source, name: reply.name || null, action, narration: narration || null, acted: actsOut?.narration || null, join: join ? { decision: join.decision } : null, offline, notice: meta.notice || null };
   }
 
   // ------------------------------------------------------------------ saying it aloud
@@ -1474,6 +1481,10 @@ export class Village {
     // The named one: a full answer, as if spoken to.
     if (named.length === 1) {
       const r = await this.playerSays(named[0], said, { ...opts, aloud: hearerNames.join(', ') || 'everyone nearby' });
+      if (r?.offline) {
+        out.offline = r.offline;
+        out.notice = r.notice || null;
+      }
       const row = this.aloudRow(named[0], r);
       out.replies.push(row);
       if (row.lines?.length) namedReply = { name: row.name, text: row.lines.join(' ') };
@@ -1493,9 +1504,14 @@ export class Village {
           const b = this.sayBrief(e, said, { lines: [], intent: 'aloud' });
           return { id: e.id, profile: e.profile, opinion: st.opinion, opinionLabel: st.label.toLowerCase(), standing: b.standing, knownName: knownName(this, e.id) };
         });
-        const raw = await this.askClaude(provider, VILLAGER_RULES, buildAloudTask({ text: said, shout, place: loc?.name || '', time: g.clock?.timeString?.() || '', weather: g.clock?.weather?.type || '', others: hearerNames, namedReply, people: people2 }), ALOUD_SCHEMA, 'aloud');
+        const meta = {};
+        const raw = await this.askClaude(provider, VILLAGER_RULES, buildAloudTask({ text: said, shout, place: loc?.name || '', time: g.clock?.timeString?.() || '', weather: g.clock?.weather?.type || '', others: hearerNames, namedReply, people: people2 }), ALOUD_SCHEMA, 'aloud', meta);
         batch = raw ? coerceAloud(raw, rest.map((e) => e.id)) : null;
-      }
+        if (meta.failed) {
+          out.offline = meta.failed;
+          out.notice = meta.notice || null;
+        }
+      } else if (!provider) out.offline = this.offlineNow();
       for (const e of rest) {
         const fear = safe(() => g.murder?.fearOf?.(e), null);
         const c = batch?.find((x) => x.id === e.id) || null;
@@ -1525,19 +1541,42 @@ export class Village {
         out.replies.push({ id: e.id, name, lines, action: a, narration: a ? actionText(e.id, name, a, { silent: !lines.length }) : null, silent: !lines.length, source });
       }
     }
-    // Everyone nearby hears what the others said aloud in response too.
+    // Everyone nearby hears what the others said aloud in response too: kept apart from what
+    // they know of the player, in a short list of their own (round 16, scan #29).
+    let lyraHeard = 0;
     for (const r of out.replies) {
       if (!r.lines?.length) continue;
       const spoken = r.lines.join(' ');
       for (const e of villagersHeard) {
         if (e.id === r.id) continue;
-        safe(() => addNote(this, e.id, `${r.name} said aloud to everyone nearby: "${spoken.slice(0, 70)}"`, 1));
+        safe(() => addOverheard(this, e.id, r.name, spoken.slice(0, 120)));
       }
-      if (L && clear.includes(L)) {
-        safe(() => L.mind?.remember?.(`${r.name} said aloud: "${spoken}"`, { importance: 2, about: [r.id], tags: ['aloud', 'overheard'], type: 'overheard' }));
+      // Lyra keeps at most LYRA_OVERHEARD of one crowd's answers, and the newest few in all.
+      if (L && clear.includes(L) && lyraHeard < LYRA_OVERHEARD) {
+        lyraHeard++;
+        safe(() => this.lyraOverheard(L, `${r.name} said aloud: "${spoken.slice(0, 160)}"`, r.id));
       }
     }
     return out;
+  }
+
+  // Lyra's overheard memories stay few: the oldest beyond LYRA_OVERHEARD_KEEP go (scan #29).
+  lyraOverheard(L, text, about) {
+    const mem = L?.mind?.remember?.(text, { importance: 2, about: [about], tags: ['aloud', 'overheard'], type: 'overheard' });
+    const store = L?.mind?.memory;
+    const all = safe(() => store?.all?.() || store?.list?.() || store?.entries || [], []) || [];
+    const heard = (Array.isArray(all) ? all : []).filter((m) => m && (m.type === 'overheard' || m.tags?.includes?.('overheard')));
+    const extra = heard.length - LYRA_OVERHEARD_KEEP;
+    if (extra > 0) {
+      const old = [...heard].sort((a, b) => (a.t ?? 0) - (b.t ?? 0)).slice(0, extra);
+      for (const m of old) safe(() => store.remove?.(m.id));
+    }
+    return mem;
+  }
+
+  // What they heard others say aloud lately (scan #29), for their brief.
+  overheard(id) {
+    return overheardOf(this, id);
   }
 
   // One answer in the shape the chat's "Everyone nearby" thread shows.
@@ -1893,6 +1932,7 @@ export class Village {
       history: this.briefHistory(id, said),
       knownName: knownName(this, id),
       memories: notesOf(this, id).slice(-5).map((n) => ({ text: n.text, day: n.day })),
+      overheard: overheardOf(this, id).slice(-3).map((n) => `${n.who}: "${n.text}"`),
       today: this.day(),
       asked: this.pendingAsk[id] ? (this.pendingAsk[id].kind === 'name' ? 'their name' : 'something') : '',
       place: loc?.name || '',
@@ -2092,7 +2132,9 @@ export class Village {
     return safe(() => this.game?.brain?.providers?.current?.(), null) || null;
   }
 
-  async askClaude(provider, rules, task, schema, kind) {
+  // meta (optional): { failed, notice } filled in when the call fails or runs out of time, so
+  // the chat can show the same offline notice and mark as Lyra's (round 16, scan #7).
+  async askClaude(provider, rules, task, schema, kind, meta = null) {
     if (!provider) return null;
     this.calls[kind] = (this.calls[kind] || 0) + 1;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -2100,20 +2142,50 @@ export class Village {
     const late = new Promise((resolve) => {
       timer = setTimeout(() => {
         ctrl?.abort?.();
-        resolve(null);
+        resolve(LATE);
       }, CLAUDE_TIMEOUT_MS);
     });
+    const failed = (err) => {
+      const code = typeof err?.code === 'string' ? err.code : 'upstream_error';
+      if (code === 'cancelled') return null;
+      if (meta) meta.failed = code;
+      // The background talk keeps quiet; what the player asked for tells them.
+      const notice = safe(() => this.game?.brain?.noteFailure?.(err, kind === 'ambient' || kind === 'night' || kind === 'listen' ? 'background' : 'village'), null);
+      if (meta) meta.notice = kind === 'ambient' || kind === 'night' ? null : notice;
+      return null;
+    };
     if (kind === 'ambient') this.claudeBusy = true;
     try {
       const call = Promise.resolve().then(() => provider.complete({ rules, task, schema, tier: 'quick', signal: ctrl?.signal, maxTokens: 900 }));
-      return await Promise.race([call, late]);
+      const r = await Promise.race([call, late]);
+      if (r === LATE) return failed({ code: 'timeout' });
+      safe(() => this.game?.brain?.noteSuccess?.());
+      return r;
     } catch (err) {
       if (err?.code !== 'cancelled') console.warn(`[village] Claude (${kind}) failed`, err?.code || err);
-      return null;
+      return failed(err);
     } finally {
       clearTimeout(timer);
       if (kind === 'ambient') this.claudeBusy = false;
     }
+  }
+
+  // Why no AI answers the village right now (null while one does).
+  offlineNow() {
+    return safe(() => this.game?.brain?.offlineCode?.(), null) || null;
+  }
+
+  // The last answer's offline reason and notice, per person, for the chat (whatever shape
+  // the reply takes on its way there). takeOffline reads it once.
+  noteOffline(id, offline, notice = null) {
+    if (!id) return;
+    (this._offline ||= {})[id] = { offline: offline || null, notice: notice || null };
+  }
+
+  takeOffline(id) {
+    const o = this._offline?.[id] || null;
+    if (o) delete this._offline[id];
+    return o;
   }
 
   // ------------------------------------------------------------------ Lyra's prompt

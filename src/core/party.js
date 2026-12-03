@@ -41,6 +41,7 @@ import { VILLAGERS } from '../ai/social/bonds_data.js';
 import { isMinor, lyraOf } from './people.js';
 import { attachDuty, detachDuty, weighJoin as weighVillager, orderOfAct } from '../entities/npc_companion.js';
 import { companionLine } from '../entities/npc_companion_lines.js';
+import { bossForgives, STRAY_LINES } from '../ai/boss_forgive.js';
 
 const WITH_YOU = new Set(['together', 'wary']);
 const ACCEPTED = new Set(['accept', 'accept_conditional']);
@@ -481,7 +482,8 @@ export class Party {
   }
 
   // Struck by you on purpose (not a weave's splash), a villager companion is done walking
-  // with you, whoever else saw it (they did: it was them).
+  // with you, whoever else saw it (they did: it was them). In a boss fight the first stray
+  // blows near the boss are let go, as for Lyra (one rule, src/ai/boss_forgive.js, round 16).
   onDamage(p) {
     const h = this.holder;
     if (!h || this.isLyra(h) || p?.target !== h) return;
@@ -490,6 +492,11 @@ export class Party {
     if (!src || (src !== g.player && src.id !== PLAYER_ID) || p.accident) return;
     if (p.magic && !p.deliberate) return; // a weave's splash is an accident, not a blow
     if (!(Number(p.amount) > 0)) return;
+    if (bossForgives(g, h, p)) {
+      const line = STRAY_LINES[Math.floor((Number(g.time) || 0) * 7) % STRAY_LINES.length];
+      safe(() => (typeof h.say === 'function' ? h.say(line, { target: g.player || null, kind: 'say' }) : g.bubbles?.say?.(h, line, { kind: 'say' })));
+      return;
+    }
     this.release('gone', { line: companionLine(h.id, 'leave_fear', { name: firstName(h) }), by: h.id });
   }
 

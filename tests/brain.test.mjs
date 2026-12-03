@@ -7,7 +7,7 @@ import { PluginRegistry } from '../src/ai/plugins/registry.js';
 import { EntityManager } from '../src/entities/manager.js';
 import { Inventory } from '../src/entities/items.js';
 import { LocationIndex } from '../src/world/locations.js';
-import { DEFAULT_SETTINGS } from '../src/core/settings.js';
+import { DEFAULT_SETTINGS, AUTO_MODEL } from '../src/core/settings.js';
 
 import { parseMessage, splitClauses, normalize, extractQuantityItem, detectOffer, cleanRef, COMMAND_THRESHOLD } from '../src/ai/brain/nlu.js';
 import { SpeechGen } from '../src/ai/brain/speech_gen.js';
@@ -15,7 +15,8 @@ import { LINES, BARK_SITUATIONS } from '../src/ai/brain/lines.js';
 import { coerceResponse, coerceReflection, coerceConversation, coerceKnowledge, coerceIds, dedupeActions, extractJson, looksLikeSpeech } from '../src/ai/brain/claude_brain.js';
 import { buildRules, buildChatPrompt, buildContext, PROMPT_BUDGET, RESPONSE_SCHEMA } from '../src/ai/brain/prompt.js';
 import { refusalSituation, firstPersonReason, reasonsAgainst, toFirstPerson } from '../src/ai/brain/local_brain.js';
-import { chooseProvider, ProviderSet, ApiKeyProvider, BrainError, classifyApiError, scrub } from '../src/ai/brain/providers.js';
+import { chooseProvider, ProviderSet, ApiKeyProvider, BrainError, classifyApiError, scrub, modelFamily, CALL_LIMIT_MS } from '../src/ai/brain/providers.js';
+import { standinApi, caps } from './standin_claude_api.mjs';
 import { Brain } from '../src/ai/brain/brain.js';
 import { composeDiary } from '../src/ai/brain/diary.js';
 
@@ -497,7 +498,10 @@ test('provider selection follows settings.brain and availability', () => {
   const game2 = makeGame({ apiKey: 'sk-test-123456789' });
   assert.equal(new ProviderSet(game2).currentId(), 'api');
   const brain = new Brain(makeGame());
-  assert.deepEqual(brain.status(), { provider: 'local', label: "Lyra's own instincts (offline)", busy: false, lastError: null });
+  const st = brain.status();
+  assert.deepEqual({ provider: st.provider, label: st.label, busy: st.busy, lastError: st.lastError }, { provider: 'local', label: "Lyra's own instincts (offline)", busy: false, lastError: null });
+  assert.equal(st.offline, true, 'no AI answers: the chat shows the offline mark (scan #7)');
+  assert.equal(st.reason, 'no_key');
 });
 
 function fakeRuntime(json) {
@@ -651,68 +655,52 @@ test('a message during a pending Claude reply queues; the newest wins', async ()
   assert.equal((await p3).say, 'reply 2');
 });
 
-test('API-key provider: request shape, refusal, typed errors, key never leaked', async () => {
-  class APIError extends Error {
-    constructor(status, message) {
-      super(message);
-      this.status = status;
-    }
-  }
-  class AuthenticationError extends APIError {}
-  class RateLimitError extends APIError {}
-  class APIConnectionError extends APIError {}
-  let next = null;
-  const requests = [];
-  class FakeAnthropic {
-    constructor(opts) {
-      this.opts = opts;
-      // Standard messages.create (no beta)
-      this.messages = {
-        create: async (body, extra) => {
-          requests.push({ body, opts: this.opts, extra });
-          if (next instanceof Error) throw next;
-          return next;
-        },
-      };
-    }
-  }
-  Object.assign(FakeAnthropic, { APIError, AuthenticationError, RateLimitError, APIConnectionError });
+test('API-key provider: the request every current model accepts, against the documented stand-in', async () => {
+  // The stand-in answers as Anthropic's documentation says: a forced tool_choice is a 400 on
+  // the newest models, effort and structured output only where the Models API lists them
+  // (round 16, scan #6 and #38). Ids are made up, of the default's own family.
+  const fam = modelFamily();
+  const newest = { id: `${fam}standin-new`, capabilities: caps(), allowed_fallback_models: [`${fam}standin-old`] };
+  const older = { id: `${fam}standin-old`, capabilities: caps(), forcedTools: true };
+  const api = standinApi({ models: [{ id: 'other-family-standin', capabilities: caps() }, newest, older], reply: GOOD_REPLY });
   const key = 'sk-ant-secret-0123456789';
-  const game = makeGame({ apiKey: key, settings: { apiModel: 'model-under-test' } });
+  const game = makeGame({ apiKey: key, settings: { apiModel: AUTO_MODEL } });
   let loadedUrl = null;
   const provider = new ApiKeyProvider(game, {
     loadSdk: async (url) => {
       loadedUrl = url;
-      return { default: FakeAnthropic };
+      return { default: api.Anthropic };
     },
   });
-  // Successful tool_use reply
-  next = { stop_reason: 'end_turn', content: [{ type: 'tool_use', name: 'reply', input: GOOD_REPLY }] };
   const out = await provider.complete({ rules: 'RULES', task: 'TASK', schema: RESPONSE_SCHEMA });
   assert.equal(out.say, GOOD_REPLY.say);
-  assert.ok(loadedUrl.includes('@anthropic-ai/sdk'), 'SDK URL loaded');
-  const { body, opts } = requests[0];
+  assert.ok(loadedUrl.includes('@anthropic-ai/sdk@1.6.0/+esm'), 'the library Version 12 loads');
+  const opts = api.calls.clients[0];
   assert.equal(opts.apiKey, key);
   assert.equal(opts.dangerouslyAllowBrowser, true);
-  assert.equal(body.model, 'model-under-test');
+  assert.equal(opts.maxRetries, 0, 'one try');
+  assert.equal(opts.timeout, CALL_LIMIT_MS);
+  const { body, betas } = api.calls.messages[0];
+  assert.equal(body.model, newest.id, 'automatic: the newest of the family');
   assert.equal(body.max_tokens, 2048);
-  assert.equal(body.system, 'RULES', 'system is a plain string');
+  assert.deepEqual(body.system, [{ type: 'text', text: 'RULES', cache_control: { type: 'ephemeral' } }]);
   assert.deepEqual(body.messages, [{ role: 'user', content: 'TASK' }]);
-  assert.ok(Array.isArray(body.tools) && body.tools[0].name === 'reply', 'tools array present');
-  assert.deepEqual(body.tool_choice, { type: 'tool', name: 'reply' }, 'tool_choice forces the reply tool');
-  for (const k of ['temperature', 'top_p', 'top_k', 'thinking', 'betas', 'output_config', 'fallbacks']) {
-    assert.ok(!(k in body), `no ${k}`);
-  }
+  assert.equal(body.output_config.format.type, 'json_schema');
+  assert.equal(body.output_config.effort, 'low');
+  assert.deepEqual(betas, ['server-side-fallback-2026-07-01']);
+  assert.equal(body.fallbacks, 'default');
+  for (const k of ['tools', 'tool_choice', 'temperature', 'top_p', 'top_k', 'thinking']) assert.ok(!(k in body), `no ${k}`);
 
-  next = { stop_reason: 'refusal', content: [] };
+  const next = (r) => api.next(r);
+  next({ stop_reason: 'refusal', content: [] });
   await assert.rejects(provider.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'refused');
-  next = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Sure thing!' }] };
+  next({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'Sure thing!' }] });
   await assert.rejects(provider.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'invalid_json' && e.text === 'Sure thing!');
-  next = new RateLimitError(429, 'slow down');
+  next(new api.Anthropic.RateLimitError(429, null, 'slow down'));
   await assert.rejects(provider.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'rate_limited');
-  next = new APIConnectionError(undefined, `failed to fetch with key ${key}`);
+  next(new api.Anthropic.APIConnectionError(undefined, null, `failed to fetch with key ${key}`));
   await assert.rejects(provider.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'connection' && !e.message.includes(key));
-  next = new AuthenticationError(401, 'invalid x-api-key');
+  next(new api.Anthropic.AuthenticationError(401, null, 'invalid x-api-key'));
   await assert.rejects(provider.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'auth');
   assert.equal(provider.available(), false, 'a rejected key is not retried');
   game.apiKey = 'sk-ant-another-key-000';

@@ -24,6 +24,10 @@ import { PLACE_PHRASE } from '../village_life/errands_data.js';
 
 export const CHAT_CAP = 40; // messages kept per villager
 const NOTE_CAP = 8;
+// Words heard aloud from others (round 16, scan #29): their own short list, never the notes
+// about the player.
+export const OVERHEARD_CAP = 4;
+const OVERHEARD_RE = /^(.{1,30}?) said aloud to everyone nearby: "(.*)"$/;
 const ASK_FRESH = 150; // real seconds a question they asked stays open
 const DAY_T = 900;
 
@@ -240,14 +244,21 @@ const RE = {
   howare: /\bhow(?:'s| is| are|'re)? (?:you|ya|it going|things|life|are things|have you been|you been|do you do|you doing|goes it|fare you|are you keeping|is your day|was your day)\b|\bhow (?:you|ya) doin(?:g|')?\b|\bhow goes\b|\bwhat'?s up\b|\bare you (?:well|ok(?:ay)?|alright|all right)\b|\byou (?:ok(?:ay)?|alright|all right|well)\?/i,
   thanks: /\b(thanks|thank you|thank ye|thankyou|cheers|much obliged|grateful|appreciate it)\b/i,
   apology: /\b(sorry|apologi[sz]e|apology|forgive me|my fault|i was wrong|i didn'?t mean|i regret|i shouldn'?t have|make (?:it )?(?:up|amends))\b/i,
-  threat: /\b(i(?:'ll| will| am going to|'m going to|'m gonna| gonna| shall) (?:kill|hurt|hit|stab|burn|beat|end|smash|rob|cut|break|get) (?:you|every one of you|everyone of you|all of you|the lot of you|everyone|every last one)|kill you|kill (?:you all|all of you|every one of you|everyone)|you(?:'re| are) dead|watch your back|or else|i'?ll burn (?:this|your)|i'?ll make you pay|i(?:'ll| will) spare (?:you|your life)|spare your life)\b/i,
+  threat: /\b(i(?:'ll| will| am going to|'m going to|'m gonna| gonna| shall) (?:kill|hurt|hit|stab|burn|beat|end|smash|rob|cut|break|get) (?:you|every one of you|everyone of you|all of you|the lot of you|everyone|every last one)|kill you|kill (?:you all|all of you|every one of you|everyone)|you(?:'re| are) dead|watch your back|or else|i'?ll burn (?:this|your)|i'?ll make you pay)\b/i,
+  // Sparing a life is a threat only with a condition on it (round 16, scan #24): "hear me and
+  // I'll spare you", "I'll spare you if you kneel", "spare your life, unless…". Never "don't
+  // worry, I'll spare you" or "I'll spare you the details".
+  spareThreat: /\b(?:hear me|listen to me|listen|obey(?: me)?|kneel|bow(?: to me)?|submit|surrender|yield|serve me|pay me|do as i (?:say|tell you)|give me [a-z' ]{1,30}|hand (?:it|them|over) [a-z' ]{0,20}|swear (?:to|fealty)[a-z' ]{0,20}),? (?:and|then) i(?:'ll| will| might| may) (?:let you live|spare (?:you|your (?:life|lives)|your [a-z]+'?s? life)(?! the\b))|\bif you\b[^.?!;]{1,50}\bi(?:'ll| will| might| may) (?:let you live|spare (?:you|your (?:life|lives))(?! the\b))|\b(?:let you live|spare (?:you|your (?:life|lives))(?! the\b))[^.?!;]{0,12}\b(?:if you|only if|unless|provided|as long as|so long as|or else|or you die|or die)\b/i,
   insult: /\b(idiot|stupid|fool(?:ish)?|ugly|hate you|shut up|useless|pathetic|dumb|moron|loser|old (?:hag|crow|fool|goat)|you stink|you smell|worthless|bastard|damn you|get lost|annoying|boring|coward|liar|cheat|fraud|crook)\b/i,
   compliment: /\b(you(?:'re| are) (?:so |very |really |such )?(?:a |an )?(?:great|amazing|kind|lovely|wonderful|beautiful|pretty|handsome|clever|smart|brave|the best|cool|nice|funny|wise|strong|talented|sweet|awesome|brilliant|good (?:person|man|woman|friend|cook|smith|captain|healer|farmer|soul))|i (?:like|love|admire) (?:you|your|it here|this place)|love your|(?:nice|lovely|beautiful|fine|wonderful|great|cosy|cozy|pretty|amazing|excellent|good|best) (?:hat|shop|forge|place|inn|kettle|chapel|work|hair|cakes?|honey ?cakes?|bread|stew|honey|bees|hives|lamps?|garden|hens|chickens|boat|dock|farm|turnips?|sword|blades?|potions?|herbs|candles|smile|voice|cloak|eyes|smith(?:ing)?|cooking)|(?:this|your) (?:shop|inn|forge|place|stew|bread|cake|honey|farm|chapel) is (?:so |very |really )?(?:lovely|great|wonderful|nice|amazing|the best|beautiful|cosy|cozy|excellent|perfect)|good (?:job|work)|well done|you look (?:nice|well|great|lovely|good|wonderful)|best (?:cakes?|smith|bread|honey|stew|cook))\b/i,
   flirt: /\b(marry me|kiss me|kiss you|go out with me|date me|you(?:'re| are) (?:cute|hot|gorgeous|beautiful)|be mine|i fancy you|i love you|sweetheart|darling)\b/i,
   farewell: /\b(bye|goodbye|good-bye|farewell|see you|see ya|good night|goodnight|take care|later|i must go|got to go|gotta go)\b/i,
   news: /\b(news|gossip|what'?s new|anything new|heard anything|rumou?rs?|what'?s happening|what'?s going on|what have you heard|tell me something)\b/i,
   work: /\b(what do you do|your (?:job|work|trade)|what are you (?:doing|making|working on|up to)|how'?s (?:work|business|the (?:forge|shop|inn|farm|harvest|fishing|bees|hives|dyeing|chapel|watch))|need (?:any )?help|can i help|anything i can do)\b/i,
-  whoami: /\b(who are you|what'?s your name|tell me about yourself|introduce yourself|what are you like)\b/i,
+  whoami: /\b(who are you|what(?:'s| is| was) your (?:name|own name)|your name(?=\s*\??\s*$)|may i (?:ask|know) your name|tell me your name|do you have a name|tell me about yourself|introduce yourself|what are you like|what do (?:they|people|folk) call you|what should i call you)\b/i,
+  // "Where is the smithy?", "where can I find the chapel?", "how do I get to the docks?"
+  // (round 16, scan #25): asked the way, from the places the village knows.
+  where: /\b(?:where(?:'s| is| are|'re| can i find| do i find| would i find| might i find| could i find)|which way (?:is|to)|how do i (?:get|find my way) to|show me the way to|the way to)\b/i,
   aboutme: /\bwhat do you (?:think|make) of me\b|\bdo you like me\b|\bwhat do (?:people|they|you all) (?:think|say) (?:of|about) me\b/i,
   yes: /^(?:yes|yeah|yep|yup|sure|of course|okay|ok|aye|indeed|right|i have|i do|i did|i am|i will|always|a little|a bit|definitely|certainly|absolutely)\b/i,
   no: /^(?:no|nope|nah|never|not really|not yet|not at all|not much|i haven'?t|i don'?t|i didn'?t|i'?m not|i can'?t|i won'?t|i do not|i have not|i am not|i did not|i cannot|i can not|none|nothing|hardly)\b/i,
@@ -287,13 +298,13 @@ export function detectName(text, { asked = false } = {}) {
 // ---------------------------------------------------------------------------- what they keep of you
 
 export function emptyYou() {
-  return { names: {}, notes: {}, asked: {}, chats: {} };
+  return { names: {}, notes: {}, asked: {}, chats: {}, overheard: {} };
 }
 
 export function youOf(v) {
   if (!v) return emptyYou();
   if (!v.you || typeof v.you !== 'object') v.you = emptyYou();
-  for (const k of ['names', 'notes', 'asked', 'chats']) if (!v.you[k] || typeof v.you[k] !== 'object') v.you[k] = {};
+  for (const k of ['names', 'notes', 'asked', 'chats', 'overheard']) if (!v.you[k] || typeof v.you[k] !== 'object') v.you[k] = {};
   return v.you;
 }
 
@@ -307,11 +318,19 @@ export function cleanYou(d) {
     const name = str(d.names?.[id], 20);
     if (name && /^[A-Za-zÀ-ÿ'-]{2,20}$/.test(name)) out.names[id] = name;
     const notes = Array.isArray(d.notes?.[id]) ? d.notes[id] : [];
-    const n = notes
-      .filter((x) => x && typeof x.text === 'string' && speakable(x.text))
-      .slice(-NOTE_CAP)
-      .map((x) => ({ text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0, w: Math.max(0, Math.min(5, Number(x.w) || 1)) }));
-    if (n.length) out.notes[id] = n;
+    // A save from before round 16 kept other people's words among the notes about the player:
+    // they move to the overheard list (scan #29).
+    const heard = Array.isArray(d.overheard?.[id]) ? d.overheard[id].filter((x) => x && typeof x.text === 'string' && speakable(x.text)) : [];
+    const n = [];
+    for (const x of notes) {
+      if (!x || typeof x.text !== 'string' || !speakable(x.text)) continue;
+      const m = OVERHEARD_RE.exec(x.text);
+      if (m) heard.push({ who: m[1], text: m[2], day: x.day, t: x.t });
+      else n.push({ text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0, w: Math.max(0, Math.min(5, Number(x.w) || 1)) });
+    }
+    if (n.length) out.notes[id] = n.slice(-NOTE_CAP);
+    const o = heard.slice(-OVERHEARD_CAP).map((x) => ({ who: str(x.who, 30), text: str(x.text, 120), day: Number(x.day) || 1, t: Number(x.t) || 0 }));
+    if (o.length) out.overheard[id] = o;
     const asked = Array.isArray(d.asked?.[id]) ? d.asked[id].filter((i) => Number.isInteger(i) && i >= 0 && i < 8) : [];
     if (asked.length) out.asked[id] = [...new Set(asked)];
     const chat = Array.isArray(d.chats?.[id]) ? d.chats[id] : [];
@@ -339,6 +358,24 @@ export function learnName(v, id, name) {
 
 export function notesOf(v, id) {
   return youOf(v).notes[id] || [];
+}
+
+// What they heard others say aloud: the newest OVERHEARD_CAP, apart from the notes about the
+// player (round 16, scan #29).
+export function addOverheard(v, id, who, text) {
+  const said = str(text, 120);
+  if (!said || !VILLAGERS.includes(id) || !speakable(said) || /[{}<>]/.test(said)) return null;
+  const list = (youOf(v).overheard[id] ||= []);
+  const item = { who: str(who, 30), text: said, day: v?.day?.() ?? 1, t: Math.round(v?.now?.() ?? 0) };
+  const i = list.findIndex((x) => x.text === item.text && x.who === item.who);
+  if (i >= 0) list.splice(i, 1);
+  list.push(item);
+  if (list.length > OVERHEARD_CAP) list.splice(0, list.length - OVERHEARD_CAP);
+  return item;
+}
+
+export function overheardOf(v, id) {
+  return youOf(v).overheard[id] || [];
 }
 
 // They remember something about the player: a clause said to them ("you asked me about
@@ -468,6 +505,10 @@ export function understand(text, { selfId = null, locations = null, askedName = 
   for (const [k, re] of Object.entries(RE)) if (re.test(t)) intents.add(k);
   const name = detectName(t, { asked: askedName });
   if (name) intents.add('name');
+  if (intents.has('spareThreat')) {
+    intents.delete('spareThreat');
+    intents.add('threat');
+  }
   // "Thank you, I'm fine" is thanks, not a greeting; "good morning" is a greeting, not praise.
   if (intents.has('threat')) intents.delete('insult');
   const question = /\?\s*$/.test(t) || /^(what|who|where|why|how|when|do|does|did|is|are|can|could|would|will|have|has|tell me|know)\b/i.test(t);
@@ -493,8 +534,26 @@ export function understand(text, { selfId = null, locations = null, askedName = 
     person = 'maren';
     topic = null;
   }
+  // Asked the way to a place the village knows (a person's whereabouts stay with person).
+  let where = null;
+  if (intents.has('where') && locations?.find) {
+    const m = t.match(/\b(?:where(?:'s| is| are|'re| can i find| do i find| would i find| might i find| could i find)|which way (?:is|to)|how do i (?:get|find my way) to|show me the way to|the way to)\s+(?:the |a |an |your |this )?([a-z' -]{3,40}?)\s*(?:from here|around here|in (?:the )?(?:village|town|hearthvale))?\s*[?.!]*$/i);
+    const what = m ? m[1].trim() : '';
+    if (what && !/^(?:you|i|we|he|she|they|it|my|me|from)\b/i.test(what)) {
+      try {
+        where = locations.find(what) || null;
+      } catch {
+        where = null;
+      }
+    }
+    if (where) {
+      person = null;
+      topic = null;
+    }
+  }
+  intents.delete('where');
   let place = null;
-  if (!person && !topic && locations?.find && /\b(about|where|what'?s|the)\b/i.test(t)) {
+  if (!where && !person && !topic && locations?.find && /\b(about|where|what'?s|the)\b/i.test(t)) {
     const m = t.match(/\babout (?:the )?([a-z' -]{3,30})\??$/i) || t.match(/\bwhere(?:'s| is) (?:the )?([a-z' -]{3,30})\??$/i) || t.match(/\bwhat(?:'s| is) (?:the )?([a-z' -]{3,30})\??$/i);
     if (m) {
       try {
@@ -504,7 +563,34 @@ export function understand(text, { selfId = null, locations = null, askedName = 
       }
     }
   }
-  return { text: t, intents, question, person, topic, place, name, empty: !t };
+  return { text: t, intents, question, person, topic, place, name, where, empty: !t };
+}
+
+// Eight ways round, the way the village says it.
+function compass(dx, dy) {
+  const dirs = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+  return dirs[Math.round(((Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+}
+
+// The way to a place, from where they stand (round 16, scan #25).
+export function wayTo(g, npc, loc, lead = '') {
+  const name = loc?.name || 'there';
+  const c = loc?.center || (loc?.rect ? { x: (loc.rect.x + loc.rect.w / 2) * 16, y: (loc.rect.y + loc.rect.h / 2) * 16 } : null);
+  let here = null;
+  try {
+    here = g?.locations?.at?.(npc.x, npc.y) || null;
+  } catch {
+    here = null;
+  }
+  const pre = lead ? `${lead} ` : '';
+  if (here && (here.id === loc.id || here.parent === loc.id)) return `${pre}You're standing in it. ${name}.`.trim();
+  if (!c || !Number.isFinite(npc?.x)) return `${pre}${name}? Ask the Reeve; I'd only get you lost.`.trim();
+  const dx = c.x - npc.x;
+  const dy = c.y - npc.y;
+  const tiles = Math.hypot(dx, dy) / 16;
+  const how = tiles < 14 ? 'just' : tiles < 45 ? 'a short walk' : 'a fair walk';
+  const dir = compass(dx, dy);
+  return `${pre}${name}? ${how === 'just' ? `Just ${dir} of here.` : `${how[0].toUpperCase()}${how.slice(1)} ${dir} of here.`}`.trim();
 }
 
 // The answer, local. v: the Village. Returns { lines, mood, delta, intent, told?: factIds,
@@ -629,6 +715,10 @@ export function localReply(v, npc, text) {
     const q = ask?.ask?.[open.i];
     const which = u.intents.has('no') ? 2 : u.intents.has('yes') ? 1 : 3;
     lines.push((q && fill(q[which] || q[3], vars())) || P(voice.short));
+  } else if (u.where) {
+    intent = 'where';
+    mood = st.opinion >= 45 ? 'warm' : 'neutral';
+    lines.push(wayTo(g, npc, u.where, rnd(rng) < 0.5 ? P(voice.short) || '' : ''));
   } else if (u.intents.has('myname')) {
     intent = 'myname';
     lines.push(known ? fill(pickProfile(NAME_KNOWN, rng), vars()) : `${pickProfile(voice.short, rng) || ''} ${pickProfile(NAME_UNKNOWN, rng)}`.trim());
@@ -691,7 +781,9 @@ export function localReply(v, npc, text) {
     lines.push(P(topicPool(id, 'work')) || P(voice.about?.own) || P(voice.short));
   } else if (u.intents.has('whoami')) {
     intent = 'whoami';
-    lines.push(introduce(v, npc, P, voice));
+    // Asked their name, they give it (round 16, scan #25); asked who they are, their work.
+    if (NAME_Q.test(u.text)) lines.push(nameLine(v, npc, P, voice));
+    else lines.push(introduce(v, npc, P, voice));
   } else if (u.place) {
     intent = 'place';
     lines.push(aboutPlace(npc, u.place, P, voice));
@@ -1019,6 +1111,24 @@ function news(v, npc, P, voice, st) {
   }
   out.lines.push(P(voice.about?.own) || P(voice.short));
   return out;
+}
+
+const NAME_Q = /\b(what(?:'s| is| was) your (?:name|own name)|your name(?=\s*\??\s*$)|may i (?:ask|know) your name|tell me your name|do you have a name|what do (?:they|people|folk) call you|what should i call you)\b/i;
+
+function nameLine(v, npc, P, voice) {
+  const full = String(safeName(v, npc.id) || shortName(npc.id) || '').trim();
+  const short = shortName(npc.id);
+  const own = P(topicPool(npc.id, 'work')) || P(voice.about?.own) || '';
+  const head = full && full !== short ? `${short}. ${full}, if you want the whole of it.` : `${short || full}.`;
+  return own ? `${head} ${own}` : head;
+}
+
+function safeName(v, id) {
+  try {
+    return v?.name?.(id) || '';
+  } catch {
+    return '';
+  }
 }
 
 function introduce(v, npc, P, voice) {

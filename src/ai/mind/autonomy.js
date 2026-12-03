@@ -1,4 +1,5 @@
 import { PLAYER_ID, COMPANION_ID, DAY_SECONDS, TILE } from '../../core/constants.js';
+import { bossForgives } from '../boss_forgive.js';
 import { factionRelation } from '../../entities/entity.js';
 import { itemDef, itemName } from '../../entities/items.js';
 import { normalizeArgs } from '../brain/actions.js';
@@ -647,8 +648,9 @@ export class Autonomy {
   // hit in 8 s; otherwise deliberate. Hits within one swing flurry count once. A weave
   // says itself which it was: aimed at her (deliberate), or caught her on its way to
   // something else (an accident, however often: the player was not aiming at her).
-  // §16.2a: while a boss fight is active every stray hit is treated as an accident — the
-  // player cannot be expected to have pinpoint aim while also dodging boss attacks.
+  // §16.2a (round 16): in a boss fight the first stray sword hits near the boss are
+  // accidents too, for her as for any companion (src/ai/boss_forgive.js); more blows count
+  // as above. Lyra lives for herself: hit on purpose, she still judges and defends herself.
   _playerHitLyra(ev = {}) {
     const now = this.now();
     const h = this.hit;
@@ -660,12 +662,8 @@ export class Autonomy {
     const first = now - h.lastT > 8;
     h.lastT = now;
     h.recordedT = now;
-    const bossFight = !!(this.game?.bosses?.active);
-    if (bossFight && !ev.deliberate) {
-      h.lastT = now;
-      return;
-    }
-    const accident = ev.accident ? true : ev.deliberate ? false : first && this._hostileNear(this.lyra(), 48);
+    const stray = !weave && bossForgives(this.game, this.lyra(), ev);
+    const accident = ev.accident ? true : ev.deliberate ? false : stray || (first && this._hostileNear(this.lyra(), 48));
     h.lastWith = weave ? 'weave' : 'sword';
     if (accident) {
       // A fight's worth of stray clips is one small wrong, not a dozen (LORE §7: she lets

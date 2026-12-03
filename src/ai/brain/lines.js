@@ -666,6 +666,19 @@ export const LINES = {
     "You have no idea what it means to hear that. Thank you for staying.",
     { t: "If you keep saying that, I'll have to start saying it back.", trait: 'playful' },
   ],
+  // Threatened (round 16, scan #26): her own answer; she never threatens back (LORE §7).
+  threat_1: [
+    "Spare me? I didn't know my life was yours to hand out.",
+    'Is that a threat? Say it plainly, then, so I know who I am walking beside.',
+    "I heard that. I'll remember that I heard it.",
+    { t: "Funny. I don't recall asking to be spared.", trait: 'playful' },
+    { t: "You don't mean that. Tell me you don't mean that.", minBond: 1 },
+  ],
+  threat_2: [
+    "That's twice. I don't stand close to people who talk like that.",
+    'Keep your sparing. I can look after myself.',
+    'Twice now. I heard you both times, and I believe you meant it.',
+  ],
   insult_1: [
     "Wow. Okay. Bad day, or are you just like this?",
     { t: "I'll pretend I didn't hear that.", trait: 'warm' },
@@ -941,6 +954,7 @@ export const LINES = {
   trust_no: ["Not yet. {name} hasn't earned it.", "Trust {name}? I'm not there."],
   thought_compliment: ['They meant that. I think they meant that.', 'Why is my face warm?'],
   thought_flirt: ["Don't smile. Don't smile. ...I'm smiling.", 'My heart did a stupid little skip.', 'Careful, Lyra. Careful.'],
+  thought_threat: ['Did they just threaten me?', 'Keep the staff close. Just in case.', 'Mam would say walk away. Maybe she is right.'],
   thought_insult: ["That hurt more than a wolf bite.", "Why would they say that?", "I won't cry in front of them."],
   thought_apology: ['Maybe they did mean it. Sorry, I mean.', 'Okay. Okay. Breathe.'],
   thought_thanks: ['It feels good to be useful to someone again.', 'Maren would be proud. Maybe.'],

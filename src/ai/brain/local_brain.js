@@ -730,7 +730,7 @@ const WILL_QUESTIONS = new Set(['ask.trust_me', 'ask.fear_me', 'ask.plan', 'ask.
 const APOLOGY_INTENTS = new Set(['social.apology', 'autonomy.apology']);
 
 // What still reaches her when she has left the player.
-const LEFT_HEARS = new Set(['ask.decline', 'social.apology', 'social.greet', 'social.farewell', 'social.insult', 'ask.why_left', 'ask.trust_me', 'ask.fear_me', 'ask.why_refused', 'counter.take', 'counter.decline', 'ask.did_tell']);
+const LEFT_HEARS = new Set(['ask.decline', 'social.apology', 'social.greet', 'social.farewell', 'social.insult', 'social.threat', 'ask.why_left', 'ask.trust_me', 'ask.fear_me', 'ask.why_refused', 'counter.take', 'counter.decline', 'ask.did_tell']);
 
 // The memories an offline reply drew on, as "remembered" chips [{ id, label }] (DESIGN
 // §17.3): what she recalled while composing it (hits from her memory index) and what she
@@ -1301,6 +1301,21 @@ const HANDLERS = {
     reply.emotion = { name: 'surprise', intensity: 0.25 };
     reply.relationships.push({ person: 'player', affinity: 1, trust: 0, respect: 0, note: null, tag: null, opinion: null });
     return this.line('flirt_low');
+  },
+  // Threatened (round 16, scan #26): she answers in her own voice, never with a threat of her
+  // own (LORE §7). It costs trust more than an insult does, and she remembers it.
+  'social.threat'(s, clause, reply) {
+    const t = this.now();
+    if (t - (this.lastThreatAt ?? -1e9) > 900) this.threats = 0;
+    this.lastThreatAt = t;
+    this.threats = (this.threats || 0) + 1;
+    const pname = this.game.settings?.playerName || 'the traveler';
+    reply.thought = this.line('thought_threat');
+    const again = this.threats >= 2;
+    reply.emotion = { name: again ? 'fear' : 'anger', intensity: again ? 0.45 : 0.35 };
+    reply.relationships.push({ person: 'player', affinity: again ? -8 : -5, trust: again ? -10 : -6, respect: -2, note: 'Has threatened me.', tag: null, opinion: null });
+    reply.memories.push({ text: again ? `${pname} threatened me again. I'm keeping my distance.` : `${pname} threatened me: "${String(clause?.text || '').slice(0, 60)}".`, importance: again ? 6 : 5, about: ['player'] });
+    return this.line(again ? 'threat_2' : 'threat_1');
   },
   'social.insult'(s, clause, reply) {
     const t = this.now();

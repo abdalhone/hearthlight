@@ -110,6 +110,8 @@ export const TEMPTER_LINES = {
   askDone: { person: ['I felt it go out. Thank you, my friend. Here: what I promised.'], soul: ['Give it here. ...Ah. Still warm. Here, for your trouble.'], flame: ['The ward is thinner tonight. I can feel it from here. Here: for your trouble.'] },
   askVoid: ['Someone saved you the trouble. Hm. Another night, another thing.'],
   noBare: ['No to what, my friend?'],
+  // A yes without a when (round 16, scan #9): he asks, the game seals nothing yet.
+  askWhen: ['Good. Then choose: now, on your word, and you will owe me; or after, when it is quiet, and you will owe me nothing.'],
   childAsk: ['Never the children. I told you. Never.'],
 };
 
@@ -134,11 +136,21 @@ export const RETURN_RE = /\b(i want (it|the pact|the deal|in) back|take me back|
 export const YES_RE = /\b(yes|yeah|aye|i'?ll do it|i will|fine|agreed|consider it done|ok|okay|sure|deal|very well)\b/;
 export const NO_RE = /\b(no|nope|not (that|him|her|them|this)|never|i won'?t|i will not|refuse|not doing (it|that)|i (don'?t|do not|dont) want to)\b/;
 
+// Consent to his offer, in the stranger's own words (round 16, scan #9): a yes, an agreement,
+// asking for his power; "before"/"now" or "after"/"later" answer his "Choose.".
+export const CONSENT_RE = /\b(yes|yeah|yep|aye|sure|ok|okay|fine|agreed|i agree|we agree|deal|it'?s a deal|i accept|accepted|i'?ll do it|i will do it|i'?ll take it|i will take it|let'?s do (?:it|this)|very well|so be it|i'?m in|count me in|yes please)\b|\bteach me\b(?! (?:about|why|what|how|who|where))|\b(?:give|show|grant|lend|hand) (?:me|it to me) (?:the |your |that |this |some )?(?:power|magic|spells?|gifts?|strength|weaves?|gravelight|quiet hand|it)\b|\bi want (?:it|that|the (?:power|magic|spell|gift)|your (?:power|magic|gifts?)|to learn)\b/;
+export const BEFORE_RE = /\b(before|now|first|right away|at once|tonight|today)\b/;
+export const AFTER_RE = /\b(after|afterwards?|later|when it'?s (?:quiet|done|over)|when they'?re (?:dead|gone|asleep)|once it'?s (?:done|quiet|over))\b/;
+// Words that turn a consent round (a yes in a no): "I don't agree", "never teach me".
+export const REFUSE_RE = /\b(no|nope|never|i refuse|go away|leave me|not doing (?:that|it|this)|i won'?t|i will not|not interested|no deal|absolutely not|not a chance|i (?:don'?t|do not|dont) (?:agree|accept|want)|i (?:can'?t|cannot) do (?:it|that|this))\b/;
+// A reply that says the bargain is struck: allowed only when the game sealed it.
+export const CLAIM_RE = /\b(it is done|it'?s done|(?:is|are|now|then) sealed|sealed now|we have (?:a|our) (?:bargain|deal|pact)|(?:the|our) (?:pact|bargain|deal) is (?:made|struck|sealed|done)|hold out your hand|you owe me now|then we are agreed|we are agreed|agreed, then|so be it|our bargain stands|a bargain, then)\b/i;
+
 // His rules for Claude (DESIGN §33.3, a persona: in place of the villagers' rules).
 export const TEMPTER_RULES = [
   'You voice Isembard, a courteous, patient, faintly amused stranger who waits at night by the gate of the Sunken Ruins near Hearthvale, a small warded village in Halcyre (a pixel-art RPG). The player is "the stranger" from the mountain, who weaves magic.',
   'He offers the player the strongest magic there is (gravelight: the shadow that drinks, a price that buys strength, and the quiet hand that puts out a flame from the inside) in return for the deaths of every grown person in the village. Never the children: he refuses that outright and is offended by the question.',
-  'He will teach "before" (on the player\'s word, as a debt) or "after" (when the village is quiet). The game decides whether a pact is made; you only word his answer. If the brief says the pact is sealed or refused, speak as if it is.',
+  'He will teach "before" (on the player\'s word, as a debt) or "after" (when the village is quiet). If the brief says the pact is sealed or refused, speak as if it is. If nothing is decided, read the player\'s words: set "accepts" to "before" or "after" when they accept your offer and say when, or "yes" when they accept without saying when (then ask them which); otherwise set "accepts" to null and never say or imply that a bargain is struck. The game seals what "accepts" says, so your words and the pact always agree.',
   'He never shouts, never lies outright (he leaves things out), never threatens Lyra or the children, never describes gore. He answers questions with questions when it suits him. One to three spoken sentences, no narration, no stage directions, no emoji.',
   'Besides the whole village he asks, one at a time, for single things: a named grown person, a soul brought to him, a family flame put out on the chapel altar. The game picks the ask and decides any yes or no; you only word it. A refused ask does not end the pact.',
   'The player may end the pact at any moment; they keep what they learned. Then he is cold: an enemy, courteous still, who will stand against them on a later night. They may come back to him, and the price is higher each time. If the brief says the pact is ended, or the return is agreed, speak as if it is.',
@@ -157,7 +169,7 @@ export function tempterLocal(text, state = {}) {
   if (/\bwhy\b/.test(t)) return pick(TEMPTER_LINES.why, n);
   if (/\b(who are you|your name|what are you)\b/.test(t)) return pick(TEMPTER_LINES.who, n);
   if (/\b(teach|magic|power|spell|gravelight|what (do|would) (i|you) (get|give))\b/.test(t)) return pick(TEMPTER_LINES.what, n);
-  if (/\b(price|cost|want|what do you want)\b/.test(t)) return pick(TEMPTER_LINES.offer, n);
+  if (/\b(price|cost|want|what do you want|offer)\b/.test(t)) return pick(TEMPTER_LINES.offer, n);
   if (state.pact) return pick(TEMPTER_LINES.idle, n);
   return pick(TEMPTER_LINES.idle, n);
 }

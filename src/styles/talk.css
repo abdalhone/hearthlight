@@ -75,3 +75,77 @@
   min-height: 44px;
   height: auto;
 }
+
+/* Round 16 (DESIGN §41.3, scan #7): no AI answering. A visible "offline" mark beside the
+   name in the chat header and on the first reply of a run; both open Settings → Minds. */
+/* The name keeps its room: on a narrow header the mark drops under the name instead. */
+.chat-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.chat-title-row .chat-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-offline,
+.msg-offline {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: var(--fs-xs, 12px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #ffd9a8;
+  background: rgba(150, 90, 40, 0.32);
+  border: 1px solid rgba(240, 160, 64, 0.7);
+  border-radius: 999px;
+  padding: 4px 9px;
+  min-height: 26px;
+  cursor: pointer;
+}
+.chat-offline::before,
+.msg-offline::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f0a040;
+  box-shadow: 0 0 0 2px rgba(240, 160, 64, 0.25);
+}
+.chat-offline:hover,
+.chat-offline:focus-visible,
+.msg-offline:hover,
+.msg-offline:focus-visible {
+  background: rgba(190, 115, 50, 0.45);
+  outline: none;
+}
+.chat-offline[hidden] {
+  display: none;
+}
+.msg-offline {
+  margin-top: 6px;
+  align-self: flex-start;
+  font-size: 11px;
+  min-height: 24px;
+  padding: 3px 8px;
+}
+.msg .msg-offline {
+  display: inline-flex;
+}
+/* Touch: a bigger target (the header has room for it beside the name). */
+@media (pointer: coarse) {
+  .chat-offline {
+    min-height: 32px;
+    padding: 6px 11px;
+  }
+  .msg-offline {
+    min-height: 30px;
+  }
+}

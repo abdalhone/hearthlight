@@ -635,7 +635,7 @@ handlePlayerMessage(text) → Promise<{ say, thought, actions, provider }>
 reflect(reason = 'sleep') → Promise<{ diary, summary } | null>     end-of-day reflection
 generateConversation(npc, topic) → Promise<{ lines: [{speaker:'lyra'|'npc', text}], learned: [string], affinity } | null>
 llmAvailable() → bool
-status() → { provider: 'claude.ai'|'api'|'local', label, busy, lastError }
+status() → { provider: 'claude.ai'|'api'|'local', label, busy, lastError, offline, reason, words }   (round 16: offline and why, §41.3)
 serialize() / deserialize(d)
 ```
 
@@ -654,24 +654,35 @@ the real reply and any further actions; otherwise the offline mind composes the 
    visit (`runtime.disable('sample')`) and say so once in the chat; `rate_limited` → offline
    reply plus a note; `refused` → in-character deflection; `invalid_json` → use `e.text` as
    plain speech if it looks like speech, else offline reply; `upstream_error` → offline reply.
-   Never retry from a loop.
+   Never retry from a loop. No call waits longer than 25 s (`CALL_LIMIT_MS`): then it fails as
+   `timeout` and the offline mind answers (round 16, §41.3).
 2. `api` — the player's own key (self-hosted copies only; claude.ai blocks the network):
    load the official SDK lazily from `https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.6.0/+esm`
    with `await import(url)` where `url` is a variable (so esbuild does not try to bundle it).
-   `new Anthropic({ apiKey, dangerouslyAllowBrowser: true })`, then
-   `client.beta.messages.create({ model: settings.apiModel (default 'claude-opus-5-5'),
-   max_tokens: 2048, system: [{ type: 'text', text: STABLE_SYSTEM, cache_control: { type: 'ephemeral' } }],
-   messages: [{ role: 'user', content: contextAndMessage }],
-   output_config: { effort: 'low', format: { type: 'json_schema', schema: RESPONSE_SCHEMA } },
-   betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })`.
-   Do not send `temperature`/`top_p`/`top_k` or `thinking: {type:'disabled'}` (400 on current
-   models). Check `stop_reason === 'refusal'` before reading content; parse the first text
-   block with `JSON.parse`. Errors by class: `Anthropic.AuthenticationError` (bad key → tell
-   the player), `Anthropic.RateLimitError`, `Anthropic.APIConnectionError`, `Anthropic.APIError`.
-   Keep the system prompt byte-stable (no timestamps) so it caches.
-   TODO(talk, scan #6): on `09f75ad` the own-key call forces one tool (`tool_choice`) and loads
-   an older SDK, which current models refuse; round 16's talk builder restores the call above
-   and makes the model choice automatic (§41.3).
+   `new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 25000 })`:
+   one try, 25 s at most, then the offline mind. The request (`requestBody` in
+   `src/ai/brain/providers.js`) is the one every current model accepts: `{ model, max_tokens,
+   system: [{ type: 'text', text: STABLE_SYSTEM, cache_control: { type: 'ephemeral' } }],
+   messages: [{ role: 'user', content: contextAndMessage }], output_config: { format: {
+   type: 'json_schema', schema } } }`, plus only what the Models API lists for the model:
+   `output_config.effort: 'low'` where the model lists effort, the format left out where it
+   lists no structured outputs, and `betas: ['server-side-fallback-2026-07-01'], fallbacks:
+   'default'` (through `client.beta.messages.create`) where it lists allowed fallback models.
+   Never tools or a forced `tool_choice` (a 400 on current models), never
+   `temperature`/`top_p`/`top_k` or a `thinking` setting. Check `stop_reason === 'refusal'`
+   before reading content; parse the first non-empty text block with `JSON.parse`.
+   **The model** (round 16, §41.3): `settings.apiModel` is `'auto'` unless the player typed one.
+   Automatic is the newest model the key may use from the Models API (`client.models.list()`,
+   newest first) of the same family as `DEFAULT_SETTINGS.apiModel`, the family read at run time
+   as that string up to its first digit; the string itself is the fallback when the list cannot
+   be read. The choice is kept for the session; a model the key is refused is skipped. Settings
+   saved without the round-16 marker (`settingsRev`) go back to automatic.
+   Errors by class (`classifyApiError`): 401 → `auth` (that key is not used again until it
+   changes); 403, or a 404 naming the model → `model_denied` (only that model is blocked; another
+   model or key clears it; automatic skips it); 400 → `invalid_request`; 429 → `rate_limited`;
+   connection → `connection`; a timeout → `timeout`. The notice is one plain sentence per code
+   (`OFFLINE_WORDS`): never the API's raw JSON, never "check the model name" for a request the
+   API did not accept. Keep the system prompt byte-stable (no timestamps) so it caches.
 3. `local` — the offline mind: NLU + templated, personality- and mood-aware speech.
 
 **Prompt** (`prompt.js`). Stable part: who Lyra is (soul), how she speaks, her values and
@@ -879,6 +890,11 @@ agreed to attack mode she fights without asking per enemy — but agreeing is he
   is remembered (importance by severity), and may change her companionship state.
 - **Telling an accident from an attack** when the player's sword hits her: an accident if a
   hostile creature is within 48 px of her and it's the first hit in 8 s; otherwise deliberate.
+- **16.2a In a boss fight** (round 16, §41.3; `src/ai/boss_forgive.js`): the first two stray
+  sword hits near the boss (within 7 tiles of her or the player) are accidents too, for her and
+  for any grown companion (a villager companion then says "Watch the blade!" and stays). More
+  blows are judged by the rule above: the ledger, trust, self-defence, leaving. A weave aimed at
+  her is never a stray. The rule only widens the accident side; it never skips the rule.
 
 ### 16.3 Companionship state (mind: `mind.companionship`, plugin `autonomy`)
 
@@ -4555,11 +4571,11 @@ changes it (§41):
   a dead person no longer satisfies a scene's `npc_near:<id>`; the Lake's Hum's gear washes up
   on the island (`shardSpot`); a body killed in bed and carried stays where it was dropped when
   nobody sees the carry; "hear me and I'll spare you" reads as a threat. TODO(screens, scan #10):
-  a body found during the carry still went back to its bed; TODO(talk, scan #24): every "spare
-  you" became a threat.
+  a body found during the carry still went back to its bed. Every "spare you" became a threat;
+  round 16 keeps only a conditional one (§41.3).
 - **How the game asks Claude with your own key** changed (`src/ai/brain/providers.js`): it forced
-  one tool on every request. TODO(talk, scan #6): current Claude models refuse that request, so
-  §13's own-key call is being restored to Version 12's shape.
+  one tool on every request, which current Claude models refuse. Round 16 restored §13's call
+  (Version 12's shape, the model chosen automatically; §41.3).
 - **Harvest**, a soul-ripping weave in the Spellbook (Dark, Frost, Storm only; multishot, no
   Big) with its own sound, icon and pact gift: **removed in round 16 at the author's word**
   ("i told it to remove the harvest spell"; §41.1). The Unkindling stays the one soul spell.
@@ -4576,12 +4592,12 @@ changes it (§41):
   non-ticking blow of the player (`boss.hitMul`, `combat.canHarm`), and a fight that starts
   without the player's own blow starts at full health (`BossManager.startFight`).
 - **Companions forgive stray hits in a boss fight** (`behavior.onHitByPlayer`,
-  `autonomy._playerHitLyra`): for Lyra only, and every sword blow. TODO(talk, scans #15, #16):
-  one bounded rule for whoever walks with you, never before the deliberate/accident rule (§16.2).
+  `autonomy._playerHitLyra`): for Lyra only, and every sword blow. Round 16 made it one bounded
+  rule for whoever walks with you, inside the deliberate/accident rule (§16.2a, §41.3).
 - **Group chat**: words said aloud reach everyone near (`village.sayAloud`): the named one's
   brief says who else heard (`brief.aloud`), the others' batch sees the named reply, and every
-  reply is written as a note for every hearer and a memory for Lyra. TODO(talk, scans #8, #29):
-  "Nobody answers" before Lyra's reply; overheard words fill the notes about you.
+  reply is written as a note for every hearer and a memory for Lyra. Round 16 (§41.3): no
+  "Nobody answers" when Lyra will answer; overheard words go to their own short list.
 - **Longer notices** (`src/ui/toast.js` life 5.5 / 7 / 8 s, was 3.6 / 5 / 6) and a **Notices
   panel** (the last notices, from the Menu, a HUD corner button and the H key). TODO(screens,
   scans #1, #19, #22, #23, #42): the author chose a corner bell only, H never while you are down.
@@ -4780,7 +4796,74 @@ re-run before and after: the bosses builder's scratchpad (`evidence/`).
 
 ### 41.3 Talk
 
-(The talk builder writes here.)
+The talk builder: how the game asks Claude, what it says when Claude does not answer, and
+what the minds make of plain words. Tests: `tests/r16_talk.test.mjs` (20, all failing on the
+base `ee8eda4`), `tests/brain.test.mjs` (the request); the check `scripts/r16_talk_check.mjs`
+plays the author's msg9 lines on the computer and the three phone screens.
+
+- **Your own key works again [6, 38].** Antigravity forced one tool (`tool_choice`) on every
+  request; current models refuse that with a 400, so with Version 12's saved settings every
+  message fell to the offline mind under a grey notice of raw JSON that blamed the model name.
+  The call is Version 12's again (§13: its library, structured output through
+  `output_config.format`), with effort, fallbacks and the format sent only where the Models API
+  lists them for the model, so the one request suits every current model. The model is
+  automatic unless the player types one: the newest the key may use, of the family of the
+  untouched default string (read from the string at run time; no model name is written
+  anywhere), the string itself when the list cannot be read, kept for the session. Settings
+  saved before this round (no `settingsRev` marker, never judged by a model's name) go back to
+  automatic. `tests/brain.test.mjs` tests the request against a stand-in that answers as the
+  API documents (`tests/standin_claude_api.mjs`: the 400 for a forced tool, effort and format
+  only where listed, the fallback beta).
+- **One try, 25 seconds [27].** The key's client has `maxRetries: 0` and a 25 s timeout, and
+  both paths (key and claude.ai's `sample`) run under one deadline (`withDeadline`,
+  `CALL_LIMIT_MS`): past it the call fails as `timeout` and the offline mind answers with the
+  notice "Claude took longer than 25 seconds". Villagers keep their own 25 s as before.
+- **"Model not allowed" is its own thing [28].** A 403 (or a 404 naming the model) is
+  `model_denied`: it blocks only that model for that key, never the key; typing another model
+  clears it at once; automatic skips the refused model and takes the next newest.
+- **The offline mark [7].** `brain.status()` says `offline` and why (`offlineReason`: chosen,
+  starting, withheld, not on claude.ai, no key, key or model refused; or the last call's failure)
+  with one sentence for each (`OFFLINE_WORDS`). While no AI answers, the chat header shows an
+  amber "offline" mark beside the name (under it on a narrow header) and the first reply of each
+  run of offline answers carries an "offline mind" mark; both open Settings → Minds. The header's
+  label never says Claude while the offline mind answers. A villager's (or the tempter's)
+  failed call gives the same notice as Lyra's, in their thread, and the same marks
+  (`brain.noteFailure`, `village.noteOffline/takeOffline`); a call that succeeds clears it.
+- **Said aloud beside Lyra [8].** "Someone hears you. Nobody answers." is said only when nobody
+  will: when Lyra is to answer, her answer comes in its place.
+- **The tempter takes a plain yes [9].** After his offer (made in his first chat line unless the
+  player already names before or after), "yes", "I agree", "agreed", "fine", "yes please" and
+  asking for his power ("teach me the spell", "give me the power") are consent; "before"/"now"
+  or "after"/"later" answer his "Choose."; consent without a when makes him ask now or after.
+  His choices are chips in his chat (`villain.chatChips`), and each chip reads the same way.
+  With Claude his reply carries `accepts` ("before", "after", "yes" or null): the game seals
+  exactly what it says, and a reply that claims a bargain the game did not seal is not used.
+  Words about the children never seal anything; the pact's gifts and the way out (§13c) are as
+  before.
+- **"Spare you" [24].** A threat only with a condition: "hear me and I'll spare you", "kneel
+  and I'll spare your life", "I'll spare you if…", "…unless", "or else". "Don't worry, I'll
+  spare you" and "I'll spare you the details" cost nothing.
+- **Plain questions offline [25].** Villagers answer "What is your name?" with their name, and
+  "Where is the smithy / chapel / …?" with the way from where they stand, from the places the
+  village knows (`wayTo`: just, a short walk or a fair walk, and the compass way).
+- **Threatened, offline Lyra answers in her own voice [26]** (`social.threat`, lines
+  `threat_1`/`threat_2`): never a threat back; it costs trust and she remembers it.
+- **Overheard words [29]** go to each villager's own list of the last four
+  (`youOf(v).overheard`, `addOverheard`), never the eight notes about the player; their brief
+  shows them apart ("Heard aloud nearby lately"). Lyra keeps at most two of one crowd's answers
+  and eight overheard memories in all. A save from before moves its overheard notes to the list.
+- **One forgiveness rule in a boss fight [15, 16]** (§16.2a, `src/ai/boss_forgive.js`): the first
+  two stray sword hits near the boss are accidents for Lyra and for any grown companion; more
+  blows count as §16.2 says. Hit eight times on purpose in a boss fight, Lyra defends herself
+  and it goes on her ledger, as in Version 12; a villager companion forgives two and leaves at
+  the third.
+- **The key panel [37, talk half]** says the key is kept in this browser for this address only
+  (the address shown), and that another page served from the same address could read it. The
+  model field is empty for Automatic.
+
+Hunks outside the talk builder's files, for the merge: `src/story/tempter_data.js` (consent
+words, `askWhen`, the claim guard, one rule line), `src/styles/talk.css` (the offline marks),
+`tests/standin_claude_api.mjs` (new), `src/ai/boss_forgive.js` (new).
 
 ### 41.4 Screens and tools
 
