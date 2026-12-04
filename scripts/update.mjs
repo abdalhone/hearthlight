@@ -23,17 +23,21 @@ const ESC = '\x1b[';
 function run(cmd, args, { shell = false } = {}) {
   return new Promise((resolve) => {
     let text = '';
+    let stdout = '';
     let child;
     try {
       child = spawn(cmd, args, { cwd: ROOT, shell, windowsHide: true });
     } catch (e) {
-      resolve({ code: -1, text: String(e?.message || e) });
+      resolve({ code: -1, text: String(e?.message || e), out: '' });
       return;
     }
-    child.stdout.on('data', (d) => (text += d));
+    child.stdout.on('data', (d) => {
+      text += d;
+      stdout += d;
+    });
     child.stderr.on('data', (d) => (text += d));
-    child.on('error', (e) => resolve({ code: -1, text: text + String(e?.message || e) }));
-    child.on('close', (code) => resolve({ code, text: text.trim() }));
+    child.on('error', (e) => resolve({ code: -1, text: text + String(e?.message || e), out: stdout.trim() }));
+    child.on('close', (code) => resolve({ code, text: text.trim(), out: stdout.trim() }));
   });
 }
 const git = (...args) => run('git', args);
@@ -187,7 +191,7 @@ async function update(say) {
   // deleted here are put back. Just in case, those edits are kept aside first (git stash),
   // and so are any commits made only here (a backup/ branch); nothing else needs them.
   say('Checking this folder against GitHub...');
-  const changed = (await git('diff', '--name-only', 'HEAD')).text;
+  const changed = (await git('diff', '--name-only', 'HEAD')).out; // names only, no warnings
   const restored = changed ? changed.split('\n').map((l) => l.trim()).filter(Boolean) : [];
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
   if (restored.length) await git('stash', 'push', '-q', '-m', `update.bat kept these edits aside ${stamp}`);
