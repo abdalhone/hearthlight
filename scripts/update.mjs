@@ -187,8 +187,8 @@ async function update(say) {
   // deleted here are put back. Just in case, those edits are kept aside first (git stash),
   // and so are any commits made only here (a backup/ branch); nothing else needs them.
   say('Checking this folder against GitHub...');
-  const changed = (await git('status', '--porcelain', '--untracked-files=no')).text;
-  const restored = changed ? changed.split('\n').map((l) => l.slice(3).trim()).filter(Boolean) : [];
+  const changed = (await git('diff', '--name-only', 'HEAD')).text;
+  const restored = changed ? changed.split('\n').map((l) => l.trim()).filter(Boolean) : [];
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
   if (restored.length) await git('stash', 'push', '-q', '-m', `update.bat kept these edits aside ${stamp}`);
   const onlyHere = Number((await git('rev-list', '--count', `origin/${BRANCH}..HEAD`)).text) || 0;
@@ -217,7 +217,8 @@ function report(res) {
   const lines = [];
   if (res.restored?.length) {
     const list = res.restored.slice(0, 10).join(', ') + (res.restored.length > 10 ? `, and ${res.restored.length - 10} more` : '');
-    lines.push(`Put back ${res.restored.length} file${res.restored.length === 1 ? '' : 's'} that were missing or changed here: ${list}`, '');
+    const one = res.restored.length === 1;
+    lines.push(`Put back ${res.restored.length} file${one ? ' that was' : 's that were'} missing or changed here: ${list}`, '');
   }
   if (res.ok && !res.updated && !res.restored?.length) lines.push('You already have the newest version.');
   else if (res.ok && !res.updated) lines.push('Your folder now matches GitHub.');
