@@ -30,6 +30,9 @@ function safe(fn, fallback = null) {
   }
 }
 
+// Set once the old address has answered that it keeps no API key (DESIGN §41.7).
+const NO_OLD_KEY = 'hearthlight.oldaddress.nokey';
+
 // The key the move brought (DESIGN §41.7) takes effect at once, as a key saved in Settings does.
 export function keyArrived(game) {
   const key = safe(() => loadApiKey(), '') || '';
@@ -147,7 +150,9 @@ export class TitleScreen {
     if (!this.el || this.el.hidden) return;
     this.continueBtn.hidden = !this.hasSave;
     // A game, or (with a game here already) the API key, can come from the old address (§41.7).
-    this.moveBtn.hidden = !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
+    // A key the old address said it does not keep is not offered again on every visit.
+    const noOldKey = this.hasSave && !!safe(() => localStorage.getItem(NO_OLD_KEY), null);
+    this.moveBtn.hidden = noOldKey || !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
     // Only its label changes: the button keeps its icon.
     setText(this.moveBtn.querySelector('.btn-label') || this.moveBtn, this.hasSave ? 'Bring your API key from localhost:5173' : 'Bring your game from localhost:5173');
     this.moveBtn.setAttribute('title', this.hasSave ? 'An API key used before at http://localhost:5173 is kept there by the browser: bring it here' : 'A game played before at http://localhost:5173 is kept there by the browser: bring it here');
@@ -171,6 +176,7 @@ export class TitleScreen {
     const onMsg = (e) => {
       if (e.origin !== OLD_ORIGIN) return;
       const r = acceptMove(e, localStorage);
+      if (!r.keyMoved && !e.data?.hadKey) safe(() => localStorage.setItem(NO_OLD_KEY, '1'));
       if (r.keyMoved) {
         keyArrived(this.game);
         this.refreshMindLine();

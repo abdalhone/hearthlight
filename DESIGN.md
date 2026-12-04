@@ -5170,6 +5170,14 @@ key typed then Forget pressed was saved by the field's change a moment before Fo
 away, leaving "API key saved" as the last word: a press on Forget now keeps the focus in the field.
 Tests: the "§41.7 verify" tests in `tests/r16_keyfix.test.mjs`.
 
+Two more from that pass. An account with no credit left answers every request with a 400 ("credit
+balance is too low"): it was asked again and shown as "Claude didn't accept how the game asked",
+hiding the real reason. It now has its own code, `no_credit`, and words ("your Anthropic account has
+no credit left for this key"), and is never asked again; the key is not blocked, so it works as soon
+as credit is added. And a player with a game here who never had a key saw "Bring your API key" on
+every title: once the old address answers that it keeps no key, the title stops offering it
+(`hearthlight.oldaddress.nokey`; Settings → Minds still offers it).
+
 IMPACT: Claude online/offline (the library, the request's second ask, the limits, the notice);
 saves (the key's move between addresses; no save format change); devices (the computer: play.bat's
 addresses; claude.ai never uses a key; phones only through claude.ai's tiers, whose deeper one now

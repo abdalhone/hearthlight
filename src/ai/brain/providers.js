@@ -236,6 +236,9 @@ export function classifyApiError(e, SDK, key = '') {
   if (is(SDK?.RateLimitError) || status === 429) return new BrainError('rate_limited', msg, { status });
   if (is(SDK?.APIConnectionError) || (!status && /fetch|network|connect|timed? ?out/i.test(msg))) return new BrainError('connection', msg, { status });
   if (is(SDK?.NotFoundError) || status === 404) return /\bmodel\b/i.test(msg) || !msg ? new BrainError('model_denied', msg || 'That model was not found for this key.', { status }) : new BrainError('invalid_request', msg, { status });
+  // An account with no credit left answers every request with a 400 (DESIGN §41.7): its own
+  // code and words, so the player is told the real reason, and the request is not asked again.
+  if ((is(SDK?.BadRequestError) || status === 400) && /credit balance|purchase credits|plans\s*&\s*billing/i.test(msg)) return new BrainError('no_credit', msg, { status });
   if (is(SDK?.BadRequestError) || status === 400) return new BrainError('invalid_request', msg, { status });
   if (is(SDK?.APIError) || status) return new BrainError('upstream_error', msg, { status });
   return new BrainError('upstream_error', msg, { status });
@@ -621,6 +624,7 @@ export const OFFLINE_WORDS = {
   no_key: 'Offline mind: no Claude here (not on claude.ai, and no API key in Settings).',
   key_rejected: "Offline mind: your Claude API key wasn't accepted. Check the key in Settings.",
   model_denied: "Offline mind: your key may not use the model in Settings. Pick another, or leave it on Automatic.",
+  no_credit: "Offline mind: your Anthropic account has no credit left for this key. Add credit in the Anthropic Console (Plans & Billing), then talk again.",
   timeout: 'Claude took too long to answer, so the offline mind answered.',
   connection: "Couldn't reach Claude, so the offline mind answered.",
   rate_limited: 'Claude is busy right now (too many requests), so the offline mind answered. Try again in a little while.',

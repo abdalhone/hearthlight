@@ -189,6 +189,7 @@ const PROBLEMS = {
   connection: 'Claude could not be reached from here',
   invalid_request: 'Claude did not accept how the game asked; she answered on her own',
   model_denied: 'your key may not use that model; pick another, or leave it on Automatic',
+  no_credit: 'your Anthropic account has no credit left; add credit in the Anthropic Console',
   timeout: 'Claude took too long to answer; she answered on her own',
   session_expired: 'your claude.ai session expired; sign in again',
   refused: 'Claude declined one message',

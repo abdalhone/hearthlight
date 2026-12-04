@@ -227,3 +227,16 @@ test('§41.7 verify: a key typed and then Forget: nothing kept, and no "API key 
     assert.equal(store.getItem('hearthlight.apikey.v1'), KEY);
   });
 });
+
+test('§41.7: an account with no credit left is told so plainly, and that request is not asked again', async () => {
+  const { classifyApiError, offlineWords } = await import('../src/ai/brain/providers.js');
+  const credit = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+  assert.equal(classifyApiError({ status: 400, error: { error: { type: 'invalid_request_error', message: credit } }, message: `400 ${credit}` }, {}, KEY).code, 'no_credit');
+  assert.match(offlineWords('no_credit'), /no credit left/);
+  const api = standinApi({ models: MODELS });
+  const p = keyProvider(api);
+  api.next(bad(credit));
+  await assert.rejects(p.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'no_credit');
+  assert.equal(api.calls.messages.length, 1, 'not asked again');
+  assert.equal(p.rejectedKey, null, 'the key itself is not blocked: credit can be added');
+});
