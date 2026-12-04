@@ -2,8 +2,10 @@
 // (branch main) while the hero walks back and forth in the window, drawn from the game's own
 // sprite (art/characters_humanoid.js, the 'player' preset look) in coloured half-blocks.
 //
-// It never throws away edits: if tracked files were changed here, or this folder has commits
-// GitHub lacks, it stops and says so. Saves live in the browser, so nothing here touches them.
+// GitHub is the main copy: afterwards this folder matches origin/main exactly, and game files
+// deleted or changed here are put back (the edits are first kept aside in a git stash, and
+// commits made only here in a backup/ branch). Files git does not track are left alone, and
+// saves live in the browser, so nothing here touches them.
 // No hero (not a real console, or the art failed to load): the same steps in plain text.
 
 import { spawn } from 'node:child_process';
@@ -174,14 +176,6 @@ async function update(say) {
   if ((await git('--version')).code !== 0) {
     return { ok: false, text: 'Git was not found on this computer. Install it from https://git-scm.com/ and try again.' };
   }
-  say('Checking for changes made in this folder...');
-  if ((await git('diff', '--quiet', 'HEAD')).code !== 0) {
-    const changed = (await git('status', '--short', '--untracked-files=no')).text;
-    return {
-      ok: false,
-      text: `Files in this folder were changed by hand or by another tool, and updating could\noverwrite them, so nothing was downloaded. Changed files:\n${changed}\nAsk Claude to save (commit) or discard these changes, then run update.bat again.`,
-    };
-  }
   const old = (await git('rev-parse', 'HEAD')).text;
   const oldLock = (await git('rev-parse', 'HEAD:package-lock.json')).text;
 
@@ -189,16 +183,20 @@ async function update(say) {
   const fetched = await git('fetch', 'origin');
   if (fetched.code !== 0) return { ok: false, text: `Could not reach GitHub. Check your internet connection and try again.\n${fetched.text}` };
 
-  say(`Moving to the ${BRANCH} branch...`);
-  let sw = await git('switch', BRANCH);
-  if (sw.code !== 0) sw = await git('switch', '-c', BRANCH, '--track', `origin/${BRANCH}`);
-  if (sw.code !== 0) return { ok: false, text: `Could not switch to the ${BRANCH} branch:\n${sw.text}` };
+  // GitHub is the main copy: this folder ends up exactly like it. Game files changed or
+  // deleted here are put back. Just in case, those edits are kept aside first (git stash),
+  // and so are any commits made only here (a backup/ branch); nothing else needs them.
+  say('Checking this folder against GitHub...');
+  const changed = (await git('status', '--porcelain', '--untracked-files=no')).text;
+  const restored = changed ? changed.split('\n').map((l) => l.slice(3).trim()).filter(Boolean) : [];
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+  if (restored.length) await git('stash', 'push', '-q', '-m', `update.bat kept these edits aside ${stamp}`);
+  const onlyHere = Number((await git('rev-list', '--count', `origin/${BRANCH}..HEAD`)).text) || 0;
+  if (onlyHere > 0) await git('branch', `backup/update-${stamp}`, 'HEAD');
 
   say('Putting the new version in place...');
-  const merged = await git('merge', '--ff-only', '-q', `origin/${BRANCH}`);
-  if (merged.code !== 0) {
-    return { ok: false, text: 'This folder has its own commits that are not on GitHub, so it cannot simply be\nupdated. Nothing was changed. Ask Claude to push or merge them first.' };
-  }
+  const sw = await git('switch', '-f', '-C', BRANCH, `origin/${BRANCH}`);
+  if (sw.code !== 0) return { ok: false, text: `Could not put the new version in place:\n${sw.text}` };
   const now = (await git('rev-parse', 'HEAD')).text;
   const newLock = (await git('rev-parse', 'HEAD:package-lock.json')).text;
   const news = old === now ? '' : (await git('log', '--oneline', '--no-decorate', '-10', `${old}..${now}`)).text;
@@ -209,15 +207,20 @@ async function update(say) {
     const npmCmd = existsSync(join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'npm.cmd')) ? `"${join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'npm.cmd')}"` : 'npm';
     const inst = await run(npmCmd, ['install', '--no-audit', '--no-fund'], { shell: true });
     if (inst.code !== 0) {
-      return { ok: false, updated: old !== now, news, text: `npm install failed. The code was updated; run update.bat again once your connection is back.\n${inst.text.split('\n').slice(-12).join('\n')}` };
+      return { ok: false, updated: old !== now, news, restored, text: `npm install failed. The code was updated; run update.bat again once your connection is back.\n${inst.text.split('\n').slice(-12).join('\n')}` };
     }
   }
-  return { ok: true, updated: old !== now, news };
+  return { ok: true, updated: old !== now, news, restored };
 }
 
 function report(res) {
   const lines = [];
-  if (res.ok && !res.updated) lines.push('You already have the newest version.');
+  if (res.restored?.length) {
+    const list = res.restored.slice(0, 10).join(', ') + (res.restored.length > 10 ? `, and ${res.restored.length - 10} more` : '');
+    lines.push(`Put back ${res.restored.length} file${res.restored.length === 1 ? '' : 's'} that were missing or changed here: ${list}`, '');
+  }
+  if (res.ok && !res.updated && !res.restored?.length) lines.push('You already have the newest version.');
+  else if (res.ok && !res.updated) lines.push('Your folder now matches GitHub.');
   if (res.updated) lines.push('Updated. What is new:', res.news);
   if (!res.ok) lines.push('', res.text);
   else lines.push('', 'Done. Run play.bat to play the new version.');
