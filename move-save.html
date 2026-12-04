@@ -17,10 +17,11 @@
   <p id="say">Looking for the game you played at this address…</p>
 </main>
 <script>
-  // Round 16 (DESIGN §41.5; src/core/old_address.js): the game moved from this address to
-  // http://127.0.0.1:41763, and the browser keeps a game per address. Opened from the game's
-  // title, this page sends what this address keeps for Hearthlight (never the API key) back to
-  // that window only. Nothing leaves this computer.
+  // Round 16 (DESIGN §41.5 and §41.7; src/core/old_address.js): the game moved from this
+  // address to http://127.0.0.1:41763, and the browser keeps a game and a key per address.
+  // Opened from the game (its title, or Settings → Minds), this page sends what this address
+  // keeps for Hearthlight, the API key included, to that one address only, and the game takes
+  // the key only if it has none. Nothing leaves this computer.
   (function () {
     var TO = 'http://127.0.0.1:41763';
     var say = document.getElementById('say');
@@ -38,17 +39,20 @@
       say.textContent = 'This browser would not let the page read what it keeps here.';
       return;
     }
-    if (!keys['hearthlight.save.v1']) {
-      say.textContent = 'No Hearthlight game is kept at this address. You can close this window.';
+    var apiKey = '';
+    try { apiKey = localStorage.getItem('hearthlight.apikey.v1') || ''; } catch (e) { apiKey = ''; }
+    if (!keys['hearthlight.save.v1'] && !apiKey) {
+      say.textContent = 'No Hearthlight game or key is kept at this address. You can close this window.';
       return;
     }
     if (!window.opener) {
-      say.textContent = 'Open this from the game: on its title, "Bring your game from localhost:5173".';
+      say.textContent = 'Open this from the game: on its title, or in Settings → Minds.';
       return;
     }
-    var hadKey = false;
-    try { hadKey = !!localStorage.getItem('hearthlight.apikey.v1'); } catch (e) { hadKey = false; }
-    window.opener.postMessage({ type: 'hearthlight-move', keys: keys, hadKey: hadKey }, TO);
+    var msg = { type: 'hearthlight-move', keys: keys, hadKey: !!apiKey };
+    if (apiKey) msg.apiKey = apiKey;
+    // To the game's own address only: no other page can receive it.
+    window.opener.postMessage(msg, TO);
     say.textContent = 'Sent to the game. This window closes by itself.';
     setTimeout(function () { window.close(); }, 1500);
   })();

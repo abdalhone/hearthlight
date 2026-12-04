@@ -25,6 +25,7 @@ import { parseActs } from './acts.js';
 import { decideActs } from './acts_effects.js';
 import { isMinor } from '../../core/people.js';
 import { stance as tradeStance } from '../../world/trade.js';
+import { callLimitMs } from '../brain/providers.js';
 import { VILLAGER_RULES, SAY_SCHEMA, LINES_SCHEMA, NIGHT_SCHEMA, ALOUD_SCHEMA, buildSayTask, buildListenTask, buildNightTask, buildAloudTask, coerceSay, coerceLines, coerceNight, coerceAloud, cleanLine } from './village_prompt.js';
 
 // What the village says about the stranger's weaving joins the rumor table (DESIGN §22.3).
@@ -38,7 +39,9 @@ const SAY_GAP = 6; // the villagers' shared gap between ambient lines near the p
 const LOG_CAP = 80;
 const TALK_CAP = 6;
 const AMBIENT_CLAUDE_GAP = 45; // real seconds
-const CLAUDE_TIMEOUT_MS = 25000;
+// The village waits as long as the provider's own limit for a quick call (DESIGN §41.7):
+// 25 s on claude.ai, longer with your own key, whose model thinks before it writes.
+const villageLimitMs = (provider) => callLimitMs(provider?.id, 'quick');
 const LATE = Symbol('late'); // the village's own limit ran out first
 const LYRA_OVERHEARD = 2; // of one crowd's answers to something said aloud, Lyra keeps this many
 const LYRA_OVERHEARD_KEEP = 8; // and this many overheard memories in all
@@ -2147,7 +2150,7 @@ export class Village {
       timer = setTimeout(() => {
         ctrl?.abort?.();
         resolve(LATE);
-      }, CLAUDE_TIMEOUT_MS);
+      }, villageLimitMs(provider));
     });
     const failed = (err) => {
       const code = typeof err?.code === 'string' ? err.code : 'upstream_error';

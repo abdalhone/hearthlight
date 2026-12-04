@@ -654,13 +654,16 @@ the real reply and any further actions; otherwise the offline mind composes the 
    visit (`runtime.disable('sample')`) and say so once in the chat; `rate_limited` → offline
    reply plus a note; `refused` → in-character deflection; `invalid_json` → use `e.text` as
    plain speech if it looks like speech, else offline reply; `upstream_error` → offline reply.
-   Never retry from a loop. No call waits longer than 25 s (`CALL_LIMIT_MS`): then it fails as
-   `timeout` and the offline mind answers (round 16, §41.3).
+   Never retry from a loop. No call waits longer than its limit (`callLimitMs`: 25 s for quick
+   replies, 90 s for deeper thought): then it fails as `timeout` and the offline mind answers
+   (round 16, §41.3 and §41.7).
 2. `api` — the player's own key (self-hosted copies only; claude.ai blocks the network):
-   load the official SDK lazily from `https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.6.0/+esm`
-   with `await import(url)` where `url` is a variable (so esbuild does not try to bundle it).
-   `new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 25000 })`:
-   one try, 25 s at most, then the offline mind. The request (`requestBody` in
+   load the official SDK lazily from `SDK_URL` (the release the author's browser ran with a real
+   key, which sends it as `x-api-key`, §41.7) with `await import(url)` where `url` is a variable
+   (so esbuild does not try to bundle it).
+   `new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: 60000 })`:
+   one try (and one plain second ask when the API refuses the request as malformed, §41.7),
+   60 s at most, then the offline mind. The request (`requestBody` in
    `src/ai/brain/providers.js`) is the one every current model accepts: `{ model, max_tokens,
    system: [{ type: 'text', text: STABLE_SYSTEM, cache_control: { type: 'ephemeral' } }],
    messages: [{ role: 'user', content: contextAndMessage }], output_config: { format: {
@@ -4914,7 +4917,8 @@ plays the author's msg9 lines on the computer and the three phone screens.
 - **One try, 25 seconds [27].** The key's client has `maxRetries: 0` and a 25 s timeout, and
   both paths (key and claude.ai's `sample`) run under one deadline (`withDeadline`,
   `CALL_LIMIT_MS`): past it the call fails as `timeout` and the offline mind answers with the
-  notice "Claude took longer than 25 seconds". Villagers keep their own 25 s as before.
+  notice "Claude took longer than 25 seconds". Villagers keep their own 25 s as before. (Changed
+  after Version 13, §41.7: a key 60 s, claude.ai's deeper tier 90 s, villagers as their provider.)
 - **"Model not allowed" is its own thing [28].** A 403 (or a 404 naming the model) is
   `model_denied`: it blocks only that model for that key, never the key; typing another model
   clears it at once; automatic skips the refused model and takes the next newest.
@@ -5116,3 +5120,43 @@ test in `tests/r16_verify_b.test.mjs` that fails on the merged head.
 - **Three saves** (Version 12 with the pact, Antigravity's with Harvest, a fresh one) continued from
   the title by a tap or click on the four screens, cast, walked, saved from the Menu, reloaded and
   continued: position, level, slots, parts, the pact and the Unkindling the same, no page error.
+
+### 41.7 After Version 13: your own key on your computer
+
+The author updated to Version 13, ran play.bat, gave Lyra a message with a key, and got the offline
+mind. Antigravity's build had answered with the same key on the same computer. Three things
+Version 13 changed on that path, any one of which leaves Lyra offline, and what changed back:
+
+- **The library.** Round 16 (scan #6) went back to Version 12's Anthropic library release, which
+  sends the key as an `Authorization` header. It was checked only against a stand-in, never in a
+  browser with a real key. Antigravity's build
+  loaded an older release, which sends the key as `x-api-key`, and that is the one the author's
+  browser has run with a real key. `SDK_URL` now pins that release. The request stays round 16's
+  (structured output through `output_config.format`, effort and fallbacks only where the Models API
+  lists them, never a forced tool), sent with the older API version that release names. A request
+  the API refuses as malformed (400) is asked once more without structured output, effort or beta
+  (`plainBody`), and the JSON read from the text the rules ask for; any other refusal is final.
+- **The address.** play.bat moved the game to its own port (`127.0.0.1:41763`, scan #37), and the
+  key stayed behind at `localhost:5173`. The move now brings the key too, posted to the game's own
+  address only and taken only while none is saved here: on the title (with the game, or alone when
+  a game is already here) and in Settings → Minds ("Bring my key from localhost:5173", the key
+  alone, never a save under a game being played). The key stays out of the game's keys
+  (`movableKey`). A key pasted into Settings and left there (the panel closed without Save, or a
+  click elsewhere) is saved, as Save would.
+- **The time.** Round 16 (scan #27) gave every call 25 s. The model a key picks thinks before it
+  writes, and so does claude.ai's deeper tier; on the game's long prompt that can take most of a
+  minute. `callLimitMs`: claude.ai quick 25 s, deeper 90 s, a key 60 s; the village waits as long as
+  its provider. The notice says only that Claude took too long.
+
+Proven in a browser (Chromium) against play.bat's own server: a key kept at `localhost:5173`, a game
+already started at the new address; Settings → Minds brought the key; Lyra's message reached
+api.anthropic.com with the key in `x-api-key` and no `Authorization` header (a made-up key, so the
+API answered "invalid x-api-key", which shows the key arrived, and the game said the key was not
+accepted, not that there was none); a key pasted and the panel closed was kept. Not proven here: a
+live answer with the author's own key. Tests: `tests/r16_keyfix.test.mjs`, the updated #27 and #37
+tests, `scripts/r16_talk_check.mjs` (its hang item now waits the key's 60 s).
+
+IMPACT: Claude online/offline (the library, the request's second ask, the limits, the notice);
+saves (the key's move between addresses; no save format change); devices (the computer: play.bat's
+addresses; claude.ai never uses a key; phones only through claude.ai's tiers, whose deeper one now
+waits longer). Not touched: builds, terrain, places, characters, states, day/night, story.

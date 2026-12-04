@@ -10,7 +10,7 @@ import { makeGame, step, px, put, events, villagers } from './society_world.mjs'
 import { standinApi, caps, documentedError } from './standin_claude_api.mjs';
 import { DEFAULT_SETTINGS, AUTO_MODEL, SETTINGS_REV, loadSettings, saveSettings } from '../src/core/settings.js';
 import { SETTINGS_KEY } from '../src/core/constants.js';
-import { ApiKeyProvider, ClaudeAiProvider, ProviderSet, CALL_LIMIT_MS, modelFamily, requestBody, withDeadline, offlineWords, OFFLINE_WORDS } from '../src/ai/brain/providers.js';
+import { ApiKeyProvider, ClaudeAiProvider, ProviderSet, CALL_LIMIT_MS, KEY_CALL_LIMIT_MS, DEEP_CALL_LIMIT_MS, callLimitMs, modelFamily, requestBody, withDeadline, offlineWords, OFFLINE_WORDS } from '../src/ai/brain/providers.js';
 import { understand, OVERHEARD_CAP } from '../src/ai/social/player_talk.js';
 import { parseMessage } from '../src/ai/brain/nlu.js';
 import { TEMPTER_ID } from '../src/story/tempter_data.js';
@@ -134,28 +134,44 @@ test('#6: the list unreadable: the default string itself; a typed model is respe
   assert.equal(api2.calls.messages[0].body.model, OLDER);
 });
 
-// ------------------------------------------------------------------ #27: one try, 25 s
+// ------------------------------------------------------------------ #27: one try, a limit per path
 
-test('#27: one try, at most 25 seconds, on both paths; then the offline mind (a timeout, not a retry)', async (t) => {
+test('#27 (with §41.7): one try, a limit on every path (quick 25 s, deeper 90 s, a key 60 s); then the offline mind (a timeout, not a retry)', async (t) => {
   const api = account();
   const p = provider(api);
   await p.complete({ rules: 'R', task: 'T', schema: RESPONSE });
   assert.equal(api.calls.clients[0].maxRetries, 0);
-  assert.equal(api.calls.clients[0].timeout, CALL_LIMIT_MS);
+  assert.equal(api.calls.clients[0].timeout, KEY_CALL_LIMIT_MS);
   assert.equal(CALL_LIMIT_MS, 25000);
+  assert.equal(DEEP_CALL_LIMIT_MS, 90000);
+  assert.equal(KEY_CALL_LIMIT_MS, 60000);
+  assert.equal(callLimitMs('claude.ai', 'quick'), 25000);
+  assert.equal(callLimitMs('claude.ai', 'default'), 90000);
+  assert.equal(callLimitMs('api', 'quick'), 60000);
   // The deadline itself.
   await assert.rejects(withDeadline(null, 30, () => new Promise(() => {})), (e) => e.code === 'timeout');
-  // A hung key call and a hung claude.ai call both give up at the limit.
+  // A hung key call and hung claude.ai calls all give up at their limits, and not before.
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const hung = provider(account({ hang: true }));
   hung._models = { key: KEY, list: [] };
   const a = hung.complete({ rules: 'R', task: 'T', schema: RESPONSE });
   const sample = Object.assign(() => new Promise(() => {}), { json: () => new Promise(() => {}) });
   const b = new ClaudeAiProvider({ sample }).complete({ rules: 'R', task: 'T' });
+  const c = new ClaudeAiProvider({ sample }).complete({ rules: 'R', task: 'T', tier: 'default' });
+  const settled = { a: false, c: false };
+  a.catch(() => {}).finally(() => (settled.a = true));
+  c.catch(() => {}).finally(() => (settled.c = true));
   for (let i = 0; i < 10; i++) await Promise.resolve();
   t.mock.timers.tick(CALL_LIMIT_MS + 5);
-  await assert.rejects(a, (e) => e.code === 'timeout');
   await assert.rejects(b, (e) => e.code === 'timeout');
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(settled.a, false, 'a key call is still waited for at 25 s');
+  t.mock.timers.tick(KEY_CALL_LIMIT_MS - CALL_LIMIT_MS);
+  await assert.rejects(a, (e) => e.code === 'timeout');
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  assert.equal(settled.c, false, 'deeper thought is still waited for at 60 s');
+  t.mock.timers.tick(DEEP_CALL_LIMIT_MS - KEY_CALL_LIMIT_MS);
+  await assert.rejects(c, (e) => e.code === 'timeout');
 });
 
 // ------------------------------------------------------------------ #28: model not allowed

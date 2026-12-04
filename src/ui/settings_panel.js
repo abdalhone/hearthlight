@@ -9,6 +9,7 @@
 import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
 import { saveApiKey, loadApiKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
+import { onGameAddress, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
 
 export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
@@ -188,7 +189,7 @@ const PROBLEMS = {
   connection: 'Claude could not be reached from here',
   invalid_request: 'Claude did not accept how the game asked; she answered on her own',
   model_denied: 'your key may not use that model; pick another, or leave it on Automatic',
-  timeout: 'Claude took longer than 25 seconds; she answered on her own',
+  timeout: 'Claude took too long to answer; she answered on her own',
   session_expired: 'your claude.ai session expired; sign in again',
   refused: 'Claude declined one message',
   invalid_json: 'one reply came back garbled',
@@ -241,6 +242,10 @@ export class SettingsPanel {
     panel.pauses = this.game.state === 'playing';
     this.panel = panel;
     panel.onClose = () => {
+      // A key typed or pasted but never saved is saved as the panel closes (DESIGN §41.7).
+      safe(() => this._keyField?.value?.trim() && this._saveKey?.click());
+      this._keyField = null;
+      this._saveKey = null;
       this.panel = null;
       this.statusEl = null;
     };
@@ -697,6 +702,37 @@ export class SettingsPanel {
     return choices;
   }
 
+  // Ask the old address (localhost:5173, Antigravity's play.bat) for the key it keeps; the move
+  // page posts it to this address only, and it is taken only while none is saved here.
+  bringKey(statusEl, keyField) {
+    if (this._bringing) return;
+    const g = this.game;
+    const done = (text, tone) => {
+      this._bringing = false;
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      this.ui.toast(text, tone);
+    };
+    const onMsg = (e) => {
+      if (e.origin !== OLD_ORIGIN) return;
+      const r = acceptMove(e, localStorage, { keyOnly: true });
+      if (!r.keyMoved) {
+        done(r.why === 'has_key' ? 'A key is saved here already; nothing was moved.' : 'No API key is kept at localhost:5173. Paste yours above.', 'warn');
+        return;
+      }
+      g.apiKey = loadApiKey();
+      g.bus?.emit('settings_changed', { key: 'apiKey', value: true });
+      if (keyField) keyField.placeholder = '•••••••• saved in this browser';
+      setText(statusEl, 'Key saved in this browser.');
+      this.reinitBrain();
+      done('Your API key is here now: Claude answers again.', 'good');
+    };
+    window.addEventListener('message', onMsg);
+    const win = moveRequest(window);
+    this._bringing = true;
+    const timer = setTimeout(() => done(win ? 'Nothing came from localhost:5173. Start the game with play.bat and try again within ten minutes.' : 'The browser blocked the small window. Allow pop-ups for this page and try again.', 'warn'), 12000);
+  }
+
   // The key (stored only in this browser, never a setting or a save) and its model.
   apiKeyBlock() {
     const g = this.game;
@@ -735,6 +771,18 @@ export class SettingsPanel {
       e.stopPropagation();
       if (e.key === 'Enter') saveKey.click();
     });
+    // A key pasted and left (the panel closed, or a click elsewhere) is saved too: closing
+    // Settings without pressing Save must not leave Claude offline (DESIGN §41.7).
+    keyField.addEventListener('change', () => {
+      if (keyField.value.trim()) saveKey.click();
+    });
+    this._keyField = keyField;
+    this._saveKey = saveKey;
+    // On play.bat's address with no key yet: the key used at the old address can come here
+    // (DESIGN §41.7), alone, without touching the game being played.
+    const bring = !g.apiKey && safe(() => onGameAddress(window.location, g.runtime), false)
+      ? button('Bring my key from localhost:5173', { cls: 'btn-ghost btn-small key-bring', onClick: () => this.bringKey(keyStatus, keyField) })
+      : null;
     // Automatic unless the player typed a model (round 16, scan #6): the newest model the key
     // may use, of the game's own family. Emptying the field goes back to Automatic.
     const typed = String(s.apiModel || '').trim();
@@ -752,6 +800,7 @@ export class SettingsPanel {
       h('p', { class: 'warning', text: `Kept only in this browser, for this address only (${where}): any other page served from this same address could read it. Never in a save, and sent only to Anthropic when she thinks. Do not save a key on a shared computer. Keys do not work inside claude.ai.` }),
       h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
       keyStatus,
+      bring,
       model,
     );
   }

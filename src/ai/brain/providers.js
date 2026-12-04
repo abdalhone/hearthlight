@@ -4,18 +4,32 @@
 //   provider.available() -> bool
 //
 // Every failure becomes a BrainError with a stable `code`, so the brain decides what
-// to do from the code alone (DESIGN §13). Neither provider ever retries by itself, and
-// no call waits longer than CALL_LIMIT_MS (round 16, DESIGN §41.3): then it fails as
-// 'timeout' and the offline mind answers.
+// to do from the code alone (DESIGN §13). Neither provider retries by itself (the one
+// exception: a key's request the API refuses as malformed is asked once more, plainly), and
+// no call waits longer than its limit (callLimitMs, DESIGN §41.3 and §41.7): then it fails
+// as 'timeout' and the offline mind answers.
 
 import { DEFAULT_SETTINGS, AUTO_MODEL } from '../../core/settings.js';
 import { extractJson } from './claude_brain.js';
 
-// Version 12's library and request shape (round 16, scan #6): structured output through
-// output_config.format, never a forced tool.
-export const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.6.0/+esm';
+// The library a key's calls use (DESIGN §41.7). This is the version Antigravity's build
+// loaded, the one the author's own browser has run with a real key: it loads from the CDN
+// and sends the key in the x-api-key header. Version 12 and Version 13 loaded a newer
+// release, which sends the key as an Authorization header and was never run in a browser
+// with a real key; with it, the author's key did not work. The request itself stays round
+// 16's (scan #6): structured output through output_config.format, never a forced tool.
+export const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@0.39.0/+esm';
 export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
-export const CALL_LIMIT_MS = 25000;
+// How long a call may take before the offline mind answers (scan #27, DESIGN §41.7). The
+// quick claude.ai tier answers in a second or two; its deeper tier, and a key's model, think
+// before they write, which on the game's long prompt can take most of a minute.
+export const CALL_LIMIT_MS = 25000; // claude.ai, quick replies
+export const DEEP_CALL_LIMIT_MS = 90000; // claude.ai, deeper thought
+export const KEY_CALL_LIMIT_MS = 60000; // your own key
+export function callLimitMs(providerId, tier = 'quick') {
+  if (providerId === 'api') return KEY_CALL_LIMIT_MS;
+  return tier === 'default' || tier === 'complex' ? DEEP_CALL_LIMIT_MS : CALL_LIMIT_MS;
+}
 
 export const PROVIDER_LABELS = {
   'claude.ai': 'Claude (claude.ai)',
@@ -136,8 +150,8 @@ export class ClaudeAiProvider {
     const options = { modelTier: tier === 'default' || tier === 'complex' ? tier : 'quick', cache: false };
     const withTools = Array.isArray(tools) && tools.length && !this.toolsOff;
     if (withTools) options.tools = tools;
-    // The same limit as a key's call (round 16, scan #27): past it, her offline mind answers.
-    return withDeadline(signal, CALL_LIMIT_MS, (sig) => {
+    // Past the tier's limit (scan #27, DESIGN §41.7), her offline mind answers.
+    return withDeadline(signal, callLimitMs(this.id, options.modelTier), (sig) => {
       if (sig) options.signal = sig;
       return this._complete(sample, prompt, options, withTools);
     });
@@ -289,6 +303,14 @@ export function requestBody({ model, rules, task, schema = null, maxTokens = 204
   return body;
 }
 
+// The same request with nothing but the model, the rules and the message: no structured
+// output, no effort, no beta. null when the request was plain already.
+export function plainBody(body) {
+  if (!body || (!body.output_config && !body.betas && !body.fallbacks)) return null;
+  const { output_config: _oc, betas: _b, fallbacks: _f, ...rest } = body;
+  return rest;
+}
+
 // A reply's JSON: the text block (thinking and fallback blocks may come first).
 export function replyJson(resp) {
   if (resp?.stop_reason === 'refusal') throw new BrainError('refused', 'declined');
@@ -400,7 +422,7 @@ export class ApiKeyProvider {
     if (!this._client || this._clientKey !== key) {
       // One try, at most CALL_LIMIT_MS: the offline mind answers rather than keep the
       // player waiting (round 16, scan #27).
-      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: CALL_LIMIT_MS });
+      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: KEY_CALL_LIMIT_MS });
       this._clientKey = key;
       this._models = null;
       this._auto = null;
@@ -470,7 +492,7 @@ export class ApiKeyProvider {
   }
 
   async complete({ rules, task, schema, signal, maxTokens = 2048 } = {}) {
-    return withDeadline(signal, CALL_LIMIT_MS, (sig) => this._complete({ rules, task, schema, signal: sig, maxTokens }));
+    return withDeadline(signal, KEY_CALL_LIMIT_MS, (sig) => this._complete({ rules, task, schema, signal: sig, maxTokens }));
   }
 
   async _complete({ rules, task, schema, signal, maxTokens }) {
@@ -486,11 +508,23 @@ export class ApiKeyProvider {
     }
     const body = requestBody({ model: pick.id, rules, task, schema, maxTokens, caps: pick.caps });
     const opts = signal ? { signal } : undefined;
+    const send = (b) => (b.betas ? client.beta.messages.create(b, opts) : client.messages.create(b, opts));
     let resp;
     try {
-      resp = body.betas ? await client.beta.messages.create(body, opts) : await client.messages.create(body, opts);
+      resp = await send(body);
     } catch (e) {
-      const err = classifyApiError(e, SDK, key);
+      let err = classifyApiError(e, SDK, key);
+      // The API refused the shape of the request (a 400), not the key or the model: ask once
+      // more, plainly, and read the JSON from the text the rules ask for (DESIGN §41.7).
+      const plain = plainBody(body);
+      if (err.code === 'invalid_request' && plain && !signal?.aborted) {
+        try {
+          resp = await send(plain);
+          return replyJson(resp);
+        } catch (e2) {
+          err = e2 instanceof BrainError ? e2 : classifyApiError(e2, SDK, key);
+        }
+      }
       if (err.code === 'auth') this.rejectedKey = key;
       if (err.code === 'model_denied') this.refuse(key, pick);
       throw err;
@@ -587,7 +621,7 @@ export const OFFLINE_WORDS = {
   no_key: 'Offline mind: no Claude here (not on claude.ai, and no API key in Settings).',
   key_rejected: "Offline mind: your Claude API key wasn't accepted. Check the key in Settings.",
   model_denied: "Offline mind: your key may not use the model in Settings. Pick another, or leave it on Automatic.",
-  timeout: 'Claude took longer than 25 seconds, so the offline mind answered.',
+  timeout: 'Claude took too long to answer, so the offline mind answered.',
   connection: "Couldn't reach Claude, so the offline mind answered.",
   rate_limited: 'Claude is busy right now (too many requests), so the offline mind answered. Try again in a little while.',
   invalid_request: "Claude didn't accept how the game asked, so the offline mind answered.",

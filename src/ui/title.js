@@ -10,6 +10,7 @@ import { SAVE_KEY, DAY_SECONDS } from '../core/constants.js';
 import { openCodex } from './codex.js';
 import { openPastLives } from './memorial.js';
 import { canOfferMove, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
+import { loadApiKey } from '../core/settings.js';
 import { readPastLives } from '../survival/past_lives.js';
 import { menuIcon } from './overlays.js';
 
@@ -27,6 +28,16 @@ function safe(fn, fallback = null) {
   } catch {
     return fallback;
   }
+}
+
+// The key the move brought (DESIGN §41.7) takes effect at once, as a key saved in Settings does.
+export function keyArrived(game) {
+  const key = safe(() => loadApiKey(), '') || '';
+  if (!key || !game) return false;
+  game.apiKey = key;
+  safe(() => game.bus?.emit('settings_changed', { key: 'apiKey', value: true }));
+  safe(() => game.brain?.init?.());
+  return true;
 }
 
 export class TitleScreen {
@@ -135,7 +146,9 @@ export class TitleScreen {
     this.hasSave = !!has;
     if (!this.el || this.el.hidden) return;
     this.continueBtn.hidden = !this.hasSave;
-    this.moveBtn.hidden = this.hasSave || !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
+    // A game, or (with a game here already) the API key, can come from the old address (§41.7).
+    this.moveBtn.hidden = !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
+    setText(this.moveBtn, this.hasSave ? 'Bring your API key from localhost:5173' : 'Bring your game from localhost:5173');
     if (this.hasSave) {
       const local = safe(() => JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'));
       const day = local?.clock?.t != null ? Math.floor(local.clock.t / DAY_SECONDS) + 1 : null;
@@ -156,9 +169,15 @@ export class TitleScreen {
     const onMsg = (e) => {
       if (e.origin !== OLD_ORIGIN) return;
       const r = acceptMove(e, localStorage);
-      if (r.ok) done(e.data?.hadKey ? 'Your game is here now. Your API key stayed at the old address: enter it again in Settings → Minds.' : 'Your game is here now. Continue where you left it.', 'good');
-      else if (r.why === 'no_save') done('No Hearthlight game is kept at localhost:5173.', 'warn');
-      else if (r.why === 'has_save') done('A game is already saved here; nothing was moved.', 'warn');
+      if (r.keyMoved) {
+        keyArrived(this.game);
+        this.refreshMindLine();
+      }
+      if (r.ok && r.moved && r.keyMoved) done('Your game and your API key are here now. Continue where you left it.', 'good');
+      else if (r.ok && r.moved) done('Your game is here now. Continue where you left it.', 'good');
+      else if (r.ok) done('Your API key is here now: Claude answers again.', 'good');
+      else if (r.why === 'no_save') done('No Hearthlight game or key is kept at localhost:5173.', 'warn');
+      else if (r.why === 'has_save') done('A game is already saved here, and so is a key; nothing was moved.', 'warn');
       else done('That did not look like a Hearthlight game; nothing was moved.', 'warn');
     };
     window.addEventListener('message', onMsg);
