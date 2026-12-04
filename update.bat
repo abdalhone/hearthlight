@@ -9,97 +9,30 @@ if /i not "%~1"=="--from-temp" (
 setlocal
 cd /d "%~2"
 title Update Hearthlight
-rem Update Hearthlight: download the newest version of the game from GitHub (branch main).
-rem It never throws away your own edits: if files were changed here, it stops and says so.
-rem Your saved games live in the browser, not in this folder, so updating never touches them.
-set "BRANCH=main"
-set "NPM=npm"
-if exist "%ProgramFiles%\nodejs\npm.cmd" set "NPM=%ProgramFiles%\nodejs\npm.cmd"
+rem Update Hearthlight: download the newest version of the game from GitHub (branch main),
+rem while the hero walks around in this window (scripts\update.mjs does the work).
+rem It never throws away your own edits, and your saved games live in the browser, not here.
+set "NODE=node"
+if exist "%ProgramFiles%\nodejs\node.exe" set "NODE=%ProgramFiles%\nodejs\node.exe"
+"%NODE%" --version >nul 2>nul
+if errorlevel 1 goto nonode
+if not exist "scripts\update.mjs" goto noscript
 
-git --version >nul 2>nul
-if errorlevel 1 goto nogit
+"%NODE%" scripts\update.mjs
+goto stop
 
-echo Checking for changes made in this folder...
-git diff --quiet HEAD
-if errorlevel 1 goto localchanges
-
-for /f %%i in ('git rev-parse HEAD') do set "OLD=%%i"
-set "OLDLOCK="
-for /f %%i in ('git rev-parse HEAD:package-lock.json 2^>nul') do set "OLDLOCK=%%i"
-
+:noscript
+rem The first version of update.bat did the work itself; this folder is older than that.
 echo Downloading the newest version from GitHub...
-git fetch origin
-if errorlevel 1 goto fetchfailed
-
-git switch %BRANCH% >nul 2>nul
-if errorlevel 1 git switch -c %BRANCH% --track origin/%BRANCH% >nul 2>nul
-if errorlevel 1 goto switchfailed
-
-git merge --ff-only -q origin/%BRANCH%
-if errorlevel 1 goto mergefailed
-
-for /f %%i in ('git rev-parse HEAD') do set "NEW=%%i"
-set "NEWLOCK="
-for /f %%i in ('git rev-parse HEAD:package-lock.json 2^>nul') do set "NEWLOCK=%%i"
-
+git fetch origin && git switch main && git merge --ff-only origin/main
 echo.
-if "%OLD%"=="%NEW%" (
-  echo You already have the newest version.
-) else (
-  echo Updated. What is new:
-  git log --oneline --no-decorate -10 %OLD%..%NEW%
-)
-
-rem New build tools only when the project's list of them changed.
-if not "%OLDLOCK%"=="%NEWLOCK%" goto install
-if not exist "node_modules\esbuild\package.json" goto install
-goto done
-
-:install
-echo.
-echo The build tools changed: running npm install...
-call "%NPM%" install --no-audit --no-fund
-if errorlevel 1 goto installfailed
-goto done
-
-:done
-echo.
-echo Done. Run play.bat to play the new version.
+echo Run update.bat once more to finish.
 goto stop
 
-:nogit
+:nonode
 echo.
-echo Git was not found on this computer. Install it from https://git-scm.com/ and try again.
-goto stop
-
-:localchanges
-echo.
-echo Files in this folder were changed by hand or by another tool, and updating could
-echo overwrite them, so nothing was downloaded. Changed files:
-git status --short --untracked-files=no
-echo Ask Claude to save (commit) or discard these changes, then run update.bat again.
-goto stop
-
-:fetchfailed
-echo.
-echo Could not reach GitHub. Check your internet connection and try again.
-goto stop
-
-:switchfailed
-echo.
-echo Could not switch to the %BRANCH% branch - see the lines above.
-goto stop
-
-:mergefailed
-echo.
-echo This folder has its own commits that are not on GitHub, so it cannot simply be
-echo updated. Nothing was changed. Ask Claude to push or merge them first.
-goto stop
-
-:installfailed
-echo.
-echo npm install failed - see the lines above. The code was updated; run update.bat
-echo again once your connection is back.
+echo Node.js was not found on this computer.
+echo Install it from https://nodejs.org/ - the LTS version - then run update.bat again.
 goto stop
 
 :stop
