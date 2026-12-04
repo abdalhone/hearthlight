@@ -14,3 +14,7 @@ Also:
 - The vale keeps its tile coordinates (0..159 by 0..119): saves and missions refer to
   objects by position. The wider world lies around it (`src/world/wilds*.js`).
 - No `alert()` or `confirm()`; every panel closable; Lyra lives for herself.
+- Finished work always goes to `main` on GitHub: the author's `update.bat` pulls `main`, so a
+  change that is not on `main` never reaches their computer. Work-in-progress branches are
+  fine, but when a change is done and its checks pass, push it to `main` (and `integration`)
+  in the same step, without waiting to be asked.
