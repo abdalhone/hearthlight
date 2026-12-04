@@ -41,10 +41,12 @@ function get(storage, k) {
   }
 }
 
+// play.bat's address exactly: the move page posts to http://127.0.0.1:41763 only, so the game
+// opened as localhost:41763 (another address to the browser) would wait for nothing.
 export function onGameAddress(loc, runtime = null) {
   if (!loc || runtime?.hostPresent) return false;
   if (loc.protocol !== 'http:' || String(loc.port) !== GAME_PORT) return false;
-  return ['127.0.0.1', 'localhost'].includes(loc.hostname);
+  return loc.hostname === '127.0.0.1';
 }
 
 export function canOfferMove(loc, storage, runtime = null) {

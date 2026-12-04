@@ -5156,6 +5156,20 @@ accepted, not that there was none); a key pasted and the panel closed was kept. 
 live answer with the author's own key. Tests: `tests/r16_keyfix.test.mjs`, the updated #27 and #37
 tests, `scripts/r16_talk_check.mjs` (its hang item now waits the key's 60 s).
 
+Checked again (an adversarial pass): the real 0.39 library, run against a recording stand-in
+server, sends `x-api-key`, API version 2023-06-01, `fallbacks` in the body with the beta as a
+header, `output_config` untouched, and lists models with `{limit: 100}`; only a 400 (or a 404 not
+naming the model) is asked again, once, never after an abort, all inside the one 60 s limit. Four
+seams of the move were wrong and are fixed: the title's button lost its icon when its label became
+"Bring your API key"; a game here and no key at the old address was told "a game is already saved
+here, and so is a key"; an old address keeping nothing posted nothing, so after 12 s a player
+already running play.bat was told to start play.bat (the move page now posts an empty move to the
+game's own address, and the game says nothing is kept there at once); the move was offered at
+`localhost:41763`, where the move page never posts (it is offered at `127.0.0.1:41763` only). And a
+key typed then Forget pressed was saved by the field's change a moment before Forget threw it
+away, leaving "API key saved" as the last word: a press on Forget now keeps the focus in the field.
+Tests: the "§41.7 verify" tests in `tests/r16_keyfix.test.mjs`.
+
 IMPACT: Claude online/offline (the library, the request's second ask, the limits, the notice);
 saves (the key's move between addresses; no save format change); devices (the computer: play.bat's
 addresses; claude.ai never uses a key; phones only through claude.ai's tiers, whose deeper one now

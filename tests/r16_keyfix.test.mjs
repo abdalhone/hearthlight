@@ -80,3 +80,150 @@ test('§41.7: a key brought from the old address takes effect at once', () => {
     globalThis.localStorage = saved;
   }
 });
+
+// ------------------------------------------------------------------ the key move, checked again
+
+const memStore = (entries = []) => {
+  const m = new Map(entries);
+  return { map: m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+};
+// Run with a stand-in browser: the fake DOM, this address, this storage; restored after.
+async function onPage(store, fn, loc = { protocol: 'http:', hostname: '127.0.0.1', port: '41763' }) {
+  const { installFakeDom } = await import('./helpers/fake_dom.mjs');
+  const restore = installFakeDom();
+  const saved = { localStorage: globalThis.localStorage, window: globalThis.window };
+  const listeners = {};
+  globalThis.localStorage = store;
+  globalThis.window = {
+    location: loc,
+    opened: [],
+    open(url) {
+      this.opened.push(url);
+      return {};
+    },
+    addEventListener: (k, f) => ((listeners[k] ||= []).push(f)),
+    removeEventListener: (k, f) => (listeners[k] = (listeners[k] || []).filter((x) => x !== f)),
+  };
+  try {
+    return await fn(listeners);
+  } finally {
+    restore();
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete globalThis[k];
+      else globalThis[k] = v;
+    }
+  }
+}
+const SAVE = JSON.stringify({ clock: { t: 100 } });
+
+test('§41.7 verify: the title\'s move button keeps its icon when it becomes "Bring your API key"', async () => {
+  const { fakeUi } = await import('./helpers/fake_dom.mjs');
+  await onPage(memStore([['hearthlight.save.v1', SAVE]]), async () => {
+    const { TitleScreen } = await import('../src/ui/title.js');
+    const ui = fakeUi({ state: 'title' });
+    ui.game.save = { hasSave: async () => true };
+    ui.game.runtime = { hostPresent: false };
+    const t = new TitleScreen(ui);
+    t.build();
+    t.el.hidden = false;
+    await t.checkSave();
+    assert.equal(t.moveBtn.hidden, false, 'a game here, no key: the key is offered');
+    assert.equal(t.moveBtn.querySelector('.btn-label')?.textContent, 'Bring your API key from localhost:5173');
+    assert.ok(t.moveBtn.querySelector('img'), 'the icon is still there');
+    assert.match(t.moveBtn.getAttribute('title'), /API key/);
+  });
+});
+
+test('§41.7 verify: a game here and no key at the old address: the title does not say a key is here', async () => {
+  const { fakeUi } = await import('./helpers/fake_dom.mjs');
+  const { OLD_ORIGIN, MOVE_TYPE } = await import('../src/core/old_address.js');
+  const store = memStore([['hearthlight.save.v1', SAVE]]);
+  await onPage(store, async (listeners) => {
+    const { TitleScreen } = await import('../src/ui/title.js');
+    const ui = fakeUi({ state: 'title' });
+    const toasts = [];
+    ui.toast = (text) => toasts.push(text);
+    ui.game.save = { hasSave: async () => true };
+    ui.game.runtime = { hostPresent: false };
+    const t = new TitleScreen(ui);
+    t.build();
+    t.el.hidden = false;
+    // The old address keeps a game but no key.
+    t.onMove();
+    for (const f of listeners.message || []) f({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys: { 'hearthlight.save.v1': SAVE }, hadKey: false } });
+    assert.equal(toasts.length, 1, JSON.stringify(toasts));
+    assert.doesNotMatch(toasts[0], /so is a key/);
+    assert.match(toasts[0], /No API key is kept at localhost:5173/);
+    // With a key here as well, it says so.
+    store.setItem('hearthlight.apikey.v1', KEY);
+    t.onMove();
+    for (const f of listeners.message || []) f({ origin: OLD_ORIGIN, data: { type: MOVE_TYPE, keys: { 'hearthlight.save.v1': SAVE }, hadKey: false } });
+    assert.match(toasts[1], /so is a key/);
+    assert.equal(store.getItem('hearthlight.save.v1'), SAVE, 'the game here is kept');
+  });
+});
+
+test('§41.7 verify: an old address that keeps nothing says so to the game at once (not "Nothing came … start play.bat")', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const { acceptMove, OLD_ORIGIN } = await import('../src/core/old_address.js');
+  const html = await readFile(new URL('../move-save.html', import.meta.url), 'utf8');
+  const code = html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'));
+  const store = { 'other.site': 'x', 'hearthlight.settings.v1': '{}' };
+  const ls = { get length() { return Object.keys(store).length; }, key: (i) => Object.keys(store)[i], getItem: (k) => (k in store ? store[k] : null) };
+  const posted = [];
+  const say = { textContent: '' };
+  vm.runInNewContext(code, { window: { opener: { postMessage: (data, to) => posted.push({ data, to }) }, close() {} }, localStorage: ls, document: { getElementById: () => say }, setTimeout: () => 0 });
+  assert.match(say.textContent, /No Hearthlight game or key is kept/);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].to, 'http://127.0.0.1:41763', 'to the game\'s own address only');
+  assert.equal(JSON.stringify(posted[0].data), JSON.stringify({ type: 'hearthlight-move', keys: {}, hadKey: false }), 'nothing of this address in it');
+  const ev = { origin: OLD_ORIGIN, data: posted[0].data };
+  assert.equal(acceptMove(ev, memStore()).why, 'no_save', 'title, no game here: "No Hearthlight game or key is kept"');
+  assert.equal(acceptMove(ev, memStore([['hearthlight.save.v1', SAVE]])).why, 'has_save', 'title, a game here: the game stays');
+  assert.equal(acceptMove(ev, memStore(), { keyOnly: true }).why, 'no_key', 'Settings: "No API key is kept"');
+  // Opened by hand (no game window): it only says so.
+  say.textContent = '';
+  vm.runInNewContext(code, { window: { opener: null, close() {} }, localStorage: ls, document: { getElementById: () => say }, setTimeout: () => 0 });
+  assert.match(say.textContent, /No Hearthlight game or key is kept/);
+});
+
+test('§41.7 verify: the move is offered only at play.bat\'s exact address, where the move page posts', async () => {
+  const { onGameAddress, canOfferMove } = await import('../src/core/old_address.js');
+  assert.equal(onGameAddress({ protocol: 'http:', hostname: '127.0.0.1', port: '41763' }), true);
+  assert.equal(onGameAddress({ protocol: 'http:', hostname: 'localhost', port: '41763' }), false, 'another address to the browser: nothing would arrive');
+  assert.equal(canOfferMove({ protocol: 'http:', hostname: 'localhost', port: '41763' }, memStore()), false);
+});
+
+test('§41.7 verify: a key typed and then Forget: nothing kept, and no "API key saved" said', async () => {
+  const { fakeUi, buttonsIn } = await import('./helpers/fake_dom.mjs');
+  const store = memStore();
+  await onPage(store, async () => {
+    const { SettingsPanel } = await import('../src/ui/settings_panel.js');
+    const ui = fakeUi({ state: 'playing' });
+    const toasts = [];
+    ui.toast = (text) => toasts.push(text);
+    ui.game.settings = { ...DEFAULT_SETTINGS, apiModel: AUTO_MODEL, brain: 'apikey' };
+    ui.game.apiKey = '';
+    ui.game.runtime = { hostPresent: false };
+    const p = new SettingsPanel(ui);
+    p.reinitBrain = () => {};
+    const block = p.apiKeyBlock();
+    const field = block.querySelectorAll('INPUT').find((e) => e.attrs.type === 'password');
+    const forget = buttonsIn(block, /Forget/)[0];
+    field.value = KEY;
+    // The press on Forget: unless it is held back, the browser moves the focus and the field's
+    // change fires before Forget's click.
+    let held = false;
+    for (const f of forget.listeners.mousedown || []) f({ preventDefault: () => (held = true) });
+    if (!held) for (const f of field.listeners.change || []) f({});
+    forget.click();
+    assert.equal(held, true, 'the press keeps the focus in the field');
+    assert.equal(store.getItem('hearthlight.apikey.v1'), null, 'no key kept');
+    assert.ok(!toasts.some((t) => /API key saved/.test(t)), JSON.stringify(toasts));
+    // Typed and left (a click elsewhere): saved, as before.
+    field.value = KEY;
+    for (const f of field.listeners.change || []) f({});
+    assert.equal(store.getItem('hearthlight.apikey.v1'), KEY);
+  });
+});

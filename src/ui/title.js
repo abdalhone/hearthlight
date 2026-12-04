@@ -148,7 +148,9 @@ export class TitleScreen {
     this.continueBtn.hidden = !this.hasSave;
     // A game, or (with a game here already) the API key, can come from the old address (§41.7).
     this.moveBtn.hidden = !safe(() => canOfferMove(window.location, localStorage, this.game.runtime), false);
-    setText(this.moveBtn, this.hasSave ? 'Bring your API key from localhost:5173' : 'Bring your game from localhost:5173');
+    // Only its label changes: the button keeps its icon.
+    setText(this.moveBtn.querySelector('.btn-label') || this.moveBtn, this.hasSave ? 'Bring your API key from localhost:5173' : 'Bring your game from localhost:5173');
+    this.moveBtn.setAttribute('title', this.hasSave ? 'An API key used before at http://localhost:5173 is kept there by the browser: bring it here' : 'A game played before at http://localhost:5173 is kept there by the browser: bring it here');
     if (this.hasSave) {
       const local = safe(() => JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'));
       const day = local?.clock?.t != null ? Math.floor(local.clock.t / DAY_SECONDS) + 1 : null;
@@ -177,7 +179,8 @@ export class TitleScreen {
       else if (r.ok && r.moved) done('Your game is here now. Continue where you left it.', 'good');
       else if (r.ok) done('Your API key is here now: Claude answers again.', 'good');
       else if (r.why === 'no_save') done('No Hearthlight game or key is kept at localhost:5173.', 'warn');
-      else if (r.why === 'has_save') done('A game is already saved here, and so is a key; nothing was moved.', 'warn');
+      // A game here and no key came: say which (the old address may keep no key at all).
+      else if (r.why === 'has_save') done(safe(() => loadApiKey(), '') ? 'A game is already saved here, and so is a key; nothing was moved.' : 'No API key is kept at localhost:5173. Your game here stays as it is.', 'warn');
       else done('That did not look like a Hearthlight game; nothing was moved.', 'warn');
     };
     window.addEventListener('message', onMsg);

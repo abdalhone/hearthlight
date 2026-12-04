@@ -43,6 +43,9 @@
     try { apiKey = localStorage.getItem('hearthlight.apikey.v1') || ''; } catch (e) { apiKey = ''; }
     if (!keys['hearthlight.save.v1'] && !apiKey) {
       say.textContent = 'No Hearthlight game or key is kept at this address. You can close this window.';
+      // The game is told at once (an empty move, to its own address only) rather than left
+      // waiting for something that will never come.
+      if (window.opener) window.opener.postMessage({ type: 'hearthlight-move', keys: {}, hadKey: false }, TO);
       return;
     }
     if (!window.opener) {

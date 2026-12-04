@@ -776,6 +776,9 @@ export class SettingsPanel {
     keyField.addEventListener('change', () => {
       if (keyField.value.trim()) saveKey.click();
     });
+    // A press on Forget leaves the focus in the field: a key typed there is not saved by its
+    // change a moment before Forget throws it away (with "API key saved" the last word seen).
+    clearKey.addEventListener('mousedown', (e) => e.preventDefault());
     this._keyField = keyField;
     this._saveKey = saveKey;
     // On play.bat's address with no key yet: the key used at the old address can come here
