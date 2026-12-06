@@ -373,14 +373,35 @@ measured as the game's own JavaScript per frame, which is what a real computer p
 
 ## 7. The learning foe (FIGHT)
 
+Files: `ai/opponent_model.js` (pure), `ai/goblin_brain.js` (pure, seeded), `ai/warmup_brain.js`,
+`ai/perception.js` (the delayed view), `ai/foes.js` (kinds and their numbers), `ai/memory.js`
+(§12), `ai/bots.js` (test players: never bundled into the game), `ai/index.js` (the system).
+
+`game.ai`: `spawn(kind, at, opts)` → entity (`'goblin'` the Thornwood Goblin, 40 hp, learns;
+`'bramble'` a Bramble Cur, 9 hp, the warm-up foe that does NOT learn), `foes()`, `learners()`,
+`snapshot(foeId)`, `memory()` (the saved model or null), `forget()` (clears it), `model(foeId)` and
+`brain(foeId)` (tests only), `test` (a bot hook and the fairness record; never seen by a player).
+A foe's `data.ai.mode`: `idle` (asleep until it sees you: sight range and `world.lineOfSight`),
+`fight`, `home` (you left its leash), `flee`, `hold` (held still by the story or a check: no
+brain, no sight). With BASE's placeholder story (this branch alone) the AI stages the clearing
+itself (three curs, the goblin) and brings an escaped goblin back after 40 s; with PEOPLE's story,
+the story calls `spawn()` at its beats and decides when it comes back.
+
 ### 7.1 What the opponent model receives
 
 FIGHT's combat emits `player:token` for every player action: `{ token, at, dist (metres to the
 engaged foe), sinceWindup (seconds since that foe's last wind-up, or null), combo (1..3 for
-light swings) }`. Tokens: `light heavy roll-left roll-right roll-back roll-forward guard
-step-in step-out wait` (wait: nothing for 0.8 s within 3 m). The model (`ai/opponent_model.js`) is
-pure, seeded and testable in Node: n-gram orders 1 and 2, openers, reaction times after its
-wind-up, preferred spacing, mashing; counts decay slowly. `model.toJSON()` / `fromJSON()` (§12).
+light swings), mash (a light pressed before the combo's window), foeId }`. Tokens: `light heavy
+roll-left roll-right roll-back roll-forward guard step-in step-out wait` (wait: nothing for 0.8 s
+within 3 m; roll sides are relative to the foe you face). The model (`ai/opponent_model.js`) is
+pure, deterministic and testable in Node: n-gram orders 1 and 2 (blended with the unigram),
+openers (the first action after 1.4 s without one; an answer to a wind-up is a reaction, never
+an opener), reactions within 1 s of its wind-up (roll, guard, trade, none) with their delay,
+roll sides, preferred spacing (close < 1.5 m <= mid < 2.3 m <= far), mashing, patience (waiting
+or guarding within 3.2 m). Each observation keeps a RAW count (what the Ledger may quote) and a
+decayed weight (×0.92 per new sample of the same kind), so shares and confidence follow a player
+who changes, while counts stay honest. Confidence = smoothed share × evidence × dominance: a coin
+flip is never a habit. `model.toJSON()` / `fromJSON()` (§12). All numbers in `MODEL`.
 
 ### 7.2 What the opponent model publishes (the Ledger reads this, nothing else)
 
@@ -392,34 +413,54 @@ wind-up, preferred spacing, mashing; counts decay slowly. `model.toJSON()` / `fr
   samples,                                // tokens seen
   observations: [{                        // strongest first; only what the model really holds
     key,                                  // stable id, e.g. 'opener:light', 'after:light>light', 'roll-side:left',
-                                          //   'reaction:guard', 'spacing:close', 'mash'
+                                          //   'reaction:guard', 'spacing:close', 'mash', 'guard:patient'
     kind,                                 // 'opener' | 'next' | 'roll-side' | 'reaction' | 'spacing' | 'mash' | 'guard'
-    subject,                              // the token or value it is about ('light', 'left', 2.1 …)
+    subject,                              // the token or value it is about ('light', 'left', 'light>light' …)
     count, share, confidence,             // raw count, share of its kind (0..1), confidence (0..1)
     plan,                                 // the counter it uses now, a PLAN code or null
-    since,                                // game time first seen
+    since,                                // game time first seen (-1: remembered from an earlier run)
+    delay?,                               // reactions: seconds after its wind-up (EMA)
+    mean?,                                // spacing: metres (EMA)
   }],
   prediction: { next, confidence, given } | null,
-  counters: { [PLAN]: { active, uses, landed } },
+  counters: { [PLAN]: { active, uses, landed, missed } },  // uses: commitments (follow-ups count);
+                                                            // landed: hits and dodges it was for
 }
 ```
 
 PLAN codes (the Ledger turns them into words): `sidestep-first-swing`, `stab-recovery` (into the
 recovery after a mash), `sidestep-second-swing`, `lunge-impatient` (against a patient guard),
 `circle-to-roll-side`, `dirt-on-guard`, `keep-distance`, `close-in`, `punish-heavy-windup`,
-`feint-bait`. FIGHT may add codes (list them here). `ai:learned` fires when an observation is new
-or its count crosses 3, 5, 8, 12…
+`feint-bait`. A plan is set once an observation's confidence is >= 0.3 (`PLAN_MIN`): `opener:light`
+→ `sidestep-first-swing`, `opener:heavy` → `punish-heavy-windup`, `opener:guard` and
+`reaction:guard` → `dirt-on-guard`, `roll-side:*` → `circle-to-roll-side`, `reaction:roll` →
+`feint-bait`, `mash` → `stab-recovery`, `guard:patient` → `lunge-impatient`, `spacing:close` →
+`keep-distance`, `spacing:far` → `close-in` (`planFor` in `goblin_brain.js`). `ai:learned` fires
+when an observation is new or its count crosses 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100.
 
 ### 7.3 Brains
 
 `e.brain = { think(view) → decision }`, called about every 0.1 s by `ai.update`. `view` is what
-it may know: itself, the PLAYER AS SEEN AT LEAST 220 ms AGO (a perception delay buffer; more
-when blinded or staggered), distance, line of sight, `model` (predict/confidence), `time`, its
-own `rng`. A decision: `{ move {x,z}, face, action: null | 'approach' | 'circle' | 'feint' |
-'lunge' | 'stab' | 'sidestep' | 'back-off' | 'dirt' | 'flee', plan, against }`. The brain never
-touches the player directly: actions go through `game.combat`. Fair: a miss chance that falls as
-confidence rises and never below 15%, stamina, a readable wind-up on every attack. Warm-up foes
-have brains without a model.
+it may know: itself, the PLAYER AS SEEN AT LEAST 220 ms AGO (`ai/perception.js`: a buffer of the
+player's past; +0.15 s while the foe is staggered or hurt), distance,
+line of sight, `model`, `time`, its own forked `rng`. A decision: `{ action: 'approach' | 'circle'
+| 'back-off' | 'stab' | 'lunge' | 'feint' | 'dirt' | 'sidestep' | 'flee' | 'hold', move {x,z},
+face, aim, plan, against, confidence, miss, tell }`. The brain never touches the player: actions go
+through `game.combat`. The goblin (a utility brain) scores every choice; a prediction's
+confidence raises its counter's score. It punishes mashing (a sidestep timed to the next swing,
+a stab into a fumbled swing's recovery), circles to where a habitual roll ends (its lunge timed to
+the end of the roll's untouchable moment), baits and sidesteps a habitual opener, throws dirt at
+a guard that waits, and grows impatient against a patient player (a committed lunge that leaves
+it open: how a patient player wins). It flees below 30% health when you are healthier.
+
+Fair (`FAIR` in `goblin_brain.js`): reaction >= 0.22 s; a miss chance `max(0.15, 0.32 − 0.45 ×
+confidence)` on every committed counter or attack (a missed sidestep is a visible hesitation);
+every attack winds up for at least 0.3 s with a red glint and a drawn-back pose; a sidestep
+crouches for 0.15 s first; stamina limits it. The curs (`warmup_brain.js`) bite on a rhythm and
+never read a model. Tested over many seeds (`tests/proto_fight.test.mjs`): the fixed habit
+(opens with a light swing, rolls left) wins its first rounds and loses later ones, its opener is
+countered more over time; a varied bot and a patient bot win nearly every round; a masher is
+punished.
 
 ### 7.4 Foresight (what FIGHT publishes for the Ledger's stage 3)
 
@@ -429,14 +470,55 @@ it commits, never earlier, with `actsAt - at >= 0.15 s`. FIGHT does not draw it;
 decides (§10.3). `ai:outadapted` fires when a prediction with `confidence >= 0.5` was wrong (the
 player did something else); `ai:habit` when a counted habit's share fell below half its peak.
 
+### 7.5 The THREAT banner, flight, memory
+
+On a kind's first sight FIGHT shows `hud.banner({ kicker: 'Threat', title: <name>, sub, tone:
+'threat' })` (`foe:seen { first }`); the goblin's sight also gets a short cut-in (the banner stays
+visible under the letterbox) and its sub reads "It remembers you" when it came back with a saved
+model. A fleeing goblin runs for its burrow (behind its post); it escapes when it is 17 m from you, or
+reaches the burrow more than 9 m from you: `foe:escaped`,
+its model saved (§12). Sparing a beaten goblin (E, `combat:spare`) also lets it go with its
+memory; finishing it (`combat:finish`) forgets it.
+
 ## 8. Combat (FIGHT)
 
-`game.combat`: `attack(e, 'light'|'heavy')`, `roll(e, dir)`, `guard(e, on)`, `damage(target,
-amount, { source, kind, dir })` → dealt, `canAct(e)`, `isGuarding(e)`, `isRolling(e)`,
-`isInvulnerable(e)`, `engaged()` → the foe the player fights now. FIGHT reads the player's input
-(`game.input.pressed('light')`…) in its update, before integrate. The three-hit light combo with
-timing, the heavy wind-up that breaks guard, the roll's invulnerable window and stamina cost, the
-guard and the parry (a guard press within `parryWindow` before a hit) are FIGHT's.
+`game.combat`: `attack(e, 'light'|'heavy')` (a foe: a move of its kit, `{ aim, miss, plan,
+against, confidence, windup }`), `roll(e, dir)`, `guard(e, on)`, `damage(target, amount, { source,
+kind, dir, crit })` → dealt, `canAct(e)`, `isGuarding(e)`, `isRolling(e)`, `isInvulnerable(e)`,
+`engaged()` → the foe the player fights now, `blind(target, by, seconds)`, `stagger(e, seconds)`,
+`spare(foe)`, `retry()`, `phaseOf(e)` → `'windup' | 'active' | 'recover' | null`,
+`blindedUntil(e)`, `comboState()` → `{ step, open, fumbled }` (the HUD's pips; checks). FIGHT
+reads the player's input (`game.input.pressed('light')`…) in its update, before integrate. The
+numbers live in `combat/kit.js`:
+
+- Light (left click): three swings; a press in the combo window (late in a swing's recovery or
+  0.38 s after it) chains the next; a press before it is a MASH: the swing fumbles (+0.28 s
+  recovery, the goblin's opening) and the next starts over at 1, sloppier (×0.6 damage, never a
+  crit). The third swing staggers and pushes. Three pips under the bars show the chain; the next
+  one glows while a press would chain.
+- Heavy (right click): a 0.5 s wind-up, breaks a guard, staggers. A blow that lands in the
+  target's own recovery is a counter (×1.5), both ways.
+- Roll (Space): in the move direction (a back-step standing still), 0.4 s, untouchable for the
+  first 0.26 s, 24 stamina.
+- Guard (Shift held): frontal (1.35 rad), drinks stamina per point blocked, slows you; a heavy
+  or an empty bar breaks it. A guard pressed within `parryWindow` (0.15 s) before a hit parries:
+  no damage, the attacker staggers 0.85 s.
+- Hurt: a short stun, knock-back that slows; stamina comes back after 0.55 s of not spending it.
+- Falling: hp 0 → `combat:down`; after a breath a "You fell" card (pauses, closable) offers Get up
+  (back a little way, full health, a moment untouchable, `combat:retry`; the goblin keeps what it
+  learned) or Play again (`game.restart()`).
+- A beaten goblin can be spared (E, priority 3, within 14 s) or finished (`combat:finish {
+  entity, by, witnesses, at }`); curs fade away. `combat:spare` and `combat:finish` name the
+  people who saw it (`witnesses`: persons and allies within 16 m with a line of sight).
+- The view: the player's sprite thins to alpha 0.55 while the foe it fights stands just beyond it
+  in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you.
+- The HUD (`combat/hud.js`, `styles/fight.css`): health and stamina with a lagging damage bar
+  (slot `fight`), the combo pips, the engaged foe's name and bar (slot `foe`), the murk of thrown
+  dirt, a red edge when hit, damage pop-ups, the THREAT banner (BASE's `hud.banner`).
+
+Events FIGHT adds to §3 (in its block of `core/events.js`): `combat:finish { entity, by,
+witnesses, at }` (a beaten foe struck down for good), `combat:retry { entity, at }` (the player
+got up).
 
 ### 8.1 How growth reaches combat
 
@@ -445,7 +527,10 @@ FIGHT reads numbers ONLY through `game.mods` (§9.3), never from `game.growth`:
 `'staminaMax'`, `'staminaRegen'`, `'rollCost'`, `'rollIframes'`, `'guardCost'`, `'parryWindow'`,
 `'damageTaken'`; flags `mods.flag(e.id, 'riposte')` etc. (§9.4). When `mods.onChange` fires for
 the player, FIGHT recomputes `hpMax`/`staminaMax` (keeping the current share). `moveSpeed` is
-applied by BASE's integrate.
+applied by BASE's integrate. Each flag's strength is in `kit.js` (`RIPOSTE`, `ROLL_SLASH`,
+`SECOND_WIND`, `HEAVY_THIRD`, `QUICK_STEP`, `IRON_GUARD`, `BLEED`, `DIRT_WISE`, `LAST_STAND`);
+`sureFooting` keeps a guarding player from light-hit stagger. A test checks every flag in `FLAGS`
+changes combat.
 
 ## 9. Growth (GROWTH): three ways to get stronger
 

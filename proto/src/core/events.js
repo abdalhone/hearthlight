@@ -36,6 +36,8 @@ export const EVENTS = Object.freeze([
   'combat:down',
   'combat:spare',
   'combat:blind',
+  'combat:finish', // FIGHT: a beaten foe struck down for good { entity, by, witnesses, at }
+  'combat:retry', // FIGHT: the player gets up after falling { entity, at }
   // the learning foe (FIGHT): what the opponent model publishes (DESIGN §7)
   'player:token',
   'foe:seen',

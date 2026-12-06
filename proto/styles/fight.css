@@ -1,3 +1,223 @@
 /* Thornwood Edge: fight.css, owned by FIGHT (proto/DESIGN.md §2.5).
-   health and stamina (slot fight), the foe bar (slot foe), the THREAT banner's extras.
-   Scope every rule under your own tw- classes; BASE keeps hud.css (the shell) and base.css. */
+   health and stamina (slot fight), the combo's pips, the foe bar (slot foe), the blind murk and
+   the red edge of a hit, the "You fell" card. Everything scoped under tw-fight / tw-foebar.
+   The THREAT banner itself is BASE's (hud.banner, tone 'threat'); FIGHT only calls it. */
+
+/* ---- the player's bars (top-left) ---- */
+.tw-fight {
+  --bc: var(--line-soft);
+  position: relative;
+  padding: 9px 12px 10px;
+  background: var(--card-bg);
+  box-shadow:
+    0 -2px 0 0 var(--bc),
+    0 2px 0 0 var(--bc),
+    -2px 0 0 0 var(--bc),
+    2px 0 0 0 var(--bc),
+    0 6px 0 0 var(--shadow);
+  pointer-events: none;
+}
+.tw-fight-row {
+  display: grid;
+  grid-template-columns: 4.6em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 18px;
+}
+.tw-fight-row + .tw-fight-row {
+  margin-top: 6px;
+}
+.tw-fight-label {
+  font: 700 var(--fs-xs) var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--parch-dim);
+}
+.tw-fight-num {
+  font: 600 var(--fs-xs) var(--font-display);
+  color: var(--parch);
+  min-width: 4.2em;
+  text-align: right;
+}
+.tw-fight-bar {
+  position: relative;
+  height: 12px;
+  background: var(--ink-0);
+  box-shadow: inset 0 0 0 2px var(--outline);
+  overflow: hidden;
+}
+.tw-fight-row-st .tw-fight-bar {
+  height: 8px;
+  grid-column: 2 / 4;
+}
+.tw-fight-fill,
+.tw-fight-lag {
+  position: absolute;
+  inset: 2px;
+  display: block;
+  transform-origin: 0 50%;
+  transform: scaleX(1);
+}
+.tw-fight-hp .tw-fight-fill {
+  background: linear-gradient(180deg, #ff8b6e 0%, var(--danger) 45%, var(--danger-deep) 100%);
+}
+.tw-fight-lag {
+  background: #f6d8a8;
+  opacity: 0.75;
+}
+.tw-fight-st .tw-fight-fill {
+  background: linear-gradient(180deg, #a8f0b8 0%, var(--heal) 50%, #2f8a5a 100%);
+  transition: transform 0.08s linear;
+}
+.tw-fight-st.tw-fight-st-low .tw-fight-fill {
+  background: linear-gradient(180deg, #ffd88a 0%, var(--ember) 50%, var(--ember-deep) 100%);
+}
+.tw-fight.tw-fight-low .tw-fight-hp {
+  animation: tw-fight-throb 0.9s ease-in-out infinite;
+}
+@keyframes tw-fight-throb {
+  50% {
+    box-shadow:
+      inset 0 0 0 2px var(--outline),
+      0 0 10px 1px rgba(255, 107, 94, 0.55);
+  }
+}
+
+/* the light combo: three pips; the next one glows while a press would chain */
+.tw-fight-combo {
+  display: flex;
+  gap: 7px;
+  margin: 7px 0 0 calc(4.6em + 8px);
+  height: 10px;
+  align-items: center;
+}
+.tw-fight-pip {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--ink-0);
+  box-shadow: 0 0 0 2px var(--line-soft);
+}
+.tw-fight-pip.tw-on {
+  background: var(--ember);
+  box-shadow: 0 0 0 2px var(--ember-deep);
+}
+.tw-fight-pip.tw-next {
+  background: var(--ember-hot);
+  box-shadow:
+    0 0 0 2px var(--ember),
+    0 0 9px 2px rgba(255, 224, 138, 0.75);
+  animation: tw-fight-pip 0.35s ease-in-out infinite alternate;
+}
+.tw-fight-pip.tw-fumble {
+  background: var(--danger-deep);
+  box-shadow: 0 0 0 2px var(--danger);
+}
+@keyframes tw-fight-pip {
+  to {
+    transform: rotate(45deg) scale(1.25);
+  }
+}
+
+/* ---- dirt in the eyes, the red edge of a hit (full screen, never catching the mouse) ---- */
+.tw-fight-murk,
+.tw-fight-edge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none !important;
+  opacity: 0;
+}
+.tw-fight-murk {
+  z-index: -1;
+  background:
+    radial-gradient(circle at 50% 55%, rgba(40, 28, 16, 0) 0%, rgba(40, 28, 16, 0) 9%, rgba(48, 33, 18, 0.88) 30%, rgba(26, 18, 10, 0.97) 60%),
+    radial-gradient(circle at 30% 40%, rgba(90, 64, 34, 0.55) 0 3px, transparent 4px) 0 0 / 37px 41px,
+    radial-gradient(circle at 70% 60%, rgba(70, 50, 26, 0.6) 0 2px, transparent 3px) 0 0 / 23px 29px;
+  filter: blur(0.6px);
+}
+.tw-fight-murk.tw-on {
+  animation: tw-fight-grit 0.5s steps(3) infinite;
+}
+@keyframes tw-fight-grit {
+  50% {
+    background-position:
+      0 0,
+      5px 3px,
+      -4px 2px;
+  }
+}
+.tw-fight-edge {
+  z-index: -1;
+  box-shadow: inset 0 0 140px 30px rgba(220, 40, 40, 0.55);
+}
+
+/* ---- the foe bar (top centre, under the banner) ---- */
+.tw-foebar {
+  --bc: var(--danger-deep);
+  padding: 6px 14px 8px;
+  background: var(--card-bg);
+  box-shadow:
+    0 -2px 0 0 var(--bc),
+    0 2px 0 0 var(--bc),
+    -2px 0 0 0 var(--bc),
+    2px 0 0 0 var(--bc),
+    0 6px 0 0 var(--shadow);
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s var(--ease);
+  pointer-events: none;
+}
+.tw-foebar.tw-on {
+  opacity: 1;
+  transform: none;
+}
+.tw-foebar[data-kind='bramble'] {
+  --bc: var(--line);
+}
+.tw-foebar-name {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  font: 700 var(--fs-m) / 1.2 var(--font-display);
+  color: var(--parch);
+}
+.tw-foebar-state {
+  font: 600 var(--fs-xs) var(--font-display);
+  font-style: normal;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+.tw-foebar-bar {
+  position: relative;
+  height: 9px;
+  margin-top: 5px;
+  background: var(--ink-0);
+  box-shadow: inset 0 0 0 2px var(--outline);
+  overflow: hidden;
+}
+.tw-foebar-bar .tw-fight-fill {
+  background: linear-gradient(180deg, #e8a070 0%, #c0503c 60%, #8a2e2a 100%);
+}
+
+/* ---- the THREAT banner stays over the goblin's cut-in (a cut-in hides the other slots):
+   it drops just under the top letterbox bar so the bar never covers it ---- */
+.tw-slot-banner {
+  transition: top 0.35s var(--ease);
+}
+.tw-hud.tw-cutting .tw-slot-banner {
+  opacity: 1;
+  top: calc(11vh + 10px);
+  z-index: 3;
+}
+
+/* ---- "You fell" ---- */
+.tw-card.tw-fight-fallen {
+  --bc: var(--danger-deep);
+}
+.tw-card.tw-fight-fallen .tw-card-kicker {
+  color: var(--danger);
+}
