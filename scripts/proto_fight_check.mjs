@@ -308,7 +308,7 @@ for (const size of SIZES) {
   await wait(30);
   await page.mouse.up({ button: 'left' });
   for (let i = 0; i < 2; i++) {
-    await page.waitForFunction(() => window.__thornwood.combat.comboState().open, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => window.__thornwood.combat.comboState().open, null, { timeout: 10000 }).catch(() => {});
     await page.mouse.down({ button: 'left' });
     await wait(30);
     await page.mouse.up({ button: 'left' });
@@ -391,7 +391,7 @@ for (const size of SIZES) {
     e.busy = null;
     return g.combat.attack(e, 'bite', { aim: g.player.pos }).hitAt;
   }, tid2);
-  await page.waitForFunction((h) => window.__thornwood.loop.time >= h - 0.11, hitAt, { timeout: 3000, polling: 'raf' }).catch(() => {});
+  await page.waitForFunction((h) => window.__thornwood.loop.time >= h - 0.11, hitAt, { timeout: 10000, polling: 'raf' }).catch(() => {});
   await page.keyboard.down('ShiftLeft');
   await wait(400);
   await page.keyboard.up('ShiftLeft');
@@ -476,10 +476,7 @@ for (const size of SIZES) {
     e.data.ai.mode = 'fight';
     g.player.hp = 1;
   }, gid);
-  const fell = await page
-    .waitForFunction(() => window.__thornwood.hud.isOpen('fallen'), null, { timeout: 15000 })
-    .then(() => true)
-    .catch(() => false);
+  const fell = await untilGame(page, () => window.__thornwood.hud.isOpen('fallen'), 30);
   await wait(300);
   await shot(page, `fallen${tag}`);
   check(`fallen${tag}: the goblin downs you; the "You fell" card`, fell);

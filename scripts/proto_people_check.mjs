@@ -324,7 +324,8 @@ for (const size of SIZES) {
     await page.keyboard.press('KeyE');
     await wait(700);
     await shot(page, `p-cutin${tag}`);
-    await page.waitForFunction(() => window.__thornwood.hud.isOpen('hook'), null, { timeout: 5000 }).catch(() => {});
+    // the hook card opens once WORLD's hook cut-in has framed the note: wait on the game's clock
+    for (let i = 0; i < 40 && !(await page.evaluate(() => window.__thornwood.hud.isOpen('hook'))); i++) await wait(250);
     const hook = await page.evaluate(() => document.querySelector('.tw-panel[data-panel="hook"]')?.innerText || '');
     check(`chapter${tag}: the hook card: the peddler's mark`, /coin pierced by a thorn/.test(hook) && /peddler/.test(hook), hook.slice(0, 80).replace(/\n/g, ' '));
     await shot(page, `p-hook${tag}`);

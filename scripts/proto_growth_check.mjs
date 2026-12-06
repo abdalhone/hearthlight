@@ -476,7 +476,10 @@ async function realFight(page, tag, shot) {
             res(true);
           }, 60);
         });
-        setTimeout(() => res(false), 25000);
+        // give up after 30 s of GAME time (DESIGN §6.6), not of the wall clock
+        const t0 = game.loop.time;
+        const tick = () => (game.loop.time - t0 > 30 ? res(false) : setTimeout(tick, 200));
+        tick();
       }),
   );
   await shot('real-foresight');

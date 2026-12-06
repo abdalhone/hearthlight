@@ -221,3 +221,8 @@
 .tw-card.tw-fight-fallen .tw-card-kicker {
   color: var(--danger);
 }
+
+/* ---- merged: toasts make room for the foe's bar (they would sit on it) ---- */
+.tw-hud:has(.tw-foebar.tw-on) .tw-slot-toasts {
+  top: calc(var(--edge) + 176px);
+}

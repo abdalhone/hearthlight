@@ -40,7 +40,7 @@ game decides it from what happens and what you say, never from a clever reply.
 | right click | heavy swing (slow, breaks a guard) |
 | Space | roll (costs stamina) |
 | Shift (hold) | guard; a press just before a hit parries |
-| E | talk, pick up |
+| E | talk, pick up, read; spare a beaten foe |
 | Enter | chat with whoever is near |
 | I / C | gear / character |
 | 1 2 3, R | pick a card on a level-up, reroll once |
@@ -50,6 +50,9 @@ game decides it from what happens and what you say, never from a clever reply.
 ## For builders
 
 The contract between the game's modules is `proto/DESIGN.md`; the ideas saved for later are in
-`proto/NOTES.md`. Checks: `npm test` (the `tests/proto_*.test.mjs` files),
-`node scripts/proto_check.mjs` and `node scripts/proto_world_check.mjs` (the place, its light
-and the camera). On a slow machine, `?quality=low` turns off the shadows and thins the forest.
+`proto/NOTES.md`. Checks: `npm test` (the `tests/proto_*.test.mjs` files, among them
+`tests/proto_merge.test.mjs`, which plays the whole chapter in Node), and in the browser, one at a
+time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the place, its light and
+the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
+`proto_chapter_check.mjs` (the whole chapter, title card to Play again). On a slow machine,
+`?quality=low` turns off the shadows and thins the forest.

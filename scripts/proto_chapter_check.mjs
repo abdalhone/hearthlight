@@ -87,9 +87,9 @@ window.__twc = (() => {
   const log = [];
   let wired = null;
   const names = ['foe:seen', 'camera:cutin', 'growth:level', 'growth:offer', 'growth:pick', 'ledger:stage', 'ledger:open', 'ledger:flicker', 'person:join', 'person:attack', 'person:discord', 'combat:windup', 'combat:hit', 'combat:down', 'story:beat', 'chapter:end', 'talk:reply', 'item:pickup', 'xp:gain', 'foe:escaped', 'foe:return', 'hud:open'];
-  function wire() {
+  function wire(force = false) {
     const G = g();
-    if (wired === G.bus) return;
+    if (wired === G.bus && !force) return;
     wired = G.bus;
     for (const n of names) G.bus.on(n, (e = {}) => {
       const p = G.player;
@@ -270,8 +270,9 @@ for (const size of SIZES) {
       const c = document.querySelector('canvas').getBoundingClientRect();
       const nx = ((r.left + r.right) / 2 / c.width) * 2 - 1;
       const ny = -(((r.top + r.bottom) / 2 / c.height) * 2 - 1);
-      const at = g.rig.groundAt(nx, ny, 0);
-      if (at) g.hud.popup('A word that would sit on the quest line', { at: { x: at.x, y: 0, z: at.z }, height: 0, rise: 0, ms: 3000 });
+      // a point in the world that projects onto the middle of the quest line
+      const v = new g.three.THREE.Vector3(nx, ny, 0.6).unproject(g.three.camera);
+      g.hud.popup('A word that would sit on the quest line', { at: { x: v.x, y: v.y, z: v.z }, height: 0, rise: 0, ms: 3000 });
       for (const e of g.people.list()) g.hud.popup(`${e.name.split(' ')[0]} says something long enough to matter`, { at: e, ms: 3000, rise: 0.25, height: 2.1 });
     });
     let worst = 0;
@@ -321,6 +322,7 @@ for (const size of SIZES) {
   if (lv.length) check(`levelup${tag}: the pick opened at a lull (no blow mid-swing near)`, lv.every((x) => x.busyNear === false), lv.map((x) => x.busyNear).join(','));
 
   // ---- 5. the clearing: the goblin, one cut-in, the hunter beside you, a level-up pick ----
+  await until(page, () => !window.__thornwood.rig.cutting, null, 6); // the last cur's finishing shot runs out
   tf = await T(page);
   await G(page, () => window.__twc.place(0, 31.5, 0));
   await gameWait(page, 2600);
@@ -402,7 +404,7 @@ for (const size of SIZES) {
   const note = await G(page, () => window.__thornwood.story.note());
   if (note) {
     tf = await T(page);
-    await G(page, (n) => window.__twc.place(n.x, n.z - 0.8, 0), note);
+    await G(page, (n) => window.__twc.place(n.x, n.z - 0.3, 0), note);
     await gameWait(page, 300);
     const use = await G(page, () => document.querySelector('.tw-slot-prompt.tw-on')?.innerText || '');
     await page.keyboard.press('KeyE');
@@ -457,8 +459,7 @@ for (const size of SIZES) {
   const again = await st(page);
   const kept = await G(page, () => ({ stage: window.__thornwood.ledger.stage, bag: window.__thornwood.growth.inventory().length, level: window.__thornwood.growth.level, memory: !!localStorage.getItem('thornwood:goblin-memory') }));
   check(`again${tag}: Play again starts a new session at the edge, keeping the Ledger's stage and nothing else`, again.session === 2 && again.beat === 'edge' && kept.stage === before.stage && kept.level === 1 && kept.bag === 0 && kept.memory === savedMemory && again.panels.length === 0, `stage ${before.stage} -> ${kept.stage}, level ${before.level} -> ${kept.level}, goblin memory ${savedMemory} -> ${kept.memory}`);
-  await page.click('canvas', { position: { x: box.w / 2, y: box.h / 2 } }).catch(() => {});
-  await G(page, () => window.__twc.wire());
+  await G(page, () => window.__twc.wire(true)); // Play again cleared every listener
 
   // ---- 9. Esc everywhere ----
   await page.keyboard.press('Escape');
