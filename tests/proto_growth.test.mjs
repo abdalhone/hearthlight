@@ -188,6 +188,12 @@ test('stats: each point is a mods source combat reads; take back only what was s
   game.hud.closePanel('character');
   game.growth.open('character');
   assert.ok(!game.growth.unspend('strength'));
+  // before the Ledger wakes, nothing in the panel hints at it
+  for (const n of data.STAT_NAMES) {
+    const info = data.STAT_INFO[n];
+    assert.ok(!/ledger/i.test(info.blurb) && !info.lines(3, false).some((l) => /ledger/i.test(l)), `${n}: no hint of the Ledger`);
+  }
+  assert.ok(data.STAT_INFO.focus.lines(1, true).some((l) => /Ledger/.test(l)), 'awake: Focus names it');
   // every stat writes only names combat or the Ledger reads
   for (const n of data.STAT_NAMES) {
     const src = data.statSource(n, 3);

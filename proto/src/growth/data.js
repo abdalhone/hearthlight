@@ -52,7 +52,8 @@ export const STAT_INFO = Object.freeze({
   focus: {
     label: 'Focus',
     short: 'FOC',
-    blurb: 'A wider parry window. Something else, too, in time.',
+    blurb: 'A wider parry window.',
+    blurbAwake: 'A wider parry window; the Ledger reads farther and more clearly.',
     // Focus also sharpens the Ledger (DESIGN §10): its reach and clarity. Before the Ledger wakes
     // the panel names only the parry; afterwards it names the Ledger as well (index.js).
     per: { add: { parryWindow: 0.01, ledgerClarity: 0.5, ledgerReach: 2, foresightMs: 40 } },

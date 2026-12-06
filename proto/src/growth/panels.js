@@ -98,7 +98,7 @@ export function renderCharacter(body, g, { spentNow, held, summary, ledgerAwake,
   for (const n of STAT_NAMES) {
     const info = STAT_INFO[n];
     const v = g.stats[n];
-    const lines = v ? info.lines(v, ledgerAwake) : [info.blurb];
+    const lines = v ? info.lines(v, ledgerAwake) : [(ledgerAwake && info.blurbAwake) || info.blurb];
     html += `<div class="tw-char-stat" data-stat="${n}"><div class="tw-char-stat-head"><span class="tw-char-stat-name">${info.label}</span><span class="tw-char-stat-v">${v}</span>` +
       `<button type="button" class="tw-btn tw-char-minus" data-stat="${n}" ${spentNow[n] > 0 ? '' : 'disabled'} title="Take back a point spent just now">−</button>` +
       `<button type="button" class="tw-btn tw-char-plus" data-stat="${n}" ${g.points > 0 ? '' : 'disabled'} title="Spend a point">+</button></div>` +

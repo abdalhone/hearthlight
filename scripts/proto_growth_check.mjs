@@ -30,6 +30,17 @@ if (!argv.includes('--no-build')) {
   await buildProto();
 }
 const require = createRequire(path.join(HERE, 'package.json'));
+// FIGHT's bots (merged builds only): the Ledger read against the real opponent model.
+let botsJs = null;
+try {
+  const { existsSync } = await import('node:fs');
+  if (existsSync(path.join(HERE, 'proto/src/ai/bots.js'))) {
+    const { build } = await import('esbuild');
+    botsJs = (await build({ entryPoints: [path.join(HERE, 'proto/src/ai/bots.js')], bundle: true, format: 'iife', globalName: '__twBots', write: false, logLevel: 'silent' })).outputFiles[0].text;
+  }
+} catch {
+  botsJs = null;
+}
 const { chromium } = require('playwright');
 const { startServer } = await import(pathToFileURL(path.join(HERE, 'scripts/serve.mjs')).href);
 
@@ -193,6 +204,16 @@ for (const size of SIZES) {
   check(`gear${tag}: Hearthlight's item art`, icons);
   await press('KeyI');
   check(`gear${tag}: I closes it`, !(await G(page)).panels.includes('inventory'));
+
+  const realAI = await page.evaluate(() => !window.__thornwood.ai.placeholder);
+  if (realAI) {
+    await realFight(page, tag, shot);
+    await page.evaluate(() => localStorage.clear());
+    s = await G(page);
+    check(`errors${tag}: no page error, no system error`, errors.length === 0 && s.errors.length === 0, [...errors, ...s.errors.map((e) => e.where + ': ' + e.message)].slice(0, 4).join(' | '));
+    await ctx.close();
+    continue;
+  }
 
   // ---- the Ledger: a fight with a habit, in the first minutes: still asleep ----
   await page.evaluate(() => {
@@ -360,6 +381,110 @@ for (const size of SIZES) {
   check(`errors${tag}: no page error, no system error`, errors.length === 0 && s.errors.length === 0, [...errors, ...s.errors.map((e) => e.where + ': ' + e.message)].slice(0, 4).join(' | '));
   await page.evaluate(() => localStorage.clear());
   await ctx.close();
+}
+
+// ---- with FIGHT's real AI (a merged build): FIGHT's bots fight the real goblin in stepped game
+// time; the Ledger must wake, say only what the real model holds, and show Foresight only on the
+// real ai:intent, fairly.
+async function realFight(page, tag, shot) {
+  if (!botsJs) {
+    check(`real${tag}: FIGHT's bots are here`, false, 'proto/src/ai/bots.js missing');
+    return;
+  }
+  await page.addScriptTag({ content: botsJs });
+  const r = await page.evaluate(() => {
+    const game = window.__thornwood;
+    const out = { lines: 0, wrong: [], intents: 0, ghosts: [], stages: [] };
+    game.bus.on('ledger:line', (l) => {
+      out.lines++;
+      const snap = game.ai.snapshot(l.foeId);
+      const o = snap?.observations.find((x) => x.key === l.obsKey);
+      const line = game.ledger.lines().at(-1);
+      if (!o) out.wrong.push(`no observation ${l.obsKey}`);
+      else if (l.stage >= 2 && (line.count !== o.count || (line.plan || null) !== (o.plan || null))) out.wrong.push(`${l.text} vs ${o.count}/${o.plan}`);
+    });
+    game.bus.on('ai:intent', (e) => e.confidence >= 0.6 && out.intents++);
+    game.bus.on('ledger:foresight', (e) => out.ghosts.push({ at: game.time, until: e.until }));
+    game.bus.on('ledger:stage', (e) => out.stages.push(e.stage));
+    game.pause('check');
+    const quiet = { toast: game.hud.toast, popup: game.hud.popup, banner: game.hud.banner };
+    game.hud.toast = game.hud.popup = game.hud.banner = () => document.createElement('div');
+    for (const f of game.ai.foes()) if (f.data?.ai?.kind !== 'goblin') game.entities.remove(f);
+    game.ai.forget?.();
+    let gob = game.ai.foes().find((f) => f.data?.ai?.kind === 'goblin');
+    if (!gob) gob = game.ai.spawn('goblin', { x: game.player.pos.x, z: game.player.pos.z + 6, facing: Math.PI });
+    gob.pos.x = game.player.pos.x;
+    gob.pos.z = game.player.pos.z + 5;
+    gob.hp = gob.hpMax = 9999;
+    game.player.hp = game.player.hpMax = 9999;
+    const run = (type, seconds, until = () => false) => {
+      game.ai.test.bot = window.__twBots.createBot(type, { seed: 3 }).step;
+      for (let i = 0; i < seconds * 60 && !until(); i++) {
+        game.loop.stepOnce(1);
+        game.player.hp = Math.max(game.player.hp, 100);
+        while (game.hud.isOpen('levelup')) game.hud.closePanel('levelup');
+      }
+      game.ai.test.bot = null;
+      for (const a of ['light', 'heavy', 'roll', 'guard']) game.input.inject(a, false);
+    };
+    run('habit', 60);
+    out.early = { stage: game.ledger.stage, samples: game.ai.snapshot(gob.id)?.samples || 0, time: game.time };
+    game.ledger.test.fastForward(240);
+    run('habit', 30, () => game.ledger.stage >= 1);
+    out.awake = { stage: game.ledger.stage, lines: game.ledger.lines().map((l) => l.text) };
+    run('varied', 120);
+    out.meter = game.ledger.meter;
+    game.ledger.applyCard({ id: 'turnedPage' });
+    game.ledger.test.fastForward(300);
+    run('habit', 20, () => game.ledger.stage >= 2);
+    run('habit', 20);
+    out.tallies = { stage: game.ledger.stage, lines: game.ledger.lines().filter((l) => l.stage === 2).map((l) => l.text) };
+    game.ledger.test.core.outadaptsInStage = game.ledger.test.gates.toForesight.minOutadapts;
+    game.ledger.applyCard({ id: 'turnedPage' });
+    game.ledger.test.fastForward(240);
+    run('habit', 5, () => game.ledger.stage >= 3);
+    const i0 = out.intents;
+    run('habit', 90);
+    out.fsIntents = out.intents - i0;
+    Object.assign(game.hud, quiet);
+    while (game.hud.closeTop());
+    game.resume('check');
+    out.gob = gob.id;
+    return out;
+  });
+  check(`real${tag}: the real model learns; the Ledger sleeps in the first minutes`, r.early.stage === 0 && r.early.samples >= 6, JSON.stringify(r.early));
+  check(`real${tag}: it wakes against the real goblin`, r.awake.stage === 1 && r.awake.lines.length >= 1, r.awake.lines.join(' / '));
+  check(`real${tag}: Tallies against the real model: counts and plans`, r.tallies.stage === 2 && r.tallies.lines.some((l) => /once|twice|\d+ times/.test(l)), r.tallies.lines.slice(0, 3).join(' / '));
+  check(`real${tag}: every line matched the real snapshot when written`, r.lines >= 3 && r.wrong.length === 0, `${r.lines} lines; ${r.wrong.slice(0, 2).join(' | ')}; meter after the varied bot ${r.meter.toFixed(1)}`);
+  const gaps = r.ghosts.slice(1).map((g, i) => g.at - r.ghosts[i].at);
+  check(`real${tag}: Foresight on the real ai:intent, short, with a cooldown`, r.ghosts.length >= 1 && r.ghosts.every((g) => g.until - g.at <= 0.9 + 1e-6) && gaps.every((d) => d >= 3 - 1e-6), `${r.ghosts.length} ghosts of ${r.fsIntents} confident intents; gaps ${gaps.map((d) => d.toFixed(1)).join(',')}`);
+  // a live ghost for the eye
+  const seen = await page.evaluate(
+    () =>
+      new Promise((res) => {
+        const game = window.__thornwood;
+        game.ai.test.bot = window.__twBots.createBot('habit', { seed: 9 }).step;
+        const off = game.bus.on('ledger:foresight', () => {
+          off();
+          setTimeout(() => {
+            game.pause('shot');
+            res(true);
+          }, 60);
+        });
+        setTimeout(() => res(false), 25000);
+      }),
+  );
+  await shot('real-foresight');
+  await page.evaluate(() => {
+    const game = window.__thornwood;
+    game.ai.test.bot = null;
+    for (const a of ['light', 'heavy', 'roll', 'guard']) game.input.inject(a, false);
+    game.resume('shot');
+  });
+  check(`real${tag}: a live ghost`, seen);
+  await page.keyboard.press('KeyL');
+  await wait(1500);
+  await shot('real-ledger');
 }
 
 await browser.close();
