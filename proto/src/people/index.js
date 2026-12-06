@@ -642,6 +642,17 @@ export function install(game) {
         near = n;
         if (n) bus.emit('person:near', { person: n });
       }
+      // the talk never holds the fight's keys: when a blow comes your way (a foe engaged close
+      // by), or you walk off from the one you talk to, the talk breaks off and WASD, Space and
+      // the mouse are the fight's again
+      if (chatting && p.alive) {
+        const foe = game.combat?.engaged?.();
+        const close = (foe && foe.alive && Math.hypot(foe.pos.x - p.pos.x, foe.pos.z - p.pos.z) < 6) || api.list().some((o) => o !== chatting && living(o) && modes.get(o.id) === 'fight' && dist(o, p) < 6);
+        if (close || !living(chatting) || dist(chatting, p) > TALK_RANGE + 3) {
+          if (close) hud.toast('A fight! The talk breaks off.', { tone: 'warn', ms: 1800 });
+          api.close();
+        }
+      }
       if (near && !chatting) {
         const who = near;
         game.interact.offer({ id: `talk:${who.id}`, at: who, label: `Talk to ${who.name}`, range: TALK_RANGE, priority: 1, use: () => open(who.id) });

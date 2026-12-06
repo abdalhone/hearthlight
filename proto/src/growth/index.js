@@ -57,10 +57,41 @@ export function install(game) {
     if (r.levels) {
       hud.toast(`Level ${g.level}`, { tone: 'xp', ms: 1800 });
       game.player && (game.player.fx.flash = 0.8);
-      api.offer();
+      // the pick pauses the game, so it opens cleanly: at once when calm, else at the next lull
+      // of the fight (no blow winding up or landing near you, you not mid-swing or mid-roll, no
+      // cut-in running). Meanwhile the corner's "Level up" chip opens it at any time.
+      if (calm()) api.offer();
+      else pickWaits = true;
     }
     corner();
   }
+
+  // A lull: nothing is mid-blow near the player, nothing struck in the last moment.
+  let pickWaits = false;
+  let lastBlowAt = -1e9;
+  const LULL = { near: 8, after: 0.9 };
+  function calm() {
+    const p = game.player;
+    if (!p) return true;
+    const t = game.time ?? 0;
+    if (game.rig?.cutting) return false;
+    if (p.alive && p.busy && p.busy.kind !== 'block') return false;
+    if (t - lastBlowAt < LULL.after) return false;
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || !e.alive || e.removed || e.team === p.team) continue;
+      if (!e.busy?.kind?.startsWith?.('attack:')) continue;
+      if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < LULL.near) return false;
+    }
+    return true;
+  }
+  on('combat:windup', ({ attacker } = {}) => {
+    const p = game.player;
+    if (attacker && p && (attacker === p || Math.hypot(attacker.pos.x - p.pos.x, attacker.pos.z - p.pos.z) < LULL.near)) lastBlowAt = game.time ?? 0;
+  });
+  on('combat:hit', ({ attacker, target } = {}) => {
+    const p = game.player;
+    if (p && (attacker === p || target === p)) lastBlowAt = game.time ?? 0;
+  });
   const isPlayer = (e) => !!e && (e.kind === 'player' || e.id === P());
   const isLearner = (e) => {
     try {
@@ -382,6 +413,10 @@ export function install(game) {
       return null;
     },
     update(dt) {
+      if (pickWaits && !hud.isOpen('levelup') && calm()) {
+        pickWaits = false;
+        if (g.pending > 0) api.offer();
+      }
       // loot and chests are offered on E (priority 2: pick up)
       for (const rec of ground) {
         rec.t += dt;
