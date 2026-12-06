@@ -13,10 +13,10 @@
 // serves both from one).
 
 export const PREFIX = 'thornwood:';
+// The only thing the test game saves (DESIGN §12). Nothing else is written: the how-to shows on
+// every fresh page, "Play again" (game.restart) skips it within the same page.
 export const KEYS = Object.freeze({
-  goblinMemory: `${PREFIX}goblin-memory`, // FIGHT: the opponent model of a goblin that fled and lived (§8)
-  seenHowTo: `${PREFIX}seen-howto`, // PEOPLE/story: the one-screen how-to was shown once
-  settings: `${PREFIX}settings`, // reserved: volume, the player's own key lives with Hearthlight's providers
+  goblinMemory: `${PREFIX}goblin-memory`, // FIGHT: the opponent model of a goblin that fled and lived
 });
 
 function memoryBackend() {

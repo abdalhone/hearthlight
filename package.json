@@ -6,6 +6,7 @@
   "description": "Hearthlight: a pixel-art browser RPG with Lyra, an AI companion with her own mind, memory and relationships.",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:proto": "node scripts/build_proto.mjs",
     "dev": "node scripts/serve.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "smoke": "node scripts/build.mjs && node scripts/smoke.mjs",

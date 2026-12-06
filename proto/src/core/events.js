@@ -13,23 +13,82 @@
 // so a typo shows up in tests (`known(name)`).
 
 export const EVENTS = Object.freeze([
-  // core
-  'game:ready', 'game:pause', 'game:resume', 'game:restart', 'game:dispose',
+  // core (BASE)
+  'game:ready',
+  'game:pause',
+  'game:resume',
+  'game:restart',
+  'game:dispose',
   'input:action',
-  // entities
-  'entity:spawn', 'entity:remove',
+  // entities (BASE)
+  'entity:spawn',
+  'entity:remove',
   // combat (FIGHT)
-  'combat:windup', 'combat:attack', 'combat:hit', 'combat:miss', 'combat:guard', 'combat:parry',
-  'combat:roll', 'combat:stagger', 'combat:stamina', 'combat:down', 'combat:spare', 'combat:blind',
-  // the learning foe (FIGHT)
-  'player:token', 'foe:seen', 'foe:flee', 'foe:escaped', 'foe:return', 'ai:learned',
+  'combat:windup',
+  'combat:attack',
+  'combat:hit',
+  'combat:miss',
+  'combat:guard',
+  'combat:parry',
+  'combat:roll',
+  'combat:stagger',
+  'combat:stamina',
+  'combat:down',
+  'combat:spare',
+  'combat:blind',
+  // the learning foe (FIGHT): what the opponent model publishes (DESIGN §7)
+  'player:token',
+  'foe:seen',
+  'foe:flee',
+  'foe:escaped',
+  'foe:return',
+  'ai:learned',
+  'ai:predict',
+  'ai:intent',
+  'ai:outadapted',
+  'ai:habit',
+  // growth (GROWTH): XP, levels, the 1-of-3 pick, loot and gear (DESIGN §9)
+  'xp:gain',
+  'growth:level',
+  'growth:offer',
+  'growth:pick',
+  'growth:stats',
+  'loot:drop',
+  'loot:pickup',
+  'gear:equip',
+  'gear:unequip',
+  // the Ledger (GROWTH): the player's secret system (DESIGN §10)
+  'ledger:meter',
+  'ledger:stage',
+  'ledger:line',
+  'ledger:foresight',
+  'ledger:flicker',
+  'ledger:open',
+  'ledger:close',
   // people (PEOPLE)
-  'person:near', 'person:far', 'talk:open', 'talk:close', 'talk:say', 'talk:reply',
-  'person:mood', 'person:join', 'person:leave', 'person:attack', 'person:truce',
+  'person:near',
+  'person:far',
+  'talk:open',
+  'talk:close',
+  'talk:say',
+  'talk:reply',
+  'person:mood',
+  'person:join',
+  'person:leave',
+  'person:attack',
+  'person:truce',
+  'person:discord',
   // story (PEOPLE)
-  'story:beat', 'item:pickup', 'chapter:start', 'chapter:end',
-  // camera and HUD
-  'camera:cutin', 'camera:cutout', 'hud:open', 'hud:close',
+  'story:beat',
+  'story:deed',
+  'item:pickup',
+  'chapter:start',
+  'chapter:end',
+  // camera and HUD (BASE)
+  'camera:cutin',
+  'camera:cutout',
+  'hud:open',
+  'hud:close',
 ]);
 
 const KNOWN = new Set(EVENTS);

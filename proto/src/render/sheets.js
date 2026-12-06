@@ -71,7 +71,12 @@ export function paintFrame(look, anim, dir, frame) {
     const sp = paintCreature(look.key, anim, dir, frame);
     return { w: sp.w, h: sp.h, px: sp.render() };
   }
-  const a = look._normal || (look._normal = normalizeAppearance({ ...(look.appearance || {}), key: look.id || '' }));
+  const a =
+    look._normal ||
+    (look._normal = normalizeAppearance({
+      ...(look.appearance || {}),
+      key: look.id || '',
+    }));
   const sp = paintHumanoid(a, anim, dir, frame);
   return { w: sp.w, h: sp.h, px: sp.render() };
 }
@@ -134,9 +139,23 @@ export function paintSheet(look) {
       }
       row++;
     }
-    anims[name] = { frames: spec.frames, fps: spec.fps, loop: !!spec.loop, row: rowOf };
+    anims[name] = {
+      frames: spec.frames,
+      fps: spec.fps,
+      loop: !!spec.loop,
+      row: rowOf,
+    };
   }
-  return { w, h, data, cell: CELL, cols, rows, anchor: { x: PAD + ANCHOR_X, y: PAD + ANCHOR_Y }, anims };
+  return {
+    w,
+    h,
+    data,
+    cell: CELL,
+    cols,
+    rows,
+    anchor: { x: PAD + ANCHOR_X, y: PAD + ANCHOR_Y },
+    anims,
+  };
 }
 
 // The visible height of a sheet's idle-down frame in px above the feet (for health bars,
@@ -170,7 +189,12 @@ export function viewDir(facing, camYaw, prev = null) {
   };
   const now = sector(ang);
   if (!prev || prev === now) return now;
-  const centre = { up: 0, right: Math.PI / 2, down: Math.PI, left: -Math.PI / 2 }[prev];
+  const centre = {
+    up: 0,
+    right: Math.PI / 2,
+    down: Math.PI,
+    left: -Math.PI / 2,
+  }[prev];
   if (centre == null) return now;
   let off = ang - centre;
   off = Math.atan2(Math.sin(off), Math.cos(off));

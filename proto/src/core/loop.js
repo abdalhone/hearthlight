@@ -35,7 +35,14 @@ export function createLoop({
   onError = (where, err) => console.error(`[loop] ${where}:`, err),
 } = {}) {
   const reasons = new Set();
-  const ring = { frame: new Float32Array(WINDOW), cpu: new Float32Array(WINDOW), upd: new Float32Array(WINDOW), ren: new Float32Array(WINDOW), i: 0, n: 0 };
+  const ring = {
+    frame: new Float32Array(WINDOW),
+    cpu: new Float32Array(WINDOW),
+    upd: new Float32Array(WINDOW),
+    ren: new Float32Array(WINDOW),
+    i: 0,
+    n: 0,
+  };
   let handle = null;
   let last = 0;
   let acc = 0;
@@ -45,7 +52,17 @@ export function createLoop({
     time: 0,
     timeScale: 1,
     running: false,
-    stats: { fps: 0, frameMs: 0, cpuMs: 0, updateMs: 0, renderMs: 0, cpuMaxMs: 0, frames: 0, steps: 0, errors: 0 },
+    stats: {
+      fps: 0,
+      frameMs: 0,
+      cpuMs: 0,
+      updateMs: 0,
+      renderMs: 0,
+      cpuMaxMs: 0,
+      frames: 0,
+      steps: 0,
+      errors: 0,
+    },
     get paused() {
       return reasons.size > 0;
     },
@@ -139,7 +156,11 @@ export function createLoop({
     r.ren[r.i] = renMs;
     r.i = (r.i + 1) % WINDOW;
     if (r.n < WINDOW) r.n++;
-    let f = 0, c = 0, u = 0, d = 0, cmax = 0;
+    let f = 0,
+      c = 0,
+      u = 0,
+      d = 0,
+      cmax = 0;
     for (let k = 0; k < r.n; k++) {
       f += r.frame[k];
       c += r.cpu[k];

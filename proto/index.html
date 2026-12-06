@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#131232">
+<title>Thornwood Edge</title>
+<!-- The source page (npm run dev, then http://127.0.0.1:5173/proto/). The built single file
+     is dist/proto/index.html (npm run build:proto); play-thornwood.bat serves that one. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Pixelify+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="styles/base.css">
+<link rel="stylesheet" href="styles/hud.css">
+<link rel="stylesheet" href="styles/fight.css">
+<link rel="stylesheet" href="styles/growth.css">
+<link rel="stylesheet" href="styles/ledger.css">
+<link rel="stylesheet" href="styles/people.css">
+<link rel="stylesheet" href="styles/world.css">
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js" } }</script>
+</head>
+<body>
+<div id="thornwood"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

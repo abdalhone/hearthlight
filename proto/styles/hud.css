@@ -1,0 +1,369 @@
+/* Thornwood Edge: the HUD shell (BASE, ui/hud.js). Slots are placed here; what goes IN a slot is
+   styled by its owner's sheet. Computer only: 1280x720 up to 1920x1080 and beyond. */
+
+.tw-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+.tw-slot {
+  position: absolute;
+  pointer-events: none;
+}
+.tw-slot > * {
+  pointer-events: auto;
+}
+.tw-slot-fight {
+  top: var(--edge);
+  left: var(--edge);
+  width: min(360px, 30vw);
+}
+.tw-slot-quest {
+  top: calc(var(--edge) + 96px);
+  left: var(--edge);
+  width: min(340px, 28vw);
+}
+.tw-slot-banner {
+  top: var(--edge);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 50vw);
+  display: flex;
+  justify-content: center;
+}
+.tw-slot-foe {
+  top: calc(var(--edge) + 104px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 36vw);
+}
+.tw-slot-toasts {
+  top: calc(var(--edge) + 150px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, 44vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.tw-slot-corner {
+  top: var(--edge);
+  right: var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.tw-slot-ledger {
+  top: calc(var(--edge) + 90px);
+  right: var(--edge);
+  width: min(380px, 30vw);
+}
+.tw-slot-person {
+  left: var(--edge);
+  bottom: var(--edge);
+  width: min(340px, 28vw);
+}
+.tw-slot-chat {
+  left: 50%;
+  bottom: calc(var(--edge) + 64px);
+  transform: translateX(-50%);
+  width: min(620px, 46vw);
+}
+.tw-slot-prompt {
+  left: 50%;
+  bottom: calc(var(--edge) + 8px);
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--card-bg);
+  font: 600 var(--fs-s) var(--font-display);
+  color: var(--parch);
+  white-space: nowrap;
+}
+.tw-slot-prompt.tw-on {
+  display: flex;
+}
+.tw-key {
+  display: inline-block;
+  min-width: 1.8em;
+  padding: 2px 6px;
+  text-align: center;
+  background: var(--ink-4);
+  color: var(--ember-hot);
+  box-shadow: 0 2px 0 0 var(--outline);
+}
+.tw-hud.tw-cutting .tw-slot {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+/* Banner (hud.banner): THREAT and friends. */
+.tw-banner {
+  min-width: 320px;
+  padding: 10px 22px 12px;
+  background: var(--card-bg);
+  text-align: center;
+  animation: tw-drop 0.35s var(--ease);
+}
+.tw-banner.tw-out {
+  opacity: 0;
+  transform: translateY(-10px);
+  transition: all 0.35s;
+}
+.tw-banner-kicker {
+  font: 700 var(--fs-xs) var(--font-display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--parch-dim);
+}
+.tw-banner-title {
+  font: 700 var(--fs-xl) / 1.1 var(--font-display);
+  color: var(--parch);
+}
+.tw-banner-sub {
+  font: 600 var(--fs-s) var(--font-display);
+  color: var(--parch-dim);
+}
+.tw-banner.tw-tone-threat {
+  --bc: var(--danger);
+}
+.tw-banner.tw-tone-threat .tw-banner-kicker {
+  color: var(--danger);
+}
+.tw-banner.tw-tone-reward {
+  --bc: var(--gold);
+}
+.tw-banner.tw-tone-reward .tw-banner-kicker {
+  color: var(--gold);
+}
+
+/* Toasts (hud.toast). */
+.tw-toast {
+  padding: 6px 14px;
+  background: var(--card-bg);
+  font: 600 var(--fs-s) var(--font-body);
+  animation: tw-drop 0.25s var(--ease);
+}
+.tw-toast.tw-out {
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.tw-toast.tw-tone-reward,
+.tw-toast.tw-tone-loot {
+  --bc: var(--gold);
+}
+.tw-toast.tw-tone-warn {
+  --bc: var(--danger);
+}
+
+/* World-anchored pop-ups (hud.popup). */
+.tw-popups {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.tw-pop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 700 var(--fs-l) var(--font-display);
+  color: var(--parch);
+  text-shadow:
+    0 2px 0 var(--outline),
+    2px 0 0 var(--outline),
+    -2px 0 0 var(--outline),
+    0 -2px 0 var(--outline);
+  white-space: nowrap;
+  will-change: transform;
+}
+.tw-pop.tw-tone-dmg {
+  color: var(--danger);
+}
+.tw-pop.tw-tone-heal {
+  color: var(--heal);
+}
+.tw-pop.tw-tone-xp {
+  color: var(--arcane-pale);
+  font-size: var(--fs-m);
+}
+.tw-pop.tw-tone-loot,
+.tw-pop.tw-tone-reward {
+  color: var(--gold);
+}
+
+/* Cut-in letterbox (hud.letterbox). */
+.tw-letterbox {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  background: #05040c;
+  transform: scaleY(0);
+  transition: transform 0.35s var(--ease);
+  z-index: 2;
+}
+.tw-letterbox-top {
+  top: 0;
+  transform-origin: top;
+}
+.tw-letterbox-bottom {
+  bottom: 0;
+  transform-origin: bottom;
+}
+.tw-letterbox.tw-on {
+  transform: scaleY(1);
+}
+
+/* Panels and cards (hud.panel / hud.card). */
+.tw-panels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.tw-panel-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  pointer-events: none;
+}
+.tw-panel-wrap.tw-modal {
+  pointer-events: auto;
+  background: rgba(6, 5, 16, 0.45);
+}
+.tw-panel {
+  position: relative;
+  width: min(560px, 90vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--panel-bg);
+  background-image: var(--texture), linear-gradient(180deg, rgba(255, 176, 71, 0.06), transparent 30%);
+  background-size:
+    4px 4px,
+    100% 100%;
+  pointer-events: auto;
+  animation: tw-panel-in 0.2s var(--ease);
+}
+.tw-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 6px 18px;
+}
+.tw-panel-title {
+  flex: 1;
+  margin: 0;
+  font: 700 var(--fs-l) var(--font-display);
+  color: var(--ember-hot);
+}
+.tw-close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: var(--ink-3);
+  color: var(--parch);
+  font: 700 22px / 1 var(--font-display);
+  cursor: pointer;
+  box-shadow: 0 0 0 2px var(--line);
+}
+.tw-close:hover,
+.tw-close:focus-visible {
+  background: var(--danger-deep);
+  outline: none;
+}
+.tw-panel-body {
+  padding: 6px 18px 18px;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.tw-card {
+  width: min(640px, 86vw);
+  text-align: center;
+}
+.tw-card .tw-panel-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 10px;
+}
+.tw-card .tw-panel-title {
+  display: none;
+}
+.tw-card .tw-panel-body {
+  padding: 34px 34px 26px;
+}
+.tw-card-kicker {
+  font: 700 var(--fs-s) var(--font-display);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+.tw-card-heading {
+  margin: 6px 0 14px;
+  font: 700 var(--fs-2xl) / 1.05 var(--font-display);
+  color: var(--parch);
+}
+.tw-card-line {
+  margin: 8px auto;
+  max-width: 34em;
+  color: var(--parch-2);
+}
+.tw-card-line b {
+  color: var(--ember-hot);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+.tw-card-buttons {
+  margin-top: 18px;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* F3: the frame-cost overlay. */
+.tw-debug {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 6px 8px;
+  z-index: 40;
+  background: rgba(5, 4, 12, 0.78);
+  color: #c8f0c0;
+  font:
+    12px/1.35 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  pointer-events: none;
+  white-space: pre;
+}
+
+@keyframes tw-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes tw-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-banner,
+  .tw-toast,
+  .tw-panel {
+    animation: none;
+  }
+}

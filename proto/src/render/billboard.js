@@ -97,7 +97,17 @@ function shadowParts() {
     shadowGeo.rotateX(-Math.PI / 2);
   }
   if (!shadowMat) {
-    shadowMat = new THREE.MeshBasicMaterial({ map: shadowTexture(), color: 0x07060f, transparent: true, opacity: SHADOW_OPACITY, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: true });
+    shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTexture(),
+      color: 0x07060f,
+      transparent: true,
+      opacity: SHADOW_OPACITY,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      fog: true,
+    });
   }
   return { geo: shadowGeo, mat: shadowMat };
 }
@@ -145,7 +155,13 @@ function makeMaterial(texture) {
     },
   ]);
   uniforms.map = { value: texture };
-  return new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, fog: true, side: THREE.DoubleSide });
+  return new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    fog: true,
+    side: THREE.DoubleSide,
+  });
 }
 
 // World-wide tint for every billboard (WORLD sets the place's light on the sprites: dusk, fire).
@@ -258,5 +274,8 @@ export class Billboard {
 
 // Tests and checks: how many sheets and what colour the global tint is.
 export function _debug() {
-  return { sheets: sheets.size, tint: '#' + _c.copy(globalTint).getHexString() };
+  return {
+    sheets: sheets.size,
+    tint: '#' + _c.copy(globalTint).getHexString(),
+  };
 }

@@ -23,8 +23,14 @@
 //   chat                      Enter (open the chat with whoever is near: PEOPLE)
 //   escape                    Esc (close the top panel, else pause/resume: main.js)
 //   debug                     F3 (the frame-cost overlay)
+//   ledger inventory character   L I C (GROWTH's windows; menu keys, below)
+//   pick1 pick2 pick3 reroll  1 2 3 R (the level-up cards: GROWTH)
 // A mouse press on the HUD (a button, a panel) is never an attack: only presses whose target
 // is the canvas count. Keys typed into a text box (the chat) are never actions, except Esc.
+//
+// MENU actions (ledger, inventory, character, pick1..3, reroll) never enter the held/pressed
+// sets: they fire input.on() listeners only, also while the game is paused (a pause panel is
+// open), and never while typing. Their owner listens with input.on('ledger', fn).
 
 export const BINDINGS = Object.freeze({
   KeyW: 'forward',
@@ -43,11 +49,43 @@ export const BINDINGS = Object.freeze({
   NumpadEnter: 'chat',
   Escape: 'escape',
   F3: 'debug',
+  KeyL: 'ledger',
+  KeyI: 'inventory',
+  KeyC: 'character',
+  Digit1: 'pick1',
+  Digit2: 'pick2',
+  Digit3: 'pick3',
+  Numpad1: 'pick1',
+  Numpad2: 'pick2',
+  Numpad3: 'pick3',
+  KeyR: 'reroll',
 });
 export const MOUSE_BINDINGS = Object.freeze({ 0: 'light', 2: 'heavy' });
-export const ACTIONS = Object.freeze(['forward', 'back', 'left', 'right', 'light', 'heavy', 'roll', 'guard', 'use', 'chat', 'escape', 'debug']);
+export const ACTIONS = Object.freeze([
+  'forward',
+  'back',
+  'left',
+  'right',
+  'light',
+  'heavy',
+  'roll',
+  'guard',
+  'use',
+  'chat',
+  'escape',
+  'debug',
+  'ledger',
+  'inventory',
+  'character',
+  'pick1',
+  'pick2',
+  'pick3',
+  'reroll',
+]);
 // Actions that also fire while paused or while typing (handled by on() listeners).
 const ALWAYS = new Set(['escape', 'debug']);
+// Menu keys: on() listeners only, also while paused, never while typing.
+export const MENU = new Set(['ledger', 'inventory', 'character', 'pick1', 'pick2', 'pick3', 'reroll']);
 
 export function isTyping(el) {
   if (!el || typeof el !== 'object') return false;
@@ -152,13 +190,19 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
       if (!e.repeat) fire(action, true);
       return;
     }
+    if (MENU.has(action)) {
+      if (isTyping(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault?.();
+      fire(action, true);
+      return;
+    }
     if (isTyping(e.target) || !input.enabled) return;
     e.preventDefault?.(); // Space and the arrows never scroll the page
     setAction(action, true);
   });
   listen(target, 'keyup', (e) => {
     const action = BINDINGS[e.code];
-    if (!action || ALWAYS.has(action)) return;
+    if (!action || ALWAYS.has(action) || MENU.has(action)) return;
     setAction(action, false); // a release always counts, even while typing (no stuck keys)
   });
   listen(target, 'blur', () => input.clear());

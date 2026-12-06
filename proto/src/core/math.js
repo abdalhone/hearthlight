@@ -12,7 +12,7 @@ export const smooth01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 // Angle in (-PI, PI].
 export function wrapAngle(a) {
-  a = ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  a = ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
   return a === -Math.PI ? Math.PI : a;
 }
 export const angleDiff = (a, b) => wrapAngle(a - b);

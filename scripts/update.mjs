@@ -205,8 +205,10 @@ async function update(say) {
   const newLock = (await git('rev-parse', 'HEAD:package-lock.json')).text;
   const news = old === now ? '' : (await git('log', '--oneline', '--no-decorate', '-10', `${old}..${now}`)).text;
 
-  // New build tools only when the project's list of them changed.
-  if (oldLock !== newLock || !existsSync(join(ROOT, 'node_modules', 'esbuild', 'package.json'))) {
+  // New build tools only when the project's list of them changed (or one is missing: three.js
+  // came with the test game, play-thornwood.bat).
+  const missing = ['esbuild', 'three'].some((m) => !existsSync(join(ROOT, 'node_modules', m, 'package.json')));
+  if (oldLock !== newLock || missing) {
     say('The build tools changed: running npm install...');
     const npmCmd = existsSync(join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'npm.cmd')) ? `"${join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'npm.cmd')}"` : 'npm';
     const inst = await run(npmCmd, ['install', '--no-audit', '--no-fund'], { shell: true });
@@ -228,7 +230,7 @@ function report(res) {
   else if (res.ok && !res.updated) lines.push('Your folder now matches GitHub.');
   if (res.updated) lines.push('Updated. What is new:', res.news);
   if (!res.ok) lines.push('', res.text);
-  else lines.push('', 'Done. Run play.bat to play the new version.');
+  else lines.push('', 'Done. Run play.bat to play the new version (play-thornwood.bat for the test game).');
   return lines.join('\n');
 }
 

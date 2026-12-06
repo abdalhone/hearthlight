@@ -1,0 +1,152 @@
+/* Thornwood Edge: BASE's sheet. Tokens (Hearthlight's palette and fonts), the page, the canvas,
+   buttons and inputs. Each builder styles its own parts in its own sheet (world.css, fight.css,
+   growth.css, ledger.css, people.css), prefixed tw- and scoped under its own class. The build
+   joins base.css, hud.css, then the rest in name order (scripts/build_proto.mjs). */
+
+:root {
+  color-scheme: dark;
+  --ink-0: #0a0919;
+  --ink-1: #131232;
+  --ink-2: #1a1a40;
+  --ink-3: #242859;
+  --ink-4: #2f3570;
+  --line: #4a5196;
+  --line-soft: #333a74;
+  --outline: #0b0915;
+  --parch: #f4ead7;
+  --parch-2: #e0d4bd;
+  --parch-dim: #b9ad99;
+  --parch-faint: #877d6e;
+  --ember: #ffb047;
+  --ember-hot: #ffe08a;
+  --ember-deep: #ee7f2d;
+  --arcane: #a995ff;
+  --arcane-pale: #ddd2ff;
+  --heal: #58cf8f;
+  --danger: #ff6b5e;
+  --danger-deep: #b53a45;
+  --gold: #e4b83d;
+  --sky: #8ccbe6;
+  --panel-bg: rgba(24, 24, 60, 0.96);
+  --card-bg: rgba(19, 18, 50, 0.9);
+  --shadow: rgba(5, 3, 14, 0.5);
+  --texture: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.035) 1px, transparent 1.2px);
+  --font-display: 'Pixelify Sans', ui-rounded, system-ui, sans-serif;
+  --font-body: 'Alegreya Sans', ui-rounded, system-ui, sans-serif;
+  --fs-xs: 13px;
+  --fs-s: 15px;
+  --fs-m: 17px;
+  --fs-l: 21px;
+  --fs-xl: 28px;
+  --fs-2xl: 44px;
+  --edge: 16px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (min-width: 1700px) {
+  :root {
+    --fs-xs: 15px;
+    --fs-s: 17px;
+    --fs-m: 19px;
+    --fs-l: 24px;
+    --fs-xl: 32px;
+    --fs-2xl: 52px;
+    --edge: 22px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--ink-1);
+  color: var(--parch);
+  font-family: var(--font-body);
+  font-size: var(--fs-m);
+  line-height: 1.35;
+}
+
+.tw-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--ink-1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tw-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  cursor: crosshair;
+}
+
+/* Hearthlight's pixel-crisp 2 px frame with notched corners (four offset shadows). */
+.tw-frame,
+.tw-panel,
+.tw-btn,
+.tw-input,
+.tw-banner,
+.tw-toast {
+  --bc: var(--line);
+  box-shadow:
+    0 -2px 0 0 var(--bc),
+    0 2px 0 0 var(--bc),
+    -2px 0 0 0 var(--bc),
+    2px 0 0 0 var(--bc),
+    0 6px 0 0 var(--shadow);
+}
+
+.tw-btn {
+  font: 600 var(--fs-m) / 1.1 var(--font-display);
+  color: var(--parch);
+  background: var(--ink-3);
+  border: 0;
+  padding: 10px 18px;
+  margin: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+}
+.tw-btn:hover,
+.tw-btn:focus-visible {
+  --bc: var(--ember);
+  background: var(--ink-4);
+  outline: none;
+}
+.tw-btn-primary {
+  --bc: var(--ember-deep);
+  background: #4a2f2a;
+  color: var(--ember-hot);
+}
+.tw-input {
+  font: var(--fs-m) var(--font-body);
+  color: var(--parch);
+  background: var(--ink-0);
+  border: 0;
+  padding: 9px 12px;
+  width: 100%;
+  margin-top: 8px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.tw-input:focus {
+  --bc: var(--ember);
+  outline: none;
+}
+.tw-muted {
+  color: var(--parch-dim);
+}
+.tw-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

@@ -3,6 +3,8 @@
 //     -> http://127.0.0.1:5173/       (source, ES modules; `npm run dev`)
 //        http://127.0.0.1:5173/dist/  (the built single file)
 //   play.bat runs it on the game's own port (GAME_PORT) with --open, after a build.
+//   play-thornwood.bat runs it on the test game's port (PROTO_PORT) with --open
+//   --page=dist/proto/ (Thornwood Edge, built by scripts/build_proto.mjs).
 //
 // Round 16 (DESIGN §41.4, scan #36, #37): it listens on this computer only (127.0.0.1),
 // never the home network; it serves no hidden file or folder (a path part starting with a
@@ -20,6 +22,9 @@ export const DEV_PORT = 5173;
 // The port only this game uses (play.bat): saved games, settings and an API key are kept
 // by the browser per address, so a port other projects do not use keeps them apart.
 export const GAME_PORT = 41763;
+// Thornwood Edge, the 2.5D test game (proto/): its own port, so its storage never meets
+// Hearthlight's saves, and both can run at once.
+export const PROTO_PORT = 41764;
 export const HOST = '127.0.0.1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -130,21 +135,28 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const open = args.includes('--open');
   const port = Number(args.find((a) => /^\d+$/.test(a))) || DEV_PORT;
+  // --page=dist/proto/ : the page --open shows (default: Hearthlight's dist/). Only a plain
+  // path inside the game's folder is taken.
+  const pageArg = (args.find((a) => a.startsWith('--page=')) || '').slice(7);
+  const page = /^[a-z0-9_\-/]*$/i.test(pageArg) && !pageArg.startsWith('/') ? pageArg : '';
+  const name = port === PROTO_PORT || page.startsWith('dist/proto') ? 'Thornwood Edge' : 'Hearthlight';
   try {
     await startServer(port);
   } catch (err) {
     if (err?.code === 'EADDRINUSE') {
       console.error(`\nPort ${port} is already in use on this computer.`);
-      console.error(port === GAME_PORT ? 'Hearthlight may already be open in another window: close that window first, or use the game already open in your browser.' : 'Another server (perhaps npm run dev, or another project) is using it. Close it, or give another port: node scripts/serve.mjs 5174');
+      console.error(port === GAME_PORT || port === PROTO_PORT ? `${port === PROTO_PORT ? 'Thornwood Edge' : 'Hearthlight'} may already be open in another window: close that window first, or use the game already open in your browser.` : 'Another server (perhaps npm run dev, or another project) is using it. Close it, or give another port: node scripts/serve.mjs 5174');
       process.exit(2);
     }
     console.error(`\nThe game server could not start: ${err?.message || err}`);
     process.exit(1);
   }
   const url = `http://${HOST}:${port}/`;
-  console.log(open ? `Hearthlight is running at ${url}dist/  (close this window to stop it)` : `Hearthlight dev server: ${url}  (built: ${url}dist/)  — this computer only`);
+  const shown = page || 'dist/';
+  console.log(open ? `${name} is running at ${url}${shown}  (close this window to stop it)` : `Hearthlight dev server: ${url}  (built: ${url}dist/)  — this computer only`);
   if (open) {
-    if (port !== DEV_PORT) await startMoveServer(DEV_PORT);
-    openBrowser(`${url}dist/`);
+    // The old-address helper is Hearthlight's alone (its saves at localhost:5173).
+    if (port !== DEV_PORT && name === 'Hearthlight') await startMoveServer(DEV_PORT);
+    openBrowser(`${url}${shown}`);
   }
 }

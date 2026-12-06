@@ -1,0 +1,3 @@
+/* Thornwood Edge: world.css, owned by WORLD (proto/DESIGN.md §2.5).
+   the world's own overlays (area names, markers); camera feel lives in src/render/camera.js.
+   Scope every rule under your own tw- classes; BASE keeps hud.css (the shell) and base.css. */
