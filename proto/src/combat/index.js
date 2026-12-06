@@ -732,8 +732,8 @@ export function install(game) {
     const p = game.player;
     game.hud.card({
       id: 'fallen',
-      kicker: 'You fell',
-      title: 'Thornwood Edge',
+      kicker: 'The forest wins this one',
+      title: 'You fell',
       lines: [p?.data?.fight?.fellTo ? `The ${p.data.fight.fellTo} stands over you. It has not forgotten how you fought.` : 'The forest goes quiet.', 'Get up and try again a little way back. What it learned, it keeps.'],
       className: 'tw-fight-fallen',
       buttons: [

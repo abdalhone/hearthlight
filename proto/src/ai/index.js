@@ -245,6 +245,11 @@ export function install(game) {
     const dp = dist(e.pos, p.pos);
     const post = a.post;
     switch (a.mode) {
+      case 'hold': {
+        // held still by the story or a check (a scene, a test target): no brain, no sight
+        e.intent.move.x = e.intent.move.z = 0;
+        return;
+      }
       case 'idle': {
         e.intent.move.x = e.intent.move.z = 0;
         if (p.alive && dp <= def.sight && (!game.world?.lineOfSight || game.world.lineOfSight(e.pos, p.pos))) wake(e);
