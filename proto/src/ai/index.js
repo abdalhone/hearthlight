@@ -160,7 +160,7 @@ export function install(game) {
       case 'approach':
       case 'circle':
       case 'back-off': {
-        const k = dec.action === 'approach' ? 1 : dec.action === 'circle' ? 0.7 : 0.85;
+        const k = dec.action === 'approach' && !dec.bait ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
         e.intent.move.x = (dec.move?.x || 0) * k;
         e.intent.move.z = (dec.move?.z || 0) * k;
         break;
@@ -179,7 +179,7 @@ export function install(game) {
       }
       case 'sidestep': {
         const tell = Math.max(0.15, dec.tell ?? FAIR.tell);
-        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: null };
+        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: dec.drift ? { x: dec.drift.x, z: dec.drift.z } : null };
         e.fx.squash = 0.86;
         a.pendingStep = { at: t + tell, dir: dec.dir, plan: dec.plan };
         intent(t + tell);

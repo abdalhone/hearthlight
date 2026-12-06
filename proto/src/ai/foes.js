@@ -27,8 +27,10 @@ export const CUR_LOOK = Object.freeze({ kind: 'creature', id: 'tw-bramble-cur', 
 
 // The goblin's moves. `windup` is the readable part; a lunge dashes (dash.time) after it.
 export const GOBLIN_KIT = Object.freeze({
-  stab: { windup: 0.32, active: 0.08, recover: 0.42, reach: 1.45, arc: 0.9, damage: 4, push: 2.4, stamina: 10, track: true },
-  lunge: { windup: 0.42, active: 0.08, recover: 0.7, reach: 1.25, arc: 1.0, damage: 6, push: 3.4, stamina: 18, dash: { time: 0.22, max: 3.6, stop: 0.75 } },
+  // a stab ends with a short step in (the dagger is short): the wind-up stays readable
+  stab: { windup: 0.32, active: 0.08, recover: 0.42, reach: 1.45, arc: 0.9, damage: 4, push: 2.4, stamina: 10, track: true, dash: { time: 0.08, max: 0.75, stop: 1.0 } },
+  // a lunge that finds nothing overreaches: it stumbles (missRecover), an opening to punish
+  lunge: { windup: 0.42, active: 0.08, recover: 0.7, missRecover: 0.35, reach: 1.25, arc: 1.0, damage: 6, push: 3.4, stamina: 18, dash: { time: 0.22, max: 3.6, stop: 0.75 } },
   feint: { windup: 0.3, active: 0, recover: 0.06, feint: true, stamina: 4, track: true },
   dirt: { windup: 0.38, active: 0.05, recover: 0.4, reach: 4.2, arc: 0.7, blind: 1.6, stamina: 8, anim: 'cast' },
   // its "roll" is a sidestep: a quick hop to the side, untouchable for most of it
@@ -44,9 +46,9 @@ export const FOES = Object.freeze({
     name: 'Thornwood Goblin',
     threat: { kicker: 'Threat', sub: 'Sly · it watches how you fight' },
     look: GOBLIN_LOOK,
-    hp: 34,
-    stamina: 60,
-    regen: 16,
+    hp: 40,
+    stamina: 70,
+    regen: 22,
     speed: 3.3,
     fleeSpeed: 3.9,
     radius: 0.3,

@@ -82,7 +82,7 @@ export async function arena({ seed = 7, store = null, playerAt = { x: 0, z: 35 }
     store: store || createStore(memoryBackend()),
     rng: createRng(seed),
     loop: { time: 0, paused: false, timeScale: 1 },
-    input: createInput({ target: null }),
+    input: null,
     hud: fakeHud(),
     interact: createInteractions(),
     three: { THREE, scene: new THREE.Scene() },
@@ -92,6 +92,7 @@ export async function arena({ seed = 7, store = null, playerAt = { x: 0, z: 35 }
     cutin: () => Promise.resolve(true),
     restart() {},
   };
+  game.input = createInput({ target: null, clock: () => game.loop.time });
   game.world = world.install(game);
   game.entities = createEntities({ bus, mods: game.mods, world: game.world });
   game.player = game.entities.add({ id: 'player', kind: 'player', team: 'player', name: 'You', pos: { ...playerAt }, facing: 0, speed: 3.6, turnRate: 22, radius: 0.34, hp: 30, stamina: 100 });

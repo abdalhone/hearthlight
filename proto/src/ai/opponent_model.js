@@ -43,6 +43,7 @@ export const MODEL = Object.freeze({
   reactWindow: 1.0, // seconds after a wind-up in which an action counts as the reaction
   prior: 0.3, // additive smoothing for confidence (never 100% from a handful)
   evidence: 2.5, // confidence ramps as 1 - exp(-weight / evidence)
+  dominance: [0.35, 0.65], // a share below the first counts for nothing, above the second fully
   learnSteps: [1, 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100],
   outadaptConfidence: 0.5, // a wrong prediction this sure is an out-adapt (DESIGN §7.4)
   habitMinPeak: 0.5, // a habit is "counted" once its share peaked at least here…
@@ -78,13 +79,15 @@ function shareOf(t, v) {
   const tot = sum(t.w);
   return tot > 0 ? (t.w[v] || 0) / tot : 0;
 }
-// Smoothed share times evidence: low with a handful of samples, rising toward the share.
+// Smoothed share times evidence times dominance: low with a handful of samples, rising toward
+// the share, and near nothing when the player splits evenly (a coin flip is not a habit).
 function confOf(t, v, values) {
   const tot = sum(t.w);
   const w = t.w[v] || 0;
   if (w <= 0) return 0;
   const sm = (w + MODEL.prior) / (tot + MODEL.prior * values);
-  return sm * (1 - Math.exp(-w / MODEL.evidence));
+  const dom = Math.max(0, Math.min(1, (w / tot - MODEL.dominance[0]) / (MODEL.dominance[1] - MODEL.dominance[0])));
+  return sm * (1 - Math.exp(-w / MODEL.evidence)) * dom;
 }
 function best(t) {
   let bv = null;
@@ -122,6 +125,7 @@ export function createOpponentModel(opts = {}) {
     windupAnswered: true,
     reactDelay: {}, // response -> EMA of seconds after the wind-up
     openDist: null, // EMA of the distance the player swings from
+    openerDist: null, // EMA of the distance the player OPENS an exchange from
     lastPrediction: null, // made after the previous token (what the next will be)
     lastOpener: null, // the opener prediction at the start of an exchange
   };
@@ -197,6 +201,7 @@ export function createOpponentModel(opts = {}) {
         if (opens) {
           if (st.stream[st.stream.length - 1] !== '^') st.stream = ['^'];
           bump(T.opener, token, at, decay);
+          if (ATTACKS.has(token) && dist != null) st.openerDist = st.openerDist == null ? dist : st.openerDist * 0.7 + dist * 0.3;
         }
         // n-gram (orders 1 and 2) over the action stream
         const [c2, c1] = st.stream.length >= 2 ? st.stream.slice(-2) : [null, st.stream[0]];
@@ -310,6 +315,7 @@ export function createOpponentModel(opts = {}) {
       return {
         bucket: b,
         mean: st.openDist == null ? null : round(st.openDist, 100),
+        opener: st.openerDist == null ? null : round(st.openerDist, 100),
         confidence: b ? round(confOf(T.spacing, b, 3)) : 0,
         count: b ? T.spacing.n[b] : 0,
       };
@@ -364,7 +370,7 @@ export function createOpponentModel(opts = {}) {
     },
 
     toJSON() {
-      return JSON.parse(JSON.stringify({ v: 1, T, uni, bi, tri, samples: st.samples, reactDelay: st.reactDelay, openDist: st.openDist }));
+      return JSON.parse(JSON.stringify({ v: 1, T, uni, bi, tri, samples: st.samples, reactDelay: st.reactDelay, openDist: st.openDist, openerDist: st.openerDist }));
     },
     fromJSON(j) {
       if (!j || j.v !== 1) return model;
@@ -375,6 +381,7 @@ export function createOpponentModel(opts = {}) {
       st.samples = j.samples | 0;
       st.reactDelay = { ...(j.reactDelay || {}) };
       st.openDist = Number.isFinite(j.openDist) ? j.openDist : null;
+      st.openerDist = Number.isFinite(j.openerDist) ? j.openerDist : null;
       // times from another session mean nothing here: everything was seen "before"
       const old = (t) => {
         for (const k in t.since) t.since[k] = -1;

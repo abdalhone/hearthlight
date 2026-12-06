@@ -171,6 +171,7 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
         st.reacted = w.start;
         rollTo(game, p, e, 'left', t);
         st.phase = 'reset';
+        st.backed = false;
         st.until = t + 1.9;
         return;
       }
@@ -191,18 +192,39 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
         }
         if (t >= st.until) {
           st.phase = 'reset';
+          st.backed = false;
           st.until = t + 1.6;
         }
       } else {
-        // back off and let the exchange end
-        if (d < 3.6) steer(p, p.pos.x - e.pos.x, p.pos.z - e.pos.z);
-        else p.intent.move.x = p.intent.move.z = 0;
-        if (t >= st.until && d >= 3.0) st.phase = 'approach';
+        // back off a step and let the exchange end; if it comes into reach once the lull is
+        // long enough, the habit opens again (a light swing)
+        const lull = t >= st.until - 0.2;
+        if (lull && d <= 1.65 && !p.busy) {
+          p.intent.move.x = p.intent.move.z = 0;
+          opener(game, p, 'light', t);
+          st.phase = 'opened';
+          st.until = t + 1.1;
+          st.comboPresses = 1;
+          return;
+        }
+        if (d < 3.0 && !st.backed) steer(p, p.pos.x - e.pos.x, p.pos.z - e.pos.z);
+        else {
+          st.backed = true;
+          p.intent.move.x = p.intent.move.z = 0;
+        }
+        if (t >= st.until && d >= 2.4) {
+          st.phase = 'approach';
+          st.backed = false;
+        }
       }
     },
 
     varied(game, p, tg, t) {
       const { e, d } = tg;
+      if (st.parryAt != null && t >= st.parryAt) {
+        press(game, 'guard', t, Math.max(0.05, st.parryUntil - t));
+        st.parryAt = null;
+      }
       const w = windupSeen(e, t);
       if (w && (!p.busy || p.busy.kind === 'block')) {
         st.reacted = w.start;
@@ -211,15 +233,20 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
           const side = rng.pick(['left', 'right', 'back', 'left', 'right']);
           rollTo(game, p, e, side, t);
         } else if (r < 0.85 && p.stamina >= 20) {
-          // a parry: guard pressed just before the blow lands
-          press(game, 'guard', t, Math.max(0.1, w.hitAt - t + 0.12));
+          // a parry: guard pressed just before the blow lands (a person learns the rhythm)
+          st.parryAt = Math.max(t, w.hitAt - 0.1);
+          st.parryUntil = w.hitAt + 0.15;
         } else if (p.stamina >= 24) rollTo(game, p, e, 'back', t);
         st.phase = 'punish';
         st.until = t + 1.4;
         return;
       }
-      // punish a goblin that is open
-      if (vulnerable(e, t) && d <= 2.3 && !p.busy) {
+      // punish a goblin that is open (close in first)
+      if (vulnerable(e, t) && d > 1.85 && d <= 4 && !p.busy) {
+        steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+        return;
+      }
+      if (vulnerable(e, t) && d <= 1.85 && !p.busy) {
         if (e.busy?.kind === 'stagger' && rng.next() < 0.35 && d <= 1.9) press(game, 'heavy', t);
         else press(game, 'light', t);
         st.comboPresses = 1;
@@ -292,12 +319,18 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
         st.until = t + 1.5;
         return;
       }
-      if (vulnerable(e, t) && d <= 2.3 && !p.busy) {
-        press(game, 'light', t);
-        st.comboPresses = 1;
-        st.phase = 'combo';
-        st.until = t + 0.9;
-        return;
+      if (vulnerable(e, t) && !p.busy) {
+        if (d <= 1.85) {
+          press(game, 'light', t);
+          st.comboPresses = 1;
+          st.phase = 'combo';
+          st.until = t + 0.9;
+          return;
+        }
+        if (d <= 4) {
+          steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+          return;
+        }
       }
       if (st.phase === 'combo') {
         p.intent.move.x = p.intent.move.z = 0;

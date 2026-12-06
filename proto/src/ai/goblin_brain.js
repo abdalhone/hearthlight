@@ -189,30 +189,48 @@ export function createGoblinBrain({ model, rng, kit }) {
 
     const canStep = stam >= kitS.roll.cost && t - s.lastSidestep > 1.1 && t >= s.hesitateUntil;
     const fresh = sn.t - s.lastSeenAttackAt >= 1.1;
-    const openDist = sp.mean ?? 1.75;
+    const openDist = sp.opener ?? sp.mean ?? 1.75;
     const closing = -(sn.vx * dx + sn.vz * dz); // the player's speed toward it
     const lateral = { x: -dz * s.circleDir, z: dx * s.circleDir };
-    const stepAside = (plan, against, conf) =>
+    const stepAside = (plan, against, conf, drift = null) =>
       mk({
         action: 'sidestep',
         dir: lateral,
         tell: FAIR.tell,
+        drift, // it keeps drifting in during the crouch (the bait)
         plan,
         against,
         confidence: conf,
         miss: missChance(conf),
       });
 
-    // 1. it expects your opener: hop aside as you close in
+    // 1. it expects your opener: it steps into your reach to draw the swing, and hops aside as
+    //    the blow comes (or as you close in yourself)
     if (canStep && fresh && (op.token === 'light' || op.token === 'heavy') && op.confidence >= PLAN_MIN && !sn.rolling) {
       const plan = op.token === 'light' ? 'sidestep-first-swing' : 'punish-heavy-windup';
-      const lead = FAIR.tell + 0.1;
       const gap = d - openDist;
-      const soon = gap <= 0.25 || (closing > 0.4 && gap / closing <= lead + 0.1);
-      if (soon && d <= openDist + 1.4) add(0.55 + 0.6 * op.confidence, stepAside(plan, op.token, op.confidence));
+      const own = (e.vel?.x || 0) * dx + (e.vel?.z || 0) * dz; // its own speed toward you
+      const rel = closing + Math.max(0, own);
+      // baiting (it walks in): crouch a hand's width outside your reach and drift in, so your
+      // swing comes as the hop starts; you closing in: hop as you arrive
+      const baiting = closing < 0.6;
+      const soon = baiting ? gap <= 0.22 : gap <= 0.12 || (rel > 0.4 && gap / rel <= 0.22);
+      if (soon && d <= openDist + 1.0) add(0.55 + 0.6 * op.confidence, stepAside(plan, op.token, op.confidence, baiting ? { x: dx * 1.5, z: dz * 1.5 } : null));
+      else if (closing < 0.5 && d <= openDist + 1.8 && d > openDist) add(0.45 + 0.4 * op.confidence, mk({ action: 'approach', move: { x: dx * 0.36, z: dz * 0.36 }, plan, against: op.token, confidence: op.confidence, bait: true }));
     }
-    // 2. you mash: hop aside from the next swing
-    if (canStep && ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.combo >= 1 && sn.combo < 3 && d < 2.5) add(0.5 + 0.6 * ms.confidence, stepAside('sidestep-second-swing', 'light', ms.confidence));
+    // 2. you mash: hop aside from the next swing of the flurry. It knows how long a swing takes:
+    //    the crouch lasts until just before the next blow is due (a longer, readable tell)
+    if (canStep && ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && d < 2.5) {
+      const nextHit = sn.busyUntil + 0.13;
+      const tell = Math.max(FAIR.tell, Math.min(0.5, nextHit - 0.1 - t));
+      if (nextHit - t > 0.1) add(0.5 + 0.6 * ms.confidence, { ...stepAside('sidestep-second-swing', 'light', ms.confidence), tell });
+    }
+
+    // 2b. you mash: it times a stab to land in the sloppy recovery of the swing it sees
+    if (ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && !sn.recovering && d <= kitS.stab.reach + 0.75 && stam >= kitS.stab.stamina) {
+      const windup = Math.min(0.6, Math.max(0.3, sn.busyUntil - 0.1 - t - kitS.stab.dash.time));
+      add(0.62 + 0.4 * ms.confidence, attack('stab', 'stab-recovery', ms.confidence, { windup, against: 'light' }));
+    }
 
     // 3. an opening it can see: a recovery, a stagger, the end of a roll
     const open = sn.recovering || sn.staggered;

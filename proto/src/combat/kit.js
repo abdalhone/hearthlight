@@ -17,8 +17,10 @@ export const LIGHT = Object.freeze([
 export const COMBO = Object.freeze({
   window: 0.45, // the window opens this far into a swing's recovery (0..1)…
   after: 0.38, // …and stays open this long after the swing ends
-  fumble: 0.22, // a mashed press adds this much recovery to the swing it interrupted
+  fumble: 0.28, // a mashed press adds this much recovery to the swing it interrupted
   buffer: 0.18, // a press while busy (rolling, hurt) is kept this long
+  mashMult: 0.6, // a swing started by a mashed press is sloppy: less damage, never a crit…
+  mashStamina: 1.5, // …and more tiring
 });
 // Right click: slow and readable, breaks a guard, staggers.
 export const HEAVY = Object.freeze({ windup: 0.5, active: 0.1, recover: 0.45, reach: 2.0, arc: 1.25, damage: 7, push: 4.2, stamina: 18, breaksGuard: true, staggers: 0.55 });
@@ -38,6 +40,9 @@ export const GUARD = Object.freeze({
 export const HURT = Object.freeze({ stun: 0.24, pushDecay: 9 });
 export const STAMINA = Object.freeze({ regen: 34, delay: 0.55 });
 export const CRIT = Object.freeze({ base: 0.05, mult: 2 });
+// A blow that lands while the target recovers from its own attack (a fumbled swing, a lunge that
+// overreached) is a counter: it hits harder. Both ways: punish its openings, never offer yours.
+export const COUNTER = Object.freeze({ mult: 1.5 });
 export const BLIND = Object.freeze({ seconds: 1.6 });
 export const SECOND_WIND = Object.freeze({ below: 0.25, heal: 0.35, quiet: 5 }); // quiet: seconds out of a fight resets it
 export const RIPOSTE = Object.freeze({ mult: 2.4, reach: 2.4 });

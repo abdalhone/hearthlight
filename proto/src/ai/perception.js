@@ -39,6 +39,7 @@ export function createPerception() {
         rollEnds: b && b.kind === 'roll' ? b.until : null,
         staggered: !!(b && (b.kind === 'stagger' || b.kind === 'hurt')),
         recovering: !!(b && b.kind.startsWith('attack:') && t >= b.activeEnd),
+        busyUntil: b && b.kind.startsWith('attack:') ? b.until : null, // when the swing it saw ends (its known length)
       });
       while (buf.length && buf[0].t < t - KEEP) buf.shift();
     },

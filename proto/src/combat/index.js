@@ -36,6 +36,7 @@ import {
   HURT,
   STAMINA,
   CRIT,
+  COUNTER,
   BLIND,
   SECOND_WIND,
   RIPOSTE,
@@ -217,7 +218,7 @@ export function install(game) {
       aim: opts.aim ? { x: opts.aim.x, z: opts.aim.z } : null,
       riposte: !!opts.riposte,
     });
-    if (spec.stamina) spend(e, spec.stamina);
+    if (spec.stamina) spend(e, spec.stamina * (opts.mash ? COMBO.mashStamina : 1));
     f.lastWindupAt = t;
     f.lastAttackAt = t;
     playAnim(e, spec.anim || 'attack', { time: t, duration: until - t, speed: spec.animSpeed ?? (isPlayer(e) ? 1.4 * speed : 1) });
@@ -422,6 +423,7 @@ export function install(game) {
         dmg = mods.value(e.id, 'damage', spec.damage);
         let mult = spec.mult || 1;
         if (b.combo === 3 && flag(e, 'heavyThird')) mult = HEAVY_THIRD.mult;
+        if (b.mash) mult *= COMBO.mashMult;
         dmg *= mult;
       }
       const ls = flag(e, 'lastStand');
@@ -512,14 +514,17 @@ export function install(game) {
     }
     // a clean hit
     let crit = false;
-    if (isPlayer(e)) {
+    if (isPlayer(e) && !b.mash) {
       const cc = mods.value(e.id, 'critChance', CRIT.base);
       if (rng.next() < cc) {
         crit = true;
         dmg *= CRIT.mult;
       }
     }
-    const dealt = damage(o, dmg, { source: e, kind: b.k, crit, dir: dirOf(e.facing) });
+    const ob = o.busy;
+    const counter = !!(ob && ob.kind.startsWith('attack:') && t >= ob.activeEnd);
+    if (counter) dmg *= COUNTER.mult;
+    const dealt = damage(o, dmg, { source: e, kind: b.k, crit, counter, dir: dirOf(e.facing) });
     if (dealt > 0 && o.alive) {
       const poise = F(o).poise || 0; // a foe mid-lunge shrugs off light blows
       const lungeing = o.busy && o.busy.k === 'lunge' && t < o.busy.activeEnd;
@@ -573,6 +578,11 @@ export function install(game) {
       else if (r === 'roll' || r === 'sidestep') dodgedBy = r;
       else if (r === 'whiff') whiff = true;
       if (r === 'parry') break;
+    }
+    if (!hit && b.spec.missRecover) {
+      b.until += b.spec.missRecover; // overreached: a stumble
+      b.stumble = true;
+      if (e.animHold < b.until) e.animHold = b.until;
     }
     bus.emit('combat:attack', { attacker: e, kind: b.k, hit, at: t, plan: b.plan || null });
     if (!hit) bus.emit('combat:miss', { attacker: e, kind: b.k, at: t, ...(dodgedBy ? { dodgedBy } : {}), ...(whiff ? { whiff: true } : {}) });
