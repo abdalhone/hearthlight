@@ -348,6 +348,7 @@ test('kit: guard blocks from the front and drinks stamina; a press just before t
   const st0 = p.stamina;
   press(g, 'guard');
   D.A.step(30);
+  assert.ok(p.fx.lean < 0 && p.fx.squash < 1, 'a held guard shows: braced and leaning back');
   g.combat.attack(foe, 'stab', { aim: p.pos });
   D.A.step(40);
   assert.equal(p.hp, p.hpMax, 'blocked');
@@ -355,6 +356,7 @@ test('kit: guard blocks from the front and drinks stamina; a press just before t
   assert.ok(D.of('combat:guard').some((x) => x.entity === p && !x.perfect));
   release(g, 'guard');
   D.A.step(30);
+  assert.ok(p.fx.lean === 0 && p.fx.squash === 1, 'the guard pose goes with the guard');
   // the parry: the guard press lands inside the window before the hit
   foe.busy = null;
   g.combat.attack(foe, 'stab', { aim: p.pos });
@@ -574,7 +576,7 @@ test('view: the player thins while the foe it fights stands just behind it on sc
   g.rig.yaw = 0; // the camera looks north: the cur is right behind the player on screen
   A.step(30);
   assert.equal(g.combat.engaged(), cur);
-  assert.ok(g.player.fx.alpha < 0.5, `thinned: ${g.player.fx.alpha}`);
+  assert.ok(g.player.fx.alpha < 0.6, `thinned: ${g.player.fx.alpha}`);
   cur.pos.x = cur.prev.x = 2.2; // off to the side: nothing hidden
   A.step(40);
   assert.equal(g.player.fx.alpha, 1);
@@ -585,7 +587,7 @@ test('view: the player thins while the foe it fights stands just behind it on sc
   assert.equal(g.player.fx.alpha, 1, 'seen past the player when the camera swings');
   g.rig.yaw = 0.4;
   A.step(40);
-  assert.ok(g.player.fx.alpha < 0.5, 'hidden again from the other side');
+  assert.ok(g.player.fx.alpha < 0.6, 'hidden again from the other side');
   // an alpha FIGHT did not set is left alone
   cur.pos.x = cur.prev.x = 3;
   A.step(40);

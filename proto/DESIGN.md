@@ -378,7 +378,7 @@ numbers live in `combat/kit.js`:
 - A beaten goblin can be spared (E, priority 3, within 14 s) or finished (`combat:finish {
   entity, by, witnesses, at }`); curs fade away. `combat:spare` and `combat:finish` name the
   people who saw it (`witnesses`: persons and allies within 16 m with a line of sight).
-- The view: the player's sprite thins to alpha 0.45 while the foe it fights stands just beyond it
+- The view: the player's sprite thins to alpha 0.55 while the foe it fights stands just beyond it
   in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you.
 - The HUD (`combat/hud.js`, `styles/fight.css`): health and stamina with a lagging damage bar
   (slot `fight`), the combo pips, the engaged foe's name and bar (slot `foe`), the murk of thrown

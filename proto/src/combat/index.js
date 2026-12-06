@@ -61,7 +61,7 @@ const WAIT = { after: 0.8, again: 1.2, within: 3 };
 const STEP = { delta: 1.0, within: 6 };
 // The player's sprite never hides the foe it fights: it thins while that foe stands just beyond it,
 // in the camera's line (metres along the view, metres to the side, the alpha it eases to).
-export const SEE_THROUGH = Object.freeze({ near: 0.15, far: 2.8, side: 0.95, alpha: 0.45, rate: 12 });
+export const SEE_THROUGH = Object.freeze({ near: 0.15, far: 2.8, side: 0.95, alpha: 0.55, rate: 12 });
 
 export function install(game) {
   const { bus, input, entities, mods } = game;
@@ -787,6 +787,15 @@ export function install(game) {
   function pose(e, t) {
     const b = e.busy;
     const f = e.data.fight;
+    if (!b && e.alive && isGuarding(e)) {
+      // a held guard: braced, a little lower, leaning back behind the blade
+      F(e).posed = true;
+      e.fx.spin = 0;
+      e.fx.lift = 0;
+      e.fx.lean = -0.14;
+      e.fx.squash = 0.93;
+      return;
+    }
     if (!b || !e.alive) {
       if (f && f.posed) {
         f.posed = false;
