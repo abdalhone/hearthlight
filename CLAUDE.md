@@ -10,7 +10,9 @@ of character), teach every system in its row about it, and keep IMPACT.md curren
 Also:
 - `DESIGN.md` is the contract between modules; `docs/LORE.md` is the canon. Keep both in
   step with what you build.
-- The author plays on a phone (upright and sideways) and on a computer: check all three.
+- The game is for computers only (the author's decision, December 2026): design, build and check
+  for a computer with keyboard and mouse. Do not design for phones or check phone screens any
+  more; the phone controls already in the game stay as they are unless the author asks.
 - The vale keeps its tile coordinates (0..159 by 0..119): saves and missions refer to
   objects by position. The wider world lies around it (`src/world/wilds*.js`).
 - No `alert()` or `confirm()`; every panel closable; Lyra lives for herself.

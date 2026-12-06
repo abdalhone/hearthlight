@@ -8,8 +8,8 @@ through GitHub (last section). Change nothing else in the project.
 
 ## Why (the project, in one page)
 
-Hearthlight is the author's browser RPG (this repository; it runs on a phone held upright or
-sideways and on a computer). It already has:
+Hearthlight is the author's browser RPG (this repository), made for computers (keyboard and
+mouse). It already has:
 
 - Characters with minds of their own: memory, trust, fear, grudges. You can talk to anyone in
   your own words; Claude writes their words, but the game decides what they do.
@@ -78,7 +78,7 @@ or a number.
   game-like interface (health bars, menus, buttons).
 - Does it look made in a game engine, an animation tool, or with AI video? Any clue (a
   watermark, a name in the caption)?
-- What a game would need to look and feel like this, on a phone and a computer.
+- What a game would need to look and feel like this, on a computer.
 
 **F. Ten lessons for Hearthlight**
 Ten short points, each "they do X → the game could do Y", about story, characters, fights,
