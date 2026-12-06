@@ -11,6 +11,7 @@
 //   aim:      the mouse on the left or right of the player turns the player that way, and the
 //             camera swings a little toward it, never past its limit
 //   swing:    a left click plays the attack frames (the placeholder combat)
+//   talk:     near a person the E hint shows; E opens the talk panel; typing never walks
 //   panels:   L, I and C open closable panels; Esc closes the top one
 //   pause:    Esc with nothing open shows the pause card and stops game time; Esc resumes; a
 //             hidden tab pauses too
@@ -178,6 +179,37 @@ for (const size of SIZES) {
   });
   await wait(600);
   await shot(page, `foe${tag}`);
+
+  // talk: walk up to the person, the E hint, E opens the talk panel, typing is not walking
+  await page.evaluate(() => {
+    const g = window.__thornwood;
+    const who = g.people.list()[0];
+    g.player.pos.x = g.player.prev.x = who.pos.x;
+    g.player.pos.z = g.player.prev.z = who.pos.z - 1.4;
+    g.rig.snap();
+  });
+  await wait(400);
+  const hint = await page.evaluate(() => {
+    const el = document.querySelector('.tw-slot-prompt');
+    return el && el.classList.contains('tw-on') ? el.textContent : '';
+  });
+  check(`talk${tag}: the E hint shows near a person`, /^E\s*Talk to /.test(hint), hint);
+  await shot(page, `talk-hint${tag}`);
+  await page.keyboard.press('KeyE');
+  await wait(200);
+  const tk = await snap(page);
+  check(`talk${tag}: E opens the talk panel`, tk.panels.includes('talk'), tk.panels.join(','));
+  const zBefore = tk.entities.find((e) => e.id === 'player').z;
+  await page.keyboard.type('wsad hello', { delay: 20 });
+  await page.keyboard.press('Enter');
+  await wait(300);
+  const tk2 = await snap(page);
+  const lines = await page.evaluate(() => document.querySelectorAll('.tw-panel[data-panel="talk"] .tw-line').length);
+  check(`talk${tag}: typing never walks, Enter sends`, Math.abs(tk2.entities.find((e) => e.id === 'player').z - zBefore) < 0.05 && lines >= 2, `lines ${lines}`);
+  await shot(page, `talk${tag}`);
+  await page.keyboard.press('Escape');
+  await wait(150);
+  check(`talk${tag}: Esc closes it`, !(await snap(page)).panels.includes('talk'));
 
   // panels: L, I, C, each closed with Esc
   for (const [key, id] of [
