@@ -8,8 +8,8 @@
 //             combo's glow), a mash (fast clicks), a heavy (right click, slow wind-up), a roll
 //             (D + Space: a roll to your right), a guard (Shift) that blocks, a parry
 //   learning: in the page, stepped: the fixed-habit bot (opens with a light swing, rolls left)
-//             against a fresh goblin; its opener is countered more over time and it loses more;
-//             then a varied bot against a fresh goblin wins
+//             against three fresh goblins; its opener is countered more over time and it loses
+//             more; then a varied bot and a patient bot, each against a fresh goblin, win
 //   live:     the habit bot fights the goblin in real time; screenshots of a wind-up; frame cost
 //   blind:    thrown dirt murks the screen; fallen: the "You fell" card, Get up
 //   memory:   the goblin flees and escapes; after a reload it comes back: "It remembers you"
@@ -375,10 +375,14 @@ for (const size of SIZES) {
   const varied = await page.evaluate(() => window.__twCheck.rounds('varied', 6, 4));
   console.log(`varied${tag}:`, JSON.stringify(varied));
   check(`learning${tag}: a varied player wins comfortably`, mean(varied.wins) >= 0.8, `wins ${varied.wins.join('')}`);
+  const patient = await page.evaluate(() => window.__twCheck.rounds('patient', 5, 6));
+  console.log(`patient${tag}:`, JSON.stringify(patient));
+  check(`learning${tag}: a patient player (guards, waits for its lunge) wins`, mean(patient.wins) >= 0.8, `wins ${patient.wins.join('')}; ${patient.detail.join(' | ')}`);
   summary.sizes[size.name] = {
     ...summary.sizes[size.name],
     habit: { countered: c.map((x) => +x.toFixed(2)), winsByRound: winsBy.map((x) => +x.toFixed(2)), runs: runs.map((r) => ({ countered: r.countered.map((x) => +x.toFixed(2)), rolls: r.rolls, wins: r.wins.join(''), counters: r.counters })), top: habit.top },
     varied: { wins: varied.wins },
+    patient: { wins: patient.wins, detail: patient.detail },
   };
 
   // ---- live: the habit bot in real time (screenshots, frame cost) ----
