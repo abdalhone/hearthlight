@@ -1,233 +1,299 @@
-// WORLD's module (proto/DESIGN.md §6). This is BASE's PLACEHOLDER: flat ground, a dirt path,
-// a few boxes, dusk light and fog, so the other builders can work. WORLD replaces the body of
-// this file (and adds files under proto/src/world/**) and keeps the API below.
+// WORLD (proto/DESIGN.md §6): Thornwood Edge's place. The village edge at dusk (three cottages,
+// a fence and its gate, lanterns, the peddler's cart, a well, the hunter's woodpile), the forest
+// path that bends north through the trees, and the Thornwood clearing (the goblin's den, a
+// campfire, an old thorn tree). Low-poly, flat-shaded, instanced trees and rocks, one warm low
+// sun with long shadows, a soft fill, fog that changes per place, warm lantern light, fireflies.
 //
 //   install(game) -> world system:
 //     root                         a THREE.Group added to game.three.scene
-//     groundAt(x, z) -> y          the ground's height (flat: 0)
-//     collide(e)                   push an entity's circle out of solid things, keep it in bounds
-//     lineOfSight(a, b) -> bool    nothing solid between two points (sight, ranged throws)
+//     groundAt(x, z) -> y          the ground's height (0 everywhere one can walk; hills beyond)
+//     collide(e)                   push an entity's circle out of solid things, keep it on walkable
+//                                  ground (an entity with solid:false is never touched)
+//     lineOfSight(a, b) -> bool    nothing tall and solid between two points
+//     walkable(x, z, margin) / nearestWalkable(x, z, margin)
 //     bounds                       { minX, maxX, minZ, maxZ }
-//     spawns                       named places: { player, goblin, rats: [...], hunter, bandit,
-//                                  peddler, person, foe, chest: [...] } each { x, z, facing }
-//     areas                        { edge: { x, z, r, name }, path: …, clearing: … }
-//     areaAt(pos) -> 'edge' | 'path' | 'clearing' | null
-//     update(dt, t), render(alpha), dispose()
-//
-// Coordinates: metres, y up. The village edge is around (0, 0); the forest path runs north
-// (+z) to the clearing near (0, 40). The camera's base yaw looks north (render/camera.js).
+//     spawns                       named places (layout.js SPAWNS): player, peddler, hunter,
+//                                  bandit, person, foe, gate, goblin, goblinReturn, rats[],
+//                                  chest[], fire, den, flee[]   each { x, z, facing }
+//     areas                        { edge, path, clearing }: { x, z, r, name }
+//     areaAt(pos) -> 'edge' | 'path' | 'clearing' | null;  area (the player's, now)
+//     shot(kind, subject)          a letterboxed cut-in by WORLD's presets (cinema.js SHOTS)
+//     addProp(kind, at) -> handle  'chest' (handle.open()) | 'note' | 'bag': small things others
+//                                  place (GROWTH's chest, PEOPLE's sealed note); handle.remove()
+//     update(dt, t), render(alpha, realDt), dispose(), debug()
+//   Events: world:area { area, from, name } when the player walks into another place.
 
 import * as THREE from 'three';
 import { globalTint } from '../render/billboard.js';
+import { damp, lerp, clamp } from '../core/math.js';
+import * as L from './layout.js';
+import { heightAt, createSolids } from './ground.js';
+import { buildGround, buildWorn } from './terrain.js';
+import { buildProps, rockGeometry } from './props.js';
+import { buildFlora } from './flora.js';
+import { buildSky, buildLights, SUN_DIR } from './sky.js';
+import { buildAmbience, AIR } from './ambience.js';
+import { createCinema, SHOTS } from './cinema.js';
+import { createOverlay } from './overlay.js';
+import { WORLD_UNIFORMS, Kit, litMaterial, glowMaterial, disposeTree, mix } from './kit.js';
+import { PAL, PLACES } from './palette.js';
 
-export const BOUNDS = Object.freeze({
-  minX: -30,
-  maxX: 30,
-  minZ: -14,
-  maxZ: 62,
-});
-export const SPAWNS = Object.freeze({
-  player: { x: 0, z: -3, facing: 0 },
-  person: { x: 3.5, z: 2.5, facing: Math.PI },
-  hunter: { x: -4.5, z: 3, facing: Math.PI * 0.8 },
-  bandit: { x: 6, z: 6, facing: -Math.PI * 0.8 },
-  peddler: { x: 2.5, z: 1.5, facing: Math.PI },
-  foe: { x: 0, z: 10, facing: Math.PI },
-  goblin: { x: 0, z: 42, facing: Math.PI },
-  rats: [
-    { x: -3, z: 28, facing: Math.PI },
-    { x: 3, z: 31, facing: Math.PI },
-    { x: 0, z: 33, facing: Math.PI },
-  ],
-  chest: [{ x: 8, z: 44, facing: Math.PI }],
-});
-export const AREAS = Object.freeze({
-  edge: { x: 0, z: 0, r: 11, name: 'The Village Edge' },
-  path: { x: 0, z: 20, r: 9, name: 'The Forest Path' },
-  clearing: { x: 0, z: 40, r: 13, name: 'The Thornwood Clearing' },
-});
+export const BOUNDS = L.BOUNDS;
+export const SPAWNS = L.SPAWNS;
+export const AREAS = L.AREAS;
+export { SHOTS };
 
-// Solid things: axis-aligned boxes { x, z, hw, hd, h } (centre, half-width, half-depth, height)
-// and circles { x, z, r }.
-const BOXES = [
-  { x: -9, z: -1, hw: 2.2, hd: 1.8, h: 2.6, color: 0x7b5a44 }, // cottage
-  { x: 10, z: 1, hw: 1.8, hd: 2.2, h: 2.4, color: 0x84604a }, // cottage
-  { x: -6, z: 14, hw: 0.8, hd: 0.8, h: 1.1, color: 0x6b6a72 }, // rock
-  { x: 6, z: 22, hw: 1.0, hd: 0.7, h: 1.2, color: 0x6b6a72 }, // rock
-  { x: -7, z: 36, hw: 1.2, hd: 1.2, h: 1.4, color: 0x5d5c66 }, // rock
-  { x: 9, z: 40, hw: 0.9, hd: 0.9, h: 0.9, color: 0x5d5c66 }, // rock
-];
-const CIRCLES = [
-  { x: -4, z: 18, r: 0.5 },
-  { x: 4, z: 26, r: 0.5 },
-  { x: -10, z: 44, r: 0.5 },
-  { x: 11, z: 33, r: 0.5 },
-  { x: -3, z: 50, r: 0.5 },
-];
+// How much each place weighs at a point (they blend along the path): { edge, path, clearing }.
+export function placeWeights(p) {
+  const z = p?.z ?? 0;
+  const s = (a, b) => clamp((z - a) / (b - a), 0, 1);
+  const toPath = s(5, 13);
+  const toClearing = s(26, 33);
+  return { edge: 1 - toPath, path: toPath * (1 - toClearing), clearing: toClearing };
+}
+
+const _a = new THREE.Color();
+const _b = new THREE.Color();
 
 export function install(game) {
-  const { scene } = game.three;
+  const { scene, renderer } = game.three;
+  const quality = game.options?.quality === 'low' ? 'low' : 'high';
+  const shadows = quality !== 'low' && !!renderer;
   const root = new THREE.Group();
-  root.name = 'world:placeholder';
+  root.name = 'world';
   scene.add(root);
 
-  // Dusk: sky colour, fog, a warm key light and a cool soft fill.
-  const sky = new THREE.Color(0x3a3c66);
-  scene.background = sky;
-  scene.fog = new THREE.Fog(0x3a3c66, 26, 80);
-  const hemi = new THREE.HemisphereLight(0x9aa2e6, 0x3a4528, 2.2);
-  const key = new THREE.DirectionalLight(0xffb067, 2.6);
-  key.position.set(-18, 14, -10);
-  root.add(hemi, key);
-  globalTint.setRGB(1, 0.94, 0.88); // sprites take a little of the dusk light
+  // ---- the place ----
+  const sc = L.scatter(L.LAYOUT_SEED, { quality });
+  const solids = createSolids(L.trunkCircles(sc.trees));
+  const ground = buildGround();
+  const worn = buildWorn();
+  const props = buildProps();
+  const flora = buildFlora(sc);
+  const sky = buildSky({ quality });
+  const lights = buildLights({ shadows, mapSize: 2048 });
+  const amb = buildAmbience({ lights: props.lights, mushrooms: sc.mushrooms, quality });
+  root.add(ground, worn, props.litMesh, props.glowMesh, flora.group, sky.group, amb.group, lights.hemi, lights.sun, lights.sun.target);
 
-  const mat = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-  const groundGeo = new THREE.PlaneGeometry(BOUNDS.maxX - BOUNDS.minX + 40, BOUNDS.maxZ - BOUNDS.minZ + 40, 1, 1);
-  groundGeo.rotateX(-Math.PI / 2);
-  const ground = new THREE.Mesh(groundGeo, mat(0x55794a));
-  ground.position.set((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2);
-  root.add(ground);
-  const pathGeo = new THREE.PlaneGeometry(3.2, BOUNDS.maxZ - BOUNDS.minZ, 1, 1);
-  pathGeo.rotateX(-Math.PI / 2);
-  const path = new THREE.Mesh(pathGeo, mat(0x8a6a48));
-  path.position.set(0, 0.01, (BOUNDS.minZ + BOUNDS.maxZ) / 2);
-  root.add(path);
-  const clearGeo = new THREE.CircleGeometry(AREAS.clearing.r, 18);
-  clearGeo.rotateX(-Math.PI / 2);
-  const clearing = new THREE.Mesh(clearGeo, mat(0x6a7e48));
-  clearing.position.set(AREAS.clearing.x, 0.005, AREAS.clearing.z);
-  root.add(clearing);
-
-  for (const b of BOXES) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(b.hw * 2, b.h, b.hd * 2), mat(b.color));
-    m.position.set(b.x, b.h / 2, b.z);
-    root.add(m);
+  // ---- the air and the light ----
+  const edge = PLACES.edge;
+  const fogColor = new THREE.Color(edge.fog);
+  scene.fog = new THREE.Fog(fogColor.clone(), edge.near, edge.far);
+  scene.background = fogColor.clone();
+  if (renderer?.shadowMap) {
+    renderer.shadowMap.enabled = shadows;
+    renderer.shadowMap.type = THREE.BasicShadowMap; // crisp, like the flat shading (and no per-pixel noise)
   }
-  // Placeholder trees: one instanced trunk + crown (WORLD makes the real ones).
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.3, 2, 6), mat(0x4a3526), CIRCLES.length);
-  const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.4, 3, 7), mat(0x2f5a3a), CIRCLES.length);
-  const m4 = new THREE.Matrix4();
-  CIRCLES.forEach((c, i) => {
-    trunks.setMatrixAt(i, m4.makeTranslation(c.x, 1, c.z));
-    crowns.setMatrixAt(i, m4.makeTranslation(c.x, 3.2, c.z));
-  });
-  root.add(trunks, crowns);
+  globalTint.setRGB(...edge.tint);
+  lights.follow(L.SPAWNS.player);
 
-  function collide(e) {
-    const r = e.radius || 0.3;
-    for (const b of BOXES) {
-      const cx = Math.max(b.x - b.hw, Math.min(e.pos.x, b.x + b.hw));
-      const cz = Math.max(b.z - b.hd, Math.min(e.pos.z, b.z + b.hd));
-      const dx = e.pos.x - cx;
-      const dz = e.pos.z - cz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= r * r) continue;
-      if (d2 > 1e-8) {
-        const d = Math.sqrt(d2);
-        e.pos.x = cx + (dx / d) * r;
-        e.pos.z = cz + (dz / d) * r;
-      } else {
-        // centre inside the box: out by the nearest side
-        const out = [
-          [b.x - b.hw - r - e.pos.x, 0],
-          [b.x + b.hw + r - e.pos.x, 0],
-          [0, b.z - b.hd - r - e.pos.z],
-          [0, b.z + b.hd + r - e.pos.z],
-        ].sort((p, q) => Math.abs(p[0] + p[1]) - Math.abs(q[0] + q[1]))[0];
-        e.pos.x += out[0];
-        e.pos.z += out[1];
+  // ---- the moments and the words ----
+  const world = {};
+  const cinema = createCinema(game, world);
+  const overlay = createOverlay(game);
+
+  // ---- small props others place: a chest, the sealed note, a dropped bag ----
+  const placed = new Set();
+  function addProp(kind, at = {}) {
+    const g = new THREE.Group();
+    g.name = `prop:${kind}`;
+    const x = at.x ?? 0;
+    const z = at.z ?? 0;
+    g.position.set(x, heightAt(x, z), z);
+    g.rotation.y = at.facing ?? 0;
+    const k = new Kit();
+    const glow = new Kit();
+    let lid = null;
+    if (kind === 'chest') {
+      k.add(new THREE.BoxGeometry(0.9, 0.5, 0.6), { color: PAL.wood, at: [0, 0.25, 0], jitter: 0.1 });
+      for (const sx of [-0.4, 0.4]) k.add(new THREE.BoxGeometry(0.08, 0.52, 0.62), { color: '#3a3a46', at: [sx, 0.26, 0] });
+      k.add(new THREE.BoxGeometry(0.14, 0.16, 0.05), { color: PAL.gold || '#e4b83d', at: [0, 0.42, 0.32] });
+      const lk = new Kit();
+      lk.add(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 8, 1, false, 0, Math.PI), { color: PAL.woodPale, at: [0, 0, 0.3], rot: [0, 0, Math.PI / 2], scale: [1, 1, 1] });
+      for (const sx of [-0.4, 0.4]) lk.add(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 8, 1, false, 0, Math.PI), { color: '#3a3a46', at: [sx, 0, 0.3], rot: [0, 0, Math.PI / 2] });
+      lid = new THREE.Mesh(lk.geometry(), litMaterial({ fade: false, side: THREE.DoubleSide }));
+      lid.position.set(0, 0.5, -0.3);
+      lid.castShadow = true;
+      g.add(lid);
+    } else if (kind === 'note') {
+      k.add(new THREE.BoxGeometry(0.34, 0.025, 0.24), { color: '#e8dcc0', at: [0, 0.03, 0], rot: [0, 0.3, 0], jitter: 0.04 });
+      k.add(new THREE.BoxGeometry(0.3, 0.02, 0.12), { color: '#d9cba8', at: [0.02, 0.05, 0.05], rot: [0.1, 0.32, 0] });
+      glow.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8), { color: '#c8323a', at: [0.02, 0.07, 0.02] });
+    } else {
+      k.add(new THREE.IcosahedronGeometry(0.3, 0), { color: '#6b5a8e', at: [0, 0.22, 0], scale: [1, 0.75, 0.9] });
+    }
+    const body = new THREE.Mesh(k.geometry(), litMaterial({ fade: false }));
+    body.castShadow = true;
+    g.add(body);
+    if (glow.vertexCount) g.add(new THREE.Mesh(glow.geometry(), glowMaterial({ fade: false })));
+    root.add(g);
+    const handle = {
+      kind,
+      object: g,
+      opened: false,
+      openT: 0,
+      open() {
+        handle.opened = true;
+      },
+      remove() {
+        placed.delete(handle);
+        disposeTree(g);
+        g.removeFromParent();
+      },
+      _lid: lid,
+    };
+    placed.add(handle);
+    return handle;
+  }
+
+  // ---- per step: where the player is, the place's mood, the camera's settle pose ----
+  let area = null;
+  const mood = { w: placeWeights(L.SPAWNS.player), fire: 0 };
+  const cam = { ...edge.cam };
+  let first = true;
+  function update(dt) {
+    const p = game.player;
+    if (!p) return;
+    const now = L.areaAt(p.pos);
+    if (now && now !== area) {
+      const from = area;
+      area = now;
+      if (!first) overlay.area(L.AREAS[now].name);
+      game.bus?.emit('world:area', { area: now, from, name: L.AREAS[now].name });
+    }
+    first = false;
+    // blend the place's camera pose (a small, slow change: WASD stays where the hands expect)
+    const w = placeWeights(p.pos);
+    const k = damp(1.2, dt);
+    for (const key of ['yaw', 'pitch', 'distance']) {
+      const want = PLACES.edge.cam[key] * w.edge + PLACES.path.cam[key] * w.path + PLACES.clearing.cam[key] * w.clearing;
+      cam[key] += (want - cam[key]) * k;
+    }
+    game.rig?.setBase?.(cam);
+  }
+
+  // ---- per frame: the air, the light, the shader clocks, the shadow square ----
+  const focus = new THREE.Vector3();
+  const tint = new THREE.Color();
+  const fogNow = { near: edge.near, far: edge.far };
+  let fpsTick = 0;
+  function render(alpha = 1, realDt = 1 / 60) {
+    const dt = clamp(realDt || 0, 0, 0.1);
+    const camObj = game.three.camera;
+    const p = game.player;
+    if (p) focus.set(lerp(p.prev.x, p.pos.x, alpha), lerp(p.prev.y, p.pos.y, alpha) + 1.0, lerp(p.prev.z, p.pos.z, alpha));
+    // the cinema's establishing shots go first (they move the camera for the next apply)
+    cinema.render(dt);
+    // the place's air: fog colour and range, the light on the flat characters
+    const w = placeWeights(p ? p.pos : L.SPAWNS.player);
+    const kk = damp(1.6, dt);
+    for (const key of ['edge', 'path', 'clearing']) mood.w[key] += (w[key] - mood.w[key]) * kk;
+    const fireNear = p ? clamp(1 - (Math.hypot(p.pos.x - L.FIRE.x, p.pos.z - L.FIRE.z) - 3) / 8, 0, 1) : 0;
+    mood.fire += (fireNear - mood.fire) * kk;
+    _a.set(0, 0, 0);
+    tint.setRGB(0, 0, 0);
+    fogNow.near = 0;
+    fogNow.far = 0;
+    for (const key of ['edge', 'path', 'clearing']) {
+      const pl = PLACES[key];
+      const ww = mood.w[key];
+      _a.add(_b.set(pl.fog).multiplyScalar(ww));
+      tint.r += pl.tint[0] * ww;
+      tint.g += pl.tint[1] * ww;
+      tint.b += pl.tint[2] * ww;
+      fogNow.near += pl.near * ww;
+      fogNow.far += pl.far * ww;
+    }
+    tint.lerp(_b.setRGB(1.06, 0.9, 0.76), mood.fire * 0.55);
+    globalTint.copy(tint);
+    if (scene.fog) {
+      scene.fog.color.copy(_a);
+      scene.fog.near = fogNow.near;
+      scene.fog.far = fogNow.far;
+    }
+    if (scene.background?.isColor) scene.background.copy(_a);
+    sky.uniforms.uFog.value.copy(_a);
+    AIR.uFogColor.value.copy(_a);
+    AIR.uFogNear.value = fogNow.near;
+    AIR.uFogFar.value = fogNow.far;
+    // shader clocks and the see-through line between the lens and the player
+    WORLD_UNIFORMS.uTime.value += dt;
+    sky.uniforms.uTime.value = WORLD_UNIFORMS.uTime.value;
+    if (camObj) {
+      WORLD_UNIFORMS.uEye.value.copy(camObj.position);
+      sky.group.position.copy(camObj.position);
+      const st = cinema.state;
+      WORLD_UNIFORMS.uFocus.value.copy(focus);
+      WORLD_UNIFORMS.uFadeR.value = p && !(st.intro > 0.5 || st.ending > 0.5) ? 2.0 : 0;
+      // point sprites: drawing-buffer px per metre at 1 m
+      if ((fpsTick++ & 31) === 0 && renderer) {
+        const h = renderer.getDrawingBufferSize ? renderer.getDrawingBufferSize(new THREE.Vector2()).y : 720;
+        AIR.uScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(camObj.fov || 45) / 2));
       }
     }
-    for (const c of CIRCLES) {
-      const dx = e.pos.x - c.x;
-      const dz = e.pos.z - c.z;
-      const min = r + c.r;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= min * min) continue;
-      const d = Math.sqrt(d2) || 1e-4;
-      e.pos.x = c.x + (dx / d) * min;
-      e.pos.z = c.z + (dz / d) * min;
-    }
-    e.pos.x = Math.max(BOUNDS.minX + r, Math.min(BOUNDS.maxX - r, e.pos.x));
-    e.pos.z = Math.max(BOUNDS.minZ + r, Math.min(BOUNDS.maxZ - r, e.pos.z));
-  }
-
-  // Segment a→b against every box (slab test) and circle.
-  function lineOfSight(a, b) {
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    for (const bx of BOXES) {
-      let t0 = 0;
-      let t1 = 1;
-      let blocked = true;
-      for (const [p, d, lo, hi] of [
-        [a.x, dx, bx.x - bx.hw, bx.x + bx.hw],
-        [a.z, dz, bx.z - bx.hd, bx.z + bx.hd],
-      ]) {
-        if (Math.abs(d) < 1e-9) {
-          if (p < lo || p > hi) {
-            blocked = false;
-            break;
-          }
-        } else {
-          let ta = (lo - p) / d;
-          let tb = (hi - p) / d;
-          if (ta > tb) [ta, tb] = [tb, ta];
-          t0 = Math.max(t0, ta);
-          t1 = Math.min(t1, tb);
-          if (t0 > t1) {
-            blocked = false;
-            break;
-          }
-        }
-      }
-      if (blocked) return false;
-    }
-    for (const c of CIRCLES) {
-      const l2 = dx * dx + dz * dz || 1e-9;
-      const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.z - a.z) * dz) / l2));
-      const px = a.x + dx * t - c.x;
-      const pz = a.z + dz * t - c.z;
-      if (px * px + pz * pz < c.r * c.r) return false;
-    }
-    return true;
-  }
-
-  function areaAt(p) {
-    let best = null;
-    let bd = Infinity;
-    for (const [k, a] of Object.entries(AREAS)) {
-      const d = Math.hypot(p.x - a.x, p.z - a.z);
-      if (d <= a.r && d < bd) {
-        best = k;
-        bd = d;
+    amb.update(dt);
+    // the shadow square follows what the camera looks at
+    const look = game.rig?.lookAt || focus;
+    lights.follow(look);
+    // props: a chest's lid opens
+    for (const h of placed) {
+      if (h._lid && h.opened && h.openT < 1) {
+        h.openT = Math.min(1, h.openT + dt * 2.2);
+        h._lid.rotation.x = -1.9 * (1 - (1 - h.openT) ** 3);
       }
     }
-    return best;
   }
 
-  return {
+  Object.assign(world, {
     name: 'world',
-    placeholder: true,
     root,
-    bounds: BOUNDS,
-    spawns: SPAWNS,
-    areas: AREAS,
-    colliders: { boxes: BOXES, circles: CIRCLES },
-    groundAt: () => 0,
-    collide,
-    lineOfSight,
-    areaAt,
-    update() {},
-    render() {},
+    bounds: L.BOUNDS,
+    spawns: L.SPAWNS,
+    areas: L.AREAS,
+    colliders: { boxes: solids.boxes, circles: solids.circles },
+    groundAt: (x, z) => heightAt(x, z),
+    collide: solids.collide,
+    lineOfSight: solids.lineOfSight,
+    walkable: (x, z, m = 0) => L.walkable(x, z, m),
+    nearestWalkable: (x, z, m = 0) => L.nearestWalkable(x, z, m),
+    areaAt: (p) => L.areaAt(p),
+    get area() {
+      return area;
+    },
+    shot: (kind, subject) => cinema.shot(kind, subject),
+    addProp,
+    cinema,
+    overlay,
+    update,
+    render,
+    debug() {
+      return {
+        area,
+        place: { ...mood.w, fire: +mood.fire.toFixed(2) },
+        cam: { ...cam },
+        flora: flora.counts,
+        ambience: amb.counts,
+        props: { faces: props.faces, lights: props.lights.length, placed: placed.size },
+        solids: { boxes: solids.boxes.length, circles: solids.circles.length },
+        shadows,
+        quality,
+        tint: '#' + globalTint.getHexString(),
+        fog: scene.fog ? { color: '#' + scene.fog.color.getHexString(), near: +scene.fog.near.toFixed(1), far: +scene.fog.far.toFixed(1) } : null,
+        cinema: cinema.state,
+      };
+    },
     dispose() {
-      root.traverse((o) => {
-        o.geometry?.dispose?.();
-        if (o.material) for (const m of [].concat(o.material)) m.dispose?.();
-      });
+      cinema.dispose();
+      overlay.dispose();
+      for (const h of [...placed]) h.remove();
+      disposeTree(root);
       root.removeFromParent();
       scene.background = null;
       scene.fog = null;
+      globalTint.setRGB(1, 1, 1);
     },
-  };
+  });
+  return world;
 }
+
+export { rockGeometry, SUN_DIR, mix };

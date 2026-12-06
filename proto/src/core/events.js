@@ -89,6 +89,8 @@ export const EVENTS = Object.freeze([
   'camera:cutout',
   'hud:open',
   'hud:close',
+  // the world (WORLD): the player walked into another place (DESIGN §6)
+  'world:area',
 ]);
 
 const KNOWN = new Set(EVENTS);

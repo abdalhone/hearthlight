@@ -1,3 +1,294 @@
-/* Thornwood Edge: world.css, owned by WORLD (proto/DESIGN.md §2.5).
-   the world's own overlays (area names, markers); camera feel lives in src/render/camera.js.
-   Scope every rule under your own tw- classes; BASE keeps hud.css (the shell) and base.css. */
+/* Thornwood Edge: world.css, owned by WORLD (proto/DESIGN.md §2.5, §6.4).
+   The world's own overlays (the place's name, the soft vignette), the cut-ins' framing, the
+   title and chapter-end cards' cinematic look, and the how-to screen's key map. Every rule is
+   scoped under tw-world-… classes or the card classes WORLD dresses (tw-card-chapter,
+   tw-card-howto, tw-card-end). BASE keeps hud.css (the shell) and base.css. */
+
+/* ---- the soft vignette over the world (never over panels) ---- */
+.tw-world-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 46%, transparent 58%, rgba(8, 6, 20, 0.42) 100%);
+  z-index: 0;
+}
+.tw-hud.tw-cutting::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 70% 62% at 50% 50%, transparent 50%, rgba(5, 4, 12, 0.5) 100%);
+  animation: tw-world-fade-in 0.4s var(--ease);
+}
+
+/* ---- the place's name, written softly at the bottom right ---- */
+.tw-world-area {
+  position: absolute;
+  right: calc(var(--edge) + 8px);
+  bottom: calc(var(--edge) + 10px);
+  text-align: right;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 1.1s ease,
+    transform 1.1s ease;
+  z-index: 1;
+}
+.tw-world-area.tw-on {
+  opacity: 1;
+  transform: none;
+}
+.tw-world-area-rule {
+  height: 2px;
+  width: 140px;
+  margin: 0 0 8px auto;
+  background: linear-gradient(90deg, transparent, var(--ember) 70%, var(--ember-hot));
+  opacity: 0.8;
+}
+.tw-world-area-name {
+  font: 600 var(--fs-xl) / 1 var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--parch);
+  text-shadow:
+    0 2px 0 var(--outline),
+    0 0 18px rgba(255, 176, 71, 0.28);
+}
+.tw-world-area.tw-on .tw-world-area-name {
+  animation: tw-world-ink 1.4s var(--ease);
+}
+.tw-world-area-sub {
+  margin-top: 4px;
+  font: 600 var(--fs-xs) var(--font-display);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--parch-dim);
+}
+.tw-hud.tw-cutting .tw-world-area {
+  opacity: 0;
+}
+
+/* ---- the title and the chapter's end: a cinematic card low over the establishing shot ---- */
+.tw-panel-wrap.tw-world-cinema {
+  place-items: end center;
+  padding: 0 24px 7vh;
+  background:
+    linear-gradient(180deg, rgba(6, 5, 16, 0) 38%, rgba(6, 5, 16, 0.72) 100%),
+    radial-gradient(ellipse 80% 70% at 50% 40%, transparent 55%, rgba(6, 5, 16, 0.45) 100%);
+}
+.tw-panel.tw-card-chapter,
+.tw-panel.tw-card-end {
+  width: min(780px, 86vw);
+  background: none;
+  box-shadow: none;
+  animation: tw-world-rise 1.1s var(--ease);
+}
+.tw-card-chapter .tw-panel-body,
+.tw-card-end .tw-panel-body {
+  padding: 18px 34px 8px;
+  overflow: visible;
+}
+.tw-card-chapter .tw-card-kicker,
+.tw-card-end .tw-card-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  letter-spacing: 0.4em;
+  color: var(--ember);
+  text-shadow: 0 2px 0 var(--outline);
+}
+.tw-card-chapter .tw-card-kicker::before,
+.tw-card-chapter .tw-card-kicker::after,
+.tw-card-end .tw-card-kicker::before,
+.tw-card-end .tw-card-kicker::after {
+  content: '';
+  height: 2px;
+  width: 64px;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.tw-card-chapter .tw-card-kicker::after,
+.tw-card-end .tw-card-kicker::after {
+  background: linear-gradient(90deg, currentColor, transparent);
+}
+.tw-card-chapter .tw-card-heading {
+  margin: 10px 0 6px;
+  font-size: calc(var(--fs-2xl) * 1.45);
+  letter-spacing: 0.05em;
+  color: var(--parch);
+  text-shadow:
+    0 4px 0 var(--outline),
+    0 0 34px rgba(255, 176, 71, 0.35),
+    0 0 4px rgba(255, 224, 138, 0.25);
+  animation: tw-world-ink 1.8s var(--ease);
+}
+/* a thorny vine under the title */
+.tw-card-chapter .tw-card-heading::after,
+.tw-card-end .tw-card-heading::after {
+  content: '';
+  display: block;
+  width: min(420px, 70%);
+  height: 18px;
+  margin: 12px auto 4px;
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 18'%3E%3Cpath d='M4 9 C70 2 120 16 210 9 S350 2 416 9' fill='none' stroke='%23ffb047' stroke-width='2' stroke-opacity='.75'/%3E%3Cg fill='%23ffb047' fill-opacity='.75'%3E%3Cpath d='M60 6l5-6 1 7z'/%3E%3Cpath d='M118 12l6 6-7-1z'/%3E%3Cpath d='M170 8l4-7 2 7z'/%3E%3Cpath d='M250 10l6 6-7 0z'/%3E%3Cpath d='M300 6l5-6 1 7z'/%3E%3Cpath d='M358 6l4-6 2 7z'/%3E%3C/g%3E%3Ccircle cx='210' cy='9' r='4' fill='%23ffe08a'/%3E%3C/svg%3E");
+}
+.tw-card-chapter .tw-card-line,
+.tw-card-end .tw-card-line {
+  font-size: var(--fs-l);
+  font-style: italic;
+  color: var(--parch-2);
+  text-shadow: 0 2px 0 var(--outline);
+  max-width: 32em;
+}
+.tw-card-chapter .tw-card-buttons,
+.tw-card-end .tw-card-buttons {
+  margin-top: 22px;
+}
+.tw-card-chapter .tw-btn,
+.tw-card-end .tw-btn {
+  min-width: 170px;
+  font-size: var(--fs-l);
+  letter-spacing: 0.06em;
+}
+.tw-card-chapter .tw-panel-head,
+.tw-card-end .tw-panel-head {
+  top: -6px;
+  right: -6px;
+}
+/* the chapter's end: cooler, moonlit; the open question is the heading */
+.tw-card-end .tw-card-kicker {
+  color: var(--arcane-pale);
+}
+.tw-card-end .tw-card-heading {
+  margin: 12px 0 8px;
+  font-size: calc(var(--fs-2xl) * 0.95);
+  line-height: 1.15;
+  color: var(--parch);
+  text-shadow:
+    0 3px 0 var(--outline),
+    0 0 30px rgba(169, 149, 255, 0.35);
+  animation: tw-world-ink 2.2s var(--ease);
+}
+.tw-card-end .tw-card-heading::after {
+  filter: hue-rotate(205deg) saturate(0.7);
+}
+
+/* ---- the how-to screen: keyboard and mouse, drawn as keycaps ---- */
+.tw-panel.tw-card-howto.tw-world-dressed {
+  width: min(880px, 92vw);
+}
+.tw-card-howto.tw-world-dressed .tw-card-line:has(b) {
+  display: none;
+}
+.tw-world-keymap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 34px;
+  margin: 18px auto 4px;
+  max-width: 780px;
+  text-align: left;
+}
+.tw-world-keyrow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+}
+.tw-world-keys {
+  flex: 0 0 150px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+}
+.tw-world-keylabel {
+  font: 500 var(--fs-m) / 1.2 var(--font-body);
+  color: var(--parch-2);
+}
+.tw-world-cap,
+.tw-card-pause .tw-card-line b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  font: 600 var(--fs-s) / 1 var(--font-display);
+  color: var(--ember-hot);
+  background: linear-gradient(180deg, var(--ink-4), var(--ink-3));
+  box-shadow:
+    0 -2px 0 0 var(--line),
+    0 2px 0 0 var(--line),
+    -2px 0 0 0 var(--line),
+    2px 0 0 0 var(--line),
+    0 5px 0 0 var(--outline);
+}
+.tw-card-pause .tw-card-line b {
+  height: 26px;
+  min-width: 26px;
+  margin: 0 3px;
+}
+.tw-world-cap-wide {
+  min-width: 64px;
+}
+.tw-world-wasd {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.tw-world-wasd-row {
+  display: flex;
+  gap: 5px;
+}
+.tw-world-plus {
+  width: 4px;
+}
+.tw-world-mouse {
+  width: 30px;
+  height: 42px;
+}
+.tw-world-mouse-body {
+  fill: var(--ink-3);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.tw-world-mouse-line {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+.tw-world-mouse-hot {
+  fill: var(--ember);
+}
+
+@keyframes tw-world-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes tw-world-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+/* ink that writes itself: the letters come in from a blur */
+@keyframes tw-world-ink {
+  from {
+    opacity: 0;
+    letter-spacing: 0.3em;
+    filter: blur(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-world-area,
+  .tw-world-area.tw-on .tw-world-area-name,
+  .tw-panel.tw-card-chapter,
+  .tw-panel.tw-card-end,
+  .tw-card-chapter .tw-card-heading,
+  .tw-card-end .tw-card-heading {
+    animation: none;
+    transition: none;
+  }
+}
