@@ -534,39 +534,62 @@ changes combat.
 
 ## 9. Growth (GROWTH): three ways to get stronger
 
-1. **Loot**: foes and a chest or two drop gear (weapon, charm, boots), rarity `plain | fine |
-   rare`, a stat or a small effect; the inventory and equipment panel (I); icons from
-   `src/art/items_art.js`. Better gear feels better at once.
-2. **Levels and stats**: XP → about 4 to 6 levels in the chapter; points to spend in the
-   character panel (C): Strength (damage), Agility (roll, stamina, attack speed), Vitality
-   (health), Focus (the Ledger's reach and clarity, the parry window).
+Files: `growth/data.js` (every number and word: the XP curve and sources, the stats, the cards,
+the gear; tune here), `growth/core.js` (the rules, pure, tested in Node), `growth/panels.js` (the
+corner chip, the pick, C and I), `growth/index.js` (wiring: the bus, the HUD, `game.mods`, loot on
+the ground, chests), `styles/growth.css`.
+
+1. **Loot**: foes and the world's chests drop gear (weapon, charm, boots), rarity `plain | fine |
+   rare`, a stat or a small effect; the inventory and equipment panel (I); icons painted by
+   `src/art/items_art.js` (imported, not edited). Better gear feels better at once: a pick-up
+   into an empty slot is worn at once, and equipping shows what it does.
+2. **Levels and stats**: XP → levels (curve 25, 40, 55, 70, 90, 110; a first run gives 4 to 6),
+   2 points a level to spend in the character panel (C): Strength (+0.5 light, +1.2 heavy damage a
+   point), Agility (+6 stamina, rolls 1.5 cheaper, swings 4% faster), Vitality (+6 health), Focus
+   (+10 ms parry window; once the Ledger is awake also its reach +2 m, clarity +0.5 and Foresight
+   +40 ms). The − button takes back only points spent since the panel opened.
 3. **Pick 1 of 3** on every level-up (§9.2).
 
 ### 9.1 XP comes from facts
 
-GROWTH listens and decides the amounts; nobody else hands out XP: `combat:down` of a foe (by the
-player), `combat:spare`, `ai:outadapted`, `ai:habit`, `foe:escaped` (a little) and the beaten
-goblin, `story:deed` (help, spare, promise-kept, hook). It emits `xp:gain` (a report, for
-pop-ups) and `growth:level`.
+GROWTH listens and decides the amounts (`XP` in `growth/data.js`); nobody else hands out XP:
+`combat:down` of a foe by the player (10; the learning goblin 60, 35 when beaten again; a person
+20), `combat:spare` (20), `ai:outadapted` (4, at most 20 times a run), `ai:habit` (10),
+`foe:escaped` of a learner (8), `story:deed` (help 15, spare 15, promise-kept 15, hook 30,
+promise-broken 0). `mods 'xpGain'` multiplies. It emits `xp:gain` (a report, for pop-ups) and
+`growth:level`. Two levels at once queue two picks.
 
 ### 9.2 The level-up pause and the 1-of-3 pick
 
 On a level-up GROWTH opens `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
-(reason `panel:levelup`), three distinct cards, keys 1/2/3 pick, R rerolls once per level, a
-click picks. Closing it without a pick (Esc, ×) is allowed (every panel closes): the pick waits
-(a "Level up" chip in the corner reopens it). A card: `{ id, name, kind: 'skill' | 'boon' |
-'ledger', rarity: 'common' | 'fine' | 'rare', text (says exactly what it does), level, max }`.
-Picking writes a `game.mods` source `card:<id>` (stats, flags) or calls `game.ledger` (a stage-up,
-a longer Foresight, a sharper Truth-sense). No duplicates offered while a card is held at max.
-A pool of about 20 of our own.
+(reason `panel:levelup`), three distinct cards, keys 1/2/3 pick, R rerolls once per level (three
+other cards when the pool allows), a click picks. Closing it without a pick (Esc, ×) is allowed:
+the pick waits with the same cards (no free reroll by closing), and a "Level up" chip in the corner
+reopens it. A card (offered): `{ id, name, kind: 'skill' | 'boon' | 'ledger', rarity: 'common' |
+'fine' | 'rare', text (exactly what it does), level (the level it would reach), max }`. Picking
+writes a `game.mods` source `card:<id>` and, for a Ledger card, calls `game.ledger.applyCard({ id,
+level })`. Weights by rarity 6 / 3 / 1; never a card held at max; never a Ledger card before the
+awakening, nor one that can do nothing at the Ledger's stage (`minStage`/`maxStage`). Seeded
+(`game.rng.fork('growth')`): the same seed gives the same offers. The pool (27):
+
+| kind | cards |
+|---|---|
+| skill (FIGHT's flags) | Riposte, Trailing Cut (`rollSlash`), Second Wind, Closing Blow (`heavyThird`), Quick Step (2), Iron Guard (2), Bleeding Edge, Sure Footing, Dirt-Wise, Last Stand (2) |
+| boon | Keen Edge (+1 light, 3), Heavy Hand (+3 heavy, 2), Deep Lungs (+20 stamina, 3), Quick Breath (regen ×1.2, 2), Thick Skin (+10 health, 3), Light Feet (walk ×1.08, 2), Fast Hands (attack speed ×1.08, 2), Lucky Eye (+5% crit, 2), Hardened (damage taken ×0.9, 2), Magpie (lootFind +1, 2), Quick Study (XP ×1.15, 2) |
+| ledger | A Page Turns (fills the meter to its mark; never its time gate; stages 1–3), Steady Quill (meter +30% a level; 1–3), Clear Ink (clarity +1), Far Reading (reach +6 m), Long Sight (Foresight +150 ms, cooldown −1.5 s; stage 3+), Sharp Heart (Truth-sense threshold −0.15; stage 4) |
+
+The skill texts quote FIGHT's numbers in `combat/kit.js` (2.4× riposte, 0.6× roll slash, 35% second
+wind below a quarter, 2.6× third swing, −25% roll cost and 12% shorter, guard ×0.6, bleed 0.7/s for
+3 s, last stand +35% / +50%): when FIGHT tunes one, change the card's words in `growth/data.js`.
 
 ### 9.3 Modifiers (`core/mods.js`): the one channel from growth to combat and the Ledger
 
 `mods.set(owner, source, { add, mul, flags })`, `mods.clear(owner, source)`,
 `mods.value(owner, stat, base)` = `(base + Σ add) × Π mul`, clamped by `LIMITS`;
-`mods.flag(owner, name)` (levels add up), `mods.summary(owner)`, `mods.onChange(fn)`. Sources by
-convention: `stat:strength`, `gear:weapon`, `card:riposte`, `ledger:stage`. The vocabulary is
-`STATS` and `FLAGS` in `core/mods.js` (add new names there first):
+`mods.flag(owner, name)` (levels add up), `mods.summary(owner)`, `mods.onChange(fn)`. GROWTH's
+sources: `stat:<strength|agility|vitality|focus>`, `card:<id>` (add × level, mul ^ level, flags ×
+level), `gear:<weapon|charm|boots>` (the worn item's mods). A source with nothing in it is cleared.
+The vocabulary is `STATS` and `FLAGS` in `core/mods.js` (add new names there first):
 
 STATS: `damage heavyDamage attackSpeed critChance hpMax staminaMax staminaRegen rollCost
 rollIframes guardCost parryWindow moveSpeed damageTaken lootFind xpGain ledgerClarity ledgerReach
@@ -579,64 +602,109 @@ foresightMs truthSense`.
 third swing hits much harder), `quickStep` (cheaper, quicker rolls), `ironGuard` (cheaper guard,
 pushes back), `bleedingEdge` (light hits bleed), `sureFooting` (no stagger from light hits while
 guarding), `dirtWise` (thrown dirt blinds half as long), `lastStand` (more damage below a quarter
-health). GROWTH writes them; FIGHT makes each real; a test checks every flag in `FLAGS` changes
-combat.
+health). GROWTH writes them (every flag is reachable by a card; the rare Thorn-Etched Blade gives
+`bleedingEdge`, the Humstone `sureFooting`); FIGHT makes each real.
 
 ### 9.5 Gear
 
-An item: `{ id, name, slot: 'weapon' | 'charm' | 'boots', rarity, icon (an items_art id), text,
-mods: { add, mul, flags } }`. A drop spawns a `pickup` entity (`data.growth.item`) offered through
-`game.interact` (priority 2). Equipping writes `gear:<slot>`.
+An item: `{ id, base, name, slot: 'weapon' | 'charm' | 'boots', rarity, icon (an items_art id),
+text, mods: { add, mul, flags } }`; 13 bases, every slot in every rarity (`GEAR` in
+`growth/data.js`). Odds: plain 60 / fine 32 / rare 8; each point of `lootFind` moves 14 from plain
+(10 to fine, 4 to rare). Who drops: a foe 45% (any rarity), the learning goblin always (fine or
+better), a chest always (fine or better), a person 80%. A drop spawns a `pickup` entity
+(`data.growth.item`, no look; GROWTH draws a bobbing icon sprite) offered through `game.interact`
+(priority 2, "Pick up …"). Chests: one per `world.spawns.chest[]`, drawn by
+`world.addProp('chest', at)` when WORLD has it (else a plain box), "Open the chest" on E. The bag
+holds 12; equipping swaps the worn piece into the bag; "Drop" throws a bag piece away. Equipping
+writes `gear:<slot>`. Events: `loot:drop`, `loot:pickup`, `gear:equip`, `gear:unequip`.
+
+`game.growth` API: `level xp xpNext points pending total stats`, `held()`, `offer()`, `pick(id)`,
+`reroll()`, `spend(stat)`, `unspend(stat)`, `inventory()`, `equipped()`, `equip(itemId)`,
+`unequip(slot)`, `drop(kind, at, { force })`, `open('character' | 'inventory')`, and `test` (for
+tests and checks only, never a player: `xp(n)`, `give(base | kind)`, `pickUpAll()`, `core`).
 
 ## 10. The Ledger (GROWTH): the player's secret system
 
 A hidden inner window only the player has: it keeps account of what every creature has learned
-about you, and more as it grows. Eerie and special, in its own look (`styles/ledger.css`: dark
-parchment, ink that writes itself, a slight shimmer, a soft quill or heartbeat sound), with words
-of its own. Never the HUD's look, never the series' wording ("HIDDEN SYSTEM EVENT" and the like).
+about you, and more as it grows. Its own look (`styles/ledger.css`: dark parchment, a serif hand,
+ink that writes itself letter by letter, a slow shimmer, an eye-of-ink sigil, a soft quill scratch
+and a heartbeat made with WebAudio), words of its own (`ledger/words.js`), never the HUD's look and
+never the series' wording. Files: `ledger/gates.js` (every gate and number, tune here),
+`ledger/core.js` (the rules, pure), `ledger/words.js`, `ledger/window.js` (the look),
+`ledger/standin.js` (a stand-in learner, below), `ledger/index.js` (wiring).
 
-### 10.1 Stages
+### 10.1 Stages, earned over time
 
-| stage | name | what it adds |
-|---|---|---|
-| 0 | (asleep) | nothing yet: it wakes in the chapter's first fight |
-| 1 | Whispers | vague true lines ("It is watching your first swing.") |
-| 2 | Tallies | counts and the foe's plan ("It has seen you open with a light swing 4 times. It will sidestep your first swing.") |
-| 3 | Foresight | a faint ghost of a foe's next move, just before it acts on a strong prediction |
-| 4 | Truth-sense | in talk, it flickers when a person's words and heart do not match |
+| stage | name | what it adds | its gate (all in `LEDGER`, `ledger/gates.js`) |
+|---|---|---|---|
+| 0 | (asleep) | nothing: no window, no sigil, no key (L does nothing) | — |
+| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of play, in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true |
+| 2 | Tallies | counts and the plan ("It has seen you open with a light swing 4 times. It will sidestep your first swing.") | meter 60 and ≥ 300 s after the awakening |
+| 3 | Foresight | a ghost of a foe's committed move (§10.3) | meter 100, ≥ 240 s after Tallies and ≥ 8 out-adapts since Tallies (rare in a first run) |
+| 4 | Truth-sense | it flickers when a person's words and heart differ (§10.4) | the hook seen (`story:deed` hook, `item:pickup` sealed-note, or `story:beat` hook/reckoning/end), meter 60, ≥ 60 s after Foresight |
 
-Growth: a hidden meter fills on `ai:outadapted`, `ai:habit`, beating a learning foe; Ledger cards
-among the level-up picks. Each stage-up is its own event: the window opens wider, a line writes
-itself, a short cut-in (`game.cutin`). L toggles the window (closable); it pops open briefly by
-itself when it has something new.
+Play time is game time while the game runs (pauses and paused panels do not count). The hidden
+meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confidence, `ai:habit` 15,
+a learning foe beaten by the player 25 (once per foe), a learning foe escaped 8; Steady Quill +30% a
+level. A stage-up waits until every gate is open; the meter starts over at each stage; a stage is
+never skipped (`stageUp()` refuses while a gate is shut; A Page Turns fills only the meter). Each
+stage-up is its own event: a short cut-in (`game.cutin`, letterbox), its moment (ink over the
+screen, the stage's name writing itself), the window opening wider with a line of its own, the
+heartbeat. L toggles the window from stage 1 on (closable: ×, L, Esc); when it has a new line and
+the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). The corner shows its
+sigil and stage numeral (a click opens it).
+
+**Kept**: the stage is saved (`store` key `thornwood:ledger`, `{ v: 1, stage, savedAt }`) and
+survives Play again and a reload, with the goblin's memory (§12); the meter and every gate's clock
+start over each run. Nothing else of GROWTH is kept.
 
 ### 10.2 It only ever says true things
 
-Every line comes from `game.ai.snapshot(foeId)` at the moment it is written and names its source:
-`{ text, obsKey, foeId, at }`. Counts in a line equal the observation's `count` then; a plan in a
-line equals the observation's `plan`. Clarity (`mods 'ledgerClarity'`, Focus) decides how much it
-says, never what is true. A test replays a fight and checks every line against the snapshot.
+Every line comes from `game.ai.snapshot(foeId)` at the moment it is written, from ONE observation:
+`lines()` → `{ text, obsKey, foeId, stage, at, count, plan }` (`count`/`plan` set from stage 2).
+Counts in a line equal the observation's `count` then ("once", "twice", "4 times"); a plan in a
+line is the observation's `plan` in words (`PLAN_WORDS`, one per PLAN code of §7.2). It writes on
+`ai:learned` for a foe in reach, at the awakening and each stage-up, and every 2 s for foes in reach
+(changed counts). Lines per foe: the top `1 + floor(ledgerClarity)` observations (base clarity 1;
+Focus +0.5 a point; Clear Ink +1); clarity ≥ 2 also names sides and adds a share ("most times").
+Clarity decides how much it says, never what is true. Reach: `mods 'ledgerReach'` (14 m; Focus +2 m
+a point; Far Reading +6 m). `ledger:line { text, obsKey, foeId, stage }`. Tested by replaying a
+fight and checking every line against the snapshot at that moment.
+
+**The stand-in** (`ledger/standin.js`): while `game.ai` is BASE's placeholder (`placeholder: true`)
+the Ledger makes a small learner bound to the placeholder foe, with the same contract (§7.2
+`learners()`/`snapshot()`) and the same events (`ai:predict`, `ai:learned`, `ai:outadapted`,
+`ai:habit`) from the player's real `player:token`s, so the Ledger works and is checked alone. Once
+FIGHT's real AI is installed it is never made.
 
 ### 10.3 Foresight is fair
 
-Shown only at stage >= 3, only on `ai:intent` (confidence >= 0.6), for `mods.value('player',
-'foresightMs', 350)` ms (at most 900), never before the event, with a cooldown (6 s, cards may
-shorten it to 3 s). The ghost: a translucent billboard of the foe in the move's pose where it will
-be (GROWTH draws it with `Billboard` and `fx.alpha`). Emits `ledger:foresight`.
+Shown only at stage ≥ 3, only on FIGHT's `ai:intent` for a learner within reach, only when
+`confidence >= 0.6` and `actsAt - at >= 0.15 s`, never before the event, for `mods.value('player',
+'foresightMs', 350)` ms, at most 900 ms and never past `actsAt`, with a cooldown of 6 s (Long Sight
+−1.5 s a level, never below 3 s). The ghost: a translucent pale-blue billboard of the foe (BASE's
+`Billboard`, `fx.alpha` ≈ 0.5) where the move will take it (a lunge toward you, a sidestep to your
+side…). Emits `ledger:foresight { foeId, move, until }`.
 
 ### 10.4 Truth-sense never tells the intent
 
 PEOPLE publishes, per person, only a strength: `game.people.discord(personId)` → 0..1 now, and
 `person:discord { personId, strength, at }` when a reply is spoken whose words and heart differ
 (true for the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
-stage 4 the Ledger flickers (`ledger:flicker`) when `strength >= mods.value('player',
-'truthSense', 0.5)`. Tests check no Ledger text, event or DOM ever contains a hidden intent.
+stage 4 the Ledger flickers (`ledger:flicker { personId, until }`, the sigil and window flicker
+for 1.6 s, the heartbeat, "The Ledger flickers.") when `strength >= mods.value('player',
+'truthSense', 0.5)` (Sharp Heart −0.15). The first flicker can only come after the hook: the
+peddler's last words. Tests check no Ledger text, event or line names an intent.
 
 ### 10.5 The window's API
 
-`game.ledger`: `stage`, `meter`, `meterMax`, `lines()`, `open()`, `close()`, `toggle()`,
-`isOpen()`, plus what GROWTH needs (`stageUp()` for a card). The window is a `hud.panel` with
-`pauses: false` (the fight goes on) or GROWTH's own element in slot `ledger`.
+`game.ledger`: `stage`, `meter`, `meterMax`, `lines()`, `open()` (null while asleep), `close()`,
+`toggle()`, `isOpen()`, `stageUp()` (only when every gate is open), `applyCard({ id })` (GROWTH's
+picks), `blockers()` (what the next stage waits for: `meter time outadapts hook`; tests and
+checks, never shown), and `test` (tests and checks only, never a player: `fastForward(seconds)`
+moves its play clock, `core`, `gates`, `source()`). The window is a `hud.panel({ id: 'ledger',
+pauses: false })` on the right (the fight goes on); the slip and the sigil are GROWTH's own elements
+in slots `ledger` and `corner`; the moment is GROWTH's own element over the canvas.
 
 ## 11. The HUD shell (`ui/hud.js`)
 
@@ -666,7 +734,8 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 ## 12. What is saved
 
-Only the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
+Two things, both kept by Play again and a reload: the Ledger's stage (GROWTH: `thornwood:ledger`,
+`{ v: 1, stage, savedAt }`, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a

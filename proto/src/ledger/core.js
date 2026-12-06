@@ -1,0 +1,148 @@
+// The Ledger's rules, pure (proto/DESIGN.md §10): its stages and their gates, the hidden meter,
+// the awakening test, Foresight's fairness and Truth-sense's threshold. No DOM, no game object:
+// index.js feeds it facts and play time; the tests drive it directly.
+//
+//   const L = createLedgerCore({ stage })          // stage: kept from an earlier run (Play again)
+//   L.tick(dt)                                       // play time (only while the game runs)
+//   L.noteSamples(foeId, n) / L.notePrediction(foeId, p) / L.noteToken(foeId, token)
+//   L.canAwaken(foeId, { inFight }) -> bool          // stage 0 only
+//   L.awaken() / L.gain(reason, conf) / L.fill() / L.ready() -> bool / L.stageUp() -> stage
+//   L.foresight(evt, now, { ms, cards }) -> { until } | null
+//   L.flicker(strength, threshold) -> bool
+
+import { LEDGER, gateFor } from './gates.js';
+
+export function createLedgerCore({ stage = 0, gates = LEDGER } = {}) {
+  const G = gates;
+  const L = {
+    stage: Math.max(0, Math.min(4, stage | 0)),
+    meter: 0,
+    playTime: 0,
+    stageAt: 0, // play time the current stage began (a kept stage counts from the run's start)
+    outadaptsInStage: 0,
+    hookSeen: false,
+    quill: 0, // Steady Quill levels
+    sight: 0, // Long Sight levels
+    lastGhost: -Infinity,
+    foes: new Map(), // foeId -> { samples, preds, trues }
+    get meterMax() {
+      return gateFor(L.stage, G)?.meter ?? 0;
+    },
+
+    tick(dt) {
+      if (dt > 0) L.playTime += dt;
+    },
+    foe(id) {
+      let f = L.foes.get(id);
+      if (!f) L.foes.set(id, (f = { samples: 0, preds: [], trues: 0 }));
+      return f;
+    },
+    noteSamples(id, n) {
+      L.foe(id).samples = Math.max(L.foe(id).samples, n | 0);
+    },
+    // The foe's prediction of your next action ({ next, confidence }), made at game time `at`.
+    // Predictions queue up: FIGHT may publish the next one in the same step as your action.
+    notePrediction(id, p, at = 0) {
+      if (!p || !p.next) return;
+      const f = L.foe(id);
+      f.preds.push({ next: p.next, confidence: +p.confidence || 0, at });
+      if (f.preds.length > 8) f.preds.shift();
+    },
+    // Your next action came at `at`: did the last prediction made before it come true?
+    noteToken(id, token, at = Infinity) {
+      const f = L.foe(id);
+      const before = f.preds.filter((q) => q.at < at);
+      const p = before[before.length - 1];
+      if (p && p.confidence >= G.awaken.trueConfidence && p.next === token) f.trues++;
+      f.preds = f.preds.filter((q) => q.at >= at);
+    },
+    // Stage 0 → 1: the brief's awakening, exactly.
+    canAwaken(id, { inFight = false } = {}) {
+      if (L.stage !== 0 || !inFight) return false;
+      const f = L.foes.get(id);
+      return !!f && L.playTime >= G.awaken.minPlay && f.samples >= G.awaken.minSamples && f.trues >= G.awaken.minTrue;
+    },
+    awaken() {
+      if (L.stage !== 0) return false;
+      L.stage = 1;
+      L.meter = 0;
+      L.stageAt = L.playTime;
+      L.outadaptsInStage = 0;
+      return true;
+    },
+    // The hidden meter (only while awake and not at the last stage).
+    gain(reason, confidence = 0) {
+      if (L.stage < 1 || L.stage >= 4) return 0;
+      let base = 0;
+      if (reason === 'outadapted') {
+        base = G.gain.outadapted + G.gain.outadaptedConf * Math.max(0, Math.min(1, confidence));
+        L.outadaptsInStage++;
+      } else if (reason === 'habit') base = G.gain.habit;
+      else if (reason === 'beaten') base = G.gain.beaten;
+      else if (reason === 'escaped') base = G.gain.escaped;
+      const add = base * (1 + G.gain.steadyQuill * L.quill);
+      const before = L.meter;
+      L.meter = Math.min(L.meterMax, L.meter + add);
+      return L.meter - before;
+    },
+    // A Page Turns: the meter to its mark (the time gate still holds).
+    fill() {
+      if (L.stage < 1 || L.stage >= 4) return false;
+      L.meter = L.meterMax;
+      return true;
+    },
+    // Every gate of the next stage open?
+    ready() {
+      const g = gateFor(L.stage, G);
+      if (!g || L.stage < 1) return false;
+      if (L.meter < g.meter) return false;
+      if (L.playTime - L.stageAt < g.minAfter) return false;
+      if (g.minOutadapts && L.outadaptsInStage < g.minOutadapts) return false;
+      if (g.hook && !L.hookSeen) return false;
+      return true;
+    },
+    // Why not yet (tests, the F3 overlay; never shown to a player).
+    blockers() {
+      const g = gateFor(L.stage, G);
+      if (!g) return ['last stage'];
+      const out = [];
+      if (L.meter < g.meter) out.push('meter');
+      if (L.playTime - L.stageAt < g.minAfter) out.push('time');
+      if (g.minOutadapts && L.outadaptsInStage < g.minOutadapts) out.push('outadapts');
+      if (g.hook && !L.hookSeen) out.push('hook');
+      return out;
+    },
+    stageUp() {
+      if (!L.ready()) return 0;
+      L.stage++;
+      L.meter = 0;
+      L.stageAt = L.playTime;
+      L.outadaptsInStage = 0;
+      return L.stage;
+    },
+    // Foresight (DESIGN §10.3): only at stage 3+, only on a confident commitment the foe really
+    // made, never before the event, shown for at most maxMs and never past the moment it acts,
+    // with a cooldown.
+    cooldown() {
+      return Math.max(G.foresight.minCooldown, G.foresight.cooldown - G.foresight.cooldownPerCard * L.sight);
+    },
+    foresight(evt, now, { ms = G.foresight.ms } = {}) {
+      if (L.stage < 3 || !evt) return null;
+      if (!(evt.confidence >= G.foresight.minConfidence)) return null;
+      const at = Number.isFinite(evt.at) ? evt.at : now;
+      const actsAt = Number.isFinite(evt.actsAt) ? evt.actsAt : -Infinity;
+      if (actsAt - at < G.foresight.minLead) return null;
+      if (now < at) return null; // never before the event
+      if (now - L.lastGhost < L.cooldown()) return null;
+      const show = Math.min(Math.max(0, ms), G.foresight.maxMs) / 1000;
+      const until = Math.min(now + show, actsAt);
+      if (until <= now) return null;
+      L.lastGhost = now;
+      return { from: now, until };
+    },
+    flicker(strength, threshold = G.truth.threshold) {
+      return L.stage >= 4 && Number.isFinite(strength) && strength >= threshold;
+    },
+  };
+  return L;
+}

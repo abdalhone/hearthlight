@@ -1,47 +1,406 @@
-// GROWTH's Ledger module (proto/DESIGN.md §10): the player's secret system. This is BASE's
-// PLACEHOLDER: L opens and closes an empty window, so the key and the window seam exist. GROWTH
-// replaces the body of this file (and adds files under proto/src/ledger/**) with the real thing
-// (its own look in styles/ledger.css: dark parchment, ink that writes itself) and keeps the API.
+// GROWTH's Ledger (proto/DESIGN.md §10): the player's secret system. It does not exist at the
+// start of a first run: no window, no hint, no key. It wakes in the learning goblin's first fight,
+// only after minutes of play and only once the goblin's model has truly learned something; then it
+// grows, stage by stage, by the player out-adapting what learns them. Play again keeps its stage.
 //
 //   install(game) -> ledger system:
-//     update(dt, t)
+//     update(dt, t) / render(alpha, realDt) / dispose()
 //     stage                     0 = not yet woken, 1 Whispers, 2 Tallies, 3 Foresight, 4 Truth-sense
 //     meter, meterMax           the hidden growth meter (tests; never shown as a number)
-//     lines() -> [{ text, obsKey, foeId, at }]   what it has written (each line names the
-//                               opponent-model observation it came from: DESIGN §10.2)
+//     lines() -> [{ text, obsKey, foeId, stage, at, count, plan }]   what it has written; every
+//                               line names the observation it came from (DESIGN §10.2)
 //     open() / close() / toggle() / isOpen()
-//   It reads only: game.ai.learners(), game.ai.snapshot(id), the ai:* events, game.people.discord(id)
-//   and person:discord, game.mods ('ledgerClarity', 'ledgerReach', 'foresightMs', 'truthSense').
+//     stageUp()                 a stage-up IF every gate is open (never skips a stage or a gate)
+//     applyCard(card)           a picked Ledger card (GROWTH's picks call it)
+//     blockers()                what the next stage still waits for (tests, F3)
+//     test                      a hook for tests and checks only: fastForward(seconds), core
+//   It reads only: game.ai.learners(), game.ai.snapshot(id), the ai:* events, person:discord,
+//   game.mods ('ledgerClarity', 'ledgerReach', 'foresightMs', 'truthSense'), story facts (the hook).
 //   Events: ledger:meter, ledger:stage, ledger:line, ledger:foresight, ledger:flicker,
 //   ledger:open, ledger:close.
 
+import { PREFIX } from '../core/store.js';
+import { LEDGER, STAGES } from './gates.js';
+import { createLedgerCore } from './core.js';
+import { lineFor, factsOf, MOMENTS } from './words.js';
+import { createStandInLearner, normalizeToken } from './standin.js';
+import { renderWindow, showSlip, showMoment, renderSigil, inkSound } from './window.js';
+import { Billboard } from '../render/billboard.js';
+
+// What survives Play again and a reload: the Ledger's stage only (with the goblin's memory, FIGHT's).
+export const LEDGER_KEY = `${PREFIX}ledger`;
+
+const DOM = typeof document !== 'undefined';
+
 export function install(game) {
-  const { bus, hud, input } = game;
+  const { bus, hud, input, mods, store } = game;
+  const saved = store?.get(LEDGER_KEY, null);
+  const core = createLedgerCore({ stage: saved && saved.v === 1 ? saved.stage : 0 });
+  const P = () => game.player?.id || 'player';
+  const written = []; // every line, oldest first
+  const shown = new Map(); // `${foeId}|${obsKey}` -> the line now on the page for it
+  const fresh = new Set(); // keys written since the window last drew them
+  let note = null; // a stage line still writing itself
+  let slip = null;
+  let flickerUntil = -Infinity;
+  let checkT = 0;
+  let refreshT = 0;
+  let hasBeaten = new Set();
+  let standIn = null;
+  const ghosts = new Map(); // foeId -> { bb, until, from, move, foe }
+
+  // Where the learners are: FIGHT's AI, or (while it is BASE's placeholder) the stand-in.
+  const src = () => {
+    if (standIn) return standIn;
+    return game.ai && !game.ai.placeholder ? game.ai : null;
+  };
+  const learners = () => {
+    try {
+      return src()?.learners?.() || [];
+    } catch {
+      return [];
+    }
+  };
+  const snap = (id) => {
+    try {
+      return src()?.snapshot?.(id) || null;
+    } catch {
+      return null;
+    }
+  };
+  const isLearner = (e) => !!e && learners().includes(e.id);
+  const reach = () => mods.value(P(), 'ledgerReach', LEDGER.reach);
+  const clarity = () => mods.value(P(), 'ledgerClarity', LEDGER.clarity);
+  const foeEntity = (id) => game.entities?.get?.(id) || null;
+  const distTo = (e) => (e && game.player ? Math.hypot(e.pos.x - game.player.pos.x, e.pos.z - game.player.pos.z) : Infinity);
+  const inReach = (id) => distTo(foeEntity(id)) <= reach();
+
+  function save() {
+    store?.set(LEDGER_KEY, { v: 1, stage: core.stage, savedAt: Date.now() });
+  }
+
+  // ---- writing lines: only from the snapshot, only true ----
+  function writeFor(foeId, { quiet = false } = {}) {
+    if (core.stage < 1) return [];
+    const s = snap(foeId);
+    if (!s || !Array.isArray(s.observations)) return [];
+    const max = 1 + Math.floor(clarity());
+    const out = [];
+    for (const o of s.observations.slice(0, max)) {
+      const text = lineFor(o, core.stage, clarity());
+      if (!text) continue;
+      const key = `${foeId}|${o.key}`;
+      const prev = shown.get(key);
+      if (prev && prev.text === text && prev.stage === core.stage) continue;
+      const line = { text, obsKey: o.key, foeId, stage: core.stage, at: game.time ?? 0, ...factsOf(o, core.stage) };
+      written.push(line);
+      if (written.length > LEDGER.keepLines) written.shift();
+      shown.set(key, line);
+      fresh.add(key);
+      out.push(line);
+      bus.emit('ledger:line', { text, obsKey: o.key, foeId, stage: core.stage });
+    }
+    if (out.length && !quiet) announce(out[0].text);
+    if (out.length) redraw();
+    return out;
+  }
+
+  function announce(text) {
+    if (!DOM) return;
+    if (api.isOpen()) {
+      inkSound('quill');
+      return;
+    }
+    slip = showSlip(hud.slot('ledger'), { text, ms: LEDGER.popMs, onClose: () => (slip = null) });
+    inkSound('quill');
+  }
+
+  // ---- the window ----
+  function windowState() {
+    const ids = new Set();
+    for (const l of shown.values()) if (l.stage === core.stage) ids.add(l.foeId);
+    const foes = [...ids].map((foeId) => {
+      const s = snap(foeId);
+      // what it holds now: this stage's lines, each said once
+      const seen = new Set();
+      const lines = [...shown.entries()]
+        .filter(([, l]) => l.foeId === foeId && l.stage === core.stage && !seen.has(l.text) && seen.add(l.text))
+        .map(([k, l]) => ({ ...l, fresh: fresh.has(k) }))
+        .slice(-(2 + Math.floor(clarity())));
+      return { foeId, name: s?.name || foeEntity(foeId)?.name || 'Something', lines };
+    });
+    return { stage: core.stage, foes, note, waiting: core.stage >= 1 && core.stage < 4 && core.meter >= core.meterMax && !core.ready(), flicker: game.time < flickerUntil };
+  }
+  let handle = null;
+  function redraw() {
+    if (!DOM) return;
+    renderSigil(hud.slot('corner'), { stage: core.stage, flicker: (game.time ?? 0) < flickerUntil, onClick: () => api.toggle() });
+    if (!handle || handle.closed || !handle.body) return;
+    renderWindow(handle.body, windowState());
+    handle.el.classList.remove('tw-ledger-s1', 'tw-ledger-s2', 'tw-ledger-s3', 'tw-ledger-s4');
+    handle.el.classList.add(`tw-ledger-s${core.stage}`);
+    fresh.clear();
+    note = null;
+  }
+
+  // ---- the moments ----
+  function doAwaken(foeId) {
+    if (!core.awaken()) return;
+    save();
+    bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
+    game.cutin?.({ target: game.player, duration: 1.8, letterbox: true });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.awaken, stage: 1 });
+    inkSound('heart');
+    writeFor(foeId, { quiet: true });
+    note = MOMENTS.first;
+    setTimeout(() => !disposed && api.open(), 900);
+    redraw();
+  }
+  function doStageUp() {
+    const st = core.stageUp();
+    if (!st) return 0;
+    save();
+    bus.emit('ledger:stage', { stage: st, name: STAGES[st] });
+    game.cutin?.({ target: game.player, duration: 1.4, letterbox: true });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
+    inkSound('heart');
+    for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
+    note = MOMENTS.stageLine[st];
+    setTimeout(() => !disposed && (api.isOpen() ? redraw() : api.open()), 900);
+    redraw();
+    return st;
+  }
+  function meterEvent(reason) {
+    bus.emit('ledger:meter', { value: core.meter, max: core.meterMax, reason });
+  }
+
+  // ---- Foresight: a ghost of the foe's committed move (DESIGN §10.3) ----
+  function ghostAt(foe, move) {
+    const p = game.player;
+    const dx = p ? p.pos.x - foe.pos.x : 0;
+    const dz = p ? p.pos.z - foe.pos.z : 1;
+    const d = Math.hypot(dx, dz) || 1;
+    const ux = dx / d;
+    const uz = dz / d;
+    const step = { lunge: Math.min(1.6, d - 0.8), stab: Math.min(0.7, d - 0.7), sidestep: 0, 'back-off': -1, dirt: 0.2, feint: 0.4, flee: -1.5 }[move] ?? 0.5;
+    let x = foe.pos.x + ux * step;
+    let z = foe.pos.z + uz * step;
+    if (move === 'sidestep') {
+      x += -uz * 1.2;
+      z += ux * 1.2;
+    }
+    return { x, z, facing: Math.atan2(ux, uz) };
+  }
+  function onIntent(evt) {
+    if (!evt || !isLearner({ id: evt.foeId }) || !inReach(evt.foeId)) return;
+    const foe = foeEntity(evt.foeId);
+    if (!foe || !foe.look) return;
+    const now = game.time ?? 0;
+    const ms = Math.min(LEDGER.foresight.maxMs, mods.value(P(), 'foresightMs', LEDGER.foresight.ms));
+    const r = core.foresight(evt, now, { ms });
+    if (!r) return;
+    let g = ghosts.get(evt.foeId);
+    if (!g && game.three?.scene) {
+      try {
+        const bb = new Billboard(foe.look, { shadow: false });
+        game.three.scene.add(bb.root);
+        g = { bb };
+        ghosts.set(evt.foeId, g);
+      } catch {
+        g = { bb: null };
+      }
+    }
+    if (g) Object.assign(g, { from: r.from, until: r.until, move: evt.move, foe, at: ghostAt(foe, evt.move) });
+    bus.emit('ledger:foresight', { foeId: evt.foeId, move: evt.move, until: r.until });
+  }
+
+  // ---- listeners ----
+  const offs = [];
+  const on = (n, fn) => offs.push(bus.on(n, fn));
+  let lastPredFoe = null;
+  on('ai:predict', (p) => {
+    if (!p) return;
+    lastPredFoe = p.foeId;
+    core.notePrediction(p.foeId, p, game.time ?? 0);
+  });
+  on('player:token', (tk) => {
+    const id = tk?.foeId || lastPredFoe;
+    const token = normalizeToken(tk);
+    if (!id || !token || token === 'step-in' || token === 'step-out') return;
+    core.noteToken(id, token, Number.isFinite(tk.at) ? tk.at : (game.time ?? 0));
+  });
+  on('ai:learned', ({ foeId } = {}) => {
+    if (core.stage >= 1 && foeId && inReach(foeId)) writeFor(foeId);
+  });
+  on('ai:intent', onIntent);
+  on('ai:outadapted', (e = {}) => {
+    if (!isLearner({ id: e.foeId })) return;
+    if (core.gain('outadapted', e.confidence)) meterEvent('outadapted');
+  });
+  on('ai:habit', (e = {}) => {
+    if (core.gain('habit')) meterEvent('habit');
+  });
+  on('combat:down', ({ entity, by } = {}) => {
+    if (!entity || !isLearner(entity) || hasBeaten.has(entity.id)) return;
+    if (by && by.kind !== 'player' && by.id !== P()) return;
+    hasBeaten.add(entity.id);
+    if (core.gain('beaten')) meterEvent('beaten');
+  });
+  on('foe:escaped', ({ foe } = {}) => {
+    if (foe && isLearner(foe) && core.gain('escaped')) meterEvent('escaped');
+  });
+  // the hook: the wax-sealed note (any of PEOPLE's facts for it)
+  const hook = () => {
+    core.hookSeen = true;
+  };
+  on('story:deed', (d = {}) => d.kind === 'hook' && hook());
+  on('item:pickup', (d = {}) => d.item === 'sealed-note' && hook());
+  on('story:beat', (d = {}) => ['hook', 'reckoning', 'end'].includes(d.beat) && hook());
+  on('person:discord', ({ personId, strength } = {}) => {
+    if (!core.flicker(strength, mods.value(P(), 'truthSense', LEDGER.truth.threshold))) return;
+    const until = (game.time ?? 0) + LEDGER.truth.flickerMs / 1000;
+    flickerUntil = until;
+    bus.emit('ledger:flicker', { personId, until });
+    inkSound('heart');
+    if (DOM && !api.isOpen()) showSlip(hud.slot('ledger'), { text: MOMENTS.flicker, kicker: 'Truth-sense', ms: LEDGER.truth.flickerMs + 800 });
+    redraw();
+    setTimeout(() => !disposed && redraw(), LEDGER.truth.flickerMs + 50);
+  });
+  offs.push(
+    input.on('ledger', () => {
+      if (core.stage >= 1) api.toggle(); // asleep: the key does nothing (it does not exist yet)
+    }),
+  );
+
+  let disposed = false;
   const api = {
     name: 'ledger',
-    placeholder: true,
-    stage: 0,
-    meter: 0,
-    meterMax: 100,
-    lines: () => [],
+    get stage() {
+      return core.stage;
+    },
+    get meter() {
+      return core.meter;
+    },
+    get meterMax() {
+      return core.meterMax;
+    },
+    lines: () => written.slice(),
     isOpen: () => hud.isOpen('ledger'),
     open() {
-      hud.panel({
+      if (core.stage < 1) return null; // nothing to open yet
+      if (api.isOpen()) return handle;
+      slip?.close?.();
+      for (const k of shown.keys()) fresh.add(k);
+      handle = hud.panel({
         id: 'ledger',
         title: 'The Ledger',
-        className: 'tw-ledger-placeholder',
-        onClose: () => bus.emit('ledger:close', {}),
-        render: (b) => (b.textContent = 'Its pages are blank yet. (GROWTH writes the Ledger.)'),
+        className: `tw-ledger tw-ledger-s${core.stage}`,
+        pauses: false,
+        onClose: (reason) => {
+          handle = null;
+          if (reason !== 'reset') bus.emit('ledger:close', {});
+        },
+        render: (body, h) => {
+          handle = h;
+          if (h.el) h.el.addEventListener('pointerdown', (e) => e.stopPropagation());
+        },
       });
+      redraw();
       bus.emit('ledger:open', {});
+      return handle;
     },
     close: () => hud.closePanel('ledger'),
     toggle: () => (api.isOpen() ? api.close() : api.open()),
-    update() {},
+    stageUp: () => doStageUp(),
+    blockers: () => core.blockers(),
+    applyCard(card) {
+      const id = card?.id;
+      if (id === 'turnedPage' && core.fill()) meterEvent('card');
+      if (id === 'steadyQuill') core.quill++;
+      if (id === 'longSight') core.sight++;
+      redraw();
+    },
+    update(dt) {
+      core.tick(dt);
+      checkT -= dt;
+      refreshT -= dt;
+      if (checkT > 0) return;
+      checkT = 0.25;
+      const ids = learners();
+      if (core.stage === 0) {
+        for (const id of ids) {
+          const s = snap(id);
+          if (!s) continue;
+          core.noteSamples(id, s.samples || 0);
+          const engaged = game.combat?.engaged?.();
+          const inFight = s.alive !== false && inReach(id) && (engaged?.id === id || distTo(foeEntity(id)) <= 8);
+          if (core.canAwaken(id, { inFight })) {
+            doAwaken(id);
+            break;
+          }
+        }
+        return;
+      }
+      if (core.ready()) doStageUp();
+      if (refreshT <= 0) {
+        refreshT = 2;
+        for (const id of ids) if (inReach(id)) writeFor(id, { quiet: true });
+      }
+    },
+    render() {
+      const now = game.time ?? 0;
+      for (const g of ghosts.values()) {
+        if (!g.bb) continue;
+        const on = g.until && now < g.until;
+        if (!on) {
+          g.bb.root.visible = false;
+          continue;
+        }
+        const k = Math.max(0, Math.min(1, (now - g.from) / Math.max(0.01, g.until - g.from)));
+        const anim = g.move === 'lunge' || g.move === 'stab' ? 'attack' : 'walk';
+        g.bb.update({ x: g.at.x, y: g.foe.pos.y || 0, z: g.at.z, facing: g.at.facing, camYaw: game.rig?.yaw ?? 0, camPitch: game.rig?.pitch ?? 0.5, anim, elapsed: k * 0.4, fx: { alpha: 0.5 * (1 - k * 0.6), tint: '#9ad8ff' } });
+      }
+    },
+    test: {
+      // Test-only: move the Ledger's play clock forward (gates are measured in play time).
+      fastForward(seconds) {
+        core.tick(Math.max(0, +seconds || 0));
+        checkT = 0;
+      },
+      core,
+      gates: LEDGER,
+      source: () => src(),
+      check() {
+        checkT = 0;
+        api.update(0);
+      },
+    },
     dispose() {
-      off();
+      disposed = true;
+      offs.forEach((f) => f());
+      standIn?.dispose();
+      slip?.close?.();
+      for (const g of ghosts.values()) {
+        if (!g.bb) continue;
+        g.bb.root.parent?.remove(g.bb.root);
+        g.bb.dispose();
+      }
+      ghosts.clear();
+      try {
+        if (DOM) hud.slot('corner').querySelector('.tw-ledger-chip')?.remove();
+      } catch {
+        /* a fake HUD */
+      }
     },
   };
-  const off = input.on('ledger', () => api.toggle());
+
+  // FIGHT's AI not here yet (BASE's placeholder): a stand-in learner behind the same contract,
+  // bound to the placeholder foe. Created after the listeners above, like FIGHT's AI is installed
+  // before the Ledger. Never used once the real AI is in.
+  if (game.ai?.placeholder) {
+    const foe = game.ai.foes?.()[0];
+    if (foe) standIn = createStandInLearner({ bus, foe, clock: () => game.time ?? 0 });
+  }
+  if (core.stage >= 1) redraw();
   return api;
 }

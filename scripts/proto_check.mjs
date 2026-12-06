@@ -12,7 +12,8 @@
 //             camera swings a little toward it, never past its limit
 //   swing:    a left click plays the attack frames (the placeholder combat)
 //   talk:     near a person the E hint shows; E opens the talk panel; typing never walks
-//   panels:   L, I and C open closable panels; Esc closes the top one
+//   panels:   L opens nothing at the start (the Ledger sleeps); I and C open closable panels;
+//             Esc closes the top one
 //   pause:    Esc with nothing open shows the pause card and stops game time; Esc resumes; a
 //             hidden tab pauses too
 //   resize:   the drawing buffer follows the window
@@ -218,16 +219,21 @@ for (const size of SIZES) {
   await wait(150);
   check(`talk${tag}: Esc closes it`, !(await snap(page)).panels.includes('talk'));
 
-  // panels: L, I, C, each closed with Esc
+  // panels: L does nothing at the start (the Ledger is asleep until the goblin's fight: GROWTH,
+  // DESIGN §10); I and C open, each closed with Esc
+  {
+    await page.keyboard.press('KeyL');
+    await wait(120);
+    const a = await snap(page);
+    check(`panels${tag}: L opens nothing while the Ledger sleeps`, !a.panels.includes('ledger'), a.panels.join(','));
+  }
   for (const [key, id] of [
-    ['KeyL', 'ledger'],
     ['KeyI', 'inventory'],
     ['KeyC', 'character'],
   ]) {
     await page.keyboard.press(key);
     await wait(120);
     const a = await snap(page);
-    if (id === 'ledger') await shot(page, `ledger${tag}`);
     await page.keyboard.press('Escape');
     await wait(120);
     const b = await snap(page);
