@@ -474,7 +474,21 @@ export function install(game) {
     still(e);
     if (m.cd <= 0 && game.combat?.canAct?.(e) !== false) {
       const r = game.rng?.next ? game.rng.next() : 0.5;
-      if (game.combat?.attack?.(e, 'light')) m.cd = every[0] + (every[1] - every[0]) * r;
+      // FIGHT's kit for people: readable wind-ups (and the red glint), a recovery to punish
+      const moves = game.combat?.arm?.(e, roleOf(e));
+      let kind = 'light';
+      if (moves?.length) {
+        let roll = game.rng?.next ? game.rng.next() : 0.5;
+        kind = moves[moves.length - 1][0];
+        for (const [name, w] of moves) {
+          if (roll < w) {
+            kind = name;
+            break;
+          }
+          roll -= w;
+        }
+      }
+      if (game.combat?.attack?.(e, kind, { aim: { x: target.pos.x, z: target.pos.z } })) m.cd = every[0] + (every[1] - every[0]) * r;
       else m.cd = 0.3;
     }
   }

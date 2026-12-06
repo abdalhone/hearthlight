@@ -12,7 +12,7 @@
 //     title     the title card, then the one-screen how-to (skipped by ?skipintro and Play again)
 //     edge      dusk at the village edge: the three people; the hunter speaks of missing
 //               travellers, the peddler gives a draught and a map
-//     path      the forest path: the hunter goes to watch its mouth; bramble rats (game.ai.spawn)
+//     path      the forest path: the hunter goes to watch its mouth; bramble curs (game.ai.spawn)
 //     clearing  the learning goblin (game.ai.spawn('goblin')); it may flee and come back
 //     hook      beaten or caught, it drops a wax-sealed note with the peddler's mark (E reads it)
 //     reckoning back at the edge: the peddler slips away or strikes; the bandit keeps or breaks
@@ -190,7 +190,7 @@ export function install(game) {
     const list = Array.isArray(spawns.rats) && spawns.rats.length ? spawns.rats : [{ x: -3, z: 28 }, { x: 3, z: 31 }, { x: 0, z: 33 }];
     for (const at of list) {
       try {
-        const r = game.ai.spawn('bramble', at, { name: 'Bramble Rat' });
+        const r = game.ai.spawn('bramble', at); // FIGHT's Bramble Curs (the dark forest dogs)
         if (r) state.rats.push(r);
       } catch (err) {
         console.error('[story] spawn rat', err);

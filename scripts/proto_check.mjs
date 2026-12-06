@@ -175,10 +175,12 @@ for (const size of SIZES) {
   check(`swing${tag}: a click plays the attack frames`, atk.entities.find((e) => e.id === 'player').anim === 'attack');
   await wait(500);
 
-  // walk up to the placeholder foe and swing at it
+  // walk up to the first foe: the story stages the curs on the forest path when you set off
   await page.evaluate(() => {
     const g = window.__thornwood;
+    if (!g.entities.ofKind('foe').length && g.story?.go) g.story.go('path');
     const foe = g.entities.ofKind('foe')[0];
+    if (!foe) return;
     g.player.pos.x = foe.pos.x;
     g.player.pos.z = foe.pos.z - 1.6;
     g.player.prev.x = g.player.pos.x;

@@ -13,6 +13,7 @@
 //     engaged() -> entity | null          the foe the player is fighting now (the HUD's foe bar)
 //     blind(target, by, seconds)          thrown dirt (the goblin's)
 //     spare(foe) / retry()                the player lets a beaten foe go / gets up after falling
+//     arm(e, role) -> moves               a person who fights gets readable moves (PERSON_KITS)
 //     test                                hooks for checks (never shown to a player)
 //   Events (payloads in DESIGN §3): combat:windup, combat:attack, combat:hit, combat:miss,
 //   combat:guard, combat:parry, combat:roll, combat:stagger, combat:blind, combat:stamina,
@@ -52,6 +53,7 @@ import {
   rollSide,
 } from './kit.js';
 import { createFightHud } from './hud.js';
+import { PERSON_KITS } from '../ai/foes.js';
 
 export { phaseOf, rollSide };
 
@@ -82,7 +84,11 @@ export function install(game) {
     return e.data.fight;
   };
   const isPlayer = (e) => e && e.kind === 'player';
-  const foesOf = (e, o) => o !== e && !o.removed && o.team !== e.team && o.kind !== 'pickup' && o.kind !== 'prop' && o.kind !== 'person';
+  // People at peace (team 'village') are never struck. A person who stands against you (the
+  // bandit, or anyone turned hostile: team 'outlaw') can be fought, by you and your ally only;
+  // foes of the wild leave people alone.
+  const struckPerson = (e, o) => o.kind === 'person' && (o.team === 'village' || e.team !== 'player');
+  const foesOf = (e, o) => o !== e && !o.removed && o.team !== e.team && o.kind !== 'pickup' && o.kind !== 'prop' && !struckPerson(e, o);
 
   // ---- the player's numbers follow growth (mods), keeping the current share ----
   function refreshPlayer() {
@@ -979,6 +985,14 @@ export function install(game) {
     spare,
     retry,
     phaseOf: (e) => phaseOf(e?.busy, now()),
+    // A person who fights gets a kit of readable moves (ai/foes.js PERSON_KITS): returns its
+    // weighted move names, for attack(e, name). Idempotent.
+    arm(e, role) {
+      const kit = PERSON_KITS[role];
+      if (!e || !kit) return null;
+      F(e).kit = kit;
+      return kit.moves;
+    },
     blindedUntil: (e) => e?.data?.fight?.blindUntil || 0,
     comboState,
     // hooks for tests and checks; a player never sees them

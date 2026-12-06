@@ -47,7 +47,7 @@ function stanceWords(role, view, inner, facts) {
 function factWords(facts, beat) {
   const f = [];
   f.push(`The chapter now: ${{ title: 'the very start', edge: 'dusk at the village edge, before the forest', path: 'the player has set off up the forest path', clearing: 'the player is in the forest clearing', hook: 'the player has found something in the clearing', reckoning: 'the player is back at the village edge after the forest', end: 'the end of the evening' }[beat] || beat}.`);
-  if (facts.ratsCleared) f.push('The player cleared the bramble rats from the snare line.');
+  if (facts.ratsCleared) f.push('The player cleared the bramble curs from the snare line.');
   if (facts.goblinBeaten) f.push('The player beat the goblin in the clearing.');
   else if (facts.goblinSeen) f.push('The player has fought something in the clearing.');
   if (facts.noteRead) f.push('The player carries a wax-sealed note found on the goblin, sealed with a coin pierced by a thorn.');
