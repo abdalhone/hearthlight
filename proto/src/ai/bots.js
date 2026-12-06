@@ -117,10 +117,35 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
     return best ? { e: best, d: bd } : null;
   }
 
+  // Walk where it means to, like a person would: one who backs away from a foe does not press
+  // into the trees at the clearing's rim but turns along the open ground (the nearest turn of the
+  // wanted way with room a stride ahead).
+  let world = null;
   function steer(p, dx, dz, k = 1) {
     const l = Math.hypot(dx, dz) || 1;
-    p.intent.move.x = (dx / l) * k;
-    p.intent.move.z = (dz / l) * k;
+    let x = dx / l;
+    let z = dz / l;
+    if (world?.walkable) {
+      const r = (p.radius || 0.34) + 0.05;
+      const ok = (ax, az) => world.walkable(p.pos.x + ax * 0.9, p.pos.z + az * 0.9, r);
+      if (!ok(x, z)) {
+        found: for (const turn of [0.4, 0.8, 1.2, 1.6]) {
+          for (const sgn of [1, -1]) {
+            const c = Math.cos(turn * sgn);
+            const sn = Math.sin(turn * sgn);
+            const tx = x * c - z * sn;
+            const tz = x * sn + z * c;
+            if (ok(tx, tz)) {
+              x = tx;
+              z = tz;
+              break found;
+            }
+          }
+        }
+      }
+    }
+    p.intent.move.x = x * k;
+    p.intent.move.z = z * k;
   }
 
   // the foe's wind-up as a person sees it: after `reaction`, while it still winds up
@@ -371,6 +396,7 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
     state: st,
     step(game, dt, t) {
       wire(game);
+      world = game.world || null;
       releaseDue(game, t);
       const p = game.player;
       if (!p || !p.alive) return;

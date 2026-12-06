@@ -32,7 +32,7 @@ import { loadMemory, saveMemory, forgetMemory } from './memory.js';
 
 export { FOES, PLANS, planFor, FAIR };
 
-const ESCAPE = { dist: 17, burrow: 9, cornered: 1.6 };
+const ESCAPE = { dist: 17, burrow: 6, cornered: 1.6 }; // burrow: at its forest edge it slips into the trees when you are this far behind
 const RETURN_AFTER = 40; // seconds (placeholder story only: PEOPLE's story decides when)
 const AGAINST = {
   'sidestep-first-swing': 'light',
@@ -161,8 +161,13 @@ export function install(game) {
       case 'circle':
       case 'back-off': {
         const k = dec.action === 'approach' && !dec.bait ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
-        e.intent.move.x = (dec.move?.x || 0) * k;
-        e.intent.move.z = (dec.move?.z || 0) * k;
+        const mx = dec.move?.x || 0;
+        const mz = dec.move?.z || 0;
+        const ml = Math.hypot(mx, mz);
+        // round what blocks the way (a rock, the den, the clearing's rim), at the same pace
+        const m = ml > 1e-6 ? steer(e, mx, mz) : { x: 0, z: 0 };
+        e.intent.move.x = m.x * ml * k;
+        e.intent.move.z = m.z * ml * k;
         break;
       }
       case 'stab':
@@ -197,6 +202,7 @@ export function install(game) {
     const a = e.data.ai;
     if (a.mode === 'flee') return;
     a.mode = 'flee';
+    a.burrow = null; // chosen afresh, away from where the player stands now
     a.spared = !!spared;
     e.speed = FOES[a.kind].fleeSpeed || e.speed * 1.2;
     bus.emit('foe:flee', { foe: e, remembers: learners.has(e.id) });
@@ -218,10 +224,76 @@ export function install(game) {
     if (sys.auto && a.kind === 'goblin') sys.returnAt = now() + RETURN_AFTER;
   }
 
-  function burrowOf(e) {
-    const b = game.world?.bounds || { minX: -30, maxX: 30, minZ: -14, maxZ: 62 };
-    const post = e.data.ai.post;
-    return { x: Math.max(b.minX + 1, Math.min(b.maxX - 1, post.x + (post.x >= 0 ? 6 : -6))), z: Math.min(b.maxZ - 1, post.z + 16) };
+  // Where a fleeing foe runs: the world's forest edges (`spawns.flee`, just inside the walkable
+  // rim), the one that leads most away from the player; it keeps that choice while it runs. A
+  // point outside the walkable region would pin it against the rim and it would never escape.
+  function burrowOf(e, p) {
+    const a = e.data.ai;
+    if (a.burrow) return a.burrow;
+    const w = game.world;
+    const flee = w?.spawns?.flee;
+    if (flee?.length) {
+      let best = null;
+      let bs = -Infinity;
+      for (const f of flee) {
+        const score = (p ? dist(f, p.pos) : 0) - dist(f, e.pos) * 0.6;
+        if (score > bs) {
+          bs = score;
+          best = f;
+        }
+      }
+      a.burrow = { x: best.x, z: best.z };
+      return a.burrow;
+    }
+    const b = w?.bounds || { minX: -30, maxX: 30, minZ: -14, maxZ: 62 };
+    const post = a.post;
+    let out = { x: Math.max(b.minX + 1, Math.min(b.maxX - 1, post.x + (post.x >= 0 ? 6 : -6))), z: Math.min(b.maxZ - 1, post.z + 16) };
+    if (w?.nearestWalkable) out = w.nearestWalkable(out.x, out.z, (e.radius || 0.35) + 0.2);
+    a.burrow = { x: out.x, z: out.z };
+    return a.burrow;
+  }
+
+  // A way round what blocks: the wanted direction, or the nearest turn of it (up to 100 degrees,
+  // the side it turned last first) with room a stride ahead. A foe never runs on the spot against
+  // a rock, the den or the clearing's rim.
+  const STEER_TURNS = [0.35, 0.7, 1.05, 1.4, 1.75];
+  function steer(e, mx, mz) {
+    const l = Math.hypot(mx, mz) || 1;
+    mx /= l;
+    mz /= l;
+    const room = roomFor(e);
+    const look = 0.9;
+    if (!room || room(e.pos.x + mx * look, e.pos.z + mz * look)) return { x: mx, z: mz };
+    const a = e.data.ai;
+    const first = a.steerSide || 1;
+    for (const turn of STEER_TURNS) {
+      for (const sgn of [first, -first]) {
+        const c = Math.cos(turn * sgn);
+        const sn = Math.sin(turn * sgn);
+        const x = mx * c - mz * sn;
+        const z = mx * sn + mz * c;
+        if (room(e.pos.x + x * look, e.pos.z + z * look)) {
+          a.steerSide = sgn;
+          return { x, z };
+        }
+      }
+    }
+    return { x: mx, z: mz };
+  }
+
+  // Whether a body of `e`'s size could stand at (x, z): on walkable ground, clear of solids. The
+  // brain asks before a hop or a circle, so it never sidesteps into the clearing's rim or a rock.
+  function roomFor(e) {
+    const w = game.world;
+    if (!w?.walkable) return null;
+    const r = e.radius || 0.35;
+    const cs = w.colliders || { boxes: [], circles: [] };
+    return (x, z) => {
+      if (!w.walkable(x, z, r)) return false;
+      for (const c of cs.circles) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r) ** 2) return false;
+      for (const b of cs.boxes) if (Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r) return false;
+      return true;
+    };
   }
 
   // ---- one foe, one step ----
@@ -265,14 +337,15 @@ export function install(game) {
           e.intent.move.x = e.intent.move.z = 0;
           return;
         }
-        e.intent.move.x = (post.x - e.pos.x) / dh;
-        e.intent.move.z = (post.z - e.pos.z) / dh;
-        e.intent.face = facingOf(post.x - e.pos.x, post.z - e.pos.z);
+        const hm = steer(e, post.x - e.pos.x, post.z - e.pos.z);
+        e.intent.move.x = hm.x;
+        e.intent.move.z = hm.z;
+        e.intent.face = facingOf(hm.x, hm.z);
         if (p.alive && dp <= def.sight * 0.6 && dist(post, p.pos) < def.leash) a.mode = 'fight';
         return;
       }
       case 'flee': {
-        const bur = burrowOf(e);
+        const bur = burrowOf(e, p);
         let ax = e.pos.x - p.pos.x;
         let az = e.pos.z - p.pos.z;
         const al = Math.hypot(ax, az) || 1;
@@ -283,13 +356,13 @@ export function install(game) {
         const bl = Math.hypot(bx, bz) || 1;
         bx /= bl;
         bz /= bl;
-        const mx = ax * 0.55 + bx * 0.45;
-        const mz = az * 0.55 + bz * 0.45;
-        const ml = Math.hypot(mx, mz) || 1;
-        e.intent.move.x = mx / ml;
-        e.intent.move.z = mz / ml;
-        e.intent.face = facingOf(mx, mz);
-        if (dp > ESCAPE.dist || (bl < 1.2 && dp > ESCAPE.burrow) || !p.alive) {
+        // away from you while you are close, else for its forest edge; round what blocks the way
+        const wa = dp < 4 ? 0.55 : 0.2;
+        const fm = steer(e, ax * wa + bx * (1 - wa), az * wa + bz * (1 - wa));
+        e.intent.move.x = fm.x;
+        e.intent.move.z = fm.z;
+        e.intent.face = facingOf(fm.x, fm.z);
+        if (dp > ESCAPE.dist || (bl < 1.4 && dp > ESCAPE.burrow) || !p.alive) {
           escape(e);
           return;
         }
@@ -328,7 +401,7 @@ export function install(game) {
     fair.thinks++;
     fair.minSeenAge = Math.min(fair.minSeenAge, t - seen.t);
     const L = learners.get(e.id);
-    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.model || null });
+    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.model || null, room: roomFor(e) });
     if (dec) apply(e, dec, t);
   }
 

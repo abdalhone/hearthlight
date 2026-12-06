@@ -4,7 +4,8 @@
 //
 //   const brain = createGoblinBrain({ model, rng, kit });
 //   brain.think(view) -> decision
-//     view: { self, t, seen (the player as seen >= 220 ms ago: ai/perception.js), delay, model }
+//     view: { self, t, seen (the player as seen >= 220 ms ago: ai/perception.js), delay, model,
+//             room(x, z) -> bool (optional: can it stand there? the walkable ground, no solid) }
 //     decision: { action: 'approach' | 'circle' | 'back-off' | 'stab' | 'lunge' | 'feint' | 'dirt' |
 //                 'sidestep' | 'flee' | 'hold', move {x,z}, face, aim {x,z}, dir {x,z}, tell,
 //                 plan (a PLAN code or null), against (the predicted token), confidence, miss }
@@ -163,7 +164,10 @@ export function createGoblinBrain({ model, rng, kit }) {
       const dir = sideDir(side, toFoe);
       // hit as the roll's untouchable moment ends: the wind-up is timed to its delay (>= 0.3 s)
       const windup = Math.max(0.3, r + ROLL.iframes + 0.05 - kitS.lunge.dash.time);
-      const along = Math.min(ROLL_DIST, ROLL.speed * Math.max(0, windup + kitS.lunge.dash.time - r));
+      let along = Math.min(ROLL_DIST, ROLL.speed * Math.max(0, windup + kitS.lunge.dash.time - r));
+      // a roll ends where a wall stops it: it aims there, not past the rim
+      while (v.room && along > 0.2 && !v.room(ex.x + dir.x * along, ex.z + dir.z * along)) along -= 0.3;
+      along = Math.max(0, along);
       const aim = { x: ex.x + dir.x * along, z: ex.z + dir.z * along };
       const conf = Math.min(rs.confidence, rollC);
       return attack('lunge', plan, conf, { aim, windup, against: `roll-${side}` });
@@ -194,7 +198,17 @@ export function createGoblinBrain({ model, rng, kit }) {
     const fresh = sn.t - s.lastSeenAttackAt >= 1.1;
     const openDist = sp.opener ?? sp.mean ?? 1.75;
     const closing = -(sn.vx * dx + sn.vz * dz); // the player's speed toward it
-    const lateral = { x: -dz * s.circleDir, z: dx * s.circleDir };
+    // the side it hops and circles to: the open one (a hop into the clearing's rim or a rock goes
+    // nowhere and leaves it standing in your swing)
+    let lateral = { x: -dz * s.circleDir, z: dx * s.circleDir };
+    if (v.room && !v.room(e.pos.x + lateral.x * ROLL_DIST, e.pos.z + lateral.z * ROLL_DIST)) {
+      const other = { x: -lateral.x, z: -lateral.z };
+      if (v.room(e.pos.x + other.x * ROLL_DIST, e.pos.z + other.z * ROLL_DIST)) {
+        s.circleDir = -s.circleDir;
+        s.circleFlipAt = t + 1.2;
+        lateral = other;
+      }
+    }
     const stepAside = (plan, against, conf, drift = null) =>
       mk({
         action: 'sidestep',

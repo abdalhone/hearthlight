@@ -156,14 +156,19 @@ async function rounds(type, seed, n, { seconds = 90 } = {}) {
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
 test('learning: a fixed habit (opens with a light swing, rolls left) is countered more over time', async () => {
-  const seeds = [1, 2, 3, 4];
+  // Eight goblins (the rounds are cheap): in the real clearing (its rim, rocks and den) the fights
+  // are closer and it learns the opener by the third or fourth one, so "before" is the openers it
+  // saw before its model could hold the habit (the first three), "after" is the 9th to 30th.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
   const openers = [];
+  const sidesteps = [];
   const rolls = [];
   const early = [];
   const late = [];
   for (const s of seeds) {
     const r = await rounds('habit', s, 8);
     r.bot.stats.windows.forEach((w, i) => (openers[i] ||= []).push(w.countered ? 1 : 0));
+    r.bot.stats.windows.forEach((w, i) => (sidesteps[i] ||= []).push(w.sidestepped ? 1 : 0));
     r.bot.stats.rollLog.forEach((w, i) => (rolls[i] ||= []).push(w.punished ? 1 : 0));
     early.push(...r.wins.slice(0, 2));
     late.push(...r.wins.slice(4));
@@ -175,8 +180,11 @@ test('learning: a fixed habit (opens with a light swing, rolls left) is countere
     assert.ok(rs && rs.plan === 'circle-to-roll-side' && rs.confidence > 0.6, JSON.stringify(rs));
     assert.ok(r.snap.counters['sidestep-first-swing'].uses > 5 && r.snap.counters['circle-to-roll-side'].landed > 5);
   }
-  const firstOpeners = mean(openers.slice(0, 6).flat());
+  const firstOpeners = mean(openers.slice(0, 3).flat());
   const laterOpeners = mean(openers.slice(8, 30).flat());
+  // its own counter to the opener (the hop aside) goes from never to often
+  assert.equal(mean(sidesteps.slice(0, 3).flat()), 0, 'it cannot sidestep an opener it has not seen');
+  assert.ok(mean(sidesteps.slice(8, 30).flat()) >= 0.2, `sidestepped later ${mean(sidesteps.slice(8, 30).flat()).toFixed(2)}`);
   const firstRolls = mean(rolls.slice(0, 8).flat());
   const laterRolls = mean(rolls.slice(10, 40).flat());
   assert.ok(laterOpeners >= firstOpeners + 0.1, `opener countered ${firstOpeners.toFixed(2)} -> ${laterOpeners.toFixed(2)}`);
