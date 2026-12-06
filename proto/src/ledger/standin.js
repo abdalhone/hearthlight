@@ -67,12 +67,13 @@ export function createStandInLearner({ bus, foe, clock = () => 0 }) {
     const confidence = conf(t, v);
     return { key, kind, subject, count: t.n[v], share: round(share(t, v)), confidence, plan: confidence >= 0.3 ? PLAN[key] || null : null, since: t.since[v] };
   }
-  function predict() {
-    const row = bi[last || '^'];
+  // The next action given what came last (an exchange's opener when there is no row for it).
+  function predict(ctx = last || '^') {
+    const row = bi[ctx] && Object.keys(bi[ctx].w).length ? bi[ctx] : bi['^'];
     if (!row) return null;
     let best = null;
     for (const k in row.w) if (!best || row.w[k] > row.w[best]) best = k;
-    return best ? { next: best, confidence: conf(row, best), given: last || '^' } : null;
+    return best ? { next: best, confidence: conf(row, best), given: row === bi[ctx] ? ctx : '^' } : null;
   }
 
   function onToken(tk) {
@@ -80,8 +81,8 @@ export function createStandInLearner({ bus, foe, clock = () => 0 }) {
     if (!token || token === 'step-in' || token === 'step-out') return;
     const at = Number.isFinite(tk.at) ? tk.at : clock();
     const before = new Map(observations().map((o) => [o.key, o.count]));
-    const pred = predict();
     const opening = at - lastAt > LULL;
+    const pred = predict(opening ? '^' : last || '^');
     if (opening) bump(T.opener, token, at);
     if (token.startsWith('roll-')) bump(T['roll-side'], token.slice(5), at);
     if (token === 'light') bump(T.mash, last === 'light' && at - lastAt < MASH_GAP ? 'mash' : 'timed', at);
@@ -115,7 +116,7 @@ export function createStandInLearner({ bus, foe, clock = () => 0 }) {
   return {
     standIn: true,
     foeId,
-    learners: () => (foe.alive === false ? [foeId] : [foeId]),
+    learners: () => (samples > 0 ? [foeId] : []), // a learner once it has seen you act
     snapshot(id) {
       if (id !== foeId) return null;
       return {

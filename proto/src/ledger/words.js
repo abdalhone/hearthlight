@@ -133,7 +133,7 @@ export const MOMENTS = Object.freeze({
   },
   first: 'You are being counted. Now you can count back.',
   stageLine: {
-    2: 'The marks become numbers. The numbers become intent.',
+    2: 'The marks become numbers. The numbers become plans.',
     3: 'Where they are certain of you, you will see them move before they move.',
     4: 'It cannot tell you why. Only that something said is not something meant.',
   },

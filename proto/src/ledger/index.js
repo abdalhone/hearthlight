@@ -30,6 +30,8 @@ import { Billboard } from '../render/billboard.js';
 // What survives Play again and a reload: the Ledger's stage only (with the goblin's memory, FIGHT's).
 export const LEDGER_KEY = `${PREFIX}ledger`;
 
+const DOM = typeof document !== 'undefined';
+
 export function install(game) {
   const { bus, hud, input, mods, store } = game;
   const saved = store?.get(LEDGER_KEY, null);
@@ -104,6 +106,7 @@ export function install(game) {
   }
 
   function announce(text) {
+    if (!DOM) return;
     if (api.isOpen()) {
       inkSound('quill');
       return;
@@ -128,6 +131,7 @@ export function install(game) {
   }
   let handle = null;
   function redraw() {
+    if (!DOM) return;
     renderSigil(hud.slot('corner'), { stage: core.stage, flicker: (game.time ?? 0) < flickerUntil, onClick: () => api.toggle() });
     if (!handle || handle.closed || !handle.body) return;
     renderWindow(handle.body, windowState());
@@ -143,14 +147,11 @@ export function install(game) {
     save();
     bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
     game.cutin?.({ target: game.player, duration: 1.8, letterbox: true });
-    showMoment(hud.root || hud.layer?.parentNode || document.body, { ...MOMENTS.awaken, stage: 1 });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.awaken, stage: 1 });
     inkSound('heart');
+    writeFor(foeId, { quiet: true });
     note = MOMENTS.first;
-    setTimeout(() => {
-      if (disposed) return;
-      writeFor(foeId, { quiet: true });
-      api.open();
-    }, 900);
+    setTimeout(() => !disposed && api.open(), 900);
     redraw();
   }
   function doStageUp() {
@@ -159,15 +160,11 @@ export function install(game) {
     save();
     bus.emit('ledger:stage', { stage: st, name: STAGES[st] });
     game.cutin?.({ target: game.player, duration: 1.4, letterbox: true });
-    showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
     inkSound('heart');
+    for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
     note = MOMENTS.stageLine[st];
-    setTimeout(() => {
-      if (disposed) return;
-      for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
-      api.open();
-      redraw();
-    }, 900);
+    setTimeout(() => !disposed && (api.isOpen() ? redraw() : api.open()), 900);
     redraw();
     return st;
   }
@@ -233,6 +230,7 @@ export function install(game) {
   on('ai:learned', ({ foeId } = {}) => {
     if (core.stage >= 1 && foeId && inReach(foeId)) writeFor(foeId);
   });
+  on('ai:intent', onIntent);
   on('ai:outadapted', (e = {}) => {
     if (!isLearner({ id: e.foeId })) return;
     if (core.gain('outadapted', e.confidence)) meterEvent('outadapted');
@@ -262,7 +260,7 @@ export function install(game) {
     flickerUntil = until;
     bus.emit('ledger:flicker', { personId, until });
     inkSound('heart');
-    showSlip(hud.slot('ledger'), { text: MOMENTS.flicker, kicker: 'Truth-sense', ms: LEDGER.truth.flickerMs + 800 });
+    if (DOM) showSlip(hud.slot('ledger'), { text: MOMENTS.flicker, kicker: 'Truth-sense', ms: LEDGER.truth.flickerMs + 800 });
     redraw();
     setTimeout(() => !disposed && redraw(), LEDGER.truth.flickerMs + 50);
   });
@@ -369,6 +367,7 @@ export function install(game) {
       },
       core,
       gates: LEDGER,
+      source: () => src(),
       check() {
         checkT = 0;
         api.update(0);
@@ -386,7 +385,7 @@ export function install(game) {
       }
       ghosts.clear();
       try {
-        hud.slot('corner').querySelector('.tw-ledger-chip')?.remove();
+        if (DOM) hud.slot('corner').querySelector('.tw-ledger-chip')?.remove();
       } catch {
         /* a fake HUD */
       }
