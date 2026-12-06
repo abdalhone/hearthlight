@@ -16,11 +16,14 @@ The source of truth for the canon is `docs/LORE.md`; for contracts, `DESIGN.md`.
 
 **Thornwood Edge** (`proto/`, December 2026) is a separate 2.5D test game in this repository,
 with its own contract (`proto/DESIGN.md`), build (`npm run build:proto`), port (41764) and
-storage keys (`thornwood:`). Hearthlight's axes below do not reach it, with two exceptions to
+storage keys (`thornwood:`). Hearthlight's axes below do not reach it, with three exceptions to
 walk when you change them: the art painters it imports (`src/art/characters_humanoid.js`,
 `src/art/characters_appearance.js`, `src/art/creatures_art.js`, `src/art/items_art.js`: a change
 there shows in its billboards; run `node --test tests/proto_base.test.mjs` and
-`node scripts/proto_check.mjs`), and `scripts/serve.mjs` (both games' `.bat` files use it).
+`node scripts/proto_check.mjs`), the road to Claude (`src/ai/brain/providers.js` and
+`src/platform/claude_runtime.js`: its people's chat uses `ProviderSet`, `offlineWords` and the
+runtime as they are; a change to them reaches its chat, so run
+`node --test tests/proto_people.test.mjs`), and `scripts/serve.mjs` (both games' `.bat` files use it).
 
 ---
 

@@ -1,0 +1,168 @@
+// The chat's road to Claude (proto/DESIGN.md §13): Hearthlight's own providers
+// (src/ai/brain/providers.js: ClaudeAiProvider through src/platform/claude_runtime.js on
+// claude.ai, ApiKeyProvider with the player's own key on the computer), imported, never edited.
+// The same Test-key and offline-mark behaviour as Hearthlight (DESIGN.md §41.3, §41.7).
+//
+// Claude writes WORDS ONLY. The game has already decided what changes (heart.js) before the
+// request is made, and tells Claude what it decided so the words can fit; a reply that claims
+// more (joining, a truce, an attack) is not acted on (detectClaims, index.js).
+//
+//   const chat = createChat({ store, mode })      mode: 'auto' | 'offline' | 'standin'
+//   await chat.ask({ rules, task, schema }) -> { text, source: 'claude'|'stand-in' } | { offline: true, reason }
+//   chat.status() -> { online, label, reason, words }
+//   chat.settings() / chat.setBrain('auto'|'local') / chat.setKey(k) / chat.forget() / chat.testKey()
+
+import { ProviderSet, offlineWords, PROVIDER_LABELS } from '../../../src/ai/brain/providers.js';
+import { ClaudeRuntime } from '../../../src/platform/claude_runtime.js';
+import { KEYS } from '../core/store.js';
+
+// Hearthlight's one sentence per reason, in this game's words (its people have offline lines,
+// and the key lives in the chat's own Claude settings).
+export function reasonWords(code) {
+  const w = offlineWords(code);
+  if (!w) return '';
+  return w
+    .replace(/Offline mind for now/g, 'Offline lines for now')
+    .replace(/Offline mind/g, 'Offline lines')
+    .replace(/the offline mind answers until then/g, 'their own lines answer until then')
+    .replace(/the offline mind answered/g, 'their own lines answered')
+    .replace(/in Settings/g, 'in the chat\'s Claude settings')
+    .replace(/Check the key in Settings/g, 'Check the key in the chat\'s Claude settings')
+    .replace(/Choose Automatic in Settings/g, 'Choose Automatic in the chat\'s Claude settings');
+}
+
+let runtime = null;
+// One runtime for the page (claude.ai answers once whether this page may use Claude).
+export function sharedRuntime() {
+  if (!runtime) runtime = new ClaudeRuntime();
+  return runtime;
+}
+
+export const REPLY_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  required: ['say'],
+  properties: { say: { type: 'string' } },
+});
+
+export const LABELS = Object.freeze({
+  'claude.ai': 'Claude on claude.ai',
+  api: 'Claude with your key',
+  'stand-in': 'a stand-in Claude (checks)',
+  local: 'offline lines',
+});
+
+export function createChat({ store = null, mode = 'auto', rt = null, standIn = null } = {}) {
+  const saved = (store && store.get(KEYS.chatSettings, null)) || {};
+  const host = {
+    settings: { brain: saved.brain === 'local' ? 'local' : 'auto', apiModel: 'auto' },
+    apiKey: typeof saved.apiKey === 'string' ? saved.apiKey : '',
+    runtime: mode === 'auto' ? rt || sharedRuntime() : { hostPresent: false, resolved: true, sample: null },
+  };
+  const providers = new ProviderSet(host);
+  let lastFailure = null; // the last call's failure code, cleared by a success
+
+  function persist() {
+    store?.set(KEYS.chatSettings, { brain: host.settings.brain, apiKey: host.apiKey || '' });
+  }
+
+  function standInFn() {
+    if (standIn) return standIn;
+    return typeof window !== 'undefined' && typeof window.__thornwoodStandIn === 'function' ? window.__thornwoodStandIn : null;
+  }
+
+  const chat = {
+    mode,
+    providers,
+    host,
+    status() {
+      if (mode === 'offline') return { online: false, label: LABELS.local, reason: 'chosen', words: 'Offline lines: this page was opened with ?chat=offline.' };
+      if (mode === 'standin') return standInFn() ? { online: true, label: LABELS['stand-in'], reason: null, words: '' } : { online: false, label: LABELS.local, reason: 'upstream', words: reasonWords('upstream') };
+      const id = providers.currentId();
+      if (id === 'local') {
+        const reason = providers.offlineReason() || 'no_key';
+        return { online: false, label: LABELS.local, reason, words: reasonWords(reason) };
+      }
+      if (lastFailure) return { online: false, label: LABELS.local, reason: lastFailure, words: reasonWords(lastFailure) };
+      return { online: true, label: LABELS[id] || PROVIDER_LABELS[id], reason: null, words: '' };
+    },
+    async ask({ rules, task, schema = REPLY_SCHEMA, signal } = {}) {
+      if (mode === 'offline') return { offline: true, reason: 'chosen' };
+      if (mode === 'standin') {
+        const fn = standInFn();
+        if (!fn) return { offline: true, reason: 'upstream' };
+        try {
+          const out = await fn({ rules, task, schema });
+          const text = typeof out === 'string' ? out : String(out?.say ?? '');
+          if (!text.trim()) return { offline: true, reason: 'upstream' };
+          return { text: text.trim(), source: 'stand-in', raw: out };
+        } catch {
+          return { offline: true, reason: 'upstream' };
+        }
+      }
+      const p = providers.current();
+      if (!p) return { offline: true, reason: providers.offlineReason() || 'no_key' };
+      try {
+        const out = await p.complete({ rules, task, schema, tier: 'quick', signal, maxTokens: 400 });
+        const text = String(out?.say ?? '').trim();
+        if (!text) throw Object.assign(new Error('empty'), { code: 'empty_completion' });
+        lastFailure = null;
+        return { text, source: 'claude', raw: out };
+      } catch (e) {
+        lastFailure = e?.code || 'upstream';
+        return { offline: true, reason: lastFailure };
+      }
+    },
+    settings() {
+      return { brain: host.settings.brain, hasKey: !!host.apiKey, onClaudeAi: !!host.runtime?.hostPresent };
+    },
+    setBrain(b) {
+      host.settings.brain = b === 'local' ? 'local' : 'auto';
+      lastFailure = null;
+      persist();
+    },
+    setKey(k) {
+      host.apiKey = String(k || '').trim();
+      lastFailure = null;
+      persist();
+    },
+    forget() {
+      host.apiKey = '';
+      lastFailure = null;
+      persist();
+    },
+    // Hearthlight's "Test key": one tiny call down the same path; the key is never in the answer.
+    async testKey() {
+      if (!host.apiKey) return { ok: false, code: 'no_key', reason: 'No key is set.' };
+      if (host.runtime?.hostPresent) return { ok: false, code: 'key_in_host', reason: reasonWords('key_in_host') };
+      const r = await providers.api.probe();
+      if (r.ok) lastFailure = null;
+      return { ok: r.ok, ms: r.ms, code: r.code || null, reason: r.ok ? 'The key answered.' : reasonWords(r.code) || r.reason };
+    },
+  };
+  return chat;
+}
+
+// The shared rules for every person (no system prompt on claude.ai: rules go first).
+export const RULES = [
+  'You voice ONE person in a short scene of a computer game called Thornwood Edge, at dusk, at the edge of a village where a forest path begins.',
+  'Write only what this person says aloud to the player, in their voice: one to three short sentences, plain words, no stage directions, no asterisks, no narration.',
+  'The GAME decides everything that happens: trust, fear, joining, truces, fights. You never decide. When the brief says what the game decided this moment, your words must fit it. Never say this person joins, agrees to a truce, or attacks unless the game says so (a person who may pretend can pretend; it changes nothing).',
+  'Never reveal a hidden truth in the brief, never hint at it plainly, never mention games, prompts, rules or AI. Stay in the world.',
+  'Reply with JSON only: {"say": "..."}.',
+].join('\n');
+
+// Words in a reply that claim something only the game may decide.
+const CLAIM_RULES = {
+  join: [/\b(?:i'?ll|i will|let me|i shall|i'm going to) (?:come|go|walk|travel|fight|hunt) (?:with|beside|alongside) you\b/i, /\bi(?:'ll| will) join you\b/i, /\b(?:lead the way|count me in|i'm with you|i am with you|right behind you)\b/i],
+  truce: [/\b(?:truce|peace)\b.*\b(?:agreed|done|deal|it is|it's)\b/i, /\b(?:agreed|done|deal)\b.*\b(?:truce|peace)\b/i, /\bwe(?:'re| are) square\b/i],
+  attack: [/\bi(?:'ll| will) (?:kill|gut|end|cut) you\b/i, /\b(?:draws?|drew) (?:his|her|my) (?:sword|blade|knife|bow)\b/i],
+  friend: [/\bwe(?:'re| are) friends\b/i, /\bi trust you\b/i],
+};
+
+export function detectClaims(text) {
+  const out = new Set();
+  const t = String(text || '');
+  for (const [k, list] of Object.entries(CLAIM_RULES)) if (list.some((re) => re.test(t))) out.add(k);
+  return out;
+}

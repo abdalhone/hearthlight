@@ -7,6 +7,20 @@ are to them. And you carry something nobody else has: the Ledger.
 
 For a computer with a keyboard and a mouse.
 
+### The people at the edge
+
+- **Isolde Varrow**, a hunter. Guarded. Kind words only go so far with her; what you *do* counts:
+  clear her snare line, keep your word, spare a beaten foe where she can see. Earn her trust and
+  she walks with you, fights beside you and shouts when a foe winds up.
+- **Corvin Slate**, a sell-sword by the fence. He will never be your friend. Frighten him, buy a
+  truce (he may not keep it), or fight him.
+- **Ambrose Tull**, a travelling peddler. The warmest face at the edge, and very generous.
+
+Walk up to anyone and press **E** (or **Enter**) and type whatever you like. With Claude (on
+claude.ai, or your own Anthropic key on the chat's **Claude…** button) they answer in their own
+voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
+game decides it from what happens and what you say, never from a clever reply.
+
 ## Play
 
 - **Windows**: double-click `play-thornwood.bat`. The first time it installs the build tools

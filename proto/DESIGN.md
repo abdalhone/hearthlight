@@ -744,28 +744,99 @@ Not a save: `KEYS.chatSettings` (PEOPLE: the player's own key and offline choice
 
 ## 13. People and the story (PEOPLE)
 
-`game.people`: `list()`, `get(id)`, `nearest(pos, r)`, `mood(id)` → `'Friendly' | 'Wary' |
-'Cold' | 'Hostile'` (shown words only, never numbers), `discord(id)` → 0..1 (§10.4),
-`talk(id, text)` → `Promise<{ text, source: 'claude' | 'offline' | 'stand-in' }>`, `open(id)`,
-`close()`. Each person's state (trust, fear, ceilings: the bandit's trust can never rise above
-zero; the hunter's words-only ceiling is Wary) and HIDDEN INTENT (the peddler wants you dead in
-the forest) live inside the people module and its prompt only: never on the entity, the game
-object, an event payload or the DOM. **Claude writes words only**: what changes (trust, fear,
-joining, a truce, an attack) is decided by the game from events and a small rule-based reading
-of the player's words (kindness, threat, gift, promise, insult, lie); a reply claiming more than
-the game allows is not acted on.
+Files: `people/index.js` (the system), `people/cast.js` (who they are, looks, Claude briefs,
+offline lines), `people/heart.js` (trust, fear, ceilings, decisions: pure), `people/reading.js`
+(the rule-based reading of words: pure), `people/chat.js` (the road to Claude), `people/brief.js`
+(the request), `people/ui.js` (the card, the chat, the chat's Claude settings), `story/index.js`
+(the chapter), `styles/people.css`. Tests: `tests/proto_people.test.mjs`; browser:
+`scripts/proto_people_check.mjs`.
 
-The chat call: Hearthlight's providers (`src/ai/brain/providers.js`: `ProviderSet` with
-`ClaudeAiProvider` on claude.ai through `src/platform/claude_runtime.js`, `ApiKeyProvider` with the
-player's own key on the computer, the same Test-key and offline-mark behaviour; import, do not
-edit). Each person has their own offline lines. `?chat=offline` forces offline; `?chat=standin`
-answers from `window.__thornwoodStandIn(request)` (checks).
+### 13.1 The people
 
-`game.story`: `beat` (`title edge path clearing hook reckoning end`), `go(beat)`. The story asks
-FIGHT for foes (`game.ai.spawn(kind, at)`) and spawns its people. Cards: title, how-to, the hook
-(the wax-sealed note with the peddler's mark), chapter end with an open question of our own and
-"Play again" (`game.restart()`, which keeps only §12). Allies: a person who joins becomes `kind:
-'ally'`, team `player`, with a brain (PEOPLE) that flanks and calls out the goblin's wind-up.
+| id (entity id = role) | name | shown at the start | what the game holds (never shown) |
+|---|---|---|---|
+| `hunter` | Isolde Varrow, a hunter of the edge | Wary | trust from words capped (`wordCap`): words alone never pass Wary; deeds raise it; Friendly at 0.4 and she joins |
+| `bandit` | Corvin Slate, a sell-sword by the fence | Cold | a price on the player; trust clamped at **0** (`trustCeiling`); fear; a truce he means to break unless afraid |
+| `peddler` | Ambrose Tull, a travelling peddler | Friendly (his surface) | his hidden intent (in his Claude brief only); heart at -1, never moves |
+
+`game.people`: `list()`, `get(id)`, `byRole(role)`, `nearest(pos, r)`, `mood(id)` →
+`'Friendly' | 'Wary' | 'Cold' | 'Hostile'` (shown words only), `roleLine(id)`, `discord(id)` →
+0..1 (§10.4), `talk(id, text)` → `Promise<{ text, source: 'claude' | 'offline' | 'stand-in' }>`,
+`open(id)`, `close()`, `notice(fact)` (the story tells it: `path`, `rats-cleared`,
+`goblin-beaten`, `note-read`, `reckoning`, `end`), `settled()` → `{ peddler, bandit, hunter:
+'here'|'leaving'|'fighting'|'down'|'gone', hunterWith }`, `facts()` (`draught`, `map`,
+`ratsCleared`, `goblinBeaten`, `noteRead`…), `chatStatus()`, `chatApi()`, `ignoredClaims()`.
+On the entity: only `data.people = { role }`. Hearts live in a closure; hidden intent and
+ceilings are never on the entity, the game object, an event payload or the DOM (tested, and the
+browser check reads the page's text).
+
+### 13.2 The game decides; Claude writes words
+
+One line of talk: (1) `readWords(text, facts)` tags it: `kindness threat gift promise insult lie`
+(acted on) plus `question truce join accuse greet`; a negation close before a threat or a
+promise cancels it; a claim the game knows is false is a `lie`. (2) `heart.hear(reading, ctx)`
+moves trust and fear within the ceilings and returns the GAME's decision: `join` / `join-no`
+(hunter), `truce-yes` / `truce-no` / `truce-held` / `threat-feared` / `attack` / `join-no` (bandit;
+he never joins; he may pretend), `accuse` / `last-words` (peddler), `promise`. (3) The decision is
+acted on (`person:join`, `person:truce`, `person:attack`), then the request is built
+(`brief.js`: `RULES` + the person's brief + his secret for the peddler + where they stand in words
++ the facts + what the game decided + the last lines + the player's words). (4) The reply's words
+are shown. `detectClaims(text)` reads a reply for `join truce attack friend`; one the game did not
+decide is recorded in `ignoredClaims()` and nothing happens.
+
+Deeds (`heart.deed`): `help` (her snare line cleared: +0.3), `spare` (a foe spared within 16 m
+of her, or in FIGHT's `witnesses`: +0.25, twice at most), `fought-beside` (a foe beaten within
+9 m of her: +0.12, three at most), `promise-kept` (+0.2) / `promise-broken` (-0.3, at the
+reckoning), `hurt` (the player's swing: -0.4; twice and she turns on you). The bandit's fear rises
+when foes fall near him (+0.12), when the goblin is beaten (+0.3), and at threats once you have
+shown strength. Each deed with a `story:deed` kind is emitted (`help spare promise-kept
+promise-broken hook`): **GROWTH awards the XP** for them.
+
+### 13.3 The chat's road to Claude
+
+`chat.js` uses Hearthlight's `ProviderSet` (import only): `ClaudeAiProvider` through
+`ClaudeRuntime` on claude.ai, `ApiKeyProvider` with the player's own key on the computer; quick
+tier, schema `{ say }`. `?chat=offline` forces their own lines; `?chat=standin` asks
+`window.__thornwoodStandIn({ rules, task, schema })` (→ `{ say }` or a string). A failure (any code)
+gives the person's own offline line and the code; `reasonWords(code)` is Hearthlight's sentence
+in this game's words. The chat header shows an amber `offline` mark while no Claude answers, and
+the first reply of each run of offline answers carries one; both open `talk-claude` (Automatic or
+their own lines only, your key, Save/Test/Forget; the key is never shown). Kept in
+`KEYS.chatSettings` (`{ brain, apiKey }`), a setting, not a save.
+
+### 13.4 How they act their mood
+
+Friendly faces you (the peddler leans in); Wary faces you; Cold turns away and steps back when you
+crowd him; Hostile fights (`game.combat.attack`, a light swing every 1-1.6 s within 1.5 m). The
+person card (slot `person`, within 5.5 m, or whoever you talk to): name, role line, mood word and
+a few words for it ("keeps you at arm's length"), never numbers. The hunter as ally: kind `ally`,
+team `player`; follows behind and to the side; flanks the nearest foe or hostile person within
+12 m of you and swings; calls out a foe's wind-up (`combat:windup`, every 3.5 s at most).
+
+### 13.5 The chapter (`game.story`)
+
+`beat`: `title` (title card, then the how-to: no word of the Ledger) → `edge` (quest line; the
+hunter hails you and speaks of missing travellers; the peddler hails you and, at your first talk,
+gives a draught and a map: `item:pickup` `draught`, `map`) → `path` (past the edge's radius: the
+hunter goes to watch the path's mouth and asks you to clear her snare line; three bramble rats
+from `game.ai.spawn('bramble', at)`) → `clearing` (the learning goblin from
+`game.ai.spawn('goblin', spawns.goblin)`; on `foe:escaped` the quest says it will be back, and if
+FIGHT has not brought it back (`foe:return`) within 45 s the story spawns it again near you; below
+30% health you drink the peddler's draught, which does nothing) → beaten (`combat:down`) or caught
+(`combat:spare`), it drops the **sealed note**: a small mesh with a glow, offered on E (priority 3);
+reading it: `item:pickup` `sealed-note`, `story:deed` `hook`, a cut-in, the hook card (a coin
+pierced by a thorn, the peddler's mark) → `hook` (go back) → `reckoning` (inside the edge): the
+peddler slips toward the south road when you come within 9 m, strikes when you get within 2 m
+(his last words: `person:discord` at 1), is gone if he reaches the road; the bandit breaks a truce
+(once the peddler is busy or you are hurt), attacks if unafraid, or leaves if afraid; the hunter
+stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled; or 2 s after
+the player falls): `chapter:end { ending: 'peddler-down' | 'peddler-fled' | 'fallen' }`, the end
+card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
+while. `?skipintro` and `session > 1` skip the title and the how-to.
+
+The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply whose words and heart
+differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
+means to break (0.6). The Ledger decides when it may flicker (not before the chapter's end).
 
 ## 14. Checks and tests
 
