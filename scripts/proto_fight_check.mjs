@@ -138,8 +138,10 @@ window.__twCheck = (() => {
       const bot = window.__twBots.createBot(type, { seed });
       game.ai.test.bot = bot.step;
       const wins = [];
+      const detail = [];
       for (let r = 0; r < n; r++) {
         reset(gob, { x: 0, z: 35 });
+        const t0 = game.loop.time;
         let w = null;
         for (let i = 0; i < seconds * 60 && w == null; i++) {
           game.loop.stepOnce(1);
@@ -147,6 +149,7 @@ window.__twCheck = (() => {
           else if (!gob.alive || gob.removed || gob.data.ai.mode === 'flee') w = 1;
         }
         wins.push(w || 0);
+        detail.push((w ? (gob.data.ai.mode === 'flee' ? 'F' : 'W') : 'L') + Math.round(game.loop.time - t0) + 's p' + Math.round(game.player.hp) + ' g' + Math.round(gob.hp) + (game.hud.panels().length ? ' [' + game.hud.panels().join(',') + ']' : ''));
       }
       game.ai.test.bot = null;
       for (const a of ['light', 'heavy', 'roll', 'guard']) game.input.inject(a, false);
@@ -156,9 +159,11 @@ window.__twCheck = (() => {
       reset(gob, { x: 0, z: 35 });
       game.player.alive = true;
       Object.assign(game.hud, quiet);
+      // the rounds' wins give XP: a level-up pick (GROWTH) may be waiting; it waits closed
+      while (game.hud.closeTop());
       game.resume('check');
       return {
-        wins, countered: win(6), rolls,
+        wins, detail, countered: win(6), rolls,
         openers: bot.stats.openers, sidestepped: bot.stats.sidestepped,
         top: snap.observations.slice(0, 4).map((o) => o.key + ' x' + o.count + ' ' + Math.round(o.confidence * 100) + '% ' + (o.plan || '-')),
         counters: Object.fromEntries(Object.entries(snap.counters).filter(([, c]) => c.uses).map(([k, c]) => [k, c.uses + '/' + c.landed])),
@@ -349,20 +354,32 @@ for (const size of SIZES) {
   check(`kit${tag}: Shift just before the bite parries (or at least blocks)`, parried || blocked, parried ? 'parried' : blocked ? 'blocked (the press landed outside the window)' : 'neither');
   summary.sizes[size.name] = { parried };
 
-  // ---- learning: stepped rounds in the page ----
-  const habit = await page.evaluate(() => window.__twCheck.rounds('habit', 10, 3));
-  console.log(`habit${tag}:`, JSON.stringify(habit));
-  const c = habit.countered;
+  // ---- learning: stepped rounds in the page, three fresh goblins against three habit bots ----
+  const HSEEDS = [3, 5, 9];
+  const runs = [];
+  for (const s of HSEEDS) runs.push(await page.evaluate((sd) => window.__twCheck.rounds('habit', 10, sd), s));
+  const habit = runs[0];
+  const colMean = (rows) => {
+    const n = Math.min(...rows.map((r) => r.length));
+    return Array.from({ length: n }, (_, i) => mean(rows.map((r) => r[i])));
+  };
+  const c = colMean(runs.map((r) => r.countered));
+  const winsBy = colMean(runs.map((r) => r.wins));
+  console.log(`habit${tag}:`, JSON.stringify({ countered: c, wins: winsBy, runs: runs.map((r) => ({ countered: r.countered, wins: r.wins.join(''), counters: r.counters })) }));
   const early = c.slice(0, 1);
   const late = c.slice(2);
-  check(`learning${tag}: the fixed habit's opener is countered more over time`, mean(late) >= mean(early) + 0.1, `per 6 openers: ${fmt(c)}`);
-  check(`learning${tag}: the habit wins early and loses later`, mean(habit.wins.slice(0, 3)) > mean(habit.wins.slice(5)), `wins per round ${habit.wins.join('')}`);
+  check(`learning${tag}: the fixed habit's opener is countered more over time (3 goblins)`, mean(late) >= mean(early) + 0.1, `per 6 openers: ${fmt(c)}`);
+  check(`learning${tag}: the habit wins early and loses later (3 goblins)`, mean(winsBy.slice(0, 2)) >= mean(winsBy.slice(4)) + 0.25, `wins per round ${fmt(winsBy)}; ${runs.map((r) => r.wins.join('')).join(' ')}`);
   check(`learning${tag}: what it learned is the habit (opener, roll side), with its counters`, habit.top.some((x) => /opener:light .*sidestep-first-swing/.test(x)) && habit.top.some((x) => /roll-side:left .*circle-to-roll-side/.test(x)), habit.top.join(' ; '));
   check(`fair${tag}: it sees you >= 220 ms late; every wind-up >= 0.3 s`, habit.fair.minSeenAge >= 0.2199 && habit.fair.windupMin >= 0.2999, `${habit.fair.minSeenAge.toFixed(3)} s, ${habit.fair.windupMin.toFixed(2)} s`);
   const varied = await page.evaluate(() => window.__twCheck.rounds('varied', 6, 4));
   console.log(`varied${tag}:`, JSON.stringify(varied));
   check(`learning${tag}: a varied player wins comfortably`, mean(varied.wins) >= 0.8, `wins ${varied.wins.join('')}`);
-  summary.sizes[size.name] = { ...summary.sizes[size.name], habit: { countered: habit.countered, rolls: habit.rolls, wins: habit.wins, top: habit.top }, varied: { wins: varied.wins } };
+  summary.sizes[size.name] = {
+    ...summary.sizes[size.name],
+    habit: { countered: c.map((x) => +x.toFixed(2)), winsByRound: winsBy.map((x) => +x.toFixed(2)), runs: runs.map((r) => ({ countered: r.countered.map((x) => +x.toFixed(2)), rolls: r.rolls, wins: r.wins.join(''), counters: r.counters })), top: habit.top },
+    varied: { wins: varied.wins },
+  };
 
   // ---- live: the habit bot in real time (screenshots, frame cost) ----
   const gid = await page.evaluate(() => window.__twCheck.live('habit', 11));

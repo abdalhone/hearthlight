@@ -203,9 +203,15 @@
   background: linear-gradient(180deg, #e8a070 0%, #c0503c 60%, #8a2e2a 100%);
 }
 
-/* ---- the THREAT banner stays over the goblin's cut-in (a cut-in hides the other slots) ---- */
+/* ---- the THREAT banner stays over the goblin's cut-in (a cut-in hides the other slots):
+   it drops just under the top letterbox bar so the bar never covers it ---- */
+.tw-slot-banner {
+  transition: top 0.35s var(--ease);
+}
 .tw-hud.tw-cutting .tw-slot-banner {
   opacity: 1;
+  top: calc(11vh + 10px);
+  z-index: 3;
 }
 
 /* ---- "You fell" ---- */

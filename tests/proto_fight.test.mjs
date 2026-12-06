@@ -566,6 +566,35 @@ test('foes: the THREAT banner on first sight; warm-up curs do not learn', async 
   A.dispose();
 });
 
+test('view: the player thins while the foe it fights stands just behind it on screen, and comes back after', async () => {
+  const A = await arena({ seed: 4, playerAt: { x: 0, z: 30 } });
+  const g = A.game;
+  const cur = g.ai.spawn('bramble', { x: 0, z: 31.6, facing: Math.PI });
+  cur.data.ai.mode = 'hold';
+  g.rig.yaw = 0; // the camera looks north: the cur is right behind the player on screen
+  A.step(30);
+  assert.equal(g.combat.engaged(), cur);
+  assert.ok(g.player.fx.alpha < 0.5, `thinned: ${g.player.fx.alpha}`);
+  cur.pos.x = cur.prev.x = 2.2; // off to the side: nothing hidden
+  A.step(40);
+  assert.equal(g.player.fx.alpha, 1);
+  // the camera swings: the same spot in the world can be hidden or not
+  cur.pos.x = cur.prev.x = 0.9;
+  g.rig.yaw = -0.4;
+  A.step(40);
+  assert.equal(g.player.fx.alpha, 1, 'seen past the player when the camera swings');
+  g.rig.yaw = 0.4;
+  A.step(40);
+  assert.ok(g.player.fx.alpha < 0.5, 'hidden again from the other side');
+  // an alpha FIGHT did not set is left alone
+  cur.pos.x = cur.prev.x = 3;
+  A.step(40);
+  g.player.fx.alpha = 0.7;
+  A.step(10);
+  assert.equal(g.player.fx.alpha, 0.7);
+  A.dispose();
+});
+
 test('memory: it flees when losing, escapes with its model; a new goblin comes back knowing you; finishing it forgets', async () => {
   const backend = memoryBackend();
   const store = createStore(backend);

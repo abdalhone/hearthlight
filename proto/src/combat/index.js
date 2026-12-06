@@ -59,6 +59,9 @@ const PLAYER_HP = 30;
 const PLAYER_STAMINA = 100;
 const WAIT = { after: 0.8, again: 1.2, within: 3 };
 const STEP = { delta: 1.0, within: 6 };
+// The player's sprite never hides the foe it fights: it thins while that foe stands just beyond it,
+// in the camera's line (metres along the view, metres to the side, the alpha it eases to).
+export const SEE_THROUGH = Object.freeze({ near: 0.15, far: 2.8, side: 0.95, alpha: 0.45, rate: 12 });
 
 export function install(game) {
   const { bus, input, entities, mods } = game;
@@ -838,6 +841,30 @@ export function install(game) {
     }
   }
 
+  // ---- the player thins while the foe it fights stands just behind it on screen ----
+  function seeThrough(p, dt) {
+    const foe = engaged();
+    let want = 1;
+    if (foe && foe.alive && p.alive && !foe.removed) {
+      const yaw = game.rig?.yaw ?? 0;
+      const dx = foe.pos.x - p.pos.x;
+      const dz = foe.pos.z - p.pos.z;
+      const along = dx * Math.sin(yaw) + dz * Math.cos(yaw); // away from the camera
+      const side = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      if (along > SEE_THROUGH.near && along < SEE_THROUGH.far && Math.abs(side) < SEE_THROUGH.side) want = SEE_THROUGH.alpha;
+    }
+    const f = F(p);
+    if (want === 1 && !f.seeThrough) return; // never touches an alpha FIGHT did not set
+    const a = p.fx.alpha ?? 1;
+    const k = 1 - Math.exp(-SEE_THROUGH.rate * dt);
+    p.fx.alpha = a + (want - a) * k;
+    f.seeThrough = true;
+    if (want === 1 && p.fx.alpha > 0.99) {
+      p.fx.alpha = 1;
+      f.seeThrough = false;
+    }
+  }
+
   // ---- the fight HUD (slots fight and foe; DOM only in the browser) ----
   const hudView = createFightHud(game, { engaged, isGuarding, comboState: () => comboState() });
   function comboState() {
@@ -904,6 +931,7 @@ export function install(game) {
           if (e.fx.alpha <= 0) entities.remove(e);
         }
       }
+      if (p) seeThrough(p, dt);
       // a beaten foe that can be spared offers it on E (story objects' priority: DESIGN §2.6)
       if (p && p.alive) {
         for (const o of entities.ofKind('foe')) {

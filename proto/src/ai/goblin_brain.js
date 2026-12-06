@@ -169,14 +169,17 @@ export function createGoblinBrain({ model, rng, kit }) {
       return attack('lunge', plan, conf, { aim, windup, against: `roll-${side}` });
     };
 
-    // a follow-up planned by the last move
+    // a follow-up planned by the last move (a commitment of its own: it counts as a use)
     if (s.follow) {
       const f = s.follow;
       if (t >= f.at) {
         s.follow = null;
         if (t <= f.until) {
           const dec = f.make({ ex, d });
-          if (dec) return dec;
+          if (dec) {
+            if (dec.plan && counters[dec.plan]) counters[dec.plan].uses++;
+            return dec;
+          }
         }
       }
     }
