@@ -2,7 +2,7 @@
 // camera, played the way the author plays it, on a computer (1280x720 and 1920x1080, keys and
 // the mouse). Each part is a function; `main` runs them at each size.
 //
-//   node scripts/proto_world_check.mjs [--no-build] [--out DIR] [--sizes 720,1080]
+//   node scripts/proto_world_check.mjs [--no-build] [--out DIR] [--sizes 720,1080] [--parts intro,walk,…]
 //
 //   intro:    the title card stands over a real-time establishing shot of the village edge at
 //             dusk (the card is dressed for it); the how-to card carries WORLD's key map
@@ -38,6 +38,7 @@ const argv = process.argv.slice(2);
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 const OUT = opt('--out') || process.env.OUT || path.join(os.tmpdir(), 'thornwood-world-check');
 const SIZES_WANT = (opt('--sizes') || '720,1080').split(',');
+const PARTS_WANT = opt('--parts') ? opt('--parts').split(',') : null; // default: every part
 const SIZES = [
   { name: '720', w: 1280, h: 720 },
   { name: '1080', w: 1920, h: 1080 },
@@ -522,7 +523,7 @@ async function main() {
 
   for (const size of SIZES) {
     const tag = `@${size.name}`;
-    await checkIntro(browser, size, shot);
+    if (!PARTS_WANT || PARTS_WANT.includes('intro')) await checkIntro(browser, size, shot);
     const { ctx, page, errors } = await open(browser, size, '?skipintro&seed=7');
     const parts = [
       ['walk', () => checkWalk(page, size, shot)],
@@ -535,6 +536,7 @@ async function main() {
       ['restart', () => checkRestart(page, size)],
     ];
     for (const [name, run] of parts) {
+      if (PARTS_WANT && !PARTS_WANT.includes(name)) continue;
       try {
         await run();
       } catch (err) {

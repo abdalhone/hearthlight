@@ -20,8 +20,9 @@
 // hit-stop does the same, so neither undoes the other).
 //
 // Establishing shots run in real time while the game is paused behind a card:
-//   intro    until the chapter starts (the title and the how-to): a slow drift over the village
-//            edge toward the forest at dusk, then a glide down into the player's view
+//   intro    until the chapter starts (the title and the how-to): from just inside the gate, a
+//            slow creep up the forest path toward the dark wood, then a glide back down into the
+//            player's view
 //   end      after chapter:end: the camera rises behind the player and looks into the dark wood
 
 import { clamp, smooth01, angleDiff } from '../core/math.js';
@@ -51,11 +52,14 @@ export function sideOffset(baseYaw, who, subject, mag) {
 
 // The establishing shots' poses (pure: tested against the camera's limits).
 export function introPose(t, baseYaw) {
+  // from just inside the gate, up the forest path into the dark wood: the gate's two lanterns
+  // flank the title, the people of the square stand behind the lens (none cut by the frame's
+  // edge), and the camera creeps toward the trees
   return {
-    target: { x: 1.2 + Math.sin(t * 0.07) * 2.2, y: 2.6, z: 5.5 + Math.sin(t * 0.045) * 1.2 },
-    yaw: baseYaw + 0.16 + Math.sin(t * 0.05) * 0.12,
-    pitch: 0.31,
-    distance: 13.5,
+    target: { x: 1.4 + Math.sin(t * 0.06) * 0.6, y: 2.2, z: 14 + Math.min(2.5, t * 0.1) },
+    yaw: baseYaw - 0.08 + Math.sin(t * 0.05) * 0.07,
+    pitch: 0.32,
+    distance: 12,
   };
 }
 // The end: behind the player, low, looking into the dark wood; the camera looks at the ground a

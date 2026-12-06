@@ -333,9 +333,11 @@ running one, and none starts within 1.2 s of the last unless it is a finish or t
 motion writes `loop.timeScale` cooperatively: only while the scale is 1 or its own value, and
 puts back 1 only if the scale is still its own (FIGHT's hit-stop must do the same).
 
-Establishing shots (real time, while the game is paused behind a card): the **intro** drifts
-slowly over the village edge toward the forest while the title and the how-to are up, then
-glides down into the follow pose on `chapter:start` (or once play runs with no card up); the
+Establishing shots (real time, while the game is paused behind a card): the **intro** looks from
+just inside the gate up the forest path into the dark wood (the gate's lanterns flank the title;
+the people of the square stand behind the lens, so none is cut by the frame) and creeps toward the
+trees while the title and the how-to are up, then glides back into the follow pose on
+`chapter:start` (or once play runs with no card up); the
 **end** rises behind the player on `chapter:end` (after 1.1 s) and keeps the player in the
 upper part of the frame, above the end card. The intro does not run with `?skipintro` or after
 Play again.
