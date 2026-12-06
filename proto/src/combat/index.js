@@ -750,16 +750,16 @@ export function install(game) {
     if (!p || p.alive) return;
     const t = now();
     const foe = state.engaged;
-    // a few steps back toward the village, away from whoever stood over you
-    let back = { x: 0, z: -1 };
+    // a few steps back from whoever stood over you, toward the village (south, -z)
     if (foe) {
-      const dx = p.pos.x - foe.pos.x;
-      const dz = p.pos.z - foe.pos.z;
+      let dx = p.pos.x - foe.pos.x;
+      let dz = p.pos.z - foe.pos.z - 1.5;
       const l = Math.hypot(dx, dz) || 1;
-      back = { x: dx / l, z: dz / l };
-    }
-    p.pos.x += back.x * 7;
-    p.pos.z += back.z * 7 - 4;
+      dx /= l;
+      dz /= l;
+      p.pos.x = foe.pos.x + dx * 7;
+      p.pos.z = foe.pos.z + dz * 7;
+    } else p.pos.z -= 5;
     if (game.world?.collide) game.world.collide(p);
     p.prev.x = p.pos.x;
     p.prev.z = p.pos.z;

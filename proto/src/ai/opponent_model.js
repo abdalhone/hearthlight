@@ -44,6 +44,8 @@ export const MODEL = Object.freeze({
   prior: 0.3, // additive smoothing for confidence (never 100% from a handful)
   evidence: 2.5, // confidence ramps as 1 - exp(-weight / evidence)
   dominance: [0.35, 0.65], // a share below the first counts for nothing, above the second fully
+  rateDominance: [0.15, 0.45], // the same for rates (how often you mash, how often you wait):
+  // mashing half your swings is a habit, even though half are in rhythm
   learnSteps: [1, 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100],
   outadaptConfidence: 0.5, // a wrong prediction this sure is an out-adapt (DESIGN §7.4)
   habitMinPeak: 0.5, // a habit is "counted" once its share peaked at least here…
@@ -81,12 +83,12 @@ function shareOf(t, v) {
 }
 // Smoothed share times evidence times dominance: low with a handful of samples, rising toward
 // the share, and near nothing when the player splits evenly (a coin flip is not a habit).
-function confOf(t, v, values) {
+function confOf(t, v, values, range = MODEL.dominance) {
   const tot = sum(t.w);
   const w = t.w[v] || 0;
   if (w <= 0) return 0;
   const sm = (w + MODEL.prior) / (tot + MODEL.prior * values);
-  const dom = Math.max(0, Math.min(1, (w / tot - MODEL.dominance[0]) / (MODEL.dominance[1] - MODEL.dominance[0])));
+  const dom = Math.max(0, Math.min(1, (w / tot - range[0]) / (range[1] - range[0])));
   return sm * (1 - Math.exp(-w / MODEL.evidence)) * dom;
 }
 function best(t) {
@@ -299,14 +301,14 @@ export function createOpponentModel(opts = {}) {
     mash() {
       return {
         share: round(shareOf(T.mash, 'mash')),
-        confidence: round(confOf(T.mash, 'mash', 2)),
+        confidence: round(confOf(T.mash, 'mash', 2, MODEL.rateDominance)),
         count: T.mash.n.mash || 0,
       };
     },
     patience() {
       return {
         share: round(shareOf(T.guard, 'patient')),
-        confidence: round(confOf(T.guard, 'patient', 2)),
+        confidence: round(confOf(T.guard, 'patient', 2, MODEL.rateDominance)),
         count: T.guard.n.patient || 0,
       };
     },
@@ -336,7 +338,7 @@ export function createOpponentModel(opts = {}) {
             subject: v,
             count: t.n[v],
             share: round(shareOf(t, v)),
-            confidence: round(confOf(t, v, values)),
+            confidence: round(confOf(t, v, values, kind === 'mash' || kind === 'guard' ? MODEL.rateDominance : MODEL.dominance)),
             since: t.since[v],
           });
         }
