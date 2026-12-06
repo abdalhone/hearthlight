@@ -297,17 +297,19 @@ for (const size of SIZES) {
     g.ledger.test.fastForward(240);
   });
   await page.waitForFunction(() => window.__thornwood.ledger.stage === 3, null, { timeout: 3000 }).catch(() => {});
-  await wait(2500);
+  await wait(3600); // the moment fades first
   const fs = await page.evaluate(() => {
     const g = window.__thornwood;
     const f = g.ai.foes()[0];
     const got = [];
     g.bus.on('ledger:foresight', (e) => got.push(e));
+    g.pause('check'); // hold the moment for the screenshot (the ghost lives in game time)
     g.bus.emit('ai:intent', { foeId: f.id, move: 'lunge', against: 'light', confidence: 0.8, at: g.time, actsAt: g.time + 0.45, plan: 'sidestep-first-swing' });
     return { got: got.length, until: got[0]?.until, t: g.time };
   });
-  await wait(90);
+  await wait(120);
   await shot('foresight');
+  await page.evaluate(() => window.__thornwood.resume('check'));
   check(`foresight${tag}: a ghost shows on a confident commitment, never past the act`, fs.got === 1 && fs.until <= fs.t + 0.45 + 1e-6, JSON.stringify(fs));
   const fs2 = await page.evaluate(() => {
     const g = window.__thornwood;

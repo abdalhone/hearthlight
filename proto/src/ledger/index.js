@@ -91,7 +91,7 @@ export function install(game) {
       if (!text) continue;
       const key = `${foeId}|${o.key}`;
       const prev = shown.get(key);
-      if (prev && prev.text === text) continue;
+      if (prev && prev.text === text && prev.stage === core.stage) continue;
       const line = { text, obsKey: o.key, foeId, stage: core.stage, at: game.time ?? 0, ...factsOf(o, core.stage) };
       written.push(line);
       if (written.length > LEDGER.keepLines) written.shift();
@@ -118,11 +118,13 @@ export function install(game) {
   // ---- the window ----
   function windowState() {
     const ids = new Set();
-    for (const l of shown.values()) ids.add(l.foeId);
+    for (const l of shown.values()) if (l.stage === core.stage) ids.add(l.foeId);
     const foes = [...ids].map((foeId) => {
       const s = snap(foeId);
+      // what it holds now: this stage's lines, each said once
+      const seen = new Set();
       const lines = [...shown.entries()]
-        .filter(([, l]) => l.foeId === foeId)
+        .filter(([, l]) => l.foeId === foeId && l.stage === core.stage && !seen.has(l.text) && seen.add(l.text))
         .map(([k, l]) => ({ ...l, fresh: fresh.has(k) }))
         .slice(-(2 + Math.floor(clarity())));
       return { foeId, name: s?.name || foeEntity(foeId)?.name || 'Something', lines };
@@ -260,7 +262,7 @@ export function install(game) {
     flickerUntil = until;
     bus.emit('ledger:flicker', { personId, until });
     inkSound('heart');
-    if (DOM) showSlip(hud.slot('ledger'), { text: MOMENTS.flicker, kicker: 'Truth-sense', ms: LEDGER.truth.flickerMs + 800 });
+    if (DOM && !api.isOpen()) showSlip(hud.slot('ledger'), { text: MOMENTS.flicker, kicker: 'Truth-sense', ms: LEDGER.truth.flickerMs + 800 });
     redraw();
     setTimeout(() => !disposed && redraw(), LEDGER.truth.flickerMs + 50);
   });
