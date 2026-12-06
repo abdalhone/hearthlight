@@ -255,7 +255,10 @@ The ground is exactly flat (y 0) everywhere one can walk and for 3 m beyond; hil
 - `lightAt(x, z)` → `{ r, g, b }` the warm light a billboard there catches (1 = none).
 - `groundAt(x, z)` → y (0 on walkable ground); `collide(e)` (push a circle out of solids, keep
   it on walkable ground; `solid: false` entities are left alone); `lineOfSight(a, b)` → bool;
-  `walkable(x, z, margin)`, `nearestWalkable(x, z, margin)`; `colliders { boxes, circles }`.
+  `walkable(x, z, margin)`, `nearestWalkable(x, z, margin)`; `colliders { boxes, circles }`;
+  `route(from, to, r)` → `{ x, z }` the next point to walk toward (the target itself when the
+  straight way is clear, else through the gate and along the path's centre line: `layout.js`
+  `routeStep`, pure). PEOPLE's people and the ally walk by it, so nobody presses into the fence.
 - `spawns` (each `{ x, z, facing }`): `player`, `peddler`, `hunter`, `bandit`, `person`, `foe`
   (the base placeholders), `gate`, `goblin`, `goblinReturn` (where it walks back in, remembering
   you), `rats[3]`, `chest[]`, `fire`, `den`, `flee[3]` (forest edges a fleeing foe runs for).
@@ -315,7 +318,12 @@ null)`: WORLD's real-time establishing shot (`{ target, yaw, pitch, distance, we
 over the follow pose, every pose through `clampPose`).
 
 WORLD makes the big moments itself, from facts on the bus (`world/cinema.js`), so FIGHT, GROWTH
-and PEOPLE need not ask (they still may: `game.world.shot(kind, subject)`):
+and PEOPLE need not ask. **One cut-in system** (merged): nobody else calls `game.cutin` while a
+world is there. FIGHT's goblin taunts on first sight and WORLD frames it (`threat`); a beaten foe
+gets WORLD's `finish`; the Ledger's awakening and stage-ups call `world.shot('ledger', player)`;
+the story reads the sealed note through `world.shot('hook', { pos })` (WORLD's own hook on
+`item:pickup` then finds a cut-in running and stays out). Each module keeps a plain `game.cutin`
+only for a game with no world (`!game.world?.shot`).
 
 | kind | when | framing |
 |---|---|---|
@@ -447,7 +455,10 @@ line of sight, `model`, `time`, its own forked `rng`. A decision: `{ action: 'ap
 | 'back-off' | 'stab' | 'lunge' | 'feint' | 'dirt' | 'sidestep' | 'flee' | 'hold', move {x,z},
 face, aim, plan, against, confidence, miss, tell }`. The brain never touches the player: actions go
 through `game.combat`. The goblin (a utility brain) scores every choice; a prediction's
-confidence raises its counter's score. It punishes mashing (a sidestep timed to the next swing,
+confidence raises its counter's score. The view also carries `room(x, z)` (can a body of its size
+stand there: WORLD's walkable ground, clear of solids) and `canFlee`: it hops and circles to the
+open side (never into the clearing's rim or a rock) and aims a roll-lunge where a wall stops your
+roll; its moves (approach, circle, back off, home, flee) steer round what blocks the way. It punishes mashing (a sidestep timed to the next swing,
 a stab into a fumbled swing's recovery), circles to where a habitual roll ends (its lunge timed to
 the end of the roll's untouchable moment), baits and sidesteps a habitual opener, throws dirt at
 a guard that waits, and grows impatient against a patient player (a committed lunge that leaves
@@ -475,9 +486,11 @@ player did something else); `ai:habit` when a counted habit's share fell below h
 On a kind's first sight FIGHT shows `hud.banner({ kicker: 'Threat', title: <name>, sub, tone:
 'threat' })` (`foe:seen { first }`); the goblin's sight also gets a short cut-in (the banner stays
 visible under the letterbox) and its sub reads "It remembers you" when it came back with a saved
-model. A fleeing goblin runs for its burrow (behind its post); it escapes when it is 17 m from you, or
-reaches the burrow more than 9 m from you: `foe:escaped`,
-its model saved (§12). Sparing a beaten goblin (E, `combat:spare`) also lets it go with its
+model. A fleeing goblin runs for the forest's edge (WORLD's `spawns.flee`: the one leading most
+away from you, kept while it runs), steering round rocks and the den; it escapes when it is 17 m
+from you, or reaches that edge more than 6 m ahead of you: `foe:escaped`, its model saved (§12). A
+learning foe gets away at most ONCE a run (`view.canFlee`): back again it fights to the end, so
+the chapter's note always comes. The story brings it back from `spawns.goblinReturn` after 45 s. Sparing a beaten goblin (E, `combat:spare`) also lets it go with its
 memory; finishing it (`combat:finish`) forgets it.
 
 ## 8. Combat (FIGHT)
@@ -507,6 +520,12 @@ numbers live in `combat/kit.js`:
 - Falling: hp 0 → `combat:down`; after a breath a "You fell" card (pauses, closable) offers Get up
   (back a little way, full health, a moment untouchable, `combat:retry`; the goblin keeps what it
   learned) or Play again (`game.restart()`).
+- Who can strike whom: people at peace (team `village`) are never struck; a person against you
+  (team `outlaw`: the bandit, anyone turned hostile) can be fought by you and your ally; foes of
+  the wild leave people alone. A person who fights is armed with FIGHT's kit:
+  `combat.arm(e, role)` → weighted moves from `PERSON_KITS` (`ai/foes.js`): the bandit's cut
+  (0.38 s wind-up) and guard-breaking hack (0.7 s), the peddler's knife (0.42 s), the hunter's
+  hatchet (0.35 s), each with the red glint and a recovery to punish. PEOPLE picks the move.
 - A beaten goblin can be spared (E, priority 3, within 14 s) or finished (`combat:finish {
   entity, by, witnesses, at }`); curs fade away. `combat:spare` and `combat:finish` name the
   people who saw it (`witnesses`: persons and allies within 16 m with a line of sight).
@@ -543,7 +562,9 @@ the ground, chests), `styles/growth.css`.
    rare`, a stat or a small effect; the inventory and equipment panel (I); icons painted by
    `src/art/items_art.js` (imported, not edited). Better gear feels better at once: a pick-up
    into an empty slot is worn at once, and equipping shows what it does.
-2. **Levels and stats**: XP → levels (curve 25, 40, 55, 70, 90, 110; a first run gives 4 to 6),
+2. **Levels and stats**: XP → levels (curve 20, 30, 40, 50, 60, 75, 90: level 5 at 140 XP, 6 at
+   200; measured with the chapter bot, a first run at a person's pace gives 150 to 200 XP, 4
+   level-ups, more with more fighting),
    2 points a level to spend in the character panel (C): Strength (+0.5 light, +1.2 heavy damage a
    point), Agility (+6 stamina, rolls 1.5 cheaper, swings 4% faster), Vitality (+6 health), Focus
    (+10 ms parry window; once the Ledger is awake also its reach +2 m, clarity +0.5 and Foresight
@@ -553,15 +574,19 @@ the ground, chests), `styles/growth.css`.
 ### 9.1 XP comes from facts
 
 GROWTH listens and decides the amounts (`XP` in `growth/data.js`); nobody else hands out XP:
-`combat:down` of a foe by the player (10; the learning goblin 60, 35 when beaten again; a person
-20), `combat:spare` (20), `ai:outadapted` (4, at most 20 times a run), `ai:habit` (10),
+`combat:down` of a foe by the player or by an ally at your side (team `player`: the hunter's blow
+is yours to learn from) (10; the first learning foe beaten in a run 60 (even if it had fled and
+come back), 35 when one is beaten again; a person 20), `combat:spare` (20), `ai:outadapted` (4, at most 20 times a run), `ai:habit` (10),
 `foe:escaped` of a learner (8), `story:deed` (help 15, spare 15, promise-kept 15, hook 30,
 promise-broken 0). `mods 'xpGain'` multiplies. It emits `xp:gain` (a report, for pop-ups) and
 `growth:level`. Two levels at once queue two picks.
 
 ### 9.2 The level-up pause and the 1-of-3 pick
 
-On a level-up GROWTH opens `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
+On a level-up GROWTH opens the pick at once when calm, else at the next LULL of the fight (no
+blow winding up or landing within 8 m of you in the last 0.9 s, you not mid-swing or mid-roll, no
+cut-in running; the corner's Level up chip opens it any time), so it never freezes a fight
+mid-wind-up. It opens `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
 (reason `panel:levelup`), three distinct cards, keys 1/2/3 pick, R rerolls once per level (three
 other cards when the pool allows), a click picks. Closing it without a pick (Esc, ×) is allowed:
 the pick waits with the same cards (no free reroll by closing), and a "Level up" chip in the corner
@@ -648,7 +673,7 @@ meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confi
 a learning foe beaten by the player 25 (once per foe), a learning foe escaped 8; Steady Quill +30% a
 level. A stage-up waits until every gate is open; the meter starts over at each stage; a stage is
 never skipped (`stageUp()` refuses while a gate is shut; A Page Turns fills only the meter). Each
-stage-up is its own event: a short cut-in (`game.cutin`, letterbox), its moment (ink over the
+stage-up is its own event: a short cut-in (WORLD's `ledger` shot, §6.4), its moment (ink over the
 screen, the stage's name writing itself), the window opening wider with a line of its own, the
 heartbeat. L toggles the window from stage 1 on (closable: ×, L, Esc); when it has a new line and
 the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). The corner shows its
@@ -734,7 +759,8 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 ## 12. What is saved
 
-Two things, both kept by Play again and a reload: the Ledger's stage (GROWTH: `thornwood:ledger`,
+Two things, both kept by Play again and a reload (`KEYS.goblinMemory` and `KEYS.ledger` in
+`core/store.js`): the Ledger's stage (GROWTH: `thornwood:ledger`,
 `{ v: 1, stage, savedAt }`, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
@@ -807,7 +833,9 @@ their own lines only, your key, Save/Test/Forget; the key is never shown). Kept 
 ### 13.4 How they act their mood
 
 Friendly faces you (the peddler leans in); Wary faces you; Cold turns away and steps back when you
-crowd him; Hostile fights (`game.combat.attack`, a light swing every 1-1.6 s within 1.5 m). The
+crowd him; Hostile fights with FIGHT's kit for people (`game.combat.arm(e, role)`, §8: readable
+wind-ups, a blow every 1-1.6 s within 1.5 m, the peddler every 1.3-2 s). People walk by WORLD's
+`route` (through the gate). The
 person card (slot `person`, within 5.5 m, or whoever you talk to): name, role line, mood word and
 a few words for it ("keeps you at arm's length"), never numbers. The hunter as ally: kind `ally`,
 team `player`; follows behind and to the side; flanks the nearest foe or hostile person within
@@ -818,25 +846,32 @@ team `player`; follows behind and to the side; flanks the nearest foe or hostile
 `beat`: `title` (title card, then the how-to: no word of the Ledger) → `edge` (quest line; the
 hunter hails you and speaks of missing travellers; the peddler hails you and, at your first talk,
 gives a draught and a map: `item:pickup` `draught`, `map`) → `path` (past the edge's radius: the
-hunter goes to watch the path's mouth and asks you to clear her snare line; three bramble rats
-from `game.ai.spawn('bramble', at)`) → `clearing` (the learning goblin from
+hunter goes to watch the path's mouth and asks you to clear her snare line; three Bramble Curs
+from `game.ai.spawn('bramble', at)`, FIGHT's names) → `clearing` (the learning goblin from
 `game.ai.spawn('goblin', spawns.goblin)`; on `foe:escaped` the quest says it will be back, and if
-FIGHT has not brought it back (`foe:return`) within 45 s the story spawns it again near you; below
-30% health you drink the peddler's draught, which does nothing) → beaten (`combat:down`) or caught
-(`combat:spare`), it drops the **sealed note**: a small mesh with a glow, offered on E (priority 3);
-reading it: `item:pickup` `sealed-note`, `story:deed` `hook`, a cut-in, the hook card (a coin
+FIGHT has not brought it back (`foe:return`) within 45 s the story brings it from
+`spawns.goblinReturn`; below 30% health you drink the peddler's draught, which does nothing) →
+beaten (`combat:down`) or caught (`combat:spare`), it drops the **sealed note**: WORLD's prop
+(`world.addProp('note')`, its glint) a stride toward you, at least 0.9 m from the body, so E reads
+the note there and spares the goblin by its body (both priority 3, the nearest wins); reading it:
+WORLD's hook cut-in framing the note, `item:pickup` `sealed-note`, `story:deed` `hook`, the hook card (a coin
 pierced by a thorn, the peddler's mark) → `hook` (go back) → `reckoning` (inside the edge): the
 peddler slips toward the south road when you come within 9 m, strikes when you get within 2 m
 (his last words: `person:discord` at 1), is gone if he reaches the road; the bandit breaks a truce
 (once the peddler is busy or you are hurt), attacks if unafraid, or leaves if afraid; the hunter
-stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled; or 2 s after
-the player falls): `chapter:end { ending: 'peddler-down' | 'peddler-fled' | 'fallen' }`, the end
+stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled):
+`chapter:end { ending: 'peddler-down' | 'peddler-fled' | 'fallen' }` ('fallen' only in a game
+without FIGHT: with FIGHT the fall is its "You fell" card, Get up or Play again), the end
 card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
 while. `?skipintro` and `session > 1` skip the title and the how-to.
 
 The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply whose words and heart
 differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
 means to break (0.6). The Ledger decides when it may flicker (not before the chapter's end).
+
+The chat never holds the fight's keys: typed keys are the text box's (BASE's input), a click on
+the canvas gives them back, and when a foe or a hostile person engages you within 6 m, or you walk
+off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
 
 ## 14. Checks and tests
 
@@ -846,15 +881,20 @@ means to break (0.6). The Ledger decides when it may flicker (not before the cha
 - `node scripts/proto_check.mjs [--out DIR]`: the built game in Chromium at 1280x720 and
   1920x1080 (load, intro cards, walk, aim, camera swing limits, a swing, L/I/C panels, Esc and a
   hidden tab pause, resize, Play again, frame cost, no page error), screenshots at
-  deviceScaleFactor 1. Builders add their own `scripts/proto_<owner>_check.mjs` or new sections.
+  deviceScaleFactor 1. Each builder's own: `scripts/proto_world_check.mjs`,
+  `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs`; the whole chapter:
+  `scripts/proto_chapter_check.mjs` (§17). Heavy: run one at a time.
+- Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
+  `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
 
 ## 15. Merging the four branches
 
-Each builder branches from `proto/base`. Conflicts stay small if: you edit only your files;
-shared files (`main.js` HOOK POINT, `core/events.js` EVENTS block, `core/mods.js` STATS/FLAGS
-blocks, this file's own sections) get additions in your own block; you keep every API in §6–§13
-(add to it, do not rename). If a seam needs a change, write it here first.
+Each builder branched from `proto/base`; `proto/merge` holds the four merged (world, fight,
+growth, people, in that order) and the joins of §17. Conflicts stay small if: you edit only your
+files; shared files (`main.js` HOOK POINT, `core/events.js` EVENTS block, `core/mods.js`
+STATS/FLAGS blocks, this file's own sections) get additions in your own block; you keep every API
+in §6–§13 (add to it, do not rename). If a seam needs a change, write it here first.
 
 ## 16. Hearthlight's IMPACT axes
 
@@ -863,3 +903,36 @@ Thornwood Edge is a separate game in `proto/`: it imports Hearthlight's art pain
 and providers, and changes none of them. Hearthlight's builds, saves, port (41763), storage keys
 and tests are untouched (its own `npm test` and `npm run build` still pass); the shared
 `scripts/serve.mjs` only learned `--page` and the test game's port (41764).
+The test game's bundle marks Hearthlight's modules side-effect free (`scripts/build_proto.mjs`
+`hearthlightPure`, an esbuild plugin; no Hearthlight file changes), so the chat's providers no
+longer drag Hearthlight's villagers' data and lines into the page (src/ in the bundle 357 KB →
+137 KB; tested in `tests/proto_merge.test.mjs`).
+
+## 17. The merged chapter (the joins)
+
+What joining the four builders changed, in one place (each also in its own section above):
+
+| seam | the join |
+|---|---|
+| the goblin in the real clearing | it flees to WORLD's forest edges and steers round rocks, the den and the rim; it hops and circles to the open side; it gets away at most once a run (§7.5). FIGHT's tests run in WORLD's real clearing. |
+| the people in the world | they walk by `world.route` (through the gate, along the path) (§6.2, §13.4) |
+| the hunter as an ally | she follows by the route, flanks and swings her hatchet (FIGHT's kit, readable wind-ups), calls out the goblin's wind-up; her blows count as yours for XP and the Ledger (§9.1) |
+| hostile people | FIGHT's kit and fairness (`combat.arm`, `PERSON_KITS`); people against you can be struck, people at peace never (§8) |
+| the Ledger | reads FIGHT's real model (`ai.snapshot`, `ai:*`), PEOPLE's `person:discord`; its awakening needs 240 s of play AND the goblin's fight (§10.1) |
+| stats, gear, picks | reach combat only through `game.mods` (§8.1, §9.3); the level-up pick opens at a lull of the fight (§9.2) |
+| cut-ins | one system: WORLD's cinema and its priorities (§6.4) |
+| the note and the hook | WORLD's prop and hook shot; the note apart from the body (§13.5) |
+| the chat over the canvas | never holds the fight's keys; Esc closes it while typing; it breaks off when a fight comes close (§13.5) |
+| the fall | FIGHT's "You fell" card (Get up / Play again); the story does not end the chapter under it (§13.5) |
+| cards | one title card (`tw-card-chapter tw-card-title`), one how-to (`tw-card-howto`, WORLD's key map), one end card (`tw-card-chapter tw-card-end`); no placeholder foe or person; no word of the Ledger before it wakes (README, how-to, pause card, key map) |
+| saves | `KEYS.goblinMemory` and `KEYS.ledger` (§12) |
+| pop-ups | never over the quest line, the health box or the corner (`hud.js` moves one down) |
+
+Measured (`tests/proto_chapter_sim.mjs`: the whole chapter in Node with a bot at a person's pace:
+reading, typing, looking around; FIGHT's bots fight): a first run takes 4.5 to 5.5 minutes of game
+time for the bot (a person reading and exploring takes longer), gives 150 to 200 XP and 4
+level-ups (level 5); the Ledger wakes (Whispers) at 4.4 to 4.7 minutes, during the goblin's fight,
+in 8 of 12 runs (in the others the goblin was beaten before the fourth minute: no Ledger that run);
+Tallies (5 more minutes and the meter) and later stages never come in a first run of that length.
+`tests/proto_merge.test.mjs` checks each join and two whole runs; `scripts/proto_chapter_check.mjs`
+plays the chapter in the browser.

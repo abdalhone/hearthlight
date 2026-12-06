@@ -320,14 +320,19 @@ for (const size of SIZES) {
   const combos = ev.filter((x) => x.n === 'player:token' && x.token === 'light').map((x) => x.combo);
   const hits = ev.filter((x) => x.n === 'combat:hit' && x.att === 'player' && x.tgt === 'foe').length;
   check(`kit${tag}: three left clicks in rhythm make a three-swing combo that lands`, combos.join(',') === '1,2,3' && hits >= 3, `combo ${combos.join(',')}, hits ${hits}`);
-  // a mash: clicks faster than the rhythm
+  // a mash: clicks faster than the rhythm. In software rendering a frame takes ~170 ms of wall
+  // time, longer than the rhythm itself, so the game runs at 0.3x for these clicks (the mash rule
+  // is in game time; the clicks are real and quick)
+  await page.evaluate(() => (window.__thornwood.loop.timeScale = 0.3));
   t0 = await T(page);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 5; i++) {
     await page.mouse.down({ button: 'left' });
-    await wait(25);
+    await sleep(25);
     await page.mouse.up({ button: 'left' });
-    await wait(35);
+    await sleep(35);
   }
+  await page.evaluate(() => (window.__thornwood.loop.timeScale = 1));
   await wait(1200);
   ev = await since(page, t0);
   const mashed = ev.filter((x) => x.n === 'player:token' && x.token === 'light');
