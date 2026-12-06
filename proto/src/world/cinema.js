@@ -44,13 +44,15 @@ export function introPose(t, baseYaw) {
     distance: 13.5,
   };
 }
+// The end: behind the player, low, looking into the dark wood; the camera looks at the ground a
+// little behind the player, so the player stands in the upper third, above the end card.
 export function endPose(t, player, baseYaw) {
   const p = player?.pos || SPAWNS.player;
   return {
-    target: { x: p.x + Math.sin(baseYaw) * 3.5, y: 1.9, z: p.z + Math.cos(baseYaw) * 3.5 },
+    target: { x: p.x - Math.sin(baseYaw) * 1.5, y: (p.y || 0) + 0.05, z: p.z - Math.cos(baseYaw) * 1.5 },
     yaw: baseYaw - 0.06 + Math.sin(t * 0.04) * 0.05,
-    pitch: 0.32,
-    distance: 10.5 - Math.min(1.5, t * 0.06),
+    pitch: 0.34,
+    distance: 10 - Math.min(1.4, t * 0.05),
   };
 }
 
@@ -156,8 +158,25 @@ export function createCinema(game, world) {
     lastHookAt = now;
     shot('hook', subject || player());
   };
-  offs.push(bus.on('story:beat', ({ beat } = {}) => beat === 'hook' && hook(null)));
-  offs.push(bus.on('item:pickup', ({ item } = {}) => item === 'sealed-note' && hook(null)));
+  // the hook frames the sealed note when WORLD placed one near the player (world.addProp('note'))
+  const noteNear = () => {
+    const me = player();
+    if (!me) return null;
+    let best = null;
+    let bd = 12;
+    for (const h of world.placed?.() || []) {
+      if (h.kind !== 'note') continue;
+      const p = h.object.position;
+      const d = Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
+      if (d < bd) {
+        bd = d;
+        best = { pos: { x: p.x, y: p.y, z: p.z } };
+      }
+    }
+    return best;
+  };
+  offs.push(bus.on('story:beat', ({ beat } = {}) => beat === 'hook' && hook(noteNear())));
+  offs.push(bus.on('item:pickup', ({ item } = {}) => item === 'sealed-note' && hook(noteNear())));
   offs.push(
     bus.on('chapter:start', () => {
       if (intro.on) intro.out = 1e-6; // begin the glide down into the game
@@ -172,7 +191,7 @@ export function createCinema(game, world) {
 
   // ---- real time: slow motion and the establishing shots ----
   function render(realDt = 1 / 60) {
-    const dt = clamp(realDt || 0, 0, 0.1);
+    const dt = clamp(realDt || 0, 0, 0.25);
     realT += dt;
     // slow motion: a short stop, then slow, easing back to full speed
     if (slow) {

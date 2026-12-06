@@ -110,11 +110,13 @@ export const SPAWNS = Object.freeze({
 
 // ---------------------------------------------------------------- the walkable region
 
+// The square's north side is the fence (a solid), so it takes no margin there: the square and
+// the corridor overlap at the gate and a body walks from one into the other without a seam.
 export function inVillage(x, z, m = 0) {
-  return x >= VILLAGE.minX + m && x <= VILLAGE.maxX - m && z >= VILLAGE.minZ + m && z <= VILLAGE.maxZ - m;
+  return x >= VILLAGE.minX + m && x <= VILLAGE.maxX - m && z >= VILLAGE.minZ + m && z <= VILLAGE.maxZ;
 }
 export function inCorridor(x, z, m = 0) {
-  return z >= CORRIDOR_Z0 && z <= CORRIDOR_Z1 && Math.abs(x - pathX(z)) <= CORRIDOR_HALF - m;
+  return z >= CORRIDOR_Z0 - 0.5 && z <= CORRIDOR_Z1 && Math.abs(x - pathX(z)) <= CORRIDOR_HALF - m;
 }
 export function inClearing(x, z, m = 0) {
   return Math.hypot(x - CLEARING.x, z - CLEARING.z) <= CLEARING.r - m;
@@ -130,10 +132,10 @@ export function nearestWalkable(x, z, m = 0) {
   const cands = [];
   cands.push({
     x: clamp(x, VILLAGE.minX + m, VILLAGE.maxX - m),
-    z: clamp(z, VILLAGE.minZ + m, VILLAGE.maxZ - m),
+    z: clamp(z, VILLAGE.minZ + m, VILLAGE.maxZ),
   });
   {
-    const zc = clamp(z, CORRIDOR_Z0, CORRIDOR_Z1);
+    const zc = clamp(z, CORRIDOR_Z0 - 0.5, CORRIDOR_Z1);
     const px = pathX(zc);
     cands.push({ x: clamp(x, px - CORRIDOR_HALF + m, px + CORRIDOR_HALF - m), z: zc });
   }
@@ -150,7 +152,7 @@ export function nearestWalkable(x, z, m = 0) {
     c.x = clamp(c.x, BOUNDS.minX + m, BOUNDS.maxX - m);
     c.z = clamp(c.z, BOUNDS.minZ + m, BOUNDS.maxZ - m);
     const d = (c.x - x) ** 2 + (c.z - z) ** 2;
-    if (d < bd && walkable(c.x, c.z, Math.max(0, m - 1e-6))) {
+    if (d < bd && walkable(c.x, c.z, m - 1e-6)) {
       bd = d;
       best = c;
     }
@@ -338,6 +340,17 @@ export function scatter(seed = LAYOUT_SEED, { quality = 'high' } = {}) {
     if (z < FENCE_Z && rng.next() < 0.12) flowers.push({ x, z, s, r: rng.range(0, 6.28), c: rng.int(0, 2) });
     else grass.push({ x, z, s, r: rng.range(0, Math.PI * 2), c: rng.range(-1, 1) });
   }
+  // fallen leaves on the clearing's trampled floor and along the forest path
+  const litter = [];
+  for (let i = 0; i < (low ? 160 : 420); i++) {
+    const inPath = rng.next() < 0.35;
+    const a = rng.range(0, Math.PI * 2);
+    const rr = Math.sqrt(rng.next()) * (CLEARING.r - 0.5);
+    const z = inPath ? rng.range(FENCE_Z + 1, 33) : CLEARING.z + Math.sin(a) * rr;
+    const x = inPath ? pathX(z) + rng.range(-4.5, 4.5) : CLEARING.x + Math.cos(a) * rr;
+    if (nearSolid(x, z, 0.2)) continue;
+    litter.push({ x, z, s: rng.range(0.7, 1.4), r: rng.range(0, 6.28), c: rng.int(0, 4) });
+  }
   // glowing caps in the Thornwood: the clearing's rim, the thorn tree's roots, the path's end
   const mushrooms = [];
   for (let i = 0; i < 180 && mushrooms.length < (low ? 18 : 34); i++) {
@@ -352,7 +365,7 @@ export function scatter(seed = LAYOUT_SEED, { quality = 'high' } = {}) {
     const a = rng.range(0, Math.PI * 2);
     mushrooms.push({ x: THORN_TREE.x + Math.cos(a) * rng.range(0.9, 1.8), z: THORN_TREE.z + Math.sin(a) * rng.range(0.9, 1.8), s: rng.range(0.6, 1.1), r: rng.range(0, 6.28) });
   }
-  return { trees, bushes, brambles, rocks, grass, flowers, mushrooms };
+  return { trees, bushes, brambles, rocks, grass, flowers, mushrooms, litter };
 }
 
 // The trunks of the trees nearest the walkable region join the solids for sight lines (a foe

@@ -145,6 +145,10 @@ export function buildLights({ shadows = true, mapSize = 2048 } = {}) {
     sun.shadow.bias = -0.0009;
     sun.shadow.normalBias = 0.05;
   }
+  // a cool moonlit fill from the other side, so the shadowed faces still have a shape
+  const moon = new THREE.DirectionalLight(PAL.moon, 0.45);
+  moon.name = 'light:moon';
+  moon.position.copy(MOON_DIR).multiplyScalar(50);
   const texel = (SPAN * 2) / mapSize;
   const centre = new THREE.Vector3();
   const lightView = new THREE.Matrix4();
@@ -162,5 +166,5 @@ export function buildLights({ shadows = true, mapSize = 2048 } = {}) {
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
   }
-  return { hemi, sun, follow };
+  return { hemi, sun, moon, follow };
 }

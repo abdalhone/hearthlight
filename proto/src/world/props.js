@@ -180,7 +180,7 @@ function cart(lit) {
   }
   // a striped canvas cover over hoops: warm and inviting
   const cover = cyl(0.92, 0.92, 2.7, 10, true, -Math.PI / 2, Math.PI);
-  lit.add(cover, { color: (x, y, z, f) => (Math.floor(f / 2) % 2 ? PAL.canvasRed : PAL.canvasCream), matrix: M(P, { at: [0, 1.25, 0.05], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 0.95] }), jitter: 0.05 });
+  lit.add(cover, { color: (x, y, z, f) => (Math.floor(f / 2) % 2 ? PAL.canvasRed : PAL.canvasCream), matrix: M(P, { at: [0, 1.05, 0.05], rot: [-Math.PI / 2, 0, 0], scale: [1, 1, 0.95] }), jitter: 0.05 });
   // goods: crates, sacks, a jar
   lit.add(box(0.6, 0.5, 0.6), { color: PAL.woodPale, matrix: M(P, { at: [-1.45, 0.25, -0.9], rot: [0, 0.3, 0] }) });
   lit.add(box(0.5, 0.42, 0.5), { color: PAL.wood, matrix: M(P, { at: [-1.42, 0.71, -0.88], rot: [0, -0.2, 0] }) });

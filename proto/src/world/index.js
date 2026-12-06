@@ -73,7 +73,7 @@ export function install(game) {
   const sky = buildSky({ quality });
   const lights = buildLights({ shadows, mapSize: 2048 });
   const amb = buildAmbience({ lights: props.lights, mushrooms: sc.mushrooms, quality });
-  root.add(ground, worn, props.litMesh, props.glowMesh, flora.group, sky.group, amb.group, lights.hemi, lights.sun, lights.sun.target);
+  root.add(ground, worn, props.litMesh, props.glowMesh, flora.group, sky.group, amb.group, lights.hemi, lights.sun, lights.sun.target, lights.moon);
 
   // ---- the air and the light ----
   const edge = PLACES.edge;
@@ -178,7 +178,7 @@ export function install(game) {
   const fogNow = { near: edge.near, far: edge.far };
   let fpsTick = 0;
   function render(alpha = 1, realDt = 1 / 60) {
-    const dt = clamp(realDt || 0, 0, 0.1);
+    const dt = clamp(realDt || 0, 0, 0.25);
     const camObj = game.three.camera;
     const p = game.player;
     if (p) focus.set(lerp(p.prev.x, p.pos.x, alpha), lerp(p.prev.y, p.pos.y, alpha) + 1.0, lerp(p.prev.z, p.pos.z, alpha));
@@ -194,6 +194,7 @@ export function install(game) {
     tint.setRGB(0, 0, 0);
     fogNow.near = 0;
     fogNow.far = 0;
+    let hemi = 0;
     for (const key of ['edge', 'path', 'clearing']) {
       const pl = PLACES[key];
       const ww = mood.w[key];
@@ -203,7 +204,9 @@ export function install(game) {
       tint.b += pl.tint[2] * ww;
       fogNow.near += pl.near * ww;
       fogNow.far += pl.far * ww;
+      hemi += pl.hemi * ww;
     }
+    lights.hemi.intensity = hemi;
     tint.lerp(_b.setRGB(1.06, 0.9, 0.76), mood.fire * 0.55);
     globalTint.copy(tint);
     if (scene.fog) {
@@ -262,6 +265,7 @@ export function install(game) {
     },
     shot: (kind, subject) => cinema.shot(kind, subject),
     addProp,
+    placed: () => [...placed],
     cinema,
     overlay,
     update,

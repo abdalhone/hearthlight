@@ -36,11 +36,14 @@ export function noise2(x, z, salt = 0) {
 
 // The height the grid samples: flat where one walks and a little beyond, rolling hills further
 // out (the path runs in a shallow valley; the fog swallows the far slopes).
+// FLAT_MARGIN is more than a grid cell's diagonal (2.83 m), so every cell that touches walkable
+// ground has all its corners at 0: the ground under anyone's feet is exactly flat.
+export const FLAT_MARGIN = 3.0;
 export function rawHeight(x, z) {
   const d = outsideBy(x, z);
-  if (d < 2.5) return 0;
-  const k = Math.min(1, (d - 2.5) / 7);
-  const rise = 6.5 * (1 - Math.exp(-(d - 2.5) / 15));
+  if (d < FLAT_MARGIN) return 0;
+  const k = Math.min(1, (d - FLAT_MARGIN) / 7);
+  const rise = 6.5 * (1 - Math.exp(-(d - FLAT_MARGIN) / 15));
   const n = noise2(x * 0.09, z * 0.09, 3) * 1.6 + noise2(x * 0.23, z * 0.23, 5) * 0.5;
   return Math.max(0, rise + n * k);
 }

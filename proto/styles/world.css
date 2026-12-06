@@ -156,6 +156,13 @@
   top: -6px;
   right: -6px;
 }
+/* over the open scene the close button is a quiet ghost until pointed at */
+.tw-card-chapter .tw-close,
+.tw-card-end .tw-close {
+  background: rgba(10, 9, 25, 0.35);
+  color: var(--parch-dim);
+  box-shadow: 0 0 0 2px rgba(74, 81, 150, 0.45);
+}
 /* the chapter's end: cooler, moonlit; the open question is the heading */
 .tw-card-end .tw-card-kicker {
   color: var(--arcane-pale);

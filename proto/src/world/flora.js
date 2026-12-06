@@ -102,6 +102,15 @@ export function flowerGeometry() {
   return k.geometry();
 }
 
+export function leafGeometry() {
+  const k = new Kit();
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.09, 0, -0.05, 0.1, 0, 0, -0.06, 0, 0.07], 3));
+  k.add(tri, { color: '#ffffff', at: [0, 0.035, 0], rot: [0.08, 0, 0.05], jitter: 0.1 });
+  k.add(tri, { color: '#e8e0d0', at: [0.09, 0.03, 0.05], rot: [-0.06, 1.7, 0], scale: 0.8, jitter: 0.1 });
+  return k.geometry();
+}
+
 export function mushroomGeometry() {
   const k = new Kit();
   k.add(cyl(0.03, 0.04, 0.16, 5), { color: PAL.capStem, at: [0, 0.08, 0], jitter: 0 });
@@ -153,6 +162,7 @@ export function buildFlora(sc) {
     rocks: instanced('flora:rock', rockGeometry(7, 0.6), litMaterial({ fade: true }), sc.rocks, { tint: 0.12, sink: 0.15, yScale: 0.8, receive: true }),
     grass: instanced('flora:grass', grassGeometry(), litMaterial({ fade: false, sway: true, side: THREE.DoubleSide }), sc.grass, { tint: 0.16, sink: 0, cast: false }),
     flowers: instanced('flora:flower', flowerGeometry(), litMaterial({ fade: false, sway: true }), sc.flowers, { palette: ['#f3efe6', '#f4d872', '#c9a6ee'], sink: 0, cast: false }),
+    litter: instanced('flora:litter', leafGeometry(), litMaterial({ fade: false, side: THREE.DoubleSide }), sc.litter || [], { palette: PAL.litter, sink: 0, cast: false, receive: true }),
     mushrooms: instanced('flora:mushroom', mushroomGeometry(), glowMaterial({ fade: false }), sc.mushrooms, { tint: 0.15, sink: 0, cast: false }),
   };
   // the grass and the flowers never block the view or cast; the rest do

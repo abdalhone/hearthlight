@@ -30,7 +30,7 @@ export const PAL = Object.freeze({
   dirt: '#7e5f41',
   dirtDark: '#654a33',
   dirtPale: '#937252',
-  trampled: '#6e6646',
+  trampled: '#7a7050',
   ash: '#2b2522',
   // wood and stone
   wood: '#6b4e36',
@@ -69,12 +69,14 @@ export const PAL = Object.freeze({
   capGlow: '#7ff2de',
   capStem: '#d8d2c0',
   ember: '#ffb050',
+  moon: '#8090e0',
+  litter: ['#8a5a2e', '#a0662e', '#6e4a2a', '#9a7a3a', '#7a3a2a'],
 });
 
 // Per place: fog colour and range, the light on the flat characters (globalTint), the camera's
 // settle pose. WORLD blends between them as the player walks (index.js).
 export const PLACES = Object.freeze({
-  edge: { fog: PAL.fogEdge, near: 20, far: 82, tint: [1.0, 0.93, 0.85], cam: { yaw: 0.2, pitch: 0.4, distance: 8.6 } },
-  path: { fog: PAL.fogPath, near: 13, far: 60, tint: [0.88, 0.91, 1.0], cam: { yaw: 0.16, pitch: 0.42, distance: 8.4 } },
-  clearing: { fog: PAL.fogClearing, near: 16, far: 64, tint: [0.93, 0.92, 0.98], cam: { yaw: 0.22, pitch: 0.47, distance: 9.4 } },
+  edge: { fog: PAL.fogEdge, near: 20, far: 82, hemi: 1.35, tint: [1.0, 0.93, 0.85], cam: { yaw: 0.2, pitch: 0.4, distance: 8.6 } },
+  path: { fog: PAL.fogPath, near: 13, far: 60, hemi: 1.3, tint: [0.88, 0.91, 1.0], cam: { yaw: 0.16, pitch: 0.42, distance: 8.4 } },
+  clearing: { fog: PAL.fogClearing, near: 16, far: 64, hemi: 1.75, tint: [0.93, 0.92, 0.98], cam: { yaw: 0.22, pitch: 0.47, distance: 9.4 } },
 });
