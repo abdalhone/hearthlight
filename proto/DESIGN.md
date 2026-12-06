@@ -278,7 +278,7 @@ written on screen).
   trees, bushes, brambles, rocks, grass, flowers, fallen leaves and glowing caps are one
   `InstancedMesh` per kind (`world/flora.js`), seeded (`LAYOUT_SEED`): the same forest every run.
 - Dusk: a sky dome with a low warm sun glow, stars and a moon (`world/sky.js`); ONE warm key
-  light (the low sun, crisp shadows), a hemisphere fill and a faint cool moon fill from the
+  light (the low sun, long shadows with narrow soft edges), a hemisphere fill and a faint cool moon fill from the
   other side. Fog colour, range, fill strength, the light on the billboards (`globalTint`) and
   the camera's settle pose blend per place (`world/palette.js` `PLACES`) as the player walks, and
   warm up near the campfire.
@@ -315,10 +315,12 @@ and PEOPLE need not ask (they still may: `game.world.shot(kind, subject)`):
 | `threatSmall` | first sight of a warm-up foe's kind, once a session | 1.0 s |
 | `return` | `foe:return` | 1.7 s from the other side |
 | `finish` | `combat:down` of a foe by the player, when it is a learning foe or the last foe near: a 110 ms hit-stop, then 0.3x slow motion easing back over 1.25 s, a small shake | 0.6 s, close |
-| `hook` | `story:beat 'hook'` or `item:pickup 'sealed-note'`: frames the note placed with `addProp('note')` near the player | 2.6 s, from above |
+| `hook` | `story:beat 'hook'` or `item:pickup 'sealed-note'`: frames the note placed with `addProp('note')` near the player (it glints on the ground) | 2.6 s, close, from above |
 | `ledger` | only on request (GROWTH: `world.shot('ledger', player)` at a stage-up) | 1.7 s |
 
-A cut-in never starts under a pausing panel (the hook excepted), a lesser one never cuts over a
+Each cut takes the side, within the swing limit, from which the player and the subject stand
+furthest apart on screen (`sideOffset`), so one flat character never hides the other or the
+note. A cut-in never starts under a pausing panel (the hook excepted), a lesser one never cuts over a
 running one, and none starts within 1.2 s of the last unless it is a finish or the hook. Slow
 motion writes `loop.timeScale` cooperatively: only while the scale is 1 or its own value, and
 puts back 1 only if the scale is still its own (FIGHT's hit-stop must do the same).
