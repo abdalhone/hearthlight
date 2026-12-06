@@ -52,7 +52,9 @@ export function install(game) {
   const per = createPerception();
   const learners = new Map(); // foeId -> { e, model, brain, lastPred, gone }
   const seenKinds = new Set();
-  const sys = { auto: false, returnAt: null, spawns: 0 };
+  const sys = { auto: false, returnAt: null, spawns: 0, escapes: 0 };
+  // A learning foe gets away at most this many times a run; after that it fights to the end.
+  const MAX_ESCAPES = 1;
   const fair = { minSeenAge: Infinity, thinks: 0, attacks: 0, windups: [] };
   const now = () => game.loop.time;
   const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
@@ -219,6 +221,7 @@ export function install(game) {
       saveMemory(game.store, L.model, { escapes: (mem?.escapes || a.escapes || 0) + 1 });
       L.gone = true;
     }
+    if (L) sys.escapes++;
     bus.emit('foe:escaped', { foe: e, remembers: !!L });
     game.hud.toast(`The ${shortName(e)} got away. It will remember you.`, { tone: 'warn', ms: 2600 });
     entities.remove(e);
@@ -402,7 +405,7 @@ export function install(game) {
     fair.thinks++;
     fair.minSeenAge = Math.min(fair.minSeenAge, t - seen.t);
     const L = learners.get(e.id);
-    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.model || null, room: roomFor(e) });
+    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.model || null, room: roomFor(e), canFlee: sys.escapes < MAX_ESCAPES });
     if (dec) apply(e, dec, t);
   }
 

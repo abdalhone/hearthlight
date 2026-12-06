@@ -3,9 +3,12 @@
 // tests read exactly what the game plays with. Tune here; nothing else hard-codes these.
 
 // ---- levels -----------------------------------------------------------------------------------
-// XP needed to go from level L to L+1 is XP_CURVE[L - 1] (the last entry repeats). With the
-// chapter's sources below a whole first run gives about 280 to 340 XP: levels 5 to 6.
-export const XP_CURVE = Object.freeze([25, 40, 55, 70, 90, 110]);
+// XP needed to go from level L to L+1 is XP_CURVE[L - 1] (the last entry repeats): level 2 at
+// 20 XP, 3 at 50, 4 at 90, 5 at 140, 6 at 200, 7 at 275. Measured with the chapter bot
+// (tests/proto_chapter_sim.mjs, a first run at a person's pace): the curs, the goblin, the
+// hunter's errand and the hook give about 170 to 200 XP, a run with more fighting (the bandit,
+// the goblin's return, out-adapting) up to about 280: 4 to 6 level-ups (DESIGN §9).
+export const XP_CURVE = Object.freeze([20, 30, 40, 50, 60, 75, 90]);
 export const MAX_LEVEL = 8;
 export const POINTS_PER_LEVEL = 2;
 export const xpFor = (level) => XP_CURVE[Math.min(level - 1, XP_CURVE.length - 1)];
@@ -14,7 +17,7 @@ export const xpFor = (level) => XP_CURVE[Math.min(level - 1, XP_CURVE.length - 1
 export const XP = Object.freeze({
   foe: 10, // a warm-up foe (or any plain foe) downed by the player
   learner: 60, // a learning foe (the goblin) beaten for the first time
-  learnerAgain: 35, // beaten again (it came back)
+  learnerAgain: 35, // beaten again in the same run (it came back after a defeat)
   spare: 20, // a beaten foe let go (combat:spare)
   outadapted: 4, // the goblin predicted you and you did something else (ai:outadapted)
   outadaptedCap: 20, // …counted at most this many times a run (no farming)

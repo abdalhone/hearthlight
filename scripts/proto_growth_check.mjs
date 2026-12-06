@@ -53,7 +53,11 @@ const check = (name, ok, detail = '') => {
   results.push({ name, ok: !!ok, detail });
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Every wait is on the game's own clock (DESIGN §6.6): with the full world in software rendering
+// game time runs at half the wall clock or less. PAGE is the page the check works on now.
+let PAGE = null;
+const { pageWait } = await import(pathToFileURL(path.join(HERE, 'scripts/proto_wait.mjs')).href);
+const wait = pageWait(() => PAGE);
 const server = await startServer(0);
 const base = `http://127.0.0.1:${server.address().port}/dist/proto/`;
 
@@ -105,6 +109,7 @@ for (const size of SIZES) {
   const tag = `@${size.name}`;
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
+  PAGE = page;
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {

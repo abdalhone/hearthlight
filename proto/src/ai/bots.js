@@ -3,7 +3,7 @@
 // through player.intent (where a person's WASD and mouse would point). It sees only what is on
 // screen (where the foe is, whether it winds up) and reacts after a human-like delay.
 //
-//   const bot = createBot('habit' | 'varied' | 'patient' | 'masher', { seed });
+//   const bot = createBot('habit' | 'varied' | 'patient' | 'masher', { seed, targets? });
 //   game.ai.test.bot = bot.step;          // runs at the start of every AI step
 //   bot.stats                             // what happened: openers, countered openers, rolls, hits…
 //
@@ -19,7 +19,7 @@ import { sideDir } from '../combat/kit.js';
 
 export const BOT_REACTION = 0.2;
 
-export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } = {}) {
+export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, targets = null } = {}) {
   const rng = createRng(seed);
   const held = new Map(); // action -> release at game time
   const st = {
@@ -102,11 +102,12 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION } 
     });
   }
 
+  // what it fights: the foes (or, given `targets(game)`, those: e.g. a person who turned on you)
   function target(game) {
     const p = game.player;
     let best = null;
     let bd = 1e9;
-    for (const e of game.entities.ofKind('foe')) {
+    for (const e of targets ? targets(game) : game.entities.ofKind('foe')) {
       if (!e.alive || e.data?.ai?.mode === 'flee') continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
       if (d < bd) {

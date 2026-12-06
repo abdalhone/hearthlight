@@ -5,7 +5,8 @@
 //   const brain = createGoblinBrain({ model, rng, kit });
 //   brain.think(view) -> decision
 //     view: { self, t, seen (the player as seen >= 220 ms ago: ai/perception.js), delay, model,
-//             room(x, z) -> bool (optional: can it stand there? the walkable ground, no solid) }
+//             room(x, z) -> bool (optional: can it stand there? the walkable ground, no solid),
+//             canFlee (optional, default true) }
 //     decision: { action: 'approach' | 'circle' | 'back-off' | 'stab' | 'lunge' | 'feint' | 'dirt' |
 //                 'sidestep' | 'flee' | 'hold', move {x,z}, face, aim {x,z}, dir {x,z}, tell,
 //                 plan (a PLAN code or null), against (the predicted token), confidence, miss }
@@ -192,7 +193,9 @@ export function createGoblinBrain({ model, rng, kit }) {
     const add = (score, dec) => cands.push({ score: score + rng.next() * 0.06, dec });
 
     // flee: badly hurt and losing (a coward)
-    if (hpS < 0.3 && sn.hp > hpS + 0.1) add(1.2, mk({ action: 'flee' }));
+    // (once it has got away from you this run and come back, it does not run again: it came
+    // back to finish this, and the chapter's note waits on it: view.canFlee false)
+    if (v.canFlee !== false && hpS < 0.3 && sn.hp > hpS + 0.1) add(1.2, mk({ action: 'flee' }));
 
     const canStep = stam >= kitS.roll.cost && t - s.lastSidestep > 1.1 && t >= s.hesitateUntil;
     const fresh = sn.t - s.lastSeenAttackAt >= 1.1;

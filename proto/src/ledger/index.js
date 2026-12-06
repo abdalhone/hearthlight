@@ -248,7 +248,7 @@ export function install(game) {
   });
   on('combat:down', ({ entity, by } = {}) => {
     if (!entity || !isLearner(entity) || hasBeaten.has(entity.id)) return;
-    if (by && by.kind !== 'player' && by.id !== P()) return;
+    if (by && by.kind !== 'player' && by.id !== P() && by.team !== 'player') return; // you, or your ally beside you
     hasBeaten.add(entity.id);
     if (core.gain('beaten')) meterEvent('beaten');
   });

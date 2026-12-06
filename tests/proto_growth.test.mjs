@@ -142,9 +142,13 @@ test('xp: comes only from facts GROWTH listens to, with pop-ups; a level-up paus
   game.bus.on('xp:gain', (e) => gains.push(e));
   game.bus.emit('combat:down', { entity: game.entities.add({ kind: 'foe', pos: { x: 3, z: 3 } }), by: game.player });
   assert.equal(gains.at(-1).amount, data.XP.foe);
-  // a foe downed by someone else gives nothing
-  game.bus.emit('combat:down', { entity: game.entities.add({ kind: 'foe', pos: { x: 3, z: 3 } }), by: { id: 'hunter', kind: 'ally' } });
+  // a foe downed by someone else gives nothing…
+  game.bus.emit('combat:down', { entity: game.entities.add({ kind: 'foe', pos: { x: 3, z: 3 } }), by: { id: 'stranger', kind: 'person', team: 'village' } });
   assert.equal(gains.length, 1);
+  // …but your ally's blow at your side is yours to learn from (the hunter, team 'player')
+  game.bus.emit('combat:down', { entity: game.entities.add({ kind: 'foe', pos: { x: 3, z: 3 } }), by: { id: 'hunter', kind: 'ally', team: 'player' } });
+  assert.equal(gains.length, 2);
+  gains.pop();
   // the goblin: the big one, then less when beaten again
   game.bus.emit('combat:down', { entity: game.foe, by: game.player });
   assert.equal(gains.at(-1).amount, data.XP.learner);

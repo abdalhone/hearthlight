@@ -216,7 +216,9 @@ export function install(game) {
   }
   function bringBack() {
     const p = game.player;
-    const at = { x: p.pos.x + 6, z: p.pos.z + 8, facing: Math.PI };
+    // it walks back in from the forest's edge (WORLD's goblinReturn), else near you
+    let at = spawns.goblinReturn ? { ...spawns.goblinReturn } : { x: p.pos.x + 6, z: p.pos.z + 8, facing: Math.PI };
+    if (world?.nearestWalkable) at = { ...world.nearestWalkable(at.x, at.z, 0.5), facing: at.facing ?? Math.PI };
     state.escapedAt = null;
     try {
       state.goblin = game.ai.spawn('goblin', at, { name: 'Thornwood Goblin', returning: true }) || null;
@@ -245,7 +247,7 @@ export function install(game) {
       const dx = p.pos.x - at.x;
       const dz = p.pos.z - at.z;
       const d = Math.hypot(dx, dz);
-      const k = d > 0.3 ? Math.min(1.4, d * 0.6) / d : 0;
+      const k = d > 0.3 ? Math.min(1.4, Math.max(0.9, d * 0.6)) / d : 0;
       x += dx * k;
       z += dz * k;
     }

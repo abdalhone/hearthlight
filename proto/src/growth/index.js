@@ -103,11 +103,14 @@ export function install(game) {
 
   on('combat:down', ({ entity, by } = {}) => {
     if (!entity || entity.kind === 'player' || entity.kind === 'ally') return;
-    if (by && !isPlayer(by)) return;
+    // your blows, or your ally's at your side (the hunter's): yours to learn from
+    if (by && !isPlayer(by) && by.team !== 'player') return;
     if (entity.kind !== 'foe' && entity.kind !== 'person') return;
     const learner = isLearner(entity) || entity.data?.ai?.kind === 'goblin';
     let amount = XP.foe;
-    if (learner) amount = beaten.has(entity.id) || entity.data?.ai?.remembers ? XP.learnerAgain : XP.learner;
+    // the first learning foe beaten this run is the big one; again (it came back) is less. A
+    // goblin that fled you and came back has not been beaten yet: its first defeat counts full.
+    if (learner) amount = beaten.size > 0 ? XP.learnerAgain : XP.learner;
     if (entity.kind === 'person') amount = XP.foe * 2;
     if (learner) beaten.add(entity.id);
     award(amount, learner ? 'learner' : entity.kind, entity);

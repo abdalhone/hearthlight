@@ -71,6 +71,18 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
     }
   }
 
+  // the HUD's own lines that pop-ups keep clear of (only those showing something)
+  const KEEP_CLEAR = ['quest', 'fight', 'corner'];
+  function keepClear() {
+    const out = [];
+    for (const name of KEEP_CLEAR) {
+      const sl = slots[name];
+      if (!sl || !sl.firstElementChild) continue;
+      const r = sl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push(r);
+    }
+    return out;
+  }
   const hud = {
     root,
     layer,
@@ -272,6 +284,9 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
     },
     render(w, h) {
       if (!project) return;
+      // pop-ups (a person's words, damage, XP) never cover the HUD's own lines (the quest line,
+      // the health bars, the corner): one that would is moved down to just below it
+      const clear = pops.length ? keepClear() : null;
       for (const p of pops) {
         const a = p.at?.pos || p.at;
         if (!a) {
@@ -282,7 +297,17 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         const s = project({ x: a.x, y: (a.y || 0) + p.height + p.rise * k, z: a.z }, w, h);
         p.n.style.opacity = String(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
         p.n.style.visibility = s.visible ? 'visible' : 'hidden';
-        p.n.style.transform = `translate(${(s.x + p.jitter).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
+        const x = s.x + p.jitter;
+        let y = s.y;
+        if (clear && clear.length) {
+          p.w ??= p.n.offsetWidth || 0;
+          p.h ??= p.n.offsetHeight || 0;
+          for (const r of clear) {
+            const left = x - p.w / 2;
+            if (left < r.right + 4 && left + p.w > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4) y = r.bottom + 6 + p.h;
+          }
+        }
+        p.n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
       }
     },
     reset() {
