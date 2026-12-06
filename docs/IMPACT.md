@@ -14,6 +14,14 @@ one about it. Keep this file current: a new axis or a new system that reacts get
 
 The source of truth for the canon is `docs/LORE.md`; for contracts, `DESIGN.md`.
 
+**Thornwood Edge** (`proto/`, December 2026) is a separate 2.5D test game in this repository,
+with its own contract (`proto/DESIGN.md`), build (`npm run build:proto`), port (41764) and
+storage keys (`thornwood:`). Hearthlight's axes below do not reach it, with two exceptions to
+walk when you change them: the art painters it imports (`src/art/characters_humanoid.js`,
+`src/art/characters_appearance.js`, `src/art/creatures_art.js`, `src/art/items_art.js`: a change
+there shows in its billboards; run `node --test tests/proto_base.test.mjs` and
+`node scripts/proto_check.mjs`), and `scripts/serve.mjs` (both games' `.bat` files use it).
+
 ---
 
 ## 1. Player builds and classes
