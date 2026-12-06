@@ -19,7 +19,7 @@
 //   Events: ledger:meter, ledger:stage, ledger:line, ledger:foresight, ledger:flicker,
 //   ledger:open, ledger:close.
 
-import { PREFIX } from '../core/store.js';
+import { KEYS } from '../core/store.js';
 import { LEDGER, STAGES } from './gates.js';
 import { createLedgerCore } from './core.js';
 import { lineFor, factsOf, MOMENTS } from './words.js';
@@ -28,7 +28,7 @@ import { renderWindow, showSlip, showMoment, renderSigil, inkSound } from './win
 import { Billboard } from '../render/billboard.js';
 
 // What survives Play again and a reload: the Ledger's stage only (with the goblin's memory, FIGHT's).
-export const LEDGER_KEY = `${PREFIX}ledger`;
+export const LEDGER_KEY = KEYS.ledger; // core/store.js KEYS
 
 const DOM = typeof document !== 'undefined';
 

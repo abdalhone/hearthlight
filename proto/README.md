@@ -3,7 +3,7 @@
 A short test game made from Hearthlight's own pixel characters, standing as flat cut-outs in a
 low-poly 3D forest at dusk. Travellers have stopped coming back from the forest path. A goblin
 out there learns how you fight. Three people at the village edge choose for themselves what you
-are to them. And you carry something nobody else has: the Ledger.
+are to them.
 
 For a computer with a keyboard and a mouse.
 
@@ -42,7 +42,6 @@ game decides it from what happens and what you say, never from a clever reply.
 | Shift (hold) | guard; a press just before a hit parries |
 | E | talk, pick up |
 | Enter | chat with whoever is near |
-| L | the Ledger |
 | I / C | gear / character |
 | 1 2 3, R | pick a card on a level-up, reroll once |
 | Esc | close a panel, or pause |

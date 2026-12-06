@@ -1,5 +1,6 @@
-// What the test game keeps in the browser (proto/DESIGN.md §8). Only the goblin's memory of
-// the player survives "Play again"; everything else is per run. Every read and write is
+// What the test game keeps in the browser (proto/DESIGN.md §12). Two things survive "Play again"
+// and a reload: the goblin's memory of the player (FIGHT) and the Ledger's stage (GROWTH: the
+// player's own secret system keeps growing across runs); everything else is per run. Every read and write is
 // guarded: storage can be missing, full or blocked (a private window, an artifact preview),
 // and the game must play the same without it.
 //
@@ -13,10 +14,11 @@
 // serves both from one).
 
 export const PREFIX = 'thornwood:';
-// The only thing the test game saves (DESIGN §12). Nothing else is written: the how-to shows on
+// The only things the test game saves (DESIGN §12). Nothing else is written: the how-to shows on
 // every fresh page, "Play again" (game.restart) skips it within the same page.
 export const KEYS = Object.freeze({
   goblinMemory: `${PREFIX}goblin-memory`, // FIGHT: the opponent model of a goblin that fled and lived
+  ledger: `${PREFIX}ledger`, // GROWTH: the Ledger's stage ({ v, stage, savedAt }), never the meter or clocks
   // Not a save: how the player wants the chat to reach Claude (PEOPLE: their own key, the
   // choice of offline). Kept like Hearthlight's settings, on this address only.
   chatSettings: `${PREFIX}chat-settings`,

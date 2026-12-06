@@ -22,6 +22,23 @@ export async function sheetOrder(dir = path.join(root, 'proto/styles')) {
   return [...FIRST_SHEETS.filter((f) => all.includes(f)), ...all.filter((f) => !FIRST_SHEETS.includes(f)).sort()];
 }
 
+// Hearthlight's modules that the test game imports (the art painters, the chat's providers) are
+// pure: nothing in them needs to run unless something it exports is used. Telling esbuild so lets
+// it leave out what the chat's providers only reach through Hearthlight's own brain (its
+// villagers' data and lines, ~220 KB), with no change to any Hearthlight file.
+export const hearthlightPure = {
+  name: 'hearthlight-pure',
+  setup(b) {
+    const srcDir = path.join(root, 'src') + path.sep;
+    b.onResolve({ filter: /\.js$/ }, async (args) => {
+      if (args.pluginData?.pure || !args.importer) return undefined;
+      const r = await b.resolve(args.path, { kind: args.kind, resolveDir: args.resolveDir, importer: args.importer, pluginData: { pure: true } });
+      if (r.errors.length || !r.path.startsWith(srcDir)) return undefined;
+      return { ...r, sideEffects: false };
+    });
+  },
+};
+
 export async function buildProto({ minify = true, out = path.join(root, 'dist/proto') } = {}) {
   const threePkg = JSON.parse(await readFile(path.join(root, 'node_modules/three/package.json'), 'utf8'));
   const threeLicense = (await readFile(path.join(root, 'node_modules/three/LICENSE'), 'utf8')).trim().replace(/\*\//g, '* /');
@@ -41,6 +58,7 @@ ${threeLicense}
     logLevel: 'warning',
     charset: 'utf8',
     define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [hearthlightPure],
   });
   const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   const sheets = await sheetOrder();

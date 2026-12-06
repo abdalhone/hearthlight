@@ -168,8 +168,10 @@ test('rng: the same seed replays, forks are independent and stable', () => {
   assert.equal(r.next(), v);
 });
 
-test('store: only the goblin memory is a save; a broken storage plays the same', () => {
-  assert.deepEqual(Object.keys(KEYS).sort(), ['chatSettings', 'goblinMemory']);
+test('store: only the goblin memory and the Ledger\'s stage are saves; a broken storage plays the same', () => {
+  // two saves (DESIGN §12): the goblin's memory (FIGHT) and the Ledger's stage (GROWTH); the
+  // chat's settings are the player's choice, not a save
+  assert.deepEqual(Object.keys(KEYS).sort(), ['chatSettings', 'goblinMemory', 'ledger']);
   assert.ok(Object.values(KEYS).every((k) => k.startsWith('thornwood:')));
   const mem = createStore({
     m: new Map(),
