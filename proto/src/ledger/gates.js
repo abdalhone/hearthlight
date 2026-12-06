@@ -1,0 +1,59 @@
+// The Ledger's gates and numbers, all in one place (proto/DESIGN.md §10, the brief's "The Ledger
+// is earned over time"). Tune here. Times are seconds of PLAY time: game time while the game runs
+// (a pause, a panel that pauses, a hidden tab: none of them count). Tests and browser checks
+// fast-forward the clock through `game.ledger.test` (a hook no player ever sees).
+
+export const STAGES = Object.freeze(['', 'Whispers', 'Tallies', 'Foresight', 'Truth-sense']);
+export const STAGE_NUMERAL = Object.freeze(['', 'I', 'II', 'III', 'IV']);
+
+export const LEDGER = Object.freeze({
+  // Stage 1: the awakening. Never in the first minutes, never outside a learning foe's fight,
+  // and only once the foe's model has truly learned something.
+  awaken: Object.freeze({
+    minPlay: 240, // at least 4 minutes of play
+    minSamples: 6, // the foe's model has seen at least 6 of your actions…
+    minTrue: 1, // …and one of its predictions came true
+    trueConfidence: 0.3, // a prediction this sure counts when the next action matches it
+  }),
+  // Stage 2: the meter full (out-adapting several times) and 5 minutes after the awakening.
+  toTallies: Object.freeze({ meter: 60, minAfter: 300 }),
+  // Stage 3: rare in a first run: the meter full again by out-adapting after Tallies, enough
+  // separate out-adapts, and 4 minutes after Tallies.
+  toForesight: Object.freeze({ meter: 100, minAfter: 240, minOutadapts: 8 }),
+  // Stage 4: never before the hook; the meter full once more, a minute after Foresight.
+  toTruth: Object.freeze({ meter: 60, minAfter: 60 }),
+  // What fills the hidden meter (DESIGN §10.1); only while the Ledger is awake (stage 1..3).
+  gain: Object.freeze({
+    outadapted: 10, // it predicted you (confidence >= 0.5) and you did something else
+    outadaptedConf: 6, // + this × the prediction's confidence
+    habit: 15, // a counted habit of yours fell below half its peak
+    beaten: 25, // a learning foe beaten
+    escaped: 8, // a learning foe fled and got away
+    steadyQuill: 0.3, // per Steady Quill card level: +30% to every gain
+  }),
+  // Foresight (DESIGN §10.3): fair by construction.
+  foresight: Object.freeze({
+    minConfidence: 0.6,
+    minLead: 0.15, // the foe acts at least this long after it commits
+    ms: 350, // how long the ghost shows (mods 'foresightMs' raises it)…
+    maxMs: 900, // …never longer
+    cooldown: 6, // seconds between two ghosts…
+    cooldownPerCard: 1.5, // …Long Sight shortens it…
+    minCooldown: 3, // …never below this
+  }),
+  // Truth-sense (DESIGN §10.4).
+  truth: Object.freeze({ threshold: 0.5, flickerMs: 1600 }),
+  // How much it reads (mods 'ledgerClarity', 'ledgerReach'; Focus raises both).
+  clarity: 1, // base: lines per foe = 1 + floor(clarity)
+  reach: 14, // base metres it reads a foe from
+  popMs: 5200, // the small slip it pops when it has something new
+  keepLines: 60,
+});
+
+// The tunable gates for a stage-up from `stage` (null at the last stage).
+export function gateFor(stage, G = LEDGER) {
+  if (stage === 1) return { meter: G.toTallies.meter, minAfter: G.toTallies.minAfter };
+  if (stage === 2) return { meter: G.toForesight.meter, minAfter: G.toForesight.minAfter, minOutadapts: G.toForesight.minOutadapts };
+  if (stage === 3) return { meter: G.toTruth.meter, minAfter: G.toTruth.minAfter, hook: true };
+  return null;
+}
