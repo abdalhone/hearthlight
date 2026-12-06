@@ -476,9 +476,10 @@ async function realFight(page, tag, shot) {
             res(true);
           }, 60);
         });
-        // give up after 30 s of GAME time (DESIGN §6.6), not of the wall clock
+        // give up after 60 s of GAME time (DESIGN §6.6), not of the wall clock: the ghosts come
+        // 6 to 20 s apart (confident intents, then the cooldown)
         const t0 = game.loop.time;
-        const tick = () => (game.loop.time - t0 > 30 ? res(false) : setTimeout(tick, 200));
+        const tick = () => (game.loop.time - t0 > 60 ? res(false) : setTimeout(tick, 200));
         tick();
       }),
   );
