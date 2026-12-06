@@ -8,8 +8,9 @@
 // Cut-ins come from facts on the bus, so no other module needs to ask for them:
 //   threat   foe:seen (first sight of a learning foe; a warm-up foe's kind once a session)
 //   return   foe:return (the goblin back, remembering you)
-//   finish   combat:down of a foe by the player, when it was a learning foe or the last foe
-//            standing near: a hit-stop, then slow motion while the camera closes in
+//   finish   combat:down (or combat:finish, a beaten foe struck down for good) of a foe by the
+//            player, when it was a learning foe or the last foe standing near: a hit-stop, then
+//            slow motion while the camera closes in
 //   hook     story:beat 'hook' or item:pickup 'sealed-note'
 //   ledger   on request only (GROWTH may call world.shot('ledger', player) for a stage-up)
 // None starts while a pausing panel is open, and a lesser one never cuts over a running one.
@@ -159,16 +160,17 @@ export function createCinema(game, world) {
       if (foe) shot('return', foe);
     }),
   );
-  offs.push(
-    bus.on('combat:down', ({ entity, by } = {}) => {
-      if (!entity || entity.kind !== 'foe') return;
-      const me = player();
-      const byPlayer = by && (by === me || by.kind === 'player' || by.id === 'player');
-      if (!byPlayer) return;
-      const others = (game.entities?.ofKind?.('foe') || []).filter((f) => f !== entity && f.alive && Math.hypot(f.pos.x - entity.pos.x, f.pos.z - entity.pos.z) < 16);
-      if (isLearner(entity) || others.length === 0) shot('finish', entity);
-    }),
-  );
+  const finishing = ({ entity, by } = {}) => {
+    if (!entity || entity.kind !== 'foe') return;
+    const me = player();
+    const byPlayer = by && (by === me || by.kind === 'player' || by.id === 'player');
+    if (!byPlayer) return;
+    const others = (game.entities?.ofKind?.('foe') || []).filter((f) => f !== entity && f.alive && Math.hypot(f.pos.x - entity.pos.x, f.pos.z - entity.pos.z) < 16);
+    if (isLearner(entity) || others.length === 0) shot('finish', entity);
+  };
+  // the blow that beats it, and (FIGHT's branch) the blow that strikes a beaten foe down for good
+  offs.push(bus.on('combat:down', finishing));
+  offs.push(bus.on('combat:finish', finishing));
   const hook = (subject) => {
     const now = game.loop?.time ?? 0;
     if (now - lastHookAt < 4) return;

@@ -322,7 +322,7 @@ and PEOPLE need not ask (they still may: `game.world.shot(kind, subject)`):
 | `threat` | `foe:seen` first sight of a learning foe (`ai.learners()`, tag `learner`, or a goblin) | 1.6 s, close on the foe |
 | `threatSmall` | first sight of a warm-up foe's kind, once a session | 1.0 s |
 | `return` | `foe:return` | 1.7 s from the other side |
-| `finish` | `combat:down` of a foe by the player, when it is a learning foe or the last foe near: a 110 ms hit-stop, then 0.3x slow motion easing back over 1.25 s, a small shake | 0.6 s, close |
+| `finish` | `combat:down` (or FIGHT's `combat:finish`, a beaten foe struck down for good) of a foe by the player, when it is a learning foe or the last foe near: a 110 ms hit-stop, then 0.3x slow motion easing back over 1.25 s, a small shake | 0.6 s, close |
 | `hook` | `story:beat 'hook'` or `item:pickup 'sealed-note'`: frames the note placed with `addProp('note')` near the player (it glints on the ground) | 2.6 s, close, from above |
 | `ledger` | only on request (GROWTH: `world.shot('ledger', player)` at a stage-up) | 1.7 s |
 

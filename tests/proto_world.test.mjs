@@ -482,6 +482,16 @@ test('cut-ins: the finishing hit stops time, slows it, and gives it back; only t
   assert.ok(game.loop.timeScale > 0.1 && game.loop.timeScale < 0.6, `slow motion ${game.loop.timeScale}`);
   for (let i = 0; i < 120; i++) steps(1, 1 / 60);
   assert.equal(game.loop.timeScale, 1, 'full speed again');
+  // a beaten goblin struck down for good (FIGHT's combat:finish) gets its own finishing shot
+  game.rig.endCut();
+  for (let i = 0; i < 120; i++) steps(1, 1 / 60);
+  const gob = game.entities.add({ kind: 'foe', name: 'Thornwood Goblin', pos: { x: 0.5, z: 34 } });
+  const n = game.cutins.length;
+  game.bus.emit('combat:finish', { entity: gob, by: game.player, witnesses: [], at: game.loop.time });
+  assert.equal(game.cutins.length, n + 1);
+  assert.equal(game.cutins.at(-1)?.kind, 'finish');
+  for (let i = 0; i < 200; i++) steps(1, 1 / 60);
+  assert.equal(game.loop.timeScale, 1);
   w.dispose();
 });
 
