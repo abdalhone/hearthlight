@@ -282,6 +282,26 @@ test('world: walking north crosses the places in order, each once (world:area), 
   w.dispose();
 });
 
+test('world: the flat characters catch the warm light they stand in, and only there', () => {
+  const game = fakeGame();
+  const w = W.install(game);
+  const lamp = L.LANTERNS.find((l) => l.kind === 'post');
+  const at = w.lightAt(lamp.x, lamp.z);
+  assert.ok(at.r > 1.3 && at.r > at.g && at.g > at.b && at.b >= 1, `warm under a lantern ${JSON.stringify(at)}`);
+  assert.ok(at.r <= 1 + W.WARM.max + 1e-9, 'capped');
+  const fire = w.lightAt(L.FIRE.x + 1.5, L.FIRE.z);
+  assert.ok(fire.r > 1.3, 'warm by the fire');
+  for (const p of [{ x: 0, z: 20 }, { x: 4, z: 38 }, { x: -12, z: -8 }]) {
+    const d = w.lightAt(p.x, p.z);
+    assert.deepEqual([d.r, d.g, d.b], [1, 1, 1], `no light in the dark at ${p.x},${p.z}`);
+  }
+  // many lamps together stay under the cap
+  const probe = W.lightProbe(Array.from({ length: 6 }, () => ({ x: 0, z: 0, pool: 3, kind: 'post' })));
+  const c = probe(0, 0, new THREE.Color());
+  assert.ok(c.r <= 1 + W.WARM.max + 1e-9 && c.r >= c.g);
+  w.dispose();
+});
+
 test('world: small props for others (a chest that opens, the sealed note, a bag) come and go cleanly', () => {
   const game = fakeGame();
   const w = W.install(game);

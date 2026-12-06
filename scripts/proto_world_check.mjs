@@ -68,6 +68,17 @@ async function open(browser, size, query) {
     const g = window.__thornwood;
     window.__areas = [];
     g.bus.on('world:area', (e) => window.__areas.push(e.area));
+    // the names written on screen (the overlay fades each after a few seconds of real time, which
+    // is short at a few frames a second, so the check reads what was written)
+    window.__written = [];
+    const ov = g.world.overlay;
+    const write = ov.area.bind(ov);
+    ov.area = (name, sub) => {
+      window.__written.push(name);
+      write(name, sub);
+      const el = document.querySelector('.tw-world-area');
+      if (el && el.classList.contains('tw-on')) window.__written.push(`shown:${el.textContent}`);
+    };
   });
   return { ctx, page, errors };
 }
@@ -101,6 +112,7 @@ const state = (page) =>
       area: g.world.area,
       areas: [...window.__areas],
       areaText: area?.classList.contains('tw-on') ? area.textContent : '',
+      written: [...(window.__written || [])],
       eye: { x: c.position.x, y: c.position.y, z: c.position.z },
       rig: { yaw: g.rig.yaw, pitch: g.rig.pitch, distance: g.rig.distance, base: g.rig.baseYaw, cutting: !!g.rig.cutting },
       letterbox: !!lb?.classList.contains('tw-on'),
@@ -207,13 +219,13 @@ async function checkWalk(page, size, shot) {
   await waitGame(page, 0.2);
   const s1 = await state(page);
   check(`walk${tag}: W walks through the gate onto the forest path`, atGate && onPath, `z ${s1.player.z.toFixed(1)}, area ${s1.area}`);
-  check(`walk${tag}: the place's name is written as it is entered`, /The Forest Path/.test(s1.areaText), s1.areaText);
+  check(`walk${tag}: the place's name is written as it is entered`, s1.written.includes('shown:The Forest Path'), s1.written.join(', '));
   await shot(page, `walk-path${tag}`);
   const reached = await walkTo((p) => p.area === 'clearing' && p.z > 35, 30);
   for (const k of [...held]) await hold(k, false);
   await waitGame(page, 0.6);
   const s2 = await state(page);
-  check(`walk${tag}: on into the Thornwood clearing`, reached && s2.area === 'clearing', `z ${s2.player.z.toFixed(1)}, area ${s2.area}`);
+  check(`walk${tag}: on into the Thornwood clearing, its name written`, reached && s2.area === 'clearing' && s2.written.includes('shown:The Thornwood Clearing'), `z ${s2.player.z.toFixed(1)}, area ${s2.area}`);
   const order = s2.areas.filter((a, i, all) => all.indexOf(a) === i);
   check(`walk${tag}: each place entered once, in order`, JSON.stringify(order) === JSON.stringify(['path', 'clearing']) && s2.areas.length === 2, s2.areas.join(','));
   check(`walk${tag}: the clearing's air differs from the edge's`, s2.world.fog.color !== fog0 && s2.world.place.clearing > 0.5, `${fog0} -> ${s2.world.fog.color}`);
@@ -397,17 +409,18 @@ async function checkEnd(page, size, shot) {
 
 async function checkCost(page, size) {
   const tag = `@${size.name}`;
-  // time every animation-frame callback (the game's whole frame: its fixed steps and its render,
-  // the WebGL calls included), the world's render and the draw
+  // time the page's animation-frame work, summed per frame (the game's whole frame: its fixed
+  // steps and its render, the WebGL calls included, and any other per-frame callback), the
+  // world's render and the draw
   await page.evaluate(() => {
     const g = window.__thornwood;
-    const m = (window.__cost = { frame: [], world: [], draw: [], on: false });
+    const m = (window.__cost = { byTs: new Map(), frame: [], world: [], draw: [], on: false });
     const raf = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = (fn) =>
       raf((ts) => {
         const t0 = performance.now();
         fn(ts);
-        if (m.on) m.frame.push(performance.now() - t0);
+        if (m.on) m.byTs.set(ts, (m.byTs.get(ts) || 0) + performance.now() - t0);
       });
     const w = g.world;
     const wr = w.render.bind(w);
@@ -435,7 +448,8 @@ async function checkCost(page, size) {
     await waitGame(page, 0.8);
     await page.evaluate(() => {
       const m = window.__cost;
-      m.frame.length = m.world.length = m.draw.length = 0;
+      m.byTs.clear();
+      m.world.length = m.draw.length = 0;
       m.on = true;
     });
     await page.keyboard.down('KeyA');
@@ -447,6 +461,7 @@ async function checkCost(page, size) {
     const c = await page.evaluate(() => {
       const m = window.__cost;
       m.on = false;
+      m.frame = [...m.byTs.values()];
       const g = window.__thornwood;
       const avg = (a) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
       const p95 = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length * 0.95)] ?? 0;

@@ -24,7 +24,7 @@
 //   Events: world:area { area, from, name } when the player walks into another place.
 
 import * as THREE from 'three';
-import { globalTint } from '../render/billboard.js';
+import { globalTint, setLocalLight } from '../render/billboard.js';
 import { damp, lerp, clamp } from '../core/math.js';
 import * as L from './layout.js';
 import { heightAt, createSolids } from './ground.js';
@@ -44,6 +44,34 @@ export const FAR = 100;
 export const SPAWNS = L.SPAWNS;
 export const AREAS = L.AREAS;
 export { SHOTS };
+
+// The warm light at a point on the ground, as a multiplier for the flat characters (pure but for
+// the light list: tested). Each lamp lights a disc a little wider than its pool on the ground,
+// strongest at its foot; the campfire reaches further. Capped so nobody glows white.
+export const WARM = Object.freeze({ lamp: [0.42, 0.27, 0.1], window: [0.22, 0.15, 0.06], fire: [0.55, 0.3, 0.08], max: 0.6 });
+export function lightProbe(lamps = []) {
+  const src = lamps.map((l) => ({ x: l.x, z: l.z, r: (l.pool || 2.4) * 1.35, k: l.kind === 'window' ? WARM.window : WARM.lamp }));
+  src.push({ x: L.FIRE.x, z: L.FIRE.z, r: 7.5, k: WARM.fire });
+  return function lightAt(x, z, out) {
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    for (const s of src) {
+      const dx = x - s.x;
+      const dz = z - s.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= s.r * s.r) continue;
+      const f = 1 - Math.sqrt(d2) / s.r;
+      const w = f * f * (3 - 2 * f); // smooth to nothing at the edge
+      r += s.k[0] * w;
+      g += s.k[1] * w;
+      b += s.k[2] * w;
+    }
+    const top = Math.max(r, 1e-9);
+    const scale = top > WARM.max ? WARM.max / top : 1;
+    return out.setRGB(1 + r * scale, 1 + g * scale, 1 + b * scale);
+  };
+}
 
 // How much each place weighs at a point (they blend along the path): { edge, path, clearing }.
 export function placeWeights(p) {
@@ -104,6 +132,10 @@ export function install(game) {
   }
   globalTint.setRGB(...edge.tint);
   lights.follow(L.SPAWNS.player, true);
+  // the flat characters catch the warm light they stand in (a lantern's pool, a lit window, the
+  // campfire): a multiplier on the place's tint, by where each one stands
+  const probe = lightProbe(props.lights);
+  setLocalLight(probe);
 
   // ---- the moments and the words ----
   const world = {};
@@ -235,7 +267,7 @@ export function install(game) {
       hemi += pl.hemi * ww;
     }
     lights.hemi.intensity = hemi;
-    tint.lerp(_b.setRGB(1.06, 0.9, 0.76), mood.fire * 0.55);
+    tint.lerp(_b.setRGB(1.06, 0.9, 0.76), mood.fire * 0.3); // the mood; each sprite also catches the fire itself (lightProbe)
     globalTint.copy(tint);
     if (scene.fog) {
       scene.fog.color.copy(_a);
@@ -288,6 +320,10 @@ export function install(game) {
     collide: solids.collide,
     lineOfSight: solids.lineOfSight,
     walkable: (x, z, m = 0) => L.walkable(x, z, m),
+    lightAt: (x, z) => {
+      const c = probe(x, z, new THREE.Color(1, 1, 1));
+      return { r: c.r, g: c.g, b: c.b };
+    },
     nearestWalkable: (x, z, m = 0) => L.nearestWalkable(x, z, m),
     areaAt: (p) => L.areaAt(p),
     shot: (kind, subject) => cinema.shot(kind, subject),
@@ -324,6 +360,7 @@ export function install(game) {
       root.removeFromParent();
       scene.background = null;
       scene.fog = null;
+      setLocalLight(null);
       if (renderer?.shadowMap) renderer.shadowMap.autoUpdate = true;
       if (camObj0 && farWas) {
         camObj0.far = farWas;

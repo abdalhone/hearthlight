@@ -226,7 +226,7 @@ A look: `{ kind: 'humanoid', id, appearance: {…characters_appearance fields…
 `anims`, `ring`. Give every look a unique `id` (the sheet cache key). `e.fx` (all optional):
 `flash` 0..1, `flashColor`, `tint` (multiplies), `alpha`, `squash`, `lean`, `spin`, `lift`
 (metres), `dir` (force a direction), `hidden`, `shadow` (0..1). `globalTint` (WORLD) lights every
-sprite (dusk). `game.view.of(e)` → its Billboard (`topOf()` for anchors). Characters are drawn
+sprite (dusk); `setLocalLight(fn)` (WORLD) adds the light where each one stands (§6.3). `game.view.of(e)` → its Billboard (`topOf()` for anchors). Characters are drawn
 only this way. Never the series' style (round white heads, dot eyes, stick limbs, mitten hands).
 
 ## 6. The world (WORLD)
@@ -252,6 +252,7 @@ The ground is exactly flat (y 0) everywhere one can walk and for 3 m beyond; hil
 `install(game)` returns:
 
 - `root` (a THREE.Group in the scene), `bounds { minX, maxX, minZ, maxZ }`.
+- `lightAt(x, z)` → `{ r, g, b }` the warm light a billboard there catches (1 = none).
 - `groundAt(x, z)` → y (0 on walkable ground); `collide(e)` (push a circle out of solids, keep
   it on walkable ground; `solid: false` entities are left alone); `lineOfSight(a, b)` → bool;
   `walkable(x, z, margin)`, `nearestWalkable(x, z, margin)`; `colliders { boxes, circles }`.
@@ -283,7 +284,10 @@ written on screen).
   the camera's settle pose blend per place (`world/palette.js` `PLACES`) as the player walks, and
   warm up near the campfire.
 - Practical light: lantern and window glows, soft light pools on the ground, fireflies, chimney
-  smoke, fire embers (`world/ambience.js`, point sprites, one draw each).
+  smoke, fire embers (`world/ambience.js`, point sprites, one draw each). The flat characters
+  catch it: each billboard's tint is multiplied by the warm light where it stands (a lantern's
+  pool, a lit window, the campfire; `lightProbe`, capped), through `setLocalLight` in
+  `render/billboard.js`; `world.lightAt(x, z)` reads it.
 - Wind: crowns, bushes and grass sway in the vertex shader (no CPU work).
 - Never hide the player: anything between the camera and the player (a cottage wall, a crown)
   dissolves in an ordered dither around the line of sight, and so does anything right in front
