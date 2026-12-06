@@ -76,7 +76,7 @@ export function createPeopleUi(game, people) {
         cardSig = '';
         onClose?.(why);
       },
-      render(body) {
+      render(body, h) {
         if (!dom || !body || body.nodeType !== 1) return;
         body.innerHTML = `<div class="tw-talk-head">
             <span class="tw-talk-mood" data-mood="${people.mood(e.id)}"><span class="tw-mood-dot"></span><span class="tw-mood-word">${people.mood(e.id)}</span></span>
@@ -91,7 +91,7 @@ export function createPeopleUi(game, people) {
           </form>
           <div class="tw-talk-foot">Enter says it · Esc closes · they decide for themselves</div>`;
         talk = {
-          handle,
+          handle: h,
           person: e,
           log: body.querySelector('.tw-talk-log'),
           input: body.querySelector('.tw-input'),
