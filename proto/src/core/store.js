@@ -17,6 +17,9 @@ export const PREFIX = 'thornwood:';
 // every fresh page, "Play again" (game.restart) skips it within the same page.
 export const KEYS = Object.freeze({
   goblinMemory: `${PREFIX}goblin-memory`, // FIGHT: the opponent model of a goblin that fled and lived
+  // Not a save: how the player wants the chat to reach Claude (PEOPLE: their own key, the
+  // choice of offline). Kept like Hearthlight's settings, on this address only.
+  chatSettings: `${PREFIX}chat-settings`,
 });
 
 function memoryBackend() {

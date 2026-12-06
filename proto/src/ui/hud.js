@@ -61,6 +61,7 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
   const pops = [];
   let bannerTimer = null;
   let resetting = false;
+  let lastPrompt = '';
 
   function emitChange(kind, id) {
     try {
@@ -121,6 +122,9 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
     },
     prompt(text, key = 'E') {
       const s = slots.prompt;
+      const sig = text ? `${key}|${text}` : '';
+      if (sig === lastPrompt) return; // called every step: touch the DOM only on a change
+      lastPrompt = sig;
       if (!text) {
         s.innerHTML = '';
         s.classList.remove('tw-on');
@@ -295,6 +299,7 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         s.className = `tw-slot tw-slot-${s.dataset.slot}`;
       }
       hud.letterbox(false);
+      lastPrompt = '';
       clearTimeout(bannerTimer);
     },
   };

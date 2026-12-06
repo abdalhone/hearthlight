@@ -15,6 +15,7 @@ import { createRng } from './core/rng.js';
 import { createStore } from './core/store.js';
 import { createMods } from './core/mods.js';
 import { createEntities } from './core/entities.js';
+import { createInteractions } from './core/interact.js';
 import { createRenderer, WebGLUnavailable } from './render/renderer.js';
 import { createCameraRig } from './render/camera.js';
 import { createActorsView } from './render/actors_view.js';
@@ -107,6 +108,7 @@ export function boot(mount = document.getElementById('thornwood')) {
     player: null,
     view: null,
     aim: { x: 0, z: 0, valid: false },
+    interact: createInteractions(),
     _aimLast: { x: -1, y: -1, t: -1e9 },
     systems: [],
     errors: [],
@@ -212,6 +214,7 @@ export function boot(mount = document.getElementById('thornwood')) {
     mods.reset();
     bus.clear();
     game.loop.resumeAll();
+    game.interact.clear();
     game.input.clear();
     for (const k of SYSTEMS.map(([n]) => n)) game[k] = null;
     game.player = null;
@@ -231,6 +234,16 @@ export function boot(mount = document.getElementById('thornwood')) {
         s.update(dt, t);
       } catch (err) {
         report(`update:${s.name}`, err);
+      }
+    }
+    // E: the one thing to use here (DESIGN §2.6)
+    const use = game.interact.resolve(game.player);
+    game.hud.prompt(use ? use.label : null, use?.key || 'E');
+    if (use && game.input.pressed('use')) {
+      try {
+        use.use(game);
+      } catch (err) {
+        report(`use:${use.id}`, err);
       }
     }
     game.entities.integrate(dt, t);

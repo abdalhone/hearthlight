@@ -13,6 +13,7 @@
 //                                         (never the intent itself; DESIGN §10.4)
 //     talk(id, text) -> Promise<{ text, source: 'claude' | 'offline' | 'stand-in' }>
 //     open(id) / close()                  the chat and the person card
+//   E to talk is offered through game.interact (DESIGN §2.6); Enter opens the chat directly.
 //   Hidden intent and ceilings live inside this module and its prompt only: nothing on the
 //   entity, the game object or an event carries them (tests check).
 //   Events: person:near, person:far, talk:open, talk:close, talk:say, talk:reply, person:mood,
@@ -92,9 +93,6 @@ export function install(game) {
     bus.emit('talk:open', { person: e });
   }
 
-  const offUse = input.on('use', () => {
-    if (near && !chatting && !game.loop.paused) open(near.id);
-  });
   const offChat = input.on('chat', () => {
     if (near && !chatting && !game.loop.paused) open(near.id);
   });
@@ -110,8 +108,9 @@ export function install(game) {
         if (near) bus.emit('person:far', { person: near });
         near = n;
         if (n) bus.emit('person:near', { person: n });
-        hud.prompt(n ? `Talk to ${n.name}` : null);
       }
+      // E talks (BASE picks between this and anything else on offer: game.interact)
+      if (near && !chatting) game.interact.offer({ id: `talk:${near.id}`, at: near, label: `Talk to ${near.name}`, range: TALK_RANGE, priority: 1, use: () => open(near.id) });
       for (const e of api.list()) {
         const d = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
         e.intent.face = d < 6 ? facingOf(p.pos.x - e.pos.x, p.pos.z - e.pos.z) : null;
@@ -138,7 +137,6 @@ export function install(game) {
     open,
     close: () => hud.closePanel('talk'),
     dispose() {
-      offUse();
       offChat();
     },
   };
