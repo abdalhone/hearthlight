@@ -23,17 +23,30 @@
 //            edge toward the forest at dusk, then a glide down into the player's view
 //   end      after chapter:end: the camera rises behind the player and looks into the dark wood
 
-import { clamp, smooth01 } from '../core/math.js';
+import { clamp, smooth01, angleDiff } from '../core/math.js';
 import { SPAWNS, AREAS } from './layout.js';
 
 export const SHOTS = Object.freeze({
-  threat: { duration: 1.6, distance: 6.6, pitch: 0.34, yawOffset: 0.24, rate: 4.2, focus: 0.62, priority: 2 },
-  threatSmall: { duration: 1.0, distance: 7.4, pitch: 0.38, yawOffset: 0.16, rate: 4.6, focus: 0.55, priority: 1 },
-  return: { duration: 1.7, distance: 6.4, pitch: 0.33, yawOffset: -0.24, rate: 4.2, focus: 0.62, priority: 2 },
-  finish: { duration: 0.6, distance: 5.2, pitch: 0.35, yawOffset: -0.26, rate: 11, focus: 0.55, priority: 3, slow: { stopMs: 110, scale: 0.3, ms: 1250 }, shake: [0.1, 0.22] },
-  hook: { duration: 2.6, distance: 5.0, pitch: 0.5, yawOffset: 0.12, rate: 3.2, focus: 0.75, priority: 3 },
+  threat: { duration: 1.6, distance: 6.6, pitch: 0.34, yawOffset: 0.36, rate: 4.2, focus: 0.62, priority: 2 },
+  threatSmall: { duration: 1.0, distance: 7.4, pitch: 0.38, yawOffset: 0.3, rate: 4.6, focus: 0.55, priority: 1 },
+  return: { duration: 1.7, distance: 6.4, pitch: 0.33, yawOffset: -0.36, rate: 4.2, focus: 0.62, priority: 2 },
+  finish: { duration: 0.6, distance: 5.2, pitch: 0.35, yawOffset: -0.3, rate: 11, focus: 0.55, priority: 3, slow: { stopMs: 110, scale: 0.3, ms: 1250 }, shake: [0.1, 0.22] },
+  hook: { duration: 2.6, distance: 4.6, pitch: 0.62, yawOffset: 0.38, rate: 3.2, focus: 0.85, priority: 3 },
   ledger: { duration: 1.7, distance: 5.6, pitch: 0.4, yawOffset: -0.14, rate: 4, focus: 0.3, priority: 2 },
 });
+
+// A cut's yaw offset (pure: tested): the side, ±|mag| around the base yaw, from which the player
+// and the subject stand furthest apart on screen, so a flat character never hides the other (or
+// the sealed note). The preset's sign wins a tie; a subject on the player keeps the preset.
+export function sideOffset(baseYaw, who, subject, mag) {
+  if (!who || !subject) return mag;
+  const dx = subject.x - who.x;
+  const dz = subject.z - who.z;
+  if (Math.hypot(dx, dz) < 0.3) return mag;
+  const bearing = Math.atan2(dx, dz);
+  const spread = (o) => Math.abs(Math.sin(angleDiff(baseYaw + o, bearing)));
+  return spread(-mag) > spread(mag) + 1e-6 ? -mag : mag;
+}
 
 // The establishing shots' poses (pure: tested against the camera's limits).
 export function introPose(t, baseYaw) {
@@ -111,7 +124,9 @@ export function createCinema(game, world) {
     current = { kind, priority: cfg.priority, started: now };
     if (cfg.slow) slow = { phase: 'stop', t: 0, cfg: cfg.slow };
     if (cfg.shake) r.shake(cfg.shake[0], cfg.shake[1]);
-    const p = game.cutin({ target, kind, letterbox: true, ...cfg });
+    const who = player()?.pos;
+    const yawOffset = sideOffset(r.baseYaw, who, target.pos || target, cfg.yawOffset);
+    const p = game.cutin({ target, kind, letterbox: true, ...cfg, yawOffset });
     Promise.resolve(p).then((done) => {
       if (current?.kind === kind && (done || !r.cutting)) {
         current = null;

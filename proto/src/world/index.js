@@ -35,7 +35,7 @@ import { buildSky, buildLights, SUN_DIR } from './sky.js';
 import { buildAmbience, AIR } from './ambience.js';
 import { createCinema, SHOTS } from './cinema.js';
 import { createOverlay } from './overlay.js';
-import { WORLD_UNIFORMS, Kit, litMaterial, glowMaterial, disposeTree, mix } from './kit.js';
+import { WORLD_UNIFORMS, Kit, litMaterial, glowMaterial, disposeTree, mix, softSpotTexture } from './kit.js';
 import { PAL, PLACES } from './palette.js';
 
 export const BOUNDS = L.BOUNDS;
@@ -84,7 +84,9 @@ export function install(game) {
   scene.background = fogColor.clone();
   if (renderer?.shadowMap) {
     renderer.shadowMap.enabled = shadows;
-    renderer.shadowMap.type = THREE.BasicShadowMap; // crisp, like the flat shading (and no per-pixel noise)
+    // filtered edges: the low sun stretches each shadow texel along the ground, and an unfiltered
+    // map shows that as a saw-tooth edge at 1920x1080
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     // the casters stand still: the map is drawn again only when its square moves (sky.js follow)
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -120,6 +122,7 @@ export function install(game) {
     const k = new Kit();
     const glow = new Kit();
     let lid = null;
+    let glint = null;
     if (kind === 'chest') {
       k.add(new THREE.BoxGeometry(0.9, 0.5, 0.6), { color: PAL.wood, at: [0, 0.25, 0], jitter: 0.1 });
       for (const sx of [-0.4, 0.4]) k.add(new THREE.BoxGeometry(0.08, 0.52, 0.62), { color: '#3a3a46', at: [sx, 0.26, 0] });
@@ -135,6 +138,12 @@ export function install(game) {
       k.add(new THREE.BoxGeometry(0.34, 0.025, 0.24), { color: '#e8dcc0', at: [0, 0.03, 0], rot: [0, 0.3, 0], jitter: 0.04 });
       k.add(new THREE.BoxGeometry(0.3, 0.02, 0.12), { color: '#d9cba8', at: [0.02, 0.05, 0.05], rot: [0.1, 0.32, 0] });
       glow.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 8), { color: '#c8323a', at: [0.02, 0.07, 0.02] });
+      // a faint warm glint on the ground around it, breathing slowly, so it reads in the dark
+      glint = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({ map: softSpotTexture(64, 2.2), color: '#ffd890', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glint.rotation.x = -Math.PI / 2;
+      glint.position.y = 0.02;
+      glint.renderOrder = 2;
+      g.add(glint);
     } else {
       k.add(new THREE.IcosahedronGeometry(0.3, 0), { color: '#6b5a8e', at: [0, 0.22, 0], scale: [1, 0.75, 0.9] });
     }
@@ -158,6 +167,7 @@ export function install(game) {
         g.removeFromParent();
       },
       _lid: lid,
+      _glint: glint,
     };
     placed.add(handle);
     redrawShadows();
@@ -256,8 +266,9 @@ export function install(game) {
     // the shadow square follows what the camera looks at
     const look = game.rig?.lookAt || focus;
     if (lights.follow(look)) redrawShadows();
-    // props: a chest's lid opens
+    // props: a chest's lid opens; the note's glint breathes
     for (const h of placed) {
+      if (h._glint) h._glint.material.opacity = 0.42 + 0.18 * Math.sin(WORLD_UNIFORMS.uTime.value * 2.4);
       if (h._lid && h.opened && h.openT < 1) {
         h.openT = Math.min(1, h.openT + dt * 2.2);
         h._lid.rotation.x = -1.9 * (1 - (1 - h.openT) ** 3);

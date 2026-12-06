@@ -236,6 +236,7 @@ export function softSpotTexture(size = 64, power = 1.8) {
 export function disposeTree(root) {
   root.traverse((o) => {
     if (o.isInstancedMesh) o.dispose(); // its instance buffers
+    if (o.isLight) o.dispose?.(); // a shadow-casting light's shadow map
     o.geometry?.dispose?.();
     if (o.material)
       for (const m of [].concat(o.material)) {

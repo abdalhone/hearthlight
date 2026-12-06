@@ -324,6 +324,28 @@ test('camera feel: the numbers, every cut-in preset and both establishing shots 
   }
 });
 
+test('cut-ins: the camera takes the side from which neither flat character (nor the note) hides the other', () => {
+  const base = CAM.CAMERA.baseYaw;
+  const spread = (o, who, sub) => Math.abs(Math.sin(base + o - Math.atan2(sub.x - who.x, sub.z - who.z)));
+  const who = { x: 0, z: 0 };
+  // a subject straight ahead along the base view, a little to either side, behind, or beside
+  for (const sub of [{ x: Math.sin(base) * 8, z: Math.cos(base) * 8 }, { x: 2, z: 8 }, { x: -2, z: 8 }, { x: 0.5, z: -6 }, { x: 6, z: 0.5 }]) {
+    for (const mag of [0.24, 0.38]) {
+      const o = CIN.sideOffset(base, who, sub, mag);
+      assert.equal(Math.abs(o), mag, 'keeps the preset size');
+      assert.ok(spread(o, who, sub) >= spread(-o, who, sub) - 1e-9, 'the better side');
+      assert.ok(Math.abs(o) <= CAM.SWING_MAX);
+    }
+  }
+  // straight ahead: either side gives the same spread, so the preset's sign stands
+  const ahead = { x: Math.sin(base) * 8, z: Math.cos(base) * 8 };
+  assert.equal(CIN.sideOffset(base, who, ahead, 0.36), 0.36);
+  assert.equal(CIN.sideOffset(base, who, ahead, -0.36), -0.36);
+  // the subject on the player (a Ledger stage-up): the preset as it is
+  assert.equal(CIN.sideOffset(base, who, { x: 0.1, z: 0.1 }, -0.14), -0.14);
+  assert.equal(CIN.sideOffset(base, null, ahead, 0.2), 0.2);
+});
+
 test('camera rig: a cut-in frames both, pulling back when they stand apart; a shot blends in within the limits', async () => {
   const near = CAM.cutFraming({ x: 0, z: 3 }, { x: 0, z: 0 }, { focus: 0.5, distance: 6 });
   const far = CAM.cutFraming({ x: 0, z: 15 }, { x: 0, z: 0 }, { focus: 0.5, distance: 6 });

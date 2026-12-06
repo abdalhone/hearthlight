@@ -145,6 +145,7 @@ export function buildLights({ shadows = true, mapSize = 2048 } = {}) {
     cam.updateProjectionMatrix();
     sun.shadow.bias = -0.0009;
     sun.shadow.normalBias = 0.05;
+    sun.shadow.radius = 1.6; // texels: a soft, narrow edge
   }
   // a cool moonlit fill from the other side, so the shadowed faces still have a shape
   const moon = new THREE.DirectionalLight(PAL.moon, 0.45);
