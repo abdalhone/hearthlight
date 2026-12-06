@@ -302,7 +302,11 @@ the feet, look-ahead 1.5 m toward the aim, follow 6.5/s, swing 2.0/s with a 0.3 
 8.4 }`, clearing `{ 0.22, 0.47, 9.4 }`. Limits (`clampPose`, unchanged): yaw within ±0.42 of
 base, pitch 0.30..0.78, any pose 4.5..14 m. `rig.cutin` also takes `rate` (1/s, how fast it
 moves to its framing), `focus` (0..1: where between the player and the subject it looks) and
-`height`; it pulls back to keep both in view. `rig.endCut()` ends one now. `rig.setShot(shot |
+`height`; it pulls back to keep both in view. It also takes `kind` and `priority` (default 1): a
+running cut-in is never replaced by one of lower priority (that call resolves `false`), an equal
+or higher one replaces it. WORLD's presets carry 1..3, so when two modules frame the same moment
+(say FIGHT's own `game.cutin` on the goblin's first sight, priority 1, and WORLD's `threat`, 2),
+WORLD's framing stands whichever asked first. `rig.endCut()` ends one now. `rig.setShot(shot |
 null)`: WORLD's real-time establishing shot (`{ target, yaw, pitch, distance, weight }`, blended
 over the follow pose, every pose through `clampPose`).
 

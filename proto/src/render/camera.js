@@ -8,7 +8,7 @@
 //   rig.yaw / rig.pitch / rig.distance          // as drawn (billboards and WASD read yaw)
 //   rig.setBase({ yaw, pitch, distance })       // where it settles (per place, WORLD)
 //   rig.zoom(steps)                             // mouse wheel: +1 out, -1 in, within limits
-//   rig.cutin({ target, duration, distance, pitch, yawOffset, letterbox, rate, focus, height }) -> Promise
+//   rig.cutin({ target, duration, distance, pitch, yawOffset, letterbox, rate, focus, height, kind, priority }) -> Promise
 //   rig.endCut()                                // end the cut-in now
 //   rig.shake(strength, seconds)
 //   rig.setShot(shot | null)                    // WORLD: a real-time establishing shot (below)
@@ -144,7 +144,7 @@ export function createCameraRig(camera, opts = {}) {
       return !!cut;
     },
     get cut() {
-      return cut ? { until: cut.until, kind: cut.kind || null, letterbox: cut.letterbox } : null;
+      return cut ? { until: cut.until, kind: cut.kind || null, priority: cut.priority, letterbox: cut.letterbox } : null;
     },
     get time() {
       return time;
@@ -192,7 +192,12 @@ export function createCameraRig(camera, opts = {}) {
     // player for `duration` seconds (game time), then returns. Letterbox bars are the HUD's
     // (hud.letterbox), shown by main.js on camera:cutin. Resolves true when it ends, false when
     // a newer cut-in replaces it.
-    cutin({ target: t, duration = 1.6, distance = 6.5, pitch = 0.36, yawOffset = 0.25, letterbox = true, rate = cfg.cutRate, focus = 0.5, height = cfg.height * 0.9, kind = null } = {}) {
+    // A running cut-in is never replaced by one of LOWER priority (that one is ignored: its
+    // promise resolves false); an equal or higher one replaces it. Calls that give none are 1;
+    // WORLD's own presets are 1..3 (world/cinema.js SHOTS), so a moment framed twice keeps the
+    // better framing whichever asked first.
+    cutin({ target: t, duration = 1.6, distance = 6.5, pitch = 0.36, yawOffset = 0.25, letterbox = true, rate = cfg.cutRate, focus = 0.5, height = cfg.height * 0.9, kind = null, priority = 1 } = {}) {
+      if (cut && priority < cut.priority) return Promise.resolve(false);
       if (cut) cut.resolve(false);
       return new Promise((resolve) => {
         cut = {
@@ -203,6 +208,7 @@ export function createCameraRig(camera, opts = {}) {
           focus,
           height,
           kind,
+          priority,
           resolve,
           letterbox,
         };

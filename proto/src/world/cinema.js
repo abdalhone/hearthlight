@@ -117,7 +117,9 @@ export function createCinema(game, world) {
     if (MODAL(game) && kind !== 'hook') return null;
     if (intro.on || ending.on) return null;
     const now = game.loop?.time ?? 0;
-    if (current && r.cutting && cfg.priority <= current.priority) return null;
+    // a running cut-in (WORLD's or anyone's: game.cutin without a priority counts 1) is not cut
+    // over by a lesser or equal one
+    if (r.cutting && cfg.priority <= (r.cut?.priority ?? 1)) return null;
     if (!current && now - lastEnd < 1.2 && cfg.priority < 3) return null;
     const target = subject || player();
     if (!target) return null;

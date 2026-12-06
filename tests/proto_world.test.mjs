@@ -346,6 +346,34 @@ test('cut-ins: the camera takes the side from which neither flat character (nor 
   assert.equal(CIN.sideOffset(base, null, ahead, 0.2), 0.2);
 });
 
+test('cut-ins: a moment framed twice keeps the better framing, whoever asked first', async () => {
+  const rig = CAM.createCameraRig(new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 400));
+  const a = rig.cutin({ target: { x: 0, z: 5 }, duration: 2, priority: 2, kind: 'a' });
+  const b = await rig.cutin({ target: { x: 0, z: 5 }, duration: 2 }); // priority 1: ignored
+  assert.equal(b, false);
+  assert.equal(rig.cut.kind, 'a');
+  const c = rig.cutin({ target: { x: 0, z: 5 }, duration: 2, priority: 2, kind: 'c' }); // equal: replaces
+  assert.equal(await a, false);
+  assert.equal(rig.cut.kind, 'c');
+  rig.endCut();
+  assert.equal(await c, true);
+  // WORLD's threat over another module's plain cut-in on the same goblin (FIGHT's, say), in
+  // either order: WORLD's framing stands
+  for (const fightFirst of [true, false]) {
+    const game = fakeGame();
+    const w = W.install(game);
+    game.player = { id: 'player', kind: 'player', pos: { x: 0, y: 0, z: 33 } };
+    game.rig.follow(game.player);
+    const gob = { id: 'gob', kind: 'foe', name: 'Thornwood Goblin', tags: new Set(['learner']), pos: { x: 1.5, y: 0, z: 41 }, alive: true };
+    const fight = () => game.cutin({ target: gob, duration: 1.5, distance: 6.2, letterbox: true });
+    if (fightFirst) fight();
+    game.bus.emit('foe:seen', { foe: gob, first: true });
+    if (!fightFirst) fight();
+    assert.equal(game.rig.cut?.kind, 'threat', `fight first: ${fightFirst}`);
+    w.dispose();
+  }
+});
+
 test('camera rig: a cut-in frames both, pulling back when they stand apart; a shot blends in within the limits', async () => {
   const near = CAM.cutFraming({ x: 0, z: 3 }, { x: 0, z: 0 }, { focus: 0.5, distance: 6 });
   const far = CAM.cutFraming({ x: 0, z: 15 }, { x: 0, z: 0 }, { focus: 0.5, distance: 6 });
