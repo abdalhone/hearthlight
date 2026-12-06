@@ -24,6 +24,9 @@ there shows in its billboards; run `node --test tests/proto_base.test.mjs` and
 `src/platform/claude_runtime.js`: its people's chat uses `ProviderSet`, `offlineWords` and the
 runtime as they are; a change to them reaches its chat, so run
 `node --test tests/proto_people.test.mjs`), and `scripts/serve.mjs` (both games' `.bat` files use it).
+The test game's bundle treats Hearthlight's modules as side-effect free (`scripts/build_proto.mjs`),
+so a Hearthlight module it imports must not rely on running code at import time for something
+the test game needs; `tests/proto_merge.test.mjs` checks what the bundle takes in.
 
 ---
 
