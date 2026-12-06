@@ -175,6 +175,19 @@ async function until(page, fn, arg, capSec = 30) {
     if (top === 'levelup' && !(await G(page, () => window.__twcHoldPicks))) await page.keyboard.press('Digit1');
   }
 }
+// A level-up pick opens at the next lull of a fight (it may pop a moment after a teleport): take
+// every waiting pick with key 1 (a real key), then make sure no other pops up.
+async function settlePicks(page) {
+  let quiet = 0;
+  for (let i = 0; i < 16 && quiet < 3; i++) {
+    const top = await G(page, () => window.__thornwood.hud.top()?.id || null);
+    if (top === 'levelup') {
+      quiet = 0;
+      await page.keyboard.press('Digit1');
+    } else quiet++;
+    await gameWait(page, 150);
+  }
+}
 const inRect = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 const summary = { gl, sizes: {} };
@@ -384,6 +397,7 @@ for (const size of SIZES) {
   check(`goblin${tag}: beaten (or caught) in the fight`, finished, finished ? 'by the fight' : 'finished by the check');
   // stats and gear change the fight: a point in Strength (C, the + button) raises the blow
   await gameWait(page, 1500);
+  await settlePicks(page);
   await page.keyboard.press('KeyC');
   await gameWait(page, 200);
   const dmg0 = await G(page, () => window.__thornwood.mods.value('player', 'damage', 3));
@@ -405,9 +419,11 @@ for (const size of SIZES) {
   // ---- 6. the hook: the sealed note ----
   const note = await G(page, () => window.__thornwood.story.note());
   if (note) {
+    await settlePicks(page);
     tf = await T(page);
     await G(page, (n) => window.__twc.place(n.x, n.z - 0.3, 0), note);
     await gameWait(page, 300);
+    await settlePicks(page);
     const use = await G(page, () => document.querySelector('.tw-slot-prompt.tw-on')?.innerText || '');
     await page.keyboard.press('KeyE');
     await until(page, () => window.__thornwood.hud.isOpen('hook'), null, 8);
@@ -423,6 +439,7 @@ for (const size of SIZES) {
   // ---- 7. the reckoning: the peddler slips away or strikes; the end card ----
   await G(page, () => window.__twc.place(1, 6, Math.PI));
   await gameWait(page, 800);
+  await settlePicks(page);
   s = await st(page);
   check(`reckoning${tag}: back at the edge, the reckoning`, s.beat === 'reckoning', s.beat);
   tf = await T(page);
@@ -443,6 +460,8 @@ for (const size of SIZES) {
   check(`ledger${tag}: Truth-sense never flickers before its stage`, flick.length === 0 || (await st(page)).stage >= 4, `${flick.length} flickers at stage ${(await st(page)).stage}`);
   if (!ended) await until(page, () => window.__thornwood.story.beat === 'end', null, 30);
   await gameWait(page, 1500);
+  // a pick that waited for the lull after the last blow: the end card stays the one card
+  if ((await G(page, () => window.__thornwood.hud.isOpen('levelup')))) await settlePicks(page);
   const endCard = await G(page, () => {
     const b = document.querySelector('.tw-panel[data-panel="end"]');
     return b ? { cls: b.className, text: b.innerText, count: document.querySelectorAll('.tw-panel[data-panel]').length } : null;

@@ -143,12 +143,17 @@ const killFoes = (page, filter) =>
     },
     filter,
   );
-// A level-up (GROWTH) pauses for the pick: Esc closes it, as a player may (the pick waits).
+// A level-up (GROWTH) pauses for the pick, and in the merged game it opens at the next LULL of a
+// fight, so it may pop a moment after a teleport: take every waiting pick with key 1, then make
+// sure no other pops up.
 async function settle(page) {
-  for (let i = 0; i < 4; i++) {
+  let quiet = 0;
+  for (let i = 0; i < 16 && quiet < 3; i++) {
     const top = await G(page, () => window.__thornwood.hud.top()?.id || null);
-    if (top !== 'levelup') return;
-    await page.keyboard.press('Escape');
+    if (top === 'levelup') {
+      quiet = 0;
+      await page.keyboard.press('Digit1');
+    } else quiet++;
     await wait(120);
   }
 }
@@ -318,6 +323,7 @@ for (const size of SIZES) {
   if (note) {
     await put(page, note.x, note.z - 1.4);
     await wait(400);
+    await settle(page);
     const hint = await page.evaluate(() => document.querySelector('.tw-slot-prompt')?.innerText || '');
     check(`chapter${tag}: E offers to read it`, /Read the sealed note/.test(hint), hint.replace(/\n/g, ' '));
     await shot(page, `p-note${tag}`);
@@ -338,6 +344,7 @@ for (const size of SIZES) {
   // the reckoning: the peddler sees you and slips off; cornered, he strikes
   await put(page, 0, 3);
   await wait(400);
+  await settle(page);
   s = await state(page);
   check(`chapter${tag}: the reckoning at the edge`, s.beat === 'reckoning', s.beat);
   await nearPerson(page, 'peddler', -5, -2);
