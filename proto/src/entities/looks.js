@@ -5,7 +5,8 @@
 //   { kind: 'humanoid', id, appearance: { …src/art/characters_appearance.js fields… } }
 //   { kind: 'creature', id, key: <a CREATURE_SPRITES key> }
 //   optional: scale (world size), shadow (metres), anims (subset), ring (outline on/off)
-// Never Liam/Jason/Emily, never round white heads and stick limbs: our art is Hearthlight's.
+// Never the series' characters or its drawing style (round white heads, stick limbs): our art is
+// Hearthlight's.
 
 import { PLAYER_APPEARANCE } from '../../../src/art/characters_appearance.js';
 
