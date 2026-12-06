@@ -133,13 +133,14 @@ export function install(game) {
       ms: 3200,
     });
     if (a.kind === 'goblin') {
-      // a short cut-in: the threat first seen
+      // it bares its teeth: the threat first seen (the cut-in is WORLD's, from foe:seen; one
+      // cut-in system, DESIGN §6.4; without a world, a plain one)
       const t = now();
       e.busy = { kind: 'taunt', until: t + 1.3, lockMove: true, lockFace: false, vel: null };
       e.anim = 'attack';
       e.animT = 0;
       e.animHold = t + 0.6;
-      game.cutin?.({ target: e, duration: 1.5, distance: 6.2, letterbox: true });
+      if (!game.world?.shot) game.cutin?.({ target: e, duration: 1.5, distance: 6.2, letterbox: true });
     }
   }
 
@@ -429,7 +430,8 @@ export function install(game) {
     bus.on('combat:down', ({ entity }) => {
       if (!entity || entity.kind !== 'foe') return;
       if (entity.data?.fight?.spareable) {
-        game.cutin?.({ target: entity, duration: 1.3, distance: 5.5, letterbox: true });
+        // the finishing shot is WORLD's (combat:down); without a world, a plain cut-in
+        if (!game.world?.shot) game.cutin?.({ target: entity, duration: 1.3, distance: 5.5, letterbox: true });
         game.hud.toast(`The ${shortName(entity)} is beaten. Spare it (E), or strike to finish it.`, { tone: 'info', ms: 4200 });
       }
     }),

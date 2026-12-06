@@ -11,6 +11,7 @@
 //                                  ground (an entity with solid:false is never touched)
 //     lineOfSight(a, b) -> bool    nothing tall and solid between two points
 //     walkable(x, z, margin) / nearestWalkable(x, z, margin)
+//     route(from, to, r) -> { x, z } the next point to walk toward (through the gate, along the path)
 //     bounds                       { minX, maxX, minZ, maxZ }
 //     spawns                       named places (layout.js SPAWNS): player, peddler, hunter,
 //                                  bandit, person, foe, gate, goblin, goblinReturn, rats[],
@@ -325,6 +326,7 @@ export function install(game) {
       return { r: c.r, g: c.g, b: c.b };
     },
     nearestWalkable: (x, z, m = 0) => L.nearestWalkable(x, z, m),
+    route: (from, to, r = 0.34) => L.routeStep(from.x, from.z, to.x, to.z, r),
     areaAt: (p) => L.areaAt(p),
     shot: (kind, subject) => cinema.shot(kind, subject),
     addProp,

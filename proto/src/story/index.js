@@ -124,7 +124,7 @@ export function install(game) {
           state.ending = s.peddler === 'down' ? 'peddler-down' : 'peddler-fled';
         }
       }
-      if (state.note) offerNote();
+      if (state.note && !state.noteRead) offerNote();
       if (state.endAt != null && now() >= state.endAt && api.beat !== 'end') endChapter(state.ending);
     },
     render(alpha, realDt) {
@@ -233,9 +233,30 @@ export function install(game) {
   }
 
   // ---- the hook: the sealed note ----
+  // The note falls from the goblin's belt a stride toward you (apart from its body, so E reads
+  // the note there and spares the goblin by its body). WORLD draws it (addProp 'note': the glint,
+  // the hook's framing); a plain mesh only when there is no such world.
   function dropNote(at) {
     if (state.note || state.noteRead) return;
-    state.note = { x: at.x, z: at.z };
+    const p = game.player;
+    let x = at.x;
+    let z = at.z;
+    if (p) {
+      const dx = p.pos.x - at.x;
+      const dz = p.pos.z - at.z;
+      const d = Math.hypot(dx, dz);
+      const k = d > 0.3 ? Math.min(1.4, d * 0.6) / d : 0;
+      x += dx * k;
+      z += dz * k;
+    }
+    if (world?.nearestWalkable) ({ x, z } = world.nearestWalkable(x, z, 0.3));
+    state.note = { x, z };
+    if (world?.addProp) {
+      state.note.prop = world.addProp('note', { x, z, facing: 0.4 });
+      quest('dropped');
+      return;
+    }
+    at = { x, z };
     const T = game.three?.THREE;
     if (T && game.three.scene) {
       const g = new T.Group();
@@ -258,6 +279,7 @@ export function install(game) {
     quest('dropped');
   }
   function removeNote() {
+    state.note?.prop?.remove?.();
     const m = state.note?.mesh;
     if (m) {
       m.parent?.remove(m);
@@ -276,15 +298,18 @@ export function install(game) {
     if (!state.note || state.noteRead) return;
     const at = { x: state.note.x, y: 0, z: state.note.z };
     state.noteRead = true;
-    removeNote();
+    // the hook's cut-in: WORLD's, framing the note where it lies (one cut-in system)
+    const shot = world?.shot ? world.shot('hook', { pos: at }) : game.cutin?.({ target: at, duration: 1.2, distance: 7.5, pitch: 0.72, letterbox: true });
     game.people?.notice?.('note-read');
     bus.emit('item:pickup', { item: 'sealed-note' });
     bus.emit('story:deed', { kind: 'hook', at: now() });
     try {
-      await game.cutin?.({ target: at, duration: 1.2, distance: 7.5, pitch: 0.72, letterbox: true });
+      await shot;
     } catch {
       /* a cut-in is a nicety */
     }
+    if (game.story !== api) return; // a restart came first
+    removeNote();
     const gave = !!game.people?.facts?.().draught;
     hud.card({
       id: 'hook',

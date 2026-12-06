@@ -144,11 +144,17 @@ export function install(game) {
   }
 
   // ---- the moments ----
+  // The stage-up's short cut-in goes through WORLD's cinema (its 'ledger' preset and priorities,
+  // so it never cuts over a running fight cut-in); a plain one only when no world draws them.
+  function cut(duration) {
+    if (game.world?.shot) game.world.shot('ledger', game.player);
+    else game.cutin?.({ target: game.player, duration, letterbox: true });
+  }
   function doAwaken(foeId) {
     if (!core.awaken()) return;
     save();
     bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
-    game.cutin?.({ target: game.player, duration: 1.8, letterbox: true });
+    cut(1.8); // one cut-in system: WORLD's 'ledger' shot (DESIGN §6.4)
     if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.awaken, stage: 1 });
     inkSound('heart');
     writeFor(foeId, { quiet: true });
@@ -161,7 +167,7 @@ export function install(game) {
     if (!st) return 0;
     save();
     bus.emit('ledger:stage', { stage: st, name: STAGES[st] });
-    game.cutin?.({ target: game.player, duration: 1.4, letterbox: true });
+    cut(1.4);
     if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
     inkSound('heart');
     for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });

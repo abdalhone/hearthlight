@@ -398,18 +398,22 @@ export function install(game) {
   }
 
   // ---- movement: how each one acts their mood ----
+  // Toward (tx, tz) the way the place is joined (WORLD's route: through the gate, along the path),
+  // never into the fence or the trees. Returns the distance left to the goal itself.
   function steer(e, tx, tz, scale = 1, stopAt = 0.4) {
-    const dx = tx - e.pos.x;
-    const dz = tz - e.pos.z;
-    const d = Math.hypot(dx, dz);
+    const d = Math.hypot(tx - e.pos.x, tz - e.pos.z);
     if (d <= stopAt) {
       e.intent.move.x = 0;
       e.intent.move.z = 0;
       return d;
     }
+    const w = world?.route ? world.route(e.pos, { x: tx, z: tz }, e.radius || 0.34) : { x: tx, z: tz };
+    const dx = w.x - e.pos.x;
+    const dz = w.z - e.pos.z;
+    const l = Math.hypot(dx, dz) || 1;
     const k = Math.min(1, scale);
-    e.intent.move.x = (dx / d) * k;
-    e.intent.move.z = (dz / d) * k;
+    e.intent.move.x = (dx / l) * k;
+    e.intent.move.z = (dz / l) * k;
     e.intent.face = facingOf(dx, dz);
     return d;
   }

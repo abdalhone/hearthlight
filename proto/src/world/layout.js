@@ -379,6 +379,66 @@ export function trunkCircles(trees) {
   return out;
 }
 
+// ---------------------------------------------------------------- the way through
+
+// Whether a body of radius `r` walks the straight line from a to b without leaving the walkable
+// region or touching a solid (sampled every 0.4 m).
+export function clearWalk(ax, az, bx, bz, r = 0.34) {
+  const d = Math.hypot(bx - ax, bz - az);
+  const n = Math.max(1, Math.ceil(d / 0.4));
+  for (let i = 1; i <= n; i++) {
+    const x = ax + ((bx - ax) * i) / n;
+    const z = az + ((bz - az) * i) / n;
+    if (!walkable(x, z, r * 0.8)) return false;
+    for (const c of SOLIDS.circles) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r) ** 2) return false;
+    for (const b of SOLIDS.boxes) if (Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r) return false;
+  }
+  return true;
+}
+
+// The next point to walk toward on the way from a to b: b itself when the straight way is clear;
+// else the way the place is joined (the square, the gate, the path's centre line, the clearing),
+// so a person or an ally never walks into the fence or the trees between them. Pure.
+export function routeStep(ax, az, bx, bz, r = 0.34) {
+  if (clearWalk(ax, az, bx, bz, r)) return { x: bx, z: bz };
+  const gx = pathX(FENCE_Z);
+  const south = { x: gx, z: FENCE_Z - 1.4 };
+  const north = { x: gx, z: FENCE_Z + 1.4 };
+  const inSquare = (z) => z < FENCE_Z - 0.2;
+  // through the gate, from whichever side
+  if (inSquare(az) && !inSquare(bz)) {
+    if (Math.hypot(ax - south.x, az - south.z) > 0.7 && Math.abs(ax - gx) > GATE_HALF - 0.6) return south;
+    return north;
+  }
+  if (!inSquare(az) && inSquare(bz)) {
+    if (az > FENCE_Z + 2.4) {
+      const z = Math.max(FENCE_Z + 1.4, az - 2.5);
+      return { x: pathX(z), z };
+    }
+    if (Math.hypot(ax - north.x, az - north.z) > 0.7 && Math.abs(ax - gx) > GATE_HALF - 0.6) return north;
+    return south;
+  }
+  // along the path's centre line, a few steps toward b
+  if (!inSquare(az)) {
+    const dir = Math.sign(bz - az) || 1;
+    const z = Math.max(FENCE_Z + 1.4, Math.min(CLEARING.z, az + dir * 2.5));
+    const step = { x: pathX(z), z };
+    if (Math.hypot(step.x - ax, step.z - az) > 0.5) return step;
+  }
+  // inside the square (round a cottage, the cart or the well): the nearest open turn
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l = Math.hypot(dx, dz) || 1;
+  for (const turn of [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]) {
+    const c = Math.cos(turn);
+    const sn = Math.sin(turn);
+    const x = ax + ((dx * c - dz * sn) / l) * 1.5;
+    const z = az + ((dx * sn + dz * c) / l) * 1.5;
+    if (clearWalk(ax, az, x, z, r)) return { x, z };
+  }
+  return { x: bx, z: bz };
+}
+
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
