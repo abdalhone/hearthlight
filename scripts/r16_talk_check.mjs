@@ -28,7 +28,7 @@
 //             after; a tap on "After, when it is quiet." seals the pact (offline; on the
 //             computer also with claude.ai's sample, whose answer says "accepts").
 //   hang:     your key, and the API never answers: Lyra falls back to her offline mind with
-//             the notice within the key's 60 s limit (DESIGN §41.7), once (no retries).
+//             the notice within the key's 90 s limit (DESIGN §41.7).
 //
 // --root plays another checkout's build with this script (the unfixed base, for the bug's
 // pictures). Screenshots at deviceScaleFactor 1 into $OUT (default screenshots/r16_talk).
@@ -567,13 +567,13 @@ async function itemHang(size) {
     const n = (await rows(page)).length;
     const t0 = Date.now();
     await say(page, size, 'How are you?');
-    const a = await waitAnswer(page, n, { from: 'msg-lyra', ms: 80000 });
+    const a = await waitAnswer(page, n, { from: 'msg-lyra', ms: 110000 });
     const ms = Date.now() - t0;
     const sys = a.rows.filter((x) => /msg-system/.test(x.cls)).map((x) => x.text).join(' | ');
-    // A key's model thinks before it writes: it is given 60 s (DESIGN §41.7), then she answers.
-    check(`${tag}: she answers on her own within the limit`, !a.timeout && ms > 55000 && ms < 70000, `${ms} ms`);
+    // A key's call is given 90 s, the SDK's own retries inside it (DESIGN §41.7), then she answers.
+    check(`${tag}: she answers on her own within the limit`, !a.timeout && ms > 85000 && ms < 100000, `${ms} ms`);
     check(`${tag}: the notice says why`, /took too long/.test(sys), sys);
-    check(`${tag}: one request, no retry`, api.messages.length === 1, String(api.messages.length));
+    check(`${tag}: no request outlives the limit (at most the SDK's own retries)`, api.messages.length >= 1 && api.messages.length <= 3, String(api.messages.length));
     check(`${tag}: the offline mark`, (await badge(page)).shown && a.rows.some((x) => x.mark));
     await shot(page, size, 'hang-lyra');
     for (const r of hung) r.abort().catch(() => {});

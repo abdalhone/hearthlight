@@ -10,6 +10,7 @@ import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
 import { saveApiKey, loadApiKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
 import { onGameAddress, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
+import { offlineWords } from '../ai/brain/providers.js';
 
 export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
@@ -784,6 +785,39 @@ export class SettingsPanel {
     this._saveKey = saveKey;
     // On play.bat's address with no key yet: the key used at the old address can come here
     // (DESIGN §41.7), alone, without touching the game being played.
+    // "Test key" (DESIGN §41.7): one tiny call down the same path, and what came back in plain
+    // words, Anthropic's own reason included; never the key.
+    const testOut = h('span', { class: 'set-note key-test-out', text: '' });
+    const testKey = button('Test key', {
+      cls: 'btn-ghost btn-small key-test',
+      onClick: async () => {
+        const p = safe(() => g.brain?.providers?.api, null);
+        if (g.runtime?.hostPresent) {
+          setText(testOut, offlineWords('key_in_host'));
+          return;
+        }
+        if (!g.apiKey || !p?.probe) {
+          setText(testOut, 'No key saved yet: paste it above first.');
+          return;
+        }
+        if (this._testing) return;
+        this._testing = true;
+        setText(testOut, 'Asking Claude…');
+        try {
+          const r = await p.probe();
+          const secs = (r.ms / 1000).toFixed(1);
+          if (r.ok) {
+            setText(testOut, `Your key works: Claude answered in ${secs} s.`);
+            safe(() => g.brain?.noteSuccess?.());
+          } else {
+            const said = r.reason ? ` Anthropic said: "${r.reason}"${r.status ? ` (${r.status})` : ''}.` : r.status ? ` (${r.status})` : '';
+            setText(testOut, `${offlineWords(r.code) || 'Claude did not answer.'}${said}`);
+          }
+        } finally {
+          this._testing = false;
+        }
+      },
+    });
     const bring = !g.apiKey && safe(() => onGameAddress(window.location, g.runtime), false)
       ? button('Bring my key from localhost:5173', { cls: 'btn-ghost btn-small key-bring', onClick: () => this.bringKey(keyStatus, keyField) })
       : null;
@@ -794,7 +828,7 @@ export class SettingsPanel {
     modelField.addEventListener('keydown', (e) => e.stopPropagation());
     modelField.addEventListener('change', () => this.set('apiModel', modelField.value.trim() || AUTO_MODEL));
     const model = this.row('apiModel', 'text', 'Model', modelField);
-    setText(model.querySelector('.set-note'), 'Empty: Automatic, the newest Claude model your key may use. Or type the one you want.');
+    setText(model.querySelector('.set-note'), 'Empty: Automatic, the model the game was made with (the newest your key may use, if not that one). Or type the one you want.');
     // Kept per address (scan #37): another site on this same address could read it.
     const where = safe(() => window.location.host || window.location.origin, '') || 'this address';
     return h(
@@ -804,6 +838,8 @@ export class SettingsPanel {
       h('p', { class: 'warning', text: `Kept only in this browser, for this address only (${where}): any other page served from this same address could read it. Never in a save, and sent only to Anthropic when she thinks. Do not save a key on a shared computer. Keys do not work inside claude.ai.` }),
       h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
       keyStatus,
+      h('div', { class: 'key-row' }, testKey),
+      testOut,
       bring,
       model,
     );

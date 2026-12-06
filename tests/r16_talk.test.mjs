@@ -136,18 +136,18 @@ test('#6: the list unreadable: the default string itself; a typed model is respe
 
 // ------------------------------------------------------------------ #27: one try, a limit per path
 
-test('#27 (with §41.7): one try, a limit on every path (quick 25 s, deeper 90 s, a key 60 s); then the offline mind (a timeout, not a retry)', async (t) => {
+test('#27 (with §41.7): a limit on every path (quick 25 s, deeper 90 s, a key 90 s with the SDK\'s own retries inside it); then the offline mind', async (t) => {
   const api = account();
   const p = provider(api);
   await p.complete({ rules: 'R', task: 'T', schema: RESPONSE });
-  assert.equal(api.calls.clients[0].maxRetries, 0);
+  assert.equal(api.calls.clients[0].maxRetries, 2, 'the SDK\'s own retries, as Antigravity\'s build had');
   assert.equal(api.calls.clients[0].timeout, KEY_CALL_LIMIT_MS);
   assert.equal(CALL_LIMIT_MS, 25000);
   assert.equal(DEEP_CALL_LIMIT_MS, 90000);
-  assert.equal(KEY_CALL_LIMIT_MS, 60000);
+  assert.equal(KEY_CALL_LIMIT_MS, 90000);
   assert.equal(callLimitMs('claude.ai', 'quick'), 25000);
   assert.equal(callLimitMs('claude.ai', 'default'), 90000);
-  assert.equal(callLimitMs('api', 'quick'), 60000);
+  assert.equal(callLimitMs('api', 'quick'), 90000);
   // The deadline itself.
   await assert.rejects(withDeadline(null, 30, () => new Promise(() => {})), (e) => e.code === 'timeout');
   // A hung key call and hung claude.ai calls all give up at their limits, and not before.
@@ -166,11 +166,9 @@ test('#27 (with §41.7): one try, a limit on every path (quick 25 s, deeper 90 s
   await assert.rejects(b, (e) => e.code === 'timeout');
   for (let i = 0; i < 10; i++) await Promise.resolve();
   assert.equal(settled.a, false, 'a key call is still waited for at 25 s');
+  assert.equal(settled.c, false, 'deeper thought is still waited for at 25 s');
   t.mock.timers.tick(KEY_CALL_LIMIT_MS - CALL_LIMIT_MS);
   await assert.rejects(a, (e) => e.code === 'timeout');
-  for (let i = 0; i < 10; i++) await Promise.resolve();
-  assert.equal(settled.c, false, 'deeper thought is still waited for at 60 s');
-  t.mock.timers.tick(DEEP_CALL_LIMIT_MS - KEY_CALL_LIMIT_MS);
   await assert.rejects(c, (e) => e.code === 'timeout');
 });
 

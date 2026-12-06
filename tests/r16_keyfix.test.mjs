@@ -240,3 +240,84 @@ test('§41.7: an account with no credit left is told so plainly, and that reques
   assert.equal(api.calls.messages.length, 1, 'not asked again');
   assert.equal(p.rejectedKey, null, 'the key itself is not blocked: credit can be added');
 });
+
+// ------------------------------------------------------------------ asked as Antigravity asked
+
+test("§41.7: automatic asks the game's default model first, the way Antigravity's build did (one forced reply tool)", async () => {
+  const { isDefaultModel, KEY_MIN_TOKENS } = await import('../src/ai/brain/providers.js');
+  const seed = DEFAULT_SETTINGS.apiModel;
+  assert.ok(isDefaultModel(seed) && isDefaultModel(`${seed}-20251101`) && !isDefaultModel(`${seed}x`) && !isDefaultModel(`${FAM}standin-new`));
+  // Listed by its dated id, among newer models of the family.
+  const api = standinApi({ models: [...MODELS, { id: `${seed}-20251101`, capabilities: caps(), forcedTools: true }] });
+  const p = keyProvider(api);
+  api.next({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'reply', input: { say: 'hello from the tool' } }] });
+  const out = await p.complete({ rules: 'RULES', task: 'TASK', schema: { type: 'object' } });
+  assert.equal(out.say, 'hello from the tool', 'the reply is the tool input');
+  const { body, betas } = api.calls.messages[0];
+  assert.equal(body.model, seed, 'the default, by the name the game knows it');
+  assert.equal(body.system, 'RULES', 'the rules as a plain string, as Antigravity sent them');
+  assert.deepEqual(body.tool_choice, { type: 'tool', name: 'reply' });
+  assert.equal(body.tools[0].name, 'reply');
+  assert.ok(!body.output_config && betas.length === 0);
+  assert.equal(body.max_tokens, KEY_MIN_TOKENS);
+  // The list cannot be read: the default all the same.
+  const api2 = standinApi({ models: [], listFails: 500 });
+  const p2 = keyProvider(api2);
+  api2.next({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't2', name: 'reply', input: { say: 'ok' } }] });
+  await p2.complete({ rules: 'R', task: 'T', schema: {} });
+  assert.equal(api2.calls.messages[0].body.model, seed);
+});
+
+test('§41.7: when this key may not use the default, the newest of its family, asked with structured output', async () => {
+  const seed = DEFAULT_SETTINGS.apiModel;
+  const api = standinApi({ models: [...MODELS, { id: seed, capabilities: caps(), forcedTools: true }] });
+  const p = keyProvider(api);
+  api.next(new api.Anthropic.PermissionDeniedError(403, null, `model: ${seed} is not available to this key`));
+  await assert.rejects(p.complete({ rules: 'R', task: 'T', schema: {} }), (e) => e.code === 'model_denied');
+  const out = await p.complete({ rules: 'R', task: 'T', schema: { type: 'object' } });
+  assert.ok(out);
+  const last = api.calls.messages.at(-1).body;
+  assert.equal(last.model, MODELS[0].id, 'the newest of the family next');
+  assert.ok(!last.tools && !last.tool_choice && last.output_config?.format, 'structured output, never a forced tool on it');
+  // Not listed for this key at all: straight to the newest.
+  const api2 = standinApi({ models: MODELS });
+  const p2 = keyProvider(api2);
+  await p2.complete({ rules: 'R', task: 'T', schema: { type: 'object' } });
+  assert.equal(api2.calls.messages[0].body.model, MODELS[0].id);
+});
+
+test("§41.7: a background call that fails (ambient talk, the night) never marks the chat offline; what the player asked for does", async () => {
+  const { Brain } = await import('../src/ai/brain/brain.js');
+  const { BrainError } = await import('../src/ai/brain/providers.js');
+  const b = Object.create(Brain.prototype);
+  b.lastError = null;
+  b.visitNotices = new Map();
+  b.now = () => 1000;
+  b.noteFailure(new BrainError('timeout'), 'background');
+  assert.equal(b.lastError, null, 'background: not offline');
+  b.noteFailure(new BrainError('timeout'), 'village');
+  assert.equal(b.lastError, 'timeout', 'asked for: offline, with why');
+});
+
+test('§41.7: "Test key" asks once down the same path and says what came back, the key never in it', async () => {
+  const api = standinApi({ models: MODELS });
+  const p = keyProvider(api);
+  const ok = await p.probe();
+  assert.equal(ok.ok, true, JSON.stringify(ok));
+  assert.ok(ok.ms >= 0);
+  const api2 = standinApi({ models: MODELS });
+  const p2 = keyProvider(api2);
+  api2.next(bad(`invalid model setting for key ${KEY}`));
+  api2.next(bad('still no'));
+  const no = await p2.probe();
+  assert.equal(no.ok, false);
+  assert.equal(no.code, 'invalid_request');
+  assert.equal(no.status, 400);
+  assert.match(no.reason, /still no/);
+  assert.doesNotMatch(JSON.stringify(no), new RegExp(KEY));
+  // A key the API refused before is still really asked by a test.
+  const api3 = standinApi({ models: MODELS });
+  const p3 = keyProvider(api3);
+  p3.rejectedKey = KEY;
+  assert.equal((await p3.probe()).ok, true);
+});

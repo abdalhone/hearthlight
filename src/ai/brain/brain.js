@@ -186,7 +186,9 @@ export class Brain {
   noteFailure(e, thread = 'village') {
     const err = e instanceof BrainError ? e : toBrainError(e);
     if (NOT_OFFLINE.has(err.code)) return null;
-    this.lastError = err.code;
+    // A call the player did not ask for (ambient talk, the night) never marks the chat offline:
+    // only what they asked for, and Lyra's own replies, do (DESIGN §41.7).
+    if (thread !== 'background') this.lastError = err.code;
     const key = `${thread}:${err.code}`;
     const last = this.visitNotices.get(key);
     if (last != null && this.now() - last < NOTICE_REPEAT) return null;

@@ -25,7 +25,8 @@ export const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 // before they write, which on the game's long prompt can take most of a minute.
 export const CALL_LIMIT_MS = 25000; // claude.ai, quick replies
 export const DEEP_CALL_LIMIT_MS = 90000; // claude.ai, deeper thought
-export const KEY_CALL_LIMIT_MS = 60000; // your own key
+export const KEY_CALL_LIMIT_MS = 90000; // your own key (with the SDK's own retries inside it)
+export const KEY_MIN_TOKENS = 4096; // a key's calls never cap the answer below this
 export function callLimitMs(providerId, tier = 'quick') {
   if (providerId === 'api') return KEY_CALL_LIMIT_MS;
   return tier === 'default' || tier === 'complex' ? DEEP_CALL_LIMIT_MS : CALL_LIMIT_MS;
@@ -41,12 +42,13 @@ export const PROVIDER_LABELS = {
 export const PERMANENT_CODES = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'not_available']);
 
 export class BrainError extends Error {
-  constructor(code, message = '', { text = null, status = null } = {}) {
+  constructor(code, message = '', { text = null, status = null, reason = null } = {}) {
     super(message || code);
     this.name = 'BrainError';
     this.code = code || 'upstream_error';
     this.text = text;
     this.status = status;
+    this.reason = reason; // the API's own one-line reason, scrubbed (Settings' "Test key")
   }
 
   get permanent() {
@@ -225,6 +227,12 @@ export function apiReason(e) {
 // 'rate_limited', 'connection', 'timeout', 'cancelled', 'upstream_error'.
 export function classifyApiError(e, SDK, key = '') {
   if (e instanceof BrainError) return e;
+  const out = classifyRaw(e, SDK, key);
+  out.reason = scrub(apiReason(e), key) || null;
+  return out;
+}
+
+function classifyRaw(e, SDK, key) {
   const is = (cls) => typeof cls === 'function' && e instanceof cls;
   const status = Number.isFinite(e?.status) ? e.status : null;
   const reason = scrub(apiReason(e), key);
@@ -287,8 +295,20 @@ export function pickAutoModel(models, { family = modelFamily(), skip = new Set()
 // the model, max_tokens, the rules as a cached system block and one user turn - plus only
 // what the Models API says this model takes: structured output (output_config.format, a
 // JSON schema; sent unless the model says it cannot), low effort, server-side fallbacks.
-// Never tools, never a forced tool_choice, never sampling or thinking settings.
-export function requestBody({ model, rules, task, schema = null, maxTokens = 2048, caps = null }) {
+// Never sampling or thinking settings. The one exception (DESIGN §41.7): the game's default
+// model is asked the way Antigravity's build asked it, the one way the author's own key has
+// answered: the rules as a plain system string and the reply forced through one tool.
+export function requestBody({ model, rules, task, schema = null, maxTokens = 2048, caps = null, shape = 'schema' }) {
+  if (shape === 'tool') {
+    return {
+      model,
+      max_tokens: maxTokens,
+      system: String(rules ?? ''),
+      messages: [{ role: 'user', content: String(task ?? '') }],
+      tools: [{ name: 'reply', description: 'Structured reply', input_schema: schema || { type: 'object' } }],
+      tool_choice: { type: 'tool', name: 'reply' },
+    };
+  }
   const body = {
     model,
     max_tokens: maxTokens,
@@ -307,16 +327,27 @@ export function requestBody({ model, rules, task, schema = null, maxTokens = 204
 }
 
 // The same request with nothing but the model, the rules and the message: no structured
-// output, no effort, no beta. null when the request was plain already.
+// output, no effort, no beta, no tool. null when the request was plain already.
 export function plainBody(body) {
-  if (!body || (!body.output_config && !body.betas && !body.fallbacks)) return null;
-  const { output_config: _oc, betas: _b, fallbacks: _f, ...rest } = body;
+  if (!body || (!body.output_config && !body.betas && !body.fallbacks && !body.tools && !body.tool_choice)) return null;
+  const { output_config: _oc, betas: _b, fallbacks: _f, tools: _t, tool_choice: _tc, ...rest } = body;
   return rest;
+}
+
+// The game's default model (the pre-existing default string, the one Antigravity's build asked),
+// by its alias or the dated id the Models API lists for it.
+export function isDefaultModel(id, seed = DEFAULT_SETTINGS.apiModel) {
+  const s = String(seed || '');
+  const v = String(id || '');
+  return !!s && (v === s || (v.startsWith(`${s}-`) && /^\d{8}$/.test(v.slice(s.length + 1))));
 }
 
 // A reply's JSON: the text block (thinking and fallback blocks may come first).
 export function replyJson(resp) {
   if (resp?.stop_reason === 'refusal') throw new BrainError('refused', 'declined');
+  // Asked through the reply tool: its input is the JSON already.
+  const tool = Array.isArray(resp?.content) ? resp.content.find((b) => b && b.type === 'tool_use' && b.name === 'reply') : null;
+  if (tool && tool.input && typeof tool.input === 'object') return tool.input;
   const block = Array.isArray(resp?.content) ? resp.content.find((b) => b && b.type === 'text' && typeof b.text === 'string' && b.text.trim()) : null;
   const text = block?.text ?? '';
   if (!text.trim()) throw new BrainError('empty_completion', 'no text in reply');
@@ -423,9 +454,9 @@ export class ApiKeyProvider {
     if (!key) throw new BrainError('auth', 'No API key is set.');
     const { Anthropic, errors } = await this.sdk();
     if (!this._client || this._clientKey !== key) {
-      // One try, at most CALL_LIMIT_MS: the offline mind answers rather than keep the
-      // player waiting (round 16, scan #27).
-      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 0, timeout: KEY_CALL_LIMIT_MS });
+      // The SDK's own two retries for a busy or overloaded moment, as Antigravity's build had
+      // (DESIGN §41.7), all inside the call's one limit: past it the offline mind answers.
+      this._client = new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: KEY_CALL_LIMIT_MS });
       this._clientKey = key;
       this._models = null;
       this._auto = null;
@@ -480,6 +511,17 @@ export class ApiKeyProvider {
     }
     if (typed) return { id: typed, auto: false, caps: capsOf((list || []).find((m) => m?.id === typed)) };
     if (this._auto && this._auto.key === key) return { id: this._auto.id, auto: true, caps: this._auto.caps };
+    // Automatic (DESIGN §41.7): the default model first, the one Antigravity's build asked and
+    // the author's key answered; only when this key may not use it (refused, or not listed for
+    // it) the newest of its family.
+    const seed = DEFAULT_SETTINGS.apiModel;
+    if (!this.skipModels.has(seed)) {
+      const listed = (list || []).find((m) => isDefaultModel(m?.id, seed));
+      if (!list || listed) {
+        this._auto = { key, id: seed, caps: capsOf(listed) };
+        return { id: seed, auto: true, caps: this._auto.caps };
+      }
+    }
     const m = pickAutoModel(list, { skip: this.skipModels });
     if (m) {
       this._auto = { key, id: m.id, caps: capsOf(m) };
@@ -498,6 +540,26 @@ export class ApiKeyProvider {
     return withDeadline(signal, KEY_CALL_LIMIT_MS, (sig) => this._complete({ rules, task, schema, signal: sig, maxTokens }));
   }
 
+  // Settings → Minds "Test key" (DESIGN §41.7): one tiny call down the very same path, and
+  // what came back in plain words: { ok, model, ms, say } or { ok: false, code, status, reason }.
+  // The key is never in it.
+  async probe() {
+    const t0 = Date.now();
+    this.rejectedKey = null; // a test always really asks
+    try {
+      const out = await this.complete({
+        rules: 'You are a connection test. Reply with JSON only.',
+        task: 'Reply with {"say": "ready"}.',
+        schema: { type: 'object', additionalProperties: false, required: ['say'], properties: { say: { type: 'string' } } },
+        maxTokens: 64,
+      });
+      return { ok: true, model: this.model(), ms: Date.now() - t0, say: String(out?.say ?? '').slice(0, 80) };
+    } catch (e) {
+      const err = e instanceof BrainError ? e : toBrainError(e);
+      return { ok: false, model: this.model(), ms: Date.now() - t0, code: err.code, status: err.status ?? null, reason: scrub(err.reason || err.message || '', this.key()).slice(0, 200) };
+    }
+  }
+
   async _complete({ rules, task, schema, signal, maxTokens }) {
     const key = this.key();
     const { client, SDK } = await this.client();
@@ -509,7 +571,9 @@ export class ApiKeyProvider {
       if (err.code === 'auth') this.rejectedKey = key;
       throw err;
     }
-    const body = requestBody({ model: pick.id, rules, task, schema, maxTokens, caps: pick.caps });
+    // Room for a model that thinks before it writes: its thinking counts against max_tokens
+    // (only what is used is paid for). The default model is asked Antigravity's way (§41.7).
+    const body = requestBody({ model: pick.id, rules, task, schema, maxTokens: Math.max(maxTokens || 0, KEY_MIN_TOKENS), caps: pick.caps, shape: isDefaultModel(pick.id) ? 'tool' : 'schema' });
     const opts = signal ? { signal } : undefined;
     const send = (b) => (b.betas ? client.beta.messages.create(b, opts) : client.messages.create(b, opts));
     let resp;

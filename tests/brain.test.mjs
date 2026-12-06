@@ -678,11 +678,11 @@ test('API-key provider: the request every current model accepts, against the doc
   const opts = api.calls.clients[0];
   assert.equal(opts.apiKey, key);
   assert.equal(opts.dangerouslyAllowBrowser, true);
-  assert.equal(opts.maxRetries, 0, 'one try');
+  assert.equal(opts.maxRetries, 2, 'the SDK\'s own retries for a busy moment, as Antigravity\'s build had (DESIGN §41.7)');
   assert.equal(opts.timeout, KEY_CALL_LIMIT_MS);
   const { body, betas } = api.calls.messages[0];
   assert.equal(body.model, newest.id, 'automatic: the newest of the family');
-  assert.equal(body.max_tokens, 2048);
+  assert.equal(body.max_tokens, 4096, 'room for a model that thinks first (KEY_MIN_TOKENS)');
   assert.deepEqual(body.system, [{ type: 'text', text: 'RULES', cache_control: { type: 'ephemeral' } }]);
   assert.deepEqual(body.messages, [{ role: 'user', content: 'TASK' }]);
   assert.equal(body.output_config.format.type, 'json_schema');

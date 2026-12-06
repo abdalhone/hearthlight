@@ -5178,6 +5178,40 @@ as credit is added. And a player with a game here who never had a key saw "Bring
 every title: once the old address answers that it keeps no key, the title stops offering it
 (`hearthlight.oldaddress.nokey`; Settings → Minds still offers it).
 
+
+After this, the author updated and still saw the offline mind. Compared line by line with
+Antigravity's build, the one that answered with this key, four more differences on the key's path,
+now made the same as Antigravity's:
+
+- **The model.** Automatic picked the newest model of the default's family; that model always
+  thinks before it writes, which is slower and spends `max_tokens` on thinking (with Lyra's 2048
+  and a villager's 900, often all of it, leaving no reply). Automatic now asks the game's default
+  model first (the pre-existing default string, the model Antigravity's build asked; matched by its
+  alias or its dated id in the Models API, `isDefaultModel`), and the newest of its family only when
+  this key may not use it (refused, or not listed for the key). A key's calls never cap the answer
+  below `KEY_MIN_TOKENS` (4096; only what is used is paid for).
+- **The request.** The default model is asked exactly as Antigravity's build asked it, the one way
+  the author's key has answered: the rules as a plain system string and the reply forced through
+  one `reply` tool (`requestBody({ shape: 'tool' })`, its input read by `replyJson`). Every other
+  model keeps round 16's structured output, never a forced tool. The plain second ask strips the
+  tool too.
+- **Retries and time.** Antigravity's client kept the SDK's own two retries for a busy or
+  overloaded moment; round 16 had none, so one overloaded answer was the offline mind. The key's
+  client has them again (`maxRetries: 2`), all inside one 90 s limit (`KEY_CALL_LIMIT_MS`).
+- **The offline mark.** A background call the player did not ask for (ambient talk, the night)
+  that failed set the shared offline state, so the chat said offline while Lyra herself was being
+  answered. Only what the player asked for, and Lyra's own replies, set it now
+  (`brain.noteFailure`).
+
+And the game says what is wrong without anyone having to guess: Settings → Minds → "Test key" sends
+one tiny request down the very same path and shows the result in plain words ("Your key works:
+Claude answered in 2.1 s", or the offline reason with Anthropic's own words and status, e.g.
+"invalid x-api-key (401)"); the key is never in it; inside claude.ai it says keys do not work there.
+Proven in Chromium against play.bat's server, with the real older library: the test key reached the
+API and the test showed its words; against a stand-in answering as the API does, Lyra spoke Claude's
+words with no offline mark, the request to the default model carried the forced tool, the plain
+system string and the key in `x-api-key`. Tests: `tests/r16_keyfix.test.mjs`.
+
 IMPACT: Claude online/offline (the library, the request's second ask, the limits, the notice);
 saves (the key's move between addresses; no save format change); devices (the computer: play.bat's
 addresses; claude.ai never uses a key; phones only through claude.ai's tiers, whose deeper one now
