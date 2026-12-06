@@ -418,10 +418,38 @@ export function install(game) {
     e.intent.move.z = 0;
   }
   function exitFor(e) {
-    // the nearest side of the village edge, away from the forest
-    const left = Math.abs(e.pos.x - bounds.minX);
-    const right = Math.abs(bounds.maxX - e.pos.x);
-    return { x: right <= left ? bounds.maxX - 1 : bounds.minX + 1, z: Math.max(bounds.minZ + 2, Math.min(4, e.pos.z)) };
+    // the south road, away from the forest (the end card says where he went)
+    const m = memo.get(e.id);
+    if (!m.exit) m.exit = { x: Math.max(bounds.minX + 2, Math.min(bounds.maxX - 2, e.pos.x + (e.pos.x >= 0 ? 3 : -3))), z: bounds.minZ + 1 };
+    return m.exit;
+  }
+  // Walking off: toward the exit, sliding round anything that blocks the way.
+  function walkOff(e, scale) {
+    const m = memo.get(e.id);
+    const x = exitFor(e);
+    const t = now();
+    if (!m.stuck) m.stuck = { at: t, x: e.pos.x, z: e.pos.z, until: 0, side: 1 };
+    const st = m.stuck;
+    if (t - st.at >= 1.2) {
+      if (Math.hypot(e.pos.x - st.x, e.pos.z - st.z) < 0.4) {
+        st.until = t + 1.0;
+        st.side = -st.side;
+      }
+      st.at = t;
+      st.x = e.pos.x;
+      st.z = e.pos.z;
+    }
+    const d = Math.hypot(x.x - e.pos.x, x.z - e.pos.z);
+    if (t < st.until) {
+      // sidestep: perpendicular to the way out
+      const dx = (x.x - e.pos.x) / (d || 1);
+      const dz = (x.z - e.pos.z) / (d || 1);
+      e.intent.move.x = (-dz * st.side + dx * 0.3) * scale;
+      e.intent.move.z = (dx * st.side + dz * 0.3) * scale;
+      e.intent.face = facingOf(e.intent.move.x, e.intent.move.z);
+      return d;
+    }
+    return steer(e, x.x, x.z, scale, 0.8);
   }
   function lookout() {
     const p = areas.path;
@@ -488,8 +516,7 @@ export function install(game) {
       return;
     }
     if (mode === 'leave' || mode === 'slip') {
-      const x = exitFor(e);
-      const d = steer(e, x.x, x.z, role === 'peddler' ? 0.85 : 1, 0.8);
+      const d = walkOff(e, role === 'peddler' ? 0.85 : 1);
       if (mode === 'slip' && dp <= 2.0) {
         // cornered: he strikes
         turnHostile(e, lineOf(e, 'last-words'));

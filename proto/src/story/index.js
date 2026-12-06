@@ -114,7 +114,7 @@ export function install(game) {
         drinkDraught(p);
       } else if (api.beat === 'hook') {
         checkRats();
-        if (state.noteRead && (area === 'edge' || p.pos.z < edgeLimit() - 1)) api.go('reckoning');
+        if ((state.noteRead || game.people?.facts?.().noteRead) && (area === 'edge' || p.pos.z < edgeLimit() - 1)) api.go('reckoning');
       } else if (api.beat === 'reckoning') {
         const s = game.people?.settled?.() || { peddler: 'gone', bandit: 'gone' };
         const peddlerDone = s.peddler === 'gone' || s.peddler === 'down';
