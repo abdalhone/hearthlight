@@ -277,6 +277,12 @@ for (const size of SIZES) {
     window.__twCheck.stopBot();
     for (const e of g.ai.foes()) if (e.data.ai.kind === 'bramble') g.combat.damage(e, 999, { source: g.player });
   });
+  await page.evaluate(() => {
+    const g = window.__thornwood;
+    window.__twBanners = [];
+    const b = g.hud.banner;
+    g.hud.banner = (o) => (window.__twBanners.push([o.kicker, o.title, o.sub].filter(Boolean).join('\n')), b(o));
+  });
   // the last cur's finishing cut-in (WORLD) runs out, and the level-up picks are taken
   await page.waitForFunction(() => !window.__thornwood.rig.cutting, null, { timeout: 20000 }).catch(() => {});
   await wait(400);
@@ -293,7 +299,8 @@ for (const size of SIZES) {
   const tg0 = await T(page);
   await wait(500);
   await shot(page, `threat-goblin${tag}`);
-  const banner2 = await page.evaluate(() => ({ text: document.querySelector('.tw-slot-banner')?.innerText || '', letterbox: document.querySelector('.tw-letterbox-top')?.classList.contains('tw-on') }));
+  // the banner as shown (its fade is on the wall clock: at 4 fps it can be gone by the time we look)
+  const banner2 = await page.evaluate(() => ({ text: document.querySelector('.tw-slot-banner')?.innerText || window.__twBanners?.slice(-1)[0] || '', letterbox: document.querySelector('.tw-letterbox-top')?.classList.contains('tw-on') }));
   const seen = (await page.evaluate(() => window.__twCheck.log)).filter((x) => x.n === 'foe:seen');
   const bannerVisible = await page.evaluate(() => +getComputedStyle(document.querySelector('.tw-slot-banner')).opacity);
   check(`threat${tag}: the goblin's banner over its cut-in`, /Thornwood Goblin/.test(banner2.text) && /watches how you fight/i.test(banner2.text) && banner2.letterbox && bannerVisible > 0.5 && seen.filter((x) => x.first).length === 2, `${banner2.text.replace(/\n/g, ' | ')}; letterbox ${banner2.letterbox}; banner opacity ${bannerVisible}; first sightings ${seen.filter((x) => x.first).length}`);
