@@ -92,12 +92,10 @@
 /* ---- the chat (a panel that does not pause: the world goes on) ---- */
 .tw-panel.tw-talk {
   position: absolute;
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  bottom: calc(var(--edge) + 58px);
-  width: min(600px, 46vw);
-  max-height: 46vh;
+  right: var(--edge);
+  bottom: var(--edge);
+  width: min(560px, 42vw);
+  max-height: 52vh;
   box-shadow:
     0 0 0 2px var(--line),
     0 6px 0 0 var(--outline);
@@ -206,9 +204,10 @@
 /* ---- the chat's Claude settings ---- */
 .tw-panel.tw-talk-settings {
   position: absolute;
-  right: var(--edge);
-  bottom: calc(var(--edge) + 58px);
-  width: min(400px, 30vw);
+  left: var(--edge);
+  bottom: var(--edge);
+  width: min(420px, 32vw);
+  max-height: calc(100vh - 220px);
   box-shadow:
     0 0 0 2px var(--line),
     0 6px 0 0 var(--outline);
@@ -229,7 +228,7 @@
 .tw-talk-set-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   margin: 0 0 10px;
 }
 .tw-talk-set-label {

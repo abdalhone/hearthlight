@@ -281,7 +281,7 @@ export function install(game) {
     bus.emit('item:pickup', { item: 'sealed-note' });
     bus.emit('story:deed', { kind: 'hook', at: now() });
     try {
-      await game.cutin?.({ target: at, duration: 1.2, distance: 5, letterbox: true });
+      await game.cutin?.({ target: at, duration: 1.2, distance: 7.5, pitch: 0.72, letterbox: true });
     } catch {
       /* a cut-in is a nicety */
     }
