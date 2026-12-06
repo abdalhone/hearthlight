@@ -279,9 +279,6 @@ export function install(game) {
     walkable: (x, z, m = 0) => L.walkable(x, z, m),
     nearestWalkable: (x, z, m = 0) => L.nearestWalkable(x, z, m),
     areaAt: (p) => L.areaAt(p),
-    get area() {
-      return area;
-    },
     shot: (kind, subject) => cinema.shot(kind, subject),
     addProp,
     placed: () => [...placed],
@@ -301,6 +298,9 @@ export function install(game) {
         shadows,
         quality,
         tint: '#' + globalTint.getHexString(),
+        fade: WORLD_UNIFORMS.uFadeR.value,
+        far: game.three.camera?.far,
+        shadowMap: renderer?.shadowMap ? { enabled: renderer.shadowMap.enabled, auto: renderer.shadowMap.autoUpdate } : null,
         fog: scene.fog ? { color: '#' + scene.fog.color.getHexString(), near: +scene.fog.near.toFixed(1), far: +scene.fog.far.toFixed(1) } : null,
         cinema: cinema.state,
       };
@@ -321,6 +321,8 @@ export function install(game) {
       globalTint.setRGB(1, 1, 1);
     },
   });
+  // a live getter (Object.assign above would copy a getter's value once)
+  Object.defineProperty(world, 'area', { get: () => area, enumerable: true });
   return world;
 }
 

@@ -274,6 +274,7 @@ test('world: walking north crosses the places in order, each once (world:area), 
     w.update(1 / 60, 0);
   }
   assert.deepEqual(seen, ['edge', 'path', 'clearing']);
+  assert.equal(w.area, 'clearing', 'world.area is live');
   for (const z of [-6, 9, 20, 30, 40]) {
     const wt = W.placeWeights({ z });
     assert.ok(Math.abs(wt.edge + wt.path + wt.clearing - 1) < 1e-9);
