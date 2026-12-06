@@ -494,12 +494,21 @@ test('story: the peddler who reaches the road is gone, and the chapter ends with
   game.dispose();
 });
 
-test('story: the player falling ends the chapter with the forest keeping them', async () => {
+test('story: the player falling: FIGHT\'s "You fell" card, and Get up goes on with the chapter', async () => {
+  // merged: FIGHT owns the fall (Get up or Play again); the story's "forest keeps you" end card
+  // is only for a game without FIGHT's card
   const game = await makeGame({ chat: 'offline' });
-  game.bus.emit('combat:down', { entity: game.player, by: null, at: 0 });
+  game.story.go('path');
+  game.player.hp = 1;
+  game.combat.damage(game.player, 99, { source: null });
   game.step(60 * 3);
-  assert.equal(game.story.ending, 'fallen');
-  assert.ok(game.hud.isOpen('end'));
+  assert.ok(game.hud.isOpen('fallen'), 'the You fell card');
+  assert.ok(!game.hud.isOpen('end'));
+  game.hud.closePanel('fallen'); // Get up
+  game.step(60 * 3);
+  assert.equal(game.player.alive, true);
+  assert.equal(game.story.ending, null);
+  assert.notEqual(game.story.beat, 'end');
   game.dispose();
 });
 

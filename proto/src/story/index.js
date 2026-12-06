@@ -369,6 +369,9 @@ export function install(game) {
     bus.on('combat:down', ({ entity }) => {
       if (!entity) return;
       if (entity === game.player && api.beat !== 'end' && api.beat !== 'title') {
+        // FIGHT owns the fall when it is there: its "You fell" card (Get up, or Play again); the
+        // chapter ends with the forest keeping you only where no such card is
+        if (game.combat && !game.combat.placeholder && typeof game.combat.retry === 'function') return;
         state.playerDown = true;
         state.endAt = now() + 2.0;
         state.ending = 'fallen';

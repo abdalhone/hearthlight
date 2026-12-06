@@ -109,6 +109,25 @@ window.__twCheck = (() => {
     clear() { log.length = 0; },
     since(t) { return log.filter((x) => x.t >= t); },
     place, clearFoes, goblin,
+    // the merged game: GROWTH's level-up picks wait for a lull and then pause; a check of the
+    // kit takes every waiting pick first (the first card) so none opens mid-check
+    settlePicks() {
+      const game = g();
+      for (let i = 0; i < 8 && game.growth && game.growth.pending > 0; i++) {
+        const o = game.growth.test.core.offer();
+        if (!o || !o.cards.length) break;
+        game.growth.pick(o.cards[0].id);
+      }
+      game.hud.closePanel('levelup');
+    },
+    // the merged game: the story stages the curs and the goblin as you walk the path (DESIGN §13)
+    stage() {
+      const game = g();
+      if (game.story && !game.story.placeholder && !game.ai.foes().length) {
+        game.story.go('path');
+        game.story.go('clearing');
+      }
+    },
     // a target that stands still: a bramble cur held in place, a long way from dying
     target(dist = 1.5) {
       const game = g();
@@ -208,6 +227,15 @@ async function open(size, query) {
 }
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const T = (page) => page.evaluate(() => window.__thornwood.loop.time);
+// until fn() holds in the page, or capSec seconds of GAME time pass (DESIGN §6.6)
+async function untilGame(page, fn, capSec) {
+  const t0 = await T(page);
+  for (;;) {
+    if (await page.evaluate(fn).catch(() => false)) return true;
+    if ((await T(page)) - t0 >= capSec) return false;
+    await wait(100);
+  }
+}
 const since = (page, t) => page.evaluate((t0) => window.__twCheck.since(t0), t);
 const fmt = (a) => a.map((x) => (typeof x === 'number' ? x.toFixed(2) : x)).join(' ');
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
@@ -219,6 +247,7 @@ for (const size of SIZES) {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   });
+  await page.evaluate(() => window.__twCheck.stage());
   const sys = await page.evaluate(() => ({ ai: !window.__thornwood.ai.placeholder, combat: !window.__thornwood.combat.placeholder, foes: window.__thornwood.ai.foes().map((e) => e.data.ai.kind) }));
   check(`load${tag}: FIGHT's systems are in, the clearing is staged`, sys.ai && sys.combat && sys.foes.filter((k) => k === 'bramble').length === 3 && sys.foes.includes('goblin'), sys.foes.join(','));
 
@@ -244,6 +273,13 @@ for (const size of SIZES) {
     const g = window.__thornwood;
     window.__twCheck.stopBot();
     for (const e of g.ai.foes()) if (e.data.ai.kind === 'bramble') g.combat.damage(e, 999, { source: g.player });
+  });
+  // the last cur's finishing cut-in (WORLD) runs out, and the level-up picks are taken
+  await page.waitForFunction(() => !window.__thornwood.rig.cutting, null, { timeout: 20000 }).catch(() => {});
+  await wait(400);
+  await page.evaluate(() => {
+    const g = window.__thornwood;
+    window.__twCheck.settlePicks();
     while (g.hud.closeTop()); // a level-up pick may have opened (GROWTH): it waits
     const p = g.player;
     p.hp = p.hpMax;
@@ -261,6 +297,7 @@ for (const size of SIZES) {
   await wait(1600);
 
   // ---- kit: real mouse and keys on a held target ----
+  await page.evaluate(() => window.__twCheck.settlePicks());
   const tid = await page.evaluate(() => window.__twCheck.target(1.5));
   await wait(400);
   const aim = await page.evaluate((id) => window.__twCheck.screenOf(id), tid);
@@ -391,6 +428,7 @@ for (const size of SIZES) {
   };
 
   // ---- live: the habit bot in real time (screenshots, frame cost) ----
+  await page.evaluate(() => window.__twCheck.settlePicks());
   const gid = await page.evaluate(() => window.__twCheck.live('habit', 11));
   await wait(400);
   const got = await page
@@ -400,7 +438,7 @@ for (const size of SIZES) {
         return e && e.busy && e.busy.kind && e.busy.kind.startsWith('attack:') && window.__thornwood.loop.time < e.busy.hitAt - 0.05;
       },
       gid,
-      { timeout: 8000, polling: 'raf' },
+      { timeout: 30000, polling: 'raf' },
     )
     .then(() => true)
     .catch(() => false);
@@ -454,18 +492,17 @@ for (const size of SIZES) {
     const e = g.entities.get(id);
     e.data.ai.mode = 'fight';
     e.hp = 5;
+    g.ai.test.sys.escapes = 0; // the merged game lets it get away once a run: a fresh chance here
+    window.__twCheck.settlePicks();
     window.__twCheck.place(g.player, e.pos.x, e.pos.z - 2.5);
   }, gid);
-  await page.waitForFunction(() => window.__twCheck.log.some((x) => x.n === 'foe:flee'), null, { timeout: 5000 }).catch(() => {});
+  await untilGame(page, () => window.__twCheck.log.some((x) => x.n === 'foe:flee'), 12);
   await page.evaluate(() => {
     const g = window.__thornwood;
     window.__twCheck.place(g.player, 0, 5);
     g.rig.snap();
   });
-  const escaped = await page
-    .waitForFunction(() => window.__twCheck.log.some((x) => x.n === 'foe:escaped'), null, { timeout: 8000 })
-    .then(() => true)
-    .catch(() => false);
+  const escaped = await untilGame(page, () => window.__twCheck.log.some((x) => x.n === 'foe:escaped'), 20);
   const mem = await page.evaluate(() => window.__thornwood.ai.memory());
   check(`memory${tag}: the goblin flees, escapes, and its model is kept`, escaped && mem && mem.v === 1 && mem.escapes >= 1, mem ? `escapes ${mem.escapes}, samples ${mem.model.samples}` : 'no memory');
   await page.reload({ waitUntil: 'load' });
@@ -475,6 +512,7 @@ for (const size of SIZES) {
   await page.evaluate(() => {
     const g = window.__thornwood;
     window.__twCheck.wire();
+    window.__twCheck.stage();
     for (const e of g.ai.foes()) if (e.data.ai.kind === 'bramble') g.entities.remove(e);
     window.__twCheck.place(g.player, 0, 30.5);
     g.player.facing = 0;
