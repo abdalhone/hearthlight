@@ -228,11 +228,14 @@ async function open(size, query) {
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const T = (page) => page.evaluate(() => window.__thornwood.loop.time);
 // until fn() holds in the page, or capSec seconds of GAME time pass (DESIGN §6.6)
+// (time held behind a pausing card counts as wall time, so a card never makes it wait forever)
 async function untilGame(page, fn, capSec) {
   const t0 = await T(page);
+  const w0 = Date.now();
   for (;;) {
     if (await page.evaluate(fn).catch(() => false)) return true;
-    if ((await T(page)) - t0 >= capSec) return false;
+    const paused = await page.evaluate(() => window.__thornwood.paused).catch(() => false);
+    if ((await T(page)) - t0 >= capSec || (paused && Date.now() - w0 >= capSec * 1000) || Date.now() - w0 >= capSec * 8000) return false;
     await wait(100);
   }
 }
@@ -496,6 +499,7 @@ for (const size of SIZES) {
     e.hp = 5;
     g.ai.test.sys.escapes = 0; // the merged game lets it get away once a run: a fresh chance here
     window.__twCheck.settlePicks();
+    while (g.hud.closeTop()); // no card left holding the game (a late "You fell": closing it gets up)
     window.__twCheck.place(g.player, e.pos.x, e.pos.z - 2.5);
   }, gid);
   await untilGame(page, () => window.__twCheck.log.some((x) => x.n === 'foe:flee'), 12);

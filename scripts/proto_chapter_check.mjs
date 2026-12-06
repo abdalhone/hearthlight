@@ -163,10 +163,12 @@ const st = (page) =>
 // Wait (on the game's clock, in slices) until fn(page state) holds, or cap seconds of game time.
 async function until(page, fn, arg, capSec = 30) {
   const t0 = await T(page);
+  const w0 = Date.now();
   for (;;) {
     if (await G(page, fn, arg)) return true;
     const t = await T(page);
-    if (t - t0 >= capSec) return false;
+    // game time, or wall time while a card holds the game (never forever)
+    if (t - t0 >= capSec || ((await G(page, () => window.__thornwood.paused)) && Date.now() - w0 >= capSec * 1000) || Date.now() - w0 >= capSec * 8000) return false;
     await gameWait(page, 250);
     // a pausing card that is not part of the step (a level-up pick): take its first card with 1
     const top = await G(page, () => window.__thornwood.hud.top()?.id || null);
