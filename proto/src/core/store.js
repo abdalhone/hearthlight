@@ -1,0 +1,73 @@
+// What the test game keeps in the browser (proto/DESIGN.md §8). Only the goblin's memory of
+// the player survives "Play again"; everything else is per run. Every read and write is
+// guarded: storage can be missing, full or blocked (a private window, an artifact preview),
+// and the game must play the same without it.
+//
+//   const store = createStore();              // window.localStorage when it works, else memory
+//   store.get(KEYS.goblinMemory, null)        // parsed JSON or the fallback
+//   store.set(KEYS.goblinMemory, value)       // true when written
+//   store.remove(KEYS.goblinMemory)
+//
+// Keys are namespaced 'thornwood:' so nothing collides with Hearthlight's own saves on the
+// same address (both games are served from 127.0.0.1, on different ports, but a dev server
+// serves both from one).
+
+export const PREFIX = 'thornwood:';
+export const KEYS = Object.freeze({
+  goblinMemory: `${PREFIX}goblin-memory`, // FIGHT: the opponent model of a goblin that fled and lived (§8)
+  seenHowTo: `${PREFIX}seen-howto`, // PEOPLE/story: the one-screen how-to was shown once
+  settings: `${PREFIX}settings`, // reserved: volume, the player's own key lives with Hearthlight's providers
+});
+
+function memoryBackend() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => void m.set(k, String(v)),
+    removeItem: (k) => void m.delete(k),
+  };
+}
+
+export function createStore(backend) {
+  let b = backend;
+  if (!b) {
+    try {
+      b = typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+      if (b) {
+        const probe = `${PREFIX}probe`;
+        b.setItem(probe, '1');
+        b.removeItem(probe);
+      }
+    } catch {
+      b = null;
+    }
+  }
+  const persistent = !!b;
+  if (!b) b = memoryBackend();
+  return {
+    persistent,
+    get(key, fallback = null) {
+      try {
+        const raw = b.getItem(key);
+        return raw == null ? fallback : JSON.parse(raw);
+      } catch {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try {
+        b.setItem(key, JSON.stringify(value));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    remove(key) {
+      try {
+        b.removeItem(key);
+      } catch {
+        /* nothing kept is fine */
+      }
+    },
+  };
+}

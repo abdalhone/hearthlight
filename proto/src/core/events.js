@@ -1,0 +1,80 @@
+// The event bus (proto/DESIGN.md §3). Every module talks to the others through it, or through
+// the small APIs on `game` (§2). Pure: no DOM, testable in Node.
+//
+//   const bus = createEvents();
+//   const off = bus.on('combat:hit', (e) => …);   // returns the unsubscribe function
+//   bus.once('chapter:end', fn);
+//   bus.emit('combat:hit', { attacker, target, … });
+//   bus.clear();                                   // a restart drops every listener
+//
+// A listener that throws is reported (console.error) and never stops the others, so one
+// builder's bug cannot freeze the loop. Emitting inside a listener is fine (it runs at once,
+// depth-first). Event names are listed in proto/DESIGN.md §3; `EVENTS` below is the same list,
+// so a typo shows up in tests (`known(name)`).
+
+export const EVENTS = Object.freeze([
+  // core
+  'game:ready', 'game:pause', 'game:resume', 'game:restart', 'game:dispose',
+  'input:action',
+  // entities
+  'entity:spawn', 'entity:remove',
+  // combat (FIGHT)
+  'combat:windup', 'combat:attack', 'combat:hit', 'combat:miss', 'combat:guard', 'combat:parry',
+  'combat:roll', 'combat:stagger', 'combat:stamina', 'combat:down', 'combat:spare', 'combat:blind',
+  // the learning foe (FIGHT)
+  'player:token', 'foe:seen', 'foe:flee', 'foe:escaped', 'foe:return', 'ai:learned',
+  // people (PEOPLE)
+  'person:near', 'person:far', 'talk:open', 'talk:close', 'talk:say', 'talk:reply',
+  'person:mood', 'person:join', 'person:leave', 'person:attack', 'person:truce',
+  // story (PEOPLE)
+  'story:beat', 'item:pickup', 'chapter:start', 'chapter:end',
+  // camera and HUD
+  'camera:cutin', 'camera:cutout', 'hud:open', 'hud:close',
+]);
+
+const KNOWN = new Set(EVENTS);
+export const known = (name) => KNOWN.has(name);
+
+export function createEvents({ onError = (name, err) => console.error(`[events] ${name}:`, err) } = {}) {
+  const map = new Map(); // name -> Set<fn>
+  const bus = {
+    on(name, fn) {
+      if (typeof fn !== 'function') return () => {};
+      let set = map.get(name);
+      if (!set) map.set(name, (set = new Set()));
+      set.add(fn);
+      return () => set.delete(fn);
+    },
+    once(name, fn) {
+      const off = bus.on(name, (e) => {
+        off();
+        fn(e);
+      });
+      return off;
+    },
+    off(name, fn) {
+      map.get(name)?.delete(fn);
+    },
+    emit(name, payload = {}) {
+      const set = map.get(name);
+      if (!set || !set.size) return 0;
+      let n = 0;
+      for (const fn of [...set]) {
+        try {
+          fn(payload, name);
+          n++;
+        } catch (err) {
+          onError(name, err);
+        }
+      }
+      return n;
+    },
+    count(name) {
+      return map.get(name)?.size || 0;
+    },
+    clear() {
+      map.clear();
+    },
+  };
+  return bus;
+}
