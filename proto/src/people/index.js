@@ -573,9 +573,11 @@ export function install(game) {
         return;
       }
       memo.get(e.id).cd = 0;
+      // at your shoulder rather than behind you: behind you is between you and the camera,
+      // where a flat character would cover you
       const f = dirOf(p.facing);
-      const tx = p.pos.x - f.x * 1.9 + -f.z * 1.3;
-      const tz = p.pos.z - f.z * 1.9 + f.x * 1.3;
+      const tx = p.pos.x - f.x * 0.9 + -f.z * 1.7;
+      const tz = p.pos.z - f.z * 0.9 + f.x * 1.7;
       const d = Math.hypot(e.pos.x - tx, e.pos.z - tz);
       if (d > 1.0) {
         steer(e, tx, tz, d > 5 ? 1 : 0.75, 0.3);
