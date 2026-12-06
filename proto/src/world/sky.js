@@ -1,7 +1,8 @@
 // The sky and the light (proto/DESIGN.md §6): a dusk sky dome (deep indigo overhead, the last
 // orange and pink where the sun went down in the west, a pale moon, a few stars), the fog it
 // melts into, one warm low sun that casts the trees' long shadows, and a soft sky/ground fill.
-// The shadow camera follows the player (snapped to its texels, so shadows never shimmer).
+// The shadow camera follows the player (snapped to its texels, so shadows never shimmer), and the
+// shadow map is drawn only when it moves (the casters stand still).
 
 import * as THREE from 'three';
 import { PAL } from './palette.js';
@@ -153,8 +154,17 @@ export function buildLights({ shadows = true, mapSize = 2048 } = {}) {
   const centre = new THREE.Vector3();
   const lightView = new THREE.Matrix4();
   const inv = new THREE.Matrix4();
-  // Centre the shadow's square on a point, snapped to whole texels in the light's own frame.
-  function follow(p) {
+  // Centre the shadow's square on a point, snapped to whole texels in the light's own frame. The
+  // casters stand still (trees, cottages, props; the flat characters have their own round
+  // shadows), so the shadow map is drawn again only when the square moves: it re-centres once the
+  // point has wandered RECENTRE metres from its centre (SPAN leaves room for that), or on force.
+  // Returns true when it moved (the caller then asks for a new shadow map).
+  const RECENTRE = 3.5;
+  const last = { x: Infinity, z: Infinity };
+  function follow(p, force = false) {
+    if (!force && Math.hypot(p.x - last.x, p.z - last.z) < RECENTRE) return false;
+    last.x = p.x;
+    last.z = p.z;
     lightView.lookAt(SUN_DIR, new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0));
     inv.copy(lightView).invert();
     centre.set(p.x, 0, p.z).applyMatrix4(inv);
@@ -165,6 +175,7 @@ export function buildLights({ shadows = true, mapSize = 2048 } = {}) {
     sun.position.copy(centre).addScaledVector(SUN_DIR, 70);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
+    return true;
   }
   return { hemi, sun, moon, follow };
 }

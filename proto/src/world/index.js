@@ -39,6 +39,8 @@ import { WORLD_UNIFORMS, Kit, litMaterial, glowMaterial, disposeTree, mix } from
 import { PAL, PLACES } from './palette.js';
 
 export const BOUNDS = L.BOUNDS;
+// The camera's far plane while the world is up: a little past the farthest fog's end.
+export const FAR = 100;
 export const SPAWNS = L.SPAWNS;
 export const AREAS = L.AREAS;
 export { SHOTS };
@@ -83,9 +85,23 @@ export function install(game) {
   if (renderer?.shadowMap) {
     renderer.shadowMap.enabled = shadows;
     renderer.shadowMap.type = THREE.BasicShadowMap; // crisp, like the flat shading (and no per-pixel noise)
+    // the casters stand still: the map is drawn again only when its square moves (sky.js follow)
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  const redrawShadows = () => {
+    if (renderer?.shadowMap) renderer.shadowMap.needsUpdate = true;
+  };
+  // past the fog's far end everything is the fog's colour: nothing there needs drawing (the sky
+  // dome draws at the far plane whatever its distance)
+  const camObj0 = game.three.camera;
+  const farWas = camObj0?.far;
+  if (camObj0) {
+    camObj0.far = FAR;
+    camObj0.updateProjectionMatrix();
   }
   globalTint.setRGB(...edge.tint);
-  lights.follow(L.SPAWNS.player);
+  lights.follow(L.SPAWNS.player, true);
 
   // ---- the moments and the words ----
   const world = {};
@@ -137,12 +153,14 @@ export function install(game) {
       },
       remove() {
         placed.delete(handle);
+        redrawShadows();
         disposeTree(g);
         g.removeFromParent();
       },
       _lid: lid,
     };
     placed.add(handle);
+    redrawShadows();
     return handle;
   }
 
@@ -237,12 +255,13 @@ export function install(game) {
     amb.update(dt);
     // the shadow square follows what the camera looks at
     const look = game.rig?.lookAt || focus;
-    lights.follow(look);
+    if (lights.follow(look)) redrawShadows();
     // props: a chest's lid opens
     for (const h of placed) {
       if (h._lid && h.opened && h.openT < 1) {
         h.openT = Math.min(1, h.openT + dt * 2.2);
         h._lid.rotation.x = -1.9 * (1 - (1 - h.openT) ** 3);
+        redrawShadows();
       }
     }
   }
@@ -294,6 +313,11 @@ export function install(game) {
       root.removeFromParent();
       scene.background = null;
       scene.fog = null;
+      if (renderer?.shadowMap) renderer.shadowMap.autoUpdate = true;
+      if (camObj0 && farWas) {
+        camObj0.far = farWas;
+        camObj0.updateProjectionMatrix();
+      }
       globalTint.setRGB(1, 1, 1);
     },
   });

@@ -53,6 +53,13 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Wait for the game's own clock to move `sec` seconds (capped at capMs of wall time): in a slow
+// software renderer the full world draws a few frames a second and the loop takes at most 5 steps
+// a frame, so game time runs slower than the wall clock there.
+async function waitGame(page, sec, capMs = 20000) {
+  const t0 = await page.evaluate(() => window.__thornwood.loop.time);
+  await page.waitForFunction((t) => window.__thornwood.loop.time >= t, t0 + sec, { timeout: capMs, polling: 50 }).catch(() => {});
+}
 
 const server = await startServer(0);
 const port = server.address().port;
@@ -125,7 +132,7 @@ for (const size of SIZES) {
   check(`load${tag}: every system installed`, s0.systems.length === 6 && s0.systems.every((s) => !s.failed), s0.systems.map((s) => s.name).join(','));
   check(`load${tag}: billboards for every look`, s0.billboards >= 3, `billboards ${s0.billboards}, entities ${s0.entities.length}`);
   check(`load${tag}: canvas fills the window`, Math.abs(box.w - size.w) < 2 && Math.abs(box.h - size.h) < 2, `${box.w}x${box.h}`);
-  await wait(1200);
+  await waitGame(page, 0.6);
   const s1 = await snap(page);
   check(`load${tag}: the loop runs`, s1.time > s0.time + 0.5 && s1.stats.steps > s0.stats.steps, `t ${s0.time.toFixed(2)} -> ${s1.time.toFixed(2)}`);
   await shot(page, `start${tag}`);
@@ -134,7 +141,7 @@ for (const size of SIZES) {
   const p0 = s1.entities.find((e) => e.id === 'player');
   await page.mouse.move(box.x + box.w / 2, box.y + box.h * 0.25);
   await page.keyboard.down('KeyW');
-  await wait(900);
+  await waitGame(page, 0.9);
   const mid = await snap(page);
   await page.keyboard.up('KeyW');
   await wait(300);
@@ -146,7 +153,7 @@ for (const size of SIZES) {
   // aim: the mouse to the right / left of the player
   const aimAt = async (fx) => {
     await page.mouse.move(box.x + box.w * fx, box.y + box.h * 0.55, { steps: 4 });
-    await wait(700);
+    await waitGame(page, 0.7);
     return page.evaluate(() => ({ facing: window.__thornwood.player.facing, yaw: window.__thornwood.rig.yaw, base: window.__thornwood.rig.baseYaw }));
   };
   const right = await aimAt(0.95);

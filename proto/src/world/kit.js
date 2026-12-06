@@ -235,6 +235,7 @@ export function softSpotTexture(size = 64, power = 1.8) {
 // Dispose everything under an object (geometries, materials, their textures).
 export function disposeTree(root) {
   root.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose(); // its instance buffers
     o.geometry?.dispose?.();
     if (o.material)
       for (const m of [].concat(o.material)) {
