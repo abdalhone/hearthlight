@@ -182,6 +182,7 @@ names). Payloads always include the entities themselves (not ids) unless said; `
 | `story:deed` | PEOPLE | `{ kind: 'help'|'spare'|'promise-kept'|'promise-broken'|'hook', personId?, at }` |
 | `item:pickup` | PEOPLE | `{ item: 'sealed-note' | … }` (story items, not gear) |
 | `chapter:start` / `chapter:end` | PEOPLE | `{ chapter }` / `{ chapter, ending }` |
+| `world:area` | WORLD | `{ area: 'edge'|'path'|'clearing', from, name }` the player walked into another place (§6.2) |
 
 ## 4. Input, renderer, camera
 
@@ -200,7 +201,7 @@ at 1.5, `?quality=low` → 1), a `Scene`, a 45° `PerspectiveCamera`. The canvas
 buffer follows the window (ResizeObserver + resize). No WebGL → a plain card says so (no crash).
 
 **Camera** (`render/camera.js`, feel owned by WORLD): third person, behind and above the player at
-a slight side angle (`CAMERA.baseYaw` 0.2, pitch 0.52, distance 9.5), following smoothly with a
+a slight side angle (`CAMERA`: base yaw 0.2, pitch 0.42, distance 8.6; per place in §6.4), following smoothly with a
 small look-ahead toward the aim; the pointer swings it toward itself, at most `SWING_MAX` (0.42
 rad) from the base yaw; the wheel zooms within 6..14 m. **Never** past `SWING_MAX` and never
 outside `PITCH_MIN..PITCH_MAX` (0.30..0.78): flat characters drawn for a side-front view must not
@@ -225,19 +226,150 @@ A look: `{ kind: 'humanoid', id, appearance: {…characters_appearance fields…
 `anims`, `ring`. Give every look a unique `id` (the sheet cache key). `e.fx` (all optional):
 `flash` 0..1, `flashColor`, `tint` (multiplies), `alpha`, `squash`, `lean`, `spin`, `lift`
 (metres), `dir` (force a direction), `hidden`, `shadow` (0..1). `globalTint` (WORLD) lights every
-sprite (dusk). `game.view.of(e)` → its Billboard (`topOf()` for anchors). Characters are drawn
+sprite (dusk); `setLocalLight(fn)` (WORLD) adds the light where each one stands (§6.3). `game.view.of(e)` → its Billboard (`topOf()` for anchors). Characters are drawn
 only this way. Never the series' style (round white heads, dot eyes, stick limbs, mitten hands).
 
 ## 6. The world (WORLD)
 
-`world/index.js` `install(game)` returns: `root` (a THREE.Group in the scene), `groundAt(x, z)`,
-`collide(e)` (push a circle out of solid things, keep it in `bounds`), `lineOfSight(a, b)`,
-`bounds { minX, maxX, minZ, maxZ }`, `spawns` (named `{ x, z, facing }`: `player`, `goblin`,
-`rats[]`, `hunter`, `bandit`, `peddler`, `chest[]`, and the placeholders' `person`, `foe`),
-`areas` (`edge`, `path`, `clearing`: `{ x, z, r, name }`), `areaAt(pos)`, `update`, `render`,
-`dispose`. The village edge is around (0, 0), the forest path runs north to the clearing near
-(0, 40). WORLD may add names to `spawns`/`areas`; keep these. The look: flat-shaded low-poly,
-one warm key light and a soft fill, mild fog, dusk, instanced trees; 60 fps on an ordinary laptop.
+### 6.1 The place
+
+Built from code (`world/layout.js`, pure data and functions, tested in Node). Metres, facing 0 =
+north (+z, into the forest); the camera looks north, so +x is on the screen's LEFT.
+
+| place | where | what stands there |
+|---|---|---|
+| `edge` The Village Edge | square x -15..15, z -10..9, around (0, 0) | three half-timbered cottages (west, east, back), a fence along z 9 with the gate at x 1 (half-width 2.3), lanterns, the peddler's cart (warmest light), a well, the hunter's woodpile |
+| `path` The Forest Path | corridor z 9..31, half-width 5 around the bending dirt path (`pathX(z)`) | trees close on both sides, brambles, a boulder, a stump, a fallen log |
+| `clearing` The Thornwood Clearing | circle (0, 40), r 13 | the goblin's den (9.6, 47.6), a campfire (-5.5, 45.5), the old thorn tree, standing stones, glowing caps |
+
+Only the walkable region (square ∪ corridor ∪ clearing) can be walked; the forest around it is
+scenery. `SOLIDS` (boxes and circles: cottages, fence runs, cart, woodpile, den, well, fire,
+lanterns, rocks) block bodies; trunks of the trees nearest the walkable region also block sight.
+The ground is exactly flat (y 0) everywhere one can walk and for 3 m beyond; hills rise past that.
+
+### 6.2 The API (`world/index.js`, `game.world`)
+
+`install(game)` returns:
+
+- `root` (a THREE.Group in the scene), `bounds { minX, maxX, minZ, maxZ }`.
+- `lightAt(x, z)` → `{ r, g, b }` the warm light a billboard there catches (1 = none).
+- `groundAt(x, z)` → y (0 on walkable ground); `collide(e)` (push a circle out of solids, keep
+  it on walkable ground; `solid: false` entities are left alone); `lineOfSight(a, b)` → bool;
+  `walkable(x, z, margin)`, `nearestWalkable(x, z, margin)`; `colliders { boxes, circles }`.
+- `spawns` (each `{ x, z, facing }`): `player`, `peddler`, `hunter`, `bandit`, `person`, `foe`
+  (the base placeholders), `gate`, `goblin`, `goblinReturn` (where it walks back in, remembering
+  you), `rats[3]`, `chest[]`, `fire`, `den`, `flee[3]` (forest edges a fleeing foe runs for).
+- `areas` (`edge`, `path`, `clearing`: `{ x, z, r, name }`), `areaAt(pos)` → name or null,
+  `area` (the player's now).
+- `addProp(kind, at { x, z, facing })` → handle: small things others place: `'chest'`
+  (`handle.open()` lifts the lid), `'note'` (the wax-sealed note; the hook's cut-in frames it),
+  `'bag'`; `handle.remove()`. `placed()` lists them.
+- `shot(kind, subject)` → Promise | null: a cut-in by WORLD's presets (§6.4); `cinema`,
+  `overlay` (§6.5).
+- `update(dt)` (per step: the player's place, the camera's settle pose), `render(alpha, realDt)`
+  (per frame: fog, light, shader clocks, establishing shots), `dispose()`, `debug()`.
+
+Events: `world:area { area, from, name }` when the player walks into another place (each change
+once; at the start once for the place the player stands in, `from: null`, whose name is not
+written on screen).
+
+### 6.3 The look
+
+- Low-poly, flat-shaded, vertex-coloured meshes merged into a few draw calls (`world/kit.js`);
+  trees, bushes, brambles, rocks, grass, flowers, fallen leaves and glowing caps are one
+  `InstancedMesh` per kind (`world/flora.js`), seeded (`LAYOUT_SEED`): the same forest every run.
+- Dusk: a sky dome with a low warm sun glow, stars and a moon (`world/sky.js`); ONE warm key
+  light (the low sun, long shadows with narrow soft edges), a hemisphere fill and a faint cool moon fill from the
+  other side. Fog colour, range, fill strength, the light on the billboards (`globalTint`) and
+  the camera's settle pose blend per place (`world/palette.js` `PLACES`) as the player walks, and
+  warm up near the campfire.
+- Practical light: lantern and window glows, soft light pools on the ground, fireflies, chimney
+  smoke, fire embers (`world/ambience.js`, point sprites, one draw each). The flat characters
+  catch it: each billboard's tint is multiplied by the warm light where it stands (a lantern's
+  pool, a lit window, the campfire; `lightProbe`, capped), through `setLocalLight` in
+  `render/billboard.js`; `world.lightAt(x, z)` reads it.
+- Wind: crowns, bushes and grass sway in the vertex shader (no CPU work).
+- Never hide the player: anything between the camera and the player (a cottage wall, a crown)
+  dissolves in an ordered dither around the line of sight, and so does anything right in front
+  of the lens (`uFadeR`, off during establishing shots).
+- Cost: the casters stand still (the flat characters have their own round shadows), so the
+  shadow map is redrawn only when its square re-centres (the camera's look point moved 3.5 m),
+  or when a placed prop appears, goes or moves; the camera's far plane is 100 m while the world
+  is up (the fog ends by 82 m). `?quality=low`: no shadows, fewer instances and particles.
+  Measured with `scripts/proto_world_check.mjs` (§6.6).
+
+### 6.4 The camera's feel and the cut-ins
+
+`render/camera.js` `CAMERA`: base yaw 0.2, pitch 0.42, distance 8.6, look point 1.05 m above
+the feet, look-ahead 1.5 m toward the aim, follow 6.5/s, swing 2.0/s with a 0.3 dead zone, wheel
+6..14 m. Per place (blended): edge `{ yaw 0.2, pitch 0.40, distance 8.6 }`, path `{ 0.16, 0.42,
+8.4 }`, clearing `{ 0.22, 0.47, 9.4 }`. Limits (`clampPose`, unchanged): yaw within ±0.42 of
+base, pitch 0.30..0.78, any pose 4.5..14 m. `rig.cutin` also takes `rate` (1/s, how fast it
+moves to its framing), `focus` (0..1: where between the player and the subject it looks) and
+`height`; it pulls back to keep both in view. It also takes `kind` and `priority` (default 1): a
+running cut-in is never replaced by one of lower priority (that call resolves `false`), an equal
+or higher one replaces it. WORLD's presets carry 1..3, so when two modules frame the same moment
+(say FIGHT's own `game.cutin` on the goblin's first sight, priority 1, and WORLD's `threat`, 2),
+WORLD's framing stands whichever asked first. `rig.endCut()` ends one now. `rig.setShot(shot |
+null)`: WORLD's real-time establishing shot (`{ target, yaw, pitch, distance, weight }`, blended
+over the follow pose, every pose through `clampPose`).
+
+WORLD makes the big moments itself, from facts on the bus (`world/cinema.js`), so FIGHT, GROWTH
+and PEOPLE need not ask (they still may: `game.world.shot(kind, subject)`):
+
+| kind | when | framing |
+|---|---|---|
+| `threat` | `foe:seen` first sight of a learning foe (`ai.learners()`, tag `learner`, or a goblin) | 1.6 s, close on the foe |
+| `threatSmall` | first sight of a warm-up foe's kind, once a session | 1.0 s |
+| `return` | `foe:return` | 1.7 s from the other side |
+| `finish` | `combat:down` (or FIGHT's `combat:finish`, a beaten foe struck down for good) of a foe by the player, when it is a learning foe or the last foe near: a 110 ms hit-stop, then 0.3x slow motion easing back over 1.25 s, a small shake | 0.6 s, close |
+| `hook` | `story:beat 'hook'` or `item:pickup 'sealed-note'`: frames the note placed with `addProp('note')` near the player (it glints on the ground) | 2.6 s, close, from above |
+| `ledger` | only on request (GROWTH: `world.shot('ledger', player)` at a stage-up) | 1.7 s |
+
+Each cut takes the side, within the swing limit, from which the player and the subject stand
+furthest apart on screen (`sideOffset`), so one flat character never hides the other or the
+note. A cut-in never starts under a pausing panel (the hook excepted), a lesser one never cuts over a
+running one, and none starts within 1.2 s of the last unless it is a finish or the hook. Slow
+motion writes `loop.timeScale` cooperatively: only while the scale is 1 or its own value, and
+puts back 1 only if the scale is still its own (FIGHT's hit-stop must do the same).
+
+Establishing shots (real time, while the game is paused behind a card): the **intro** looks from
+just inside the gate up the forest path into the dark wood (the gate's lanterns flank the title;
+the people of the square stand behind the lens, so none is cut by the frame) and creeps toward the
+trees while the title and the how-to are up, then glides back into the follow pose on
+`chapter:start` (or once play runs with no card up); the
+**end** rises behind the player on `chapter:end` (after 1.1 s) and keeps the player in the
+upper part of the frame, above the end card. The intro does not run with `?skipintro` or after
+Play again.
+
+### 6.5 Words over the canvas (`world/overlay.js`, `styles/world.css`)
+
+- A place's name is written softly at the bottom right as the player enters it; a soft vignette
+  frames the view.
+- Card dressing: PEOPLE opens the cards with `hud.card`; WORLD styles them by class: the title
+  card `className: 'tw-card-chapter'` and the end card `'tw-card-end'` stand open over the
+  establishing shot (no box: a gilded kicker, the title in Pixelify Sans, a rule, the lines, a
+  quiet × in the corner); the how-to card `'tw-card-howto'` gets WORLD's key map (keyboard and
+  mouse drawn as keycaps, two columns) put in above its buttons, and its key-list lines are
+  hidden by CSS once the map is in. The key map never names the Ledger (it does not exist for
+  the player until it wakes); GROWTH says L when it wakes.
+
+### 6.6 Checks
+
+`tests/proto_world.test.mjs` (Node): layout, walkable region, solids, sight lines, the flat
+ground, spawns on walkable ground, the world installing with its whole API and few draw calls
+and leaving nothing behind, `world:area` once per place, props, cut-in presets within the
+camera's limits, slow motion's cooperative rule, the hook framing the note, the how-to key map,
+no `Math.random` and no series wording. `scripts/proto_world_check.mjs` (Chromium, 1280x720 and
+1920x1080, keys and mouse): the intro and how-to, the walk from the square to the clearing,
+solids, the camera's swing and zoom limits, the dissolve, every cut-in, the end shot, frame
+cost, restart without leaks; screenshots `world-*.png`.
+
+Headless note for every builder's checks: a software renderer (SwiftShader) draws the full world
+at about 7 fps at 1280x720 (fewer at 1920x1080), and the loop takes at most 5 steps a frame, so
+game time runs slower than the wall clock there. Wait on the game's own clock
+(`window.__thornwood.loop.time`), never on a guessed number of milliseconds. Frame cost is
+measured as the game's own JavaScript per frame, which is what a real computer pays.
 
 ## 7. The learning foe (FIGHT)
 

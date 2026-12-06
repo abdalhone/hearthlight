@@ -166,6 +166,13 @@ function makeMaterial(texture) {
 
 // World-wide tint for every billboard (WORLD sets the place's light on the sprites: dusk, fire).
 export const globalTint = new THREE.Color(1, 1, 1);
+// The light where a billboard stands (WORLD: a lantern's pool, the campfire): fn(x, z, out) sets
+// `out` to a multiplier on top of globalTint. None set: globalTint alone.
+let localLight = null;
+export function setLocalLight(fn) {
+  localLight = typeof fn === 'function' ? fn : null;
+}
+const _l = new THREE.Color();
 
 const _c = new THREE.Color();
 
@@ -248,6 +255,10 @@ export class Billboard {
     else u.uFlashColor.value.setRGB(1, 1, 1);
     if (f.tint) u.uTint.value.set(f.tint).multiply(globalTint);
     else u.uTint.value.copy(globalTint);
+    if (localLight) {
+      localLight(this.root.position.x, this.root.position.z, _l.setRGB(1, 1, 1));
+      u.uTint.value.multiply(_l);
+    }
     const alpha = f.alpha ?? 1;
     u.uAlpha.value = alpha;
     const transparent = alpha < 0.999;

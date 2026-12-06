@@ -37,5 +37,6 @@ For a computer with a keyboard and a mouse.
 ## For builders
 
 The contract between the game's modules is `proto/DESIGN.md`; the ideas saved for later are in
-`proto/NOTES.md`. Checks: `npm test` (the `tests/proto_*.test.mjs` files) and
-`node scripts/proto_check.mjs`.
+`proto/NOTES.md`. Checks: `npm test` (the `tests/proto_*.test.mjs` files),
+`node scripts/proto_check.mjs` and `node scripts/proto_world_check.mjs` (the place, its light
+and the camera). On a slow machine, `?quality=low` turns off the shadows and thins the forest.
