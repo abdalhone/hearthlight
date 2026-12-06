@@ -56,6 +56,7 @@ export function createStandInLearner({ bus, foe, clock = () => 0 }) {
     for (const v in T['roll-side'].n) out.push(obs('roll-side', `roll-side:${v}`, v, T['roll-side']));
     if (T.mash.n.mash) out.push(obs('mash', 'mash', 'mash', T.mash));
     for (const ctx in bi) {
+      if (ctx === '^') continue; // the exchange's start is the opener, counted above
       let best = null;
       for (const k in bi[ctx].w) if (!best || bi[ctx].w[k] > bi[ctx].w[best]) best = k;
       if (best && bi[ctx].n[best] >= 2) out.push(obs('next', `after:${ctx}>${best}`, `${ctx}>${best}`, bi[ctx], best));

@@ -17,7 +17,7 @@
 .tw-panel.tw-ledger {
   position: absolute;
   right: 22px;
-  top: 96px;
+  top: 128px;
   width: min(360px, 30vw);
   max-height: 76vh;
   background:
@@ -64,7 +64,7 @@
   color: var(--lg-ink);
   text-shadow: 0 0 10px var(--lg-glow-soft);
 }
-.tw-panel.tw-ledger .tw-close {
+.tw-panel.tw-ledger .tw-panel-head .tw-close {
   background: none;
   border-color: #5a4632;
   color: var(--lg-ink-dim);
