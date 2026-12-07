@@ -204,3 +204,74 @@ test('edge mark: blinded by thrown dirt, the mark says no more than the murk let
     globalThis.window = had.window;
   }
 });
+
+// ---------------------------------------------------------------- the Ledger's moment in a fight
+
+const { STEP } = await import('./proto_chapter_sim.mjs');
+
+// The awakening (and a stage-up) in the goblin's fight takes your view: a cut-in close on you (the
+// HUD and the edge marks hidden under it) and ink over the screen for 2.6 s. The fight ran on under
+// it, and the wake came whenever the gates opened, mid-exchange as often as not: measured with the
+// chapter bot, 33 in-fight wakes (12 seeds x 3 styles): in 16 a blow was winding up near you, and
+// in 10 the goblin struck you, unseen, during the moment (up to 18 of 30 health). Now a moment in
+// a fight waits for a lull of it (the level-up pick's), and the fight holds its breath while it
+// plays: time all but stops for its length in real time, the cut-in ends with it, then time comes
+// back. Played here on a real-time loop (each call one frame of 1/60 s; game time moves by
+// loop.timeScale, as core/loop.js does).
+test('ledger: a moment in a fight comes at a lull, and no blow lands while it holds your view', async () => {
+  // (the numbers as LEDGER.moment holds them; spelled out so the measure also runs on a build without it)
+  const M = LEDGER.moment || { lullNear: 8, lullAfter: 0.9, hold: { scale: 0.06, ms: 2000 } };
+  const H = M.hold;
+  const rows = [];
+  for (const [seed, style] of [
+    [2, 'first'],
+    [9, 'first'],
+    [10, 'varied'],
+    [1, 'varied'],
+    [6, 'first'],
+    [11, 'varied'],
+  ]) {
+    const S = await chapterGame({ seed });
+    const g = S.game;
+    const raw = S.step;
+    let acc = 0;
+    let real = 0;
+    S.step = () => {
+      if (g.paused) return raw();
+      real += STEP;
+      g.ledger.render(1, STEP);
+      acc += STEP * g.loop.timeScale;
+      if (acc < STEP - 1e-9) return true; // a frame with no game step: time held
+      acc -= STEP;
+      return raw();
+    };
+    let wake = null;
+    const winds = [];
+    const hits = [];
+    g.bus.on('ledger:stage', (e) => {
+      if (e.stage !== 1 || wake) return;
+      const p = g.player;
+      const near = g.entities.all().some((o) => o.kind === 'foe' && o.alive && !o.removed && Math.hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 12);
+      wake = { t: g.loop.time, real, near, scale: g.loop.timeScale };
+    });
+    g.bus.on('combat:windup', (e) => {
+      const p = g.player;
+      if (e.attacker && e.attacker.team !== p.team) winds.push({ t: g.loop.time, d: Math.hypot(e.attacker.pos.x - p.pos.x, e.attacker.pos.z - p.pos.z) });
+    });
+    g.bus.on('combat:hit', (e) => e.target === g.player && hits.push({ real, amount: e.amount }));
+    await S.playChapter({ maxMinutes: 14, style });
+    if (wake?.near) {
+      const blowsBefore = winds.filter((w) => w.t > wake.t - M.lullAfter && w.t <= wake.t && w.d < M.lullNear).length;
+      const unseen = hits.filter((h) => h.real >= wake.real && h.real <= wake.real + H.ms / 1000);
+      rows.push({ seed, style, blowsBefore, unseen: unseen.length, dmg: unseen.reduce((a, h) => a + h.amount, 0), held: wake.scale, back: g.loop.timeScale });
+    }
+    S.dispose();
+  }
+  assert.ok(rows.length >= 4, `in-fight wakes measured: ${JSON.stringify(rows)}`);
+  for (const r of rows) {
+    assert.equal(r.blowsBefore, 0, `a lull of the fight: ${JSON.stringify(r)}`);
+    assert.equal(r.unseen, 0, `no blow lands while the moment holds your view: ${JSON.stringify(r)}`);
+    assert.ok(r.held <= H.scale + 1e-9, `the fight holds its breath: ${JSON.stringify(r)}`);
+    assert.equal(r.back, 1, 'and time comes back');
+  }
+});

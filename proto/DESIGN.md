@@ -810,6 +810,19 @@ runs): it wakes in 12 of 12 first runs, 10 in the fight with the goblin that cam
 4.85 minutes) and 2 in the quiet after a goblin beaten before minute 4 (4.00 and 4.06). (Before
 the merge's join, the 10 woke at minute 4 in an empty clearing while the goblin was due back.)
 
+**A moment in a fight** (round 2's verifier B): the awakening and a stage-up take your view (the
+cut-in hides the HUD and the edge marks; the ink covers the screen). The fight used to run on under
+them and the wake came whenever its gates opened: measured with the chapter bot, 33 in-fight wakes
+(12 seeds × 3 styles), a blow winding up near you at 16 of them, and the goblin struck you, unseen,
+during the moment in 10 (up to 18 of 30 health). Now, with a foe or someone fighting you within 12 m
+(`moment.fightNear`), a moment waits for a LULL of the fight (the level-up pick's, §9.2: no blow
+winding up or landing within 8 m of you for 0.9 s, you not mid-swing or mid-roll, no cut-in), and
+the fight holds its breath while it plays: time at 0.06 for 2 s of real time (`moment.hold`; written
+cooperatively, as WORLD's slow motion is), the moment's ink starts to fade and its cut-in ends with
+the hold, then time comes back over 0.4 s. After: 0 blows near at the wake, no blow lands while the
+moment holds your view (`tests/proto_r2_verify_b.test.mjs`, on a real-time loop); every human-paced
+first run still wakes (12 of 12, 4.0 to 4.9 minutes).
+
 Play time is game time while the game runs (pauses and paused panels do not count). The hidden
 meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confidence, `ai:habit` 15,
 a learning foe beaten by the player 25 (once per foe), a learning foe escaped 8; Steady Quill +30% a

@@ -183,26 +183,29 @@ export function install(game) {
     else game.cutin?.({ target: game.player, duration, letterbox: true });
   }
   // `late`: the fight ended before minute 4 and it wakes in the quiet after (DESIGN §10.1), with
-  // what the foe watched while it fought you (its model, told in the past).
-  function doAwaken(foeId, { late = false } = {}) {
+  // what the foe watched while it fought you (its model, told in the past). `held`: in a fight, the
+  // fight holds its breath while the moment plays (below).
+  function doAwaken(foeId, { late = false, held = false } = {}) {
     if (!core.awaken()) return;
     save();
+    if (held) holdFight(); // first: the fight is held from the moment the Ledger opens
     bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
     cut(1.8); // one cut-in system: WORLD's 'ledger' shot (DESIGN §6.4)
-    if (DOM) showMoment(hud.root || document.body, { ...(late ? MOMENTS.awakenLate : MOMENTS.awaken), stage: 1 });
+    if (DOM) showMoment(hud.root || document.body, { ...(late ? MOMENTS.awakenLate : MOMENTS.awaken), stage: 1, ...(held ? { ms: LEDGER.moment.hold.ms } : {}) });
     inkSound('heart');
     writeFor(foeId, { quiet: true });
     note = late ? MOMENTS.firstLate : MOMENTS.first;
     setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
   }
-  function doStageUp() {
+  function doStageUp({ held = false } = {}) {
     const st = core.stageUp();
     if (!st) return 0;
     save();
+    if (held) holdFight();
     bus.emit('ledger:stage', { stage: st, name: STAGES[st] });
     cut(1.4);
-    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st, ...(held ? { ms: LEDGER.moment.hold.ms } : {}) });
     inkSound('heart');
     for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
     note = MOMENTS.stageLine[st];
@@ -264,9 +267,76 @@ export function install(game) {
     return true;
   }
 
+  // ---- a moment in a fight (DESIGN §10.1): it waits for a lull, and the fight holds its breath ----
+  // The awakening and a stage-up take your view (the cut-in hides the HUD and the edge marks, the
+  // ink covers the screen): in a fight they come only at a lull of it, and time all but stops while
+  // they play (written cooperatively, like WORLD's slow motion: only over a scale of 1 or its own,
+  // and given back only while it is still its own). The cut-in ends with the hold.
+  let lastBlowAt = -1e9;
+  const M = LEDGER.moment;
+  const near = (e, p, r) => Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < r;
+  function fightNear() {
+    const p = game.player;
+    if (!p) return false;
+    const fighting = game.people?.settled?.() || {};
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || e.removed || e.alive === false) continue;
+      if ((e.kind === 'foe' || (e.kind === 'person' && fighting[e.id] === 'fighting')) && near(e, p, M.fightNear)) return true;
+    }
+    return false;
+  }
+  function lull() {
+    const p = game.player;
+    if (!p || p.alive === false) return false;
+    if (game.rig?.cutting) return false;
+    if (p.busy && p.busy.kind !== 'block') return false;
+    if ((game.time ?? 0) - lastBlowAt < M.lullAfter) return false;
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || e.removed || e.alive === false || e.team === p.team) continue;
+      if (e.busy?.kind?.startsWith?.('attack:') && near(e, p, M.lullNear)) return false;
+    }
+    return true;
+  }
+  let hold = null; // { t: real seconds, wrote: the scale it last wrote, cutDone }
+  function holdFight() {
+    const loop = game.loop;
+    if (!loop || typeof loop.timeScale !== 'number' || loop.timeScale !== 1) return false;
+    loop.timeScale = M.hold.scale;
+    hold = { t: 0, wrote: M.hold.scale, cutDone: false };
+    return true;
+  }
+  function holdTick(realDt) {
+    if (!hold) return;
+    const loop = game.loop;
+    if (!loop || loop.timeScale !== hold.wrote) {
+      hold = null; // someone else's scale now
+      return;
+    }
+    hold.t += Math.min(0.25, Math.max(0, +realDt || 0));
+    const on = M.hold.ms / 1000;
+    if (hold.t < on) return;
+    if (!hold.cutDone) {
+      hold.cutDone = true;
+      if (game.rig?.cut?.kind === 'ledger') game.rig.endCut?.();
+    }
+    const k = Math.min(1, (hold.t - on) / (M.hold.backMs / 1000));
+    const v = k >= 1 ? 1 : M.hold.scale + (1 - M.hold.scale) * k;
+    loop.timeScale = v;
+    hold.wrote = v;
+    if (k >= 1) hold = null;
+  }
+
   // ---- listeners ----
   const offs = [];
   const on = (n, fn) => offs.push(bus.on(n, fn));
+  on('combat:windup', ({ attacker } = {}) => {
+    const p = game.player;
+    if (attacker && p && (attacker === p || near(attacker, p, M.lullNear))) lastBlowAt = game.time ?? 0;
+  });
+  on('combat:hit', ({ attacker, target } = {}) => {
+    const p = game.player;
+    if (p && (attacker === p || target === p)) lastBlowAt = game.time ?? 0;
+  });
   let lastPredFoe = null;
   on('ai:predict', (p) => {
     if (!p) return;
@@ -398,8 +468,9 @@ export function install(game) {
           const engaged = game.combat?.engaged?.();
           const inFight = s.alive !== false && inReach(id) && (engaged?.id === id || distTo(foeEntity(id)) <= 8);
           if (inFight) core.noteFight(id);
-          if (core.canAwaken(id, { inFight })) {
-            doAwaken(id);
+          // in the fight: at a lull of it, and the fight holds its breath while the moment plays
+          if (core.canAwaken(id, { inFight }) && lull()) {
+            doAwaken(id, { held: true });
             break;
           }
         }
@@ -419,13 +490,17 @@ export function install(game) {
         }
         return;
       }
-      if (core.ready()) doStageUp();
+      if (core.ready()) {
+        const fight = fightNear();
+        if (!fight || lull()) doStageUp({ held: fight });
+      }
       if (refreshT <= 0) {
         refreshT = 2;
         for (const id of ids) if (inReach(id)) writeFor(id, { quiet: true });
       }
     },
-    render() {
+    render(alpha, realDt = 1 / 60) {
+      holdTick(realDt);
       openIfClear();
       const now = game.time ?? 0;
       for (const g of ghosts.values()) {
@@ -456,6 +531,8 @@ export function install(game) {
     },
     dispose() {
       disposed = true;
+      if (hold && game.loop?.timeScale === hold.wrote) game.loop.timeScale = 1; // a restart mid-moment
+      hold = null;
       if (core.stage === 0 && core.playTime > savedPlay) save(); // Play again: the play it saw is kept
       offs.forEach((f) => f());
       standIn?.dispose();
