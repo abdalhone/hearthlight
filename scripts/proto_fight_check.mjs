@@ -476,7 +476,7 @@ for (const size of SIZES) {
     return { rs, byRound, all: part(0, 12), r1to3: part(0, 3), from4: part(3, 12), r7to12: part(6, 12), hp: mean(rs.flatMap((r) => r.hpLeft)), switches: mean(rs.map((r) => r.switches)), goblinHp: rs[0].goblinHp };
   };
   const duels = {};
-  const HSEEDS = [3, 5, 9, 11, 13];
+  const HSEEDS = [3, 5, 9, 11, 13, 15, 17];
   duels.habit = await duelOf('habit', HSEEDS);
   const habit = duels.habit.rs[0];
   const c = (() => {
