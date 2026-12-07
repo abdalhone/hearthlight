@@ -479,14 +479,20 @@ its place), and what follows what: `after:light>light` → `slip-the-beat` (when
 observation is new or its count crosses 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100. `counters`
 are true counts: `uses` every committed move made for the plan (follow-ups count), `landed` its
 hits, the dodges a hop was for and the dirt that found your eyes, `missed` its hesitations and
-whiffs rolled from the miss chance.
+whiffs rolled from the miss chance (a blow's whiff is counted from `combat:miss { whiff }`: round 2's
+verifier A; before, only hesitations were).
 
 ### 7.3 Brains
 
 `e.brain = { think(view) → decision }`, called about every 0.1 s by `ai.update`. `view` is what
 it may know: itself, the PLAYER AS SEEN AT LEAST 220 ms AGO (`ai/perception.js`: a buffer of the
 player's past; +0.15 s while the foe is staggered or hurt), distance,
-line of sight, `model`, `time`, its own forked `rng`. A decision: `{ action: 'approach' | 'circle'
+line of sight, `model`, `time`, its own forked `rng`. The model its brain reads is what it has
+SEEN, the same delay late: each learner keeps two (`ai/index.js`): `model`, everything it has
+heard (the snapshot, the Ledger, its memory), and `seen`, fed your actions and its own wind-ups in
+order once they are its delay old (`feed`, at each think; `ai.test.seenModel(id)`). Before round
+2's verifier A the brain read the live model: in about a third of its thinks it held a press it had
+not seen yet, and in 1–4% what it concluded (a known opener, a roll side, a flurry) rested on one. A decision: `{ action: 'approach' | 'circle'
 | 'back-off' | 'stab' | 'lunge' | 'feint' | 'dirt' | 'sidestep' | 'flee' | 'hold', move {x,z},
 face, aim, plan, against, confidence, miss, tell }`. The brain never touches the player: actions go
 through `game.combat`. The goblin (a utility brain) scores every choice; a prediction's
@@ -508,7 +514,7 @@ enough (>= `PLAN_MIN`), prepares for it inside the fairness rules:
 | a steady beat of chained light swings (`beat()`) and a light swing next | `slip-the-beat` | from the last swing of the chain it saw, it counts on by your beat to the next blow and SLIPS it: a crouch (>= 0.15 s), then a hop aside timed so its untouchable moment covers that blow, its stab winding up through the hop (0.3 s, the glint), a dart into the swing's recovery. It trades no plain blow with a rhythm it knows and hovers at the edge of your reach (1.8–2.4 m) |
 | a flurry (most swings rushed) | `wait-out-flurry` | each rushed swing starts as the one before (or the reel its stab caused) ends: it slips them one by one, staying in your reach (1.2–1.9 m), and strikes the stumble after each |
 | a heavy next | `outstep-heavy` | it steps back out of the heavy's reach as it winds up, then stabs (or lunges) into the long recovery of the blow that found nothing |
-| a roll to one side next | `meet-the-roll` | its lunge goes where that roll ends, timed for the end of the roll's untouchable moment (the reaction model's `circle-to-roll-side` does the same once it knows both the side and the timing) |
+| a roll to one side next | `meet-the-roll` | its lunge goes where that roll ends, timed for the end of the roll's untouchable moment (the reaction model's `circle-to-roll-side` does the same once it knows both the side and the timing). Where the roll ends: a roll into the clearing's rim or a rock slides along it, as a body does (`slideAlong`); it lunges only at an end within its dash and blade (`lungeReach`: 3.6 + 1.25 m) and, from farther (a roll straight back), closes in first (no commitment) |
 | a guard next | `flank-guard` (and `dirt-on-guard`) | dirt in your eyes when it is ready (a guard does not stop dirt); while you are blind, or its dirt is not ready, it rounds to the side your guard leaves open and stabs from there |
 
 Its opener counter is a slip too: it knows where you open from, so it times the hop to the moment
@@ -519,7 +525,8 @@ of the reach of the swing that follows (`SLIP.retreat`). A plain stab trades bad
 busy (rolling, blocking, recovering), and only an opening that lasts until its stab lands (it
 knows how long a reel or a recovery lasts). Against a roller it does not know the side of, it
 feints again and again (`feint-bait`) and strikes for real once it has seen you roll three times
-in 3.2 s (`WINDED`: rolls cost stamina). It bets on a habit as far as it has seen it (`SURE`,
+in 3.2 s (`WINDED`: rolls cost stamina). It throws no plain lunge from afar at one it knows rolls
+away from its wind-up. It bets on a habit as far as it has seen it (`SURE`,
 §7.2): its counters come late against a habit seen a handful of times, surely against one seen
 dozens of times, so a fixed habit wins its first rounds and loses later ones.
 
@@ -537,7 +544,10 @@ Measured at the build you meet it with (§7.6), 12 rounds against one goblin per
 <= 30% of rounds 7–12, a steady clicker on the combo's beat <= 35% of rounds 7–12, a varied
 player >= 75%, a patient one >= 70%, a changer (it switches its habit whenever the goblin counters
 it twice in a row: what a player reading the Ledger does) >= 65%. The game's lesson: read what
-it learned, change, win.
+it learned, change, win. Measured too since round 2's verifier A (16 goblins): the same habit
+with a roll straight BACK wins 0.90 of rounds 1–3 and 0.53 of rounds 4–12 (0.65 before its fixes:
+the goblin aimed at roll ends it could not reach); a roll back outruns most of what a goblin can
+do, a weak spot left open (`tests/proto_r2_verify_a.test.mjs`).
 
 ### 7.4 Foresight (what FIGHT publishes for the Ledger's stage 3)
 
@@ -845,6 +855,13 @@ Focus +0.5 a point; Clear Ink +1); clarity ≥ 2 also names sides and adds a sha
 Clarity decides how much it says, never what is true. Reach: `mods 'ledgerReach'` (14 m; Focus +2 m
 a point; Far Reading +6 m). `ledger:line { text, obsKey, foeId, stage }`. Tested by replaying a
 fight and checking every line against the snapshot at that moment.
+The page stays true, not only the lines just written (round 2's verifier A): on every action the
+goblin hears and every 0.25 s, each line on the page is checked against its foe's snapshot
+(`revalidate`): a plan dropped or gained, or a foe that stopped fighting you (the past tense),
+writes the line again; a line whose observation is gone (what follows what changed) leaves the
+page; counts stay what it saw (still true). Before, a line kept its plan until it was among the
+top lines again: against a player who changes habits a dropped plan stayed on the page up to 93 s.
+`test.page()` gives the window's foes and lines without the DOM.
 
 **The stand-in** (`ledger/standin.js`): while `game.ai` is BASE's placeholder (`placeholder: true`)
 the Ledger makes a small learner bound to the placeholder foe, with the same contract (§7.2
@@ -1070,8 +1087,10 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   Ledger's late wake, Truth-sense in a later run, speech, the see-through for people, two picks,
   the edge marks): `scripts/proto_polish_check.mjs` (`--dist proto-before` plays the same scenes on
   an older build, for before-and-after screenshots) with `tests/proto_polish.test.mjs`; round 2's
-  joins (§17.1): `scripts/proto_r2_merge_check.mjs` with `tests/proto_r2_merge.test.mjs`. Heavy:
-  run one at a time.
+  joins (§17.1): `scripts/proto_r2_merge_check.mjs` with `tests/proto_r2_merge.test.mjs`; round 2's
+  verifier A (the goblin played against with real keys and the mouse, the duels per round
+  window, the Ledger's page against the model, §17.2): `scripts/proto_r2_verify_a_check.mjs` with
+  `tests/proto_r2_verify_a.test.mjs`. Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1139,3 +1158,15 @@ plays the chapter in the browser.
 `tests/proto_r2_merge.test.mjs` checks each in Node, `scripts/proto_r2_merge_check.mjs` in the
 browser at both sizes. One more join, of a check: GROWTH's browser check staged a goblin with 9999
 health before its wake regrew it for the player's staged 9999 (§7.6); it now grows it first.
+
+### 17.2 Round 2's verifier A (the goblin, played against)
+
+| what was broken | what it does now |
+|---|---|
+| a lunge to meet your roll aimed past its reach (a roll back: 5.5 to 6.6 m, its lunge reaches 4.85 m) or at the rim a roll slides along | it aims where the roll really ends (`slideAlong`), lunges only within `lungeReach`, closes in from farther (§7.3) |
+| its brain read the live model: a press it had not seen yet (younger than 220 ms) | its brain reads `seen`, fed each action once it is its delay old (§7.3) |
+| the Ledger's lower lines kept a plan the goblin had dropped (up to 93 s), and the present tense for a beaten goblin | every line on the page is checked against the snapshot on each action and every 0.25 s (§10.2) |
+| `missed` counted no whiffs | whiffs from the miss chance are counted (§7.2) |
+
+`tests/proto_r2_verify_a.test.mjs` (each test failed on `proto/r2-merge`), and in the browser
+`scripts/proto_r2_verify_a_check.mjs` at both sizes.
