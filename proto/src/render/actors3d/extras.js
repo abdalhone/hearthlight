@@ -19,7 +19,7 @@ function earGeometry() {
 
 export function buildExtras(kind, ctx) {
   const { bones, material } = ctx;
-  const out = { meshes: [], glint: [] };
+  const out = { meshes: [], glint: [], tip: null };
   const add = (bone, mesh) => {
     if (!bone) return null;
     bone.add(mesh);
@@ -69,6 +69,10 @@ export function buildExtras(kind, ctx) {
     grip.geometry.rotateX(Math.PI / 2);
     grip.position.set(0, 0, 0.06);
     g.add(blade, tip, notch, grip);
+    const tipMark = new THREE.Object3D();
+    tipMark.position.set(0, 0, 0.84);
+    g.add(tipMark);
+    out.tip = tipMark;
     const slot = bones.handslotr;
     if (slot) {
       // the pack's knife points along the slot's own +z: the blade does too

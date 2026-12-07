@@ -12,6 +12,11 @@
 //   input.enabled = false      game actions off (a text box has focus); Esc still works
 //   input.endStep()            called by the game after every fixed update
 //   input.dispose()
+//   input.look                 { locked, wanted, supported, failed }: mouse look (pointer lock)
+//   input.capture() / input.release()   take or free the mouse (main.js: a click on the game
+//                              takes it; a panel, the chat or the pause frees it)
+//   input.on('look', fn(dx, dy))        mouse movement while the mouse is captured
+//   input.on('lockchange', fn(locked))  the mouse was taken or freed (Esc frees it: a pause)
 //
 // Actions (the only names the rest of the game uses; keys can change here alone):
 //   forward back left right   W S A D (and the arrow keys)
@@ -25,6 +30,8 @@
 //   debug                     F3 (the frame-cost overlay)
 //   ledger inventory character   L I C (GROWTH's windows; menu keys, below)
 //   pick1 pick2 pick3 reroll  1 2 3 R (the level-up cards: GROWTH)
+//   lockon                    Q or the middle mouse button (lock the view on a foe: main.js)
+//   target                    Tab (the next foe while locked on)
 // A mouse press on the HUD (a button, a panel) is never an attack: only presses whose target
 // is the canvas count. Keys typed into a text box (the chat) are never actions, except Esc.
 //
@@ -59,8 +66,12 @@ export const BINDINGS = Object.freeze({
   Numpad2: 'pick2',
   Numpad3: 'pick3',
   KeyR: 'reroll',
+  KeyQ: 'lockon',
+  Tab: 'target',
 });
 export const MOUSE_BINDINGS = Object.freeze({ 0: 'light', 2: 'heavy' });
+// Mouse buttons that are menu-like actions (on() listeners only).
+export const MOUSE_MENU = Object.freeze({ 1: 'lockon' });
 export const ACTIONS = Object.freeze([
   'forward',
   'back',
@@ -81,11 +92,13 @@ export const ACTIONS = Object.freeze([
   'pick2',
   'pick3',
   'reroll',
+  'lockon',
+  'target',
 ]);
 // Actions that also fire while paused or while typing (handled by on() listeners).
 const ALWAYS = new Set(['escape', 'debug']);
 // Menu keys: on() listeners only, also while paused, never while typing.
-export const MENU = new Set(['ledger', 'inventory', 'character', 'pick1', 'pick2', 'pick3', 'reroll']);
+export const MENU = new Set(['ledger', 'inventory', 'character', 'pick1', 'pick2', 'pick3', 'reroll', 'lockon', 'target']);
 
 export function isTyping(el) {
   if (!el || typeof el !== 'object') return false;
@@ -93,7 +106,7 @@ export function isTyping(el) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
 }
 
-export function createInput({ canvas = null, target = typeof window !== 'undefined' ? window : null, clock = () => 0 } = {}) {
+export function createInput({ canvas = null, target = typeof window !== 'undefined' ? window : null, clock = () => 0, mouseLock = true } = {}) {
   const held = new Set();
   const pressedEdge = new Set();
   const releasedEdge = new Set();
@@ -101,6 +114,14 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
   const listeners = new Map();
   const mouse = { x: 0, y: 0, ndcX: 0, ndcY: 0, inside: false };
   const subs = [];
+  const doc = typeof document !== 'undefined' ? document : null;
+  const look = {
+    locked: false,
+    wanted: !!mouseLock,
+    supported: !!(mouseLock && canvas && typeof canvas.requestPointerLock === 'function'),
+    failed: 0, // refusals in a row (a browser that never grants it: clicks attack again)
+    releasing: false,
+  };
 
   const input = {
     enabled: true,
@@ -109,6 +130,40 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
     pressed: (a) => pressedEdge.has(a),
     released: (a) => releasedEdge.has(a),
     pressedAt: (a) => (a in pressTime ? pressTime[a] : -Infinity),
+    look,
+    // Take the mouse for looking around (needs a click: browsers only grant it to a gesture).
+    capture() {
+      if (!look.supported || look.locked) return false;
+      try {
+        const r = canvas.requestPointerLock({ unadjustedMovement: true });
+        if (r && typeof r.catch === 'function')
+          r.catch(() => {
+            // unadjustedMovement is not everywhere: try plain, then give up quietly
+            try {
+              const r2 = canvas.requestPointerLock();
+              if (r2 && typeof r2.catch === 'function') r2.catch(() => look.failed++);
+            } catch {
+              look.failed++;
+            }
+          });
+      } catch {
+        look.failed++;
+      }
+      return true;
+    },
+    release() {
+      if (!look.locked || !doc) return;
+      look.releasing = true;
+      try {
+        doc.exitPointerLock?.();
+      } catch {
+        /* nothing held */
+      }
+    },
+    // Tests and checks: turn the view as the mouse would.
+    injectLook(dx, dy) {
+      fire2('look', dx, dy);
+    },
     axis() {
       const f = (held.has('forward') ? 1 : 0) - (held.has('back') ? 1 : 0);
       const r = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
@@ -161,6 +216,18 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
     }
   }
 
+  function fire2(action, a, b) {
+    const set = listeners.get(action);
+    if (!set) return;
+    for (const fn of [...set]) {
+      try {
+        fn(a, b);
+      } catch (err) {
+        console.error('[input]', action, err);
+      }
+    }
+  }
+
   function setAction(action, isDown) {
     if (!action) return;
     if (isDown) {
@@ -192,6 +259,7 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
     }
     if (MENU.has(action)) {
       if (isTyping(e.target) || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (action === 'target' && e.target && e.target !== canvas && e.target !== doc?.body && e.target.closest?.('button, a, [tabindex]')) return; // Tab still moves between a panel's buttons
       e.preventDefault?.();
       fire(action, true);
       return;
@@ -213,12 +281,46 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
       const r = canvas.getBoundingClientRect();
       input.pointAt(e.clientX - r.left, e.clientY - r.top, r.width || 1, r.height || 1);
     };
-    listen(target, 'pointermove', place);
-    listen(canvas, 'pointerleave', () => (mouse.inside = false));
+    listen(target, 'pointermove', (e) => {
+      if (look.locked) {
+        // the captured mouse looks around (the cursor stays where it was)
+        fire2('look', e.movementX || 0, e.movementY || 0);
+        return;
+      }
+      place(e);
+    });
+    listen(canvas, 'pointerleave', () => {
+      if (!look.locked) mouse.inside = false;
+    });
+    if (doc) {
+      listen(doc, 'pointerlockchange', () => {
+        const was = look.locked;
+        look.locked = doc.pointerLockElement === canvas;
+        if (look.locked) look.failed = 0;
+        const freedByUs = look.releasing;
+        look.releasing = false;
+        if (was !== look.locked) fire2('lockchange', look.locked, freedByUs);
+      });
+      listen(doc, 'pointerlockerror', () => {
+        look.failed++;
+      });
+    }
     listen(canvas, 'pointerdown', (e) => {
       place(e);
+      const menu = MOUSE_MENU[e.button];
+      if (menu) {
+        e.preventDefault?.();
+        if (input.enabled !== false) fire(menu, true);
+        return;
+      }
       const action = MOUSE_BINDINGS[e.button];
       if (!action || !input.enabled) return;
+      // the first click takes the mouse for looking around; it is not a swing
+      if (look.wanted && look.supported && !look.locked && look.failed < 2 && e.button === 0) {
+        e.preventDefault?.();
+        input.capture();
+        return;
+      }
       e.preventDefault?.();
       try {
         canvas.focus?.({ preventScroll: true });

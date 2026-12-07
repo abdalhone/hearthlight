@@ -348,10 +348,30 @@ export class Actor3D {
 
   // World points for the effects: the weapon's tip (or the hand), and the hand.
   bladeTip(out = new THREE.Vector3()) {
+    const marker = this.inst.extras.tip;
+    if (marker) {
+      marker.updateWorldMatrix(true, false);
+      return marker.getWorldPosition(out);
+    }
     const bl = this.inst.blade;
-    if (bl) {
+    if (bl && bl.geometry) {
+      if (!this._tipLocal) {
+        // the blade's tip: its vertex farthest from the grip (the mesh's own origin)
+        const p = bl.geometry.attributes.position;
+        const v = new THREE.Vector3();
+        let best = 0;
+        this._tipLocal = new THREE.Vector3();
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i);
+          const d = v.lengthSq();
+          if (d > best) {
+            best = d;
+            this._tipLocal.copy(v);
+          }
+        }
+      }
       bl.updateWorldMatrix(true, false);
-      return out.set(0, 0, bl.geometry?.boundingBox ? bl.geometry.boundingBox.max.z : 0.5).applyMatrix4(bl.matrixWorld);
+      return out.copy(this._tipLocal).applyMatrix4(bl.matrixWorld);
     }
     return this.handPos(out);
   }

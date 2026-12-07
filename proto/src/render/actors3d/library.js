@@ -178,12 +178,13 @@ export function createLibrary(buffers) {
       handslotr: bones.handslotr,
       handslotl: bones.handslotl,
     };
-    const extras = { meshes: [], glint: [], blade: null };
+    const extras = { meshes: [], glint: [], blade: null, tip: null };
     for (const kind of spec.extras || []) {
       const r = buildExtras(kind, { bones: named, model, material, find, boneByName: (n) => bones[n] || null });
       extras.meshes.push(...r.meshes);
       extras.glint.push(...r.glint);
       if (r.blade) extras.blade = r.blade;
+      if (r.tip) extras.tip = r.tip;
     }
     const blade = extras.blade || (spec.blade ? find(spec.blade) : null);
     const scale = spec.height / body.height;

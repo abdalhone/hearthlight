@@ -39,6 +39,23 @@ export const hearthlightPure = {
   },
 };
 
+// The 3D characters (proto/assets, made by scripts/proto_assets.mjs): put in the page as base64 in
+// a script before the game's (window.__THORNWOOD_ASSETS__), so the game's modules never import a
+// binary file (they stay importable in Node). Without them the game draws billboards.
+export const ASSET_FILES = Object.freeze({ knight: 'knight.glb', barbarian: 'barbarian.glb', mage: 'mage.glb', rogue: 'rogue.glb', rogue_hooded: 'rogue_hooded.glb', anims: 'anims.glb', cur: 'cur.glb' });
+export async function assetScript(dir = path.join(root, 'proto/assets')) {
+  const obj = {};
+  for (const [k, f] of Object.entries(ASSET_FILES)) {
+    try {
+      obj[k] = (await readFile(path.join(dir, f))).toString('base64');
+    } catch {
+      return { html: '', bytes: 0 };
+    }
+  }
+  const json = JSON.stringify(obj);
+  return { html: `<script>window.__THORNWOOD_ASSETS__=${json};</script>`, bytes: json.length };
+}
+
 export async function buildProto({ minify = true, out = path.join(root, 'dist/proto') } = {}) {
   const threePkg = JSON.parse(await readFile(path.join(root, 'node_modules/three/package.json'), 'utf8'));
   const threeLicense = (await readFile(path.join(root, 'node_modules/three/LICENSE'), 'utf8')).trim().replace(/\*\//g, '* /');
@@ -71,7 +88,9 @@ ${threeLicense}
 <style>
 ${css}
 </style>`;
+  const assets = await assetScript();
   const body = `<div id="thornwood"></div>
+${assets.html}
 <script>
 ${js}
 </script>`;
@@ -94,11 +113,11 @@ ${body}
   await mkdir(out, { recursive: true });
   await writeFile(path.join(out, 'index.html'), standalone);
   await writeFile(path.join(out, 'artifact.html'), artifact);
-  return { standalone, artifact, three: threePkg.version, sheets };
+  return { standalone, artifact, three: threePkg.version, sheets, assetBytes: assets.bytes };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const r = await buildProto({ minify: !process.argv.includes('--no-minify') });
   const kb = (s) => `${(Buffer.byteLength(s) / 1024).toFixed(0)} KB`;
-  console.log(`built dist/proto/index.html (${kb(r.standalone)}) and dist/proto/artifact.html (${kb(r.artifact)}), three.js ${r.three}`);
+  console.log(`built dist/proto/index.html (${kb(r.standalone)}) and dist/proto/artifact.html (${kb(r.artifact)}), three.js ${r.three}; 3D models ${(r.assetBytes / 1024).toFixed(0)} KB`);
 }

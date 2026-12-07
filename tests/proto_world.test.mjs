@@ -326,7 +326,7 @@ test('camera feel: the numbers, every cut-in preset and both establishing shots 
   const C = CAM.CAMERA;
   assert.ok(C.pitch >= CAM.PITCH_MIN && C.pitch <= CAM.PITCH_MAX);
   assert.ok(C.distance >= CAM.ZOOM_MIN && C.distance <= CAM.ZOOM_MAX);
-  assert.ok(CAM.DIST_MIN >= 4 && CAM.ZOOM_MIN >= CAM.DIST_MIN);
+  assert.ok(CAM.DIST_MIN >= 1 && CAM.ZOOM_MIN >= CAM.DIST_MIN); // the 3D round: a closer action camera
   for (const [k, s] of Object.entries(CIN.SHOTS)) {
     assert.ok(s.pitch >= CAM.PITCH_MIN && s.pitch <= CAM.PITCH_MAX, `${k} pitch`);
     assert.ok(Math.abs(s.yawOffset) <= CAM.SWING_MAX, `${k} yaw`);
