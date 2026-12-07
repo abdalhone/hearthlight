@@ -399,7 +399,13 @@ export class Actor3D {
     const skels = new Set();
     this.inst.model.traverse((o) => o.isSkinnedMesh && o.skeleton && skels.add(o.skeleton));
     for (const sk of skels) sk.dispose();
-    for (const m of this.inst.extras.meshes) m.traverse?.((o) => o.material && o.material !== this.material && o.material.dispose?.());
+    // the pieces built in code (extras.js) own their geometry and materials; a moved body piece
+    // (the crossbow on the back) shares the body's, which stay with the template
+    for (const m of this.inst.extras.meshes)
+      m.traverse?.((o) => {
+        if (o.material && o.material !== this.material) o.material.dispose?.();
+        if (o.geometry && o.userData.owned !== false && !o.isSkinnedMesh && o.name !== 'crossbow-back') o.geometry.dispose?.();
+      });
   }
 }
 
