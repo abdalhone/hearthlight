@@ -618,8 +618,9 @@ async function checkCuts(page, size, shot) {
   await waitGame(page, 0.3);
   const started = await page.evaluate(() => {
     const g = window.__thornwood;
+    // WORLD may already frame the goblin on its own (its first sight): either way a cut runs
     const p = g.world.shot('threat', window.__gob);
-    return !!p;
+    return !!p || g.rig.cutting;
   });
   await until(page, () => window.__thornwood.rig.cutting, null, 4000);
   await waitGame(page, 0.8);
