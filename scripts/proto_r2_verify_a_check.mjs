@@ -425,7 +425,7 @@ for (const size of SIZES) {
       // the Ledger open over the fight (L), as a player reads it
       await page.evaluate(() => window.__thornwood.loop.timeScale = 1);
       await page.keyboard.press('KeyL');
-      await wait(400);
+      await wait(1500); // the ink writes itself on the wall clock: let it finish
       await shot(page, `keys-${kind}${tag}`);
       await page.keyboard.press('KeyL');
       await page.evaluate(() => (window.__thornwood.loop.timeScale = 0.35));
