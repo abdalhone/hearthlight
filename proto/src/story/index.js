@@ -115,12 +115,16 @@ export function install(game) {
       } else if (api.beat === 'hook') {
         checkRats();
         if ((state.noteRead || game.people?.facts?.().noteRead) && (area === 'edge' || p.pos.z < edgeLimit() - 1)) api.go('reckoning');
-      } else if (api.beat === 'reckoning') {
+      } else if (api.beat === 'reckoning' && !state.playerDown) {
+        // The end comes 2.5 s after the peddler and the bandit are settled, and only while they
+        // still are: one who turns on you in that breath (a truce broken) holds it back. The
+        // ending is read as it stands when the chapter ends.
         const s = game.people?.settled?.() || { peddler: 'gone', bandit: 'gone' };
         const peddlerDone = s.peddler === 'gone' || s.peddler === 'down';
         const banditDone = s.bandit !== 'fighting';
-        if (peddlerDone && banditDone && state.endAt == null) {
-          state.endAt = now() + 2.5;
+        if (!peddlerDone || !banditDone) state.endAt = null;
+        else {
+          if (state.endAt == null) state.endAt = now() + 2.5;
           state.ending = s.peddler === 'down' ? 'peddler-down' : 'peddler-fled';
         }
       }

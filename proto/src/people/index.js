@@ -15,7 +15,8 @@
 //     open(id) / close()                  the chat and the person card
 //     notice(fact)                        the story tells what happened: 'rats-cleared',
 //                                         'goblin-beaten', 'note-read', 'reckoning', 'end'
-//     settled() -> { peddler, bandit }    the reckoning's state, for the story ('fled'|'down'|…)
+//     settled() -> { peddler, bandit }    the reckoning's state, for the story ('here'|'leaving'|
+//                                         'fighting'|'down'|'gone'; 'down' stays after the body fades)
 //     chatStatus(), chatApi()             the chat's road to Claude (Automatic/offline, key)
 //     ignoredClaims()                     replies that claimed what the game did not allow
 //   E to talk is offered through game.interact (DESIGN §2.6); Enter opens the chat directly.
@@ -29,7 +30,7 @@ import { facingOf, dirOf } from '../core/math.js';
 import { CAST, ROLES } from './cast.js';
 import { createHeart } from './heart.js';
 import { readWords } from './reading.js';
-import { createChat, RULES, detectClaims } from './chat.js';
+import { createChat, RULES, detectClaims, givesAway } from './chat.js';
 import { buildRequest } from './brief.js';
 import { createPeopleUi } from './ui.js';
 
@@ -58,6 +59,7 @@ export function install(game) {
   const modes = new Map(); // id -> 'home' | 'lookout' | 'follow' | 'fight' | 'slip' | 'leave' | 'down'
   const memo = new Map(); // id -> { history: [], opened, lines: {}, cd, said, met }
   const ignored = [];
+  const fates = new Map(); // id -> 'down' | 'gone': what became of someone, kept after the body fades
   const facts = { ratsCleared: false, goblinBeaten: false, goblinSeen: false, noteRead: false, hasCoin: false, draught: false, map: false };
   let foesBeaten = 0;
   let near = null;
@@ -187,6 +189,7 @@ export function install(game) {
     if (line) sayAloud(e, line, { tone: 'warn' });
   }
   function gone(e) {
+    if (!fates.has(e.id)) fates.set(e.id, 'gone');
     heartOf(e)?.deed('gone');
     modes.set(e.id, 'gone');
     if (chatting === e) api.close();
@@ -213,6 +216,7 @@ export function install(game) {
       if (!entity) return;
       if (heartOf(entity)) {
         modes.set(entity.id, 'down');
+        fates.set(entity.id, 'down');
         if (chatting === entity) api.close();
         if (entity.kind === 'ally') leaveParty(entity);
         return;
@@ -267,7 +271,7 @@ export function install(game) {
     const role = roleOf(e);
     const reading = readWords(said, facts);
     // 1. The game decides, from the words read by rules and the person's heart.
-    let { decision } = h.hear(reading, { strength: strength(), beat: beat(), askActive: !!m.asked, at: now(), canJoin: canJoinNow(), noteRead: facts.noteRead });
+    let { decision } = h.hear(reading, { strength: strength(), beat: beat(), askActive: !!m.asked, at: now(), canJoin: canJoinNow(), noteRead: facts.noteRead, ratsCleared: facts.ratsCleared, goblinBeaten: facts.goblinBeaten });
     if (role === 'peddler' && reckoning && !h.state.hostile) {
       decision = 'last-words';
       h.setLastWords();
@@ -279,6 +283,13 @@ export function install(game) {
     let reply;
     if (got.offline) reply = { text: offlineReply(e, decision, reading), source: 'offline', reason: got.reason };
     else reply = { text: got.text, source: got.source };
+    // 2b. Words that would give away a hidden truth (the peddler's intent, the bandit's price) or
+    // step out of the world are never shown, whatever led Claude to write them: their own line
+    // answers instead, and the held-back reply is recorded (never quoted).
+    if (!got.offline && givesAway(reply.text, CAST[role])) {
+      ignored.push({ personId: e.id, claim: 'secret', at: now() });
+      reply = { text: offlineReply(e, decision, reading), source: reply.source };
+    }
     // 3. A reply that claims more than the game allowed is not acted on.
     for (const claim of detectClaims(reply.text)) {
       const allowed = (claim === 'join' && decision === 'join') || (claim === 'truce' && decision === 'truce-yes') || (claim === 'attack' && decision === 'attack');
@@ -745,7 +756,8 @@ export function install(game) {
     settled() {
       const st = (role) => {
         const e = entities.get(role);
-        if (!e || e.removed) return 'gone';
+        // a body that has faded is still someone struck down, not someone who walked away
+        if (!e || e.removed) return fates.get(role) || 'gone';
         if (!e.alive) return 'down';
         const m = modes.get(e.id);
         if (m === 'fight') return 'fighting';

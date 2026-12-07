@@ -809,12 +809,19 @@ acted on (`person:join`, `person:truce`, `person:attack`), then the request is b
 (`brief.js`: `RULES` + the person's brief + his secret for the peddler + where they stand in words
 + the facts + what the game decided + the last lines + the player's words). (4) The reply's words
 are shown. `detectClaims(text)` reads a reply for `join truce attack friend`; one the game did not
-decide is recorded in `ignoredClaims()` and nothing happens.
+decide is recorded in `ignoredClaims()` and nothing happens. The game also keeps the secrets:
+`givesAway(text, def)` (chat.js) holds back a reply with eight words in a row from the person's
+hidden truth (`secret`: the peddler's intent, the bandit's price), one of their `tells` (the
+peddler admitting the goblin, the water or wanting you dead; the bandit his price) or words from
+outside the world (a brief, a prompt, an AI); their own line answers instead, and
+`ignoredClaims()` records `{ personId, claim: 'secret', at }` (never the words).
 
 Deeds (`heart.deed`): `help` (her snare line cleared: +0.3), `spare` (a foe spared within 16 m
 of her, or in FIGHT's `witnesses`: +0.25, twice at most), `fought-beside` (a foe beaten within
 9 m of her: +0.12, three at most), `promise-kept` (+0.2) / `promise-broken` (-0.3, at the
-reckoning), `hurt` (the player's swing: -0.4; twice and she turns on you). The bandit's fear rises
+reckoning; a promise is about what it names, her snare line or the travellers, else what she
+asked for, and only about something still undone: `promiseAbout`; with nothing left, none is
+held), `hurt` (the player's swing: -0.4; twice and she turns on you). The bandit's fear rises
 when foes fall near him (+0.12), when the goblin is beaten (+0.3), and at threats once you have
 shown strength. Each deed with a `story:deed` kind is emitted (`help spare promise-kept
 promise-broken hook`): **GROWTH awards the XP** for them.
@@ -860,7 +867,9 @@ pierced by a thorn, the peddler's mark) → `hook` (go back) → `reckoning` (in
 peddler slips toward the south road when you come within 9 m, strikes when you get within 2 m
 (his last words: `person:discord` at 1), is gone if he reaches the road; the bandit breaks a truce
 (once the peddler is busy or you are hurt), attacks if unafraid, or leaves if afraid; the hunter
-stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled):
+stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled, and only
+while they still are: a truce broken in that breath holds it back; `settled()` keeps `down` for
+someone struck down after the body fades, so the ending is told truly in any order):
 `chapter:end { ending: 'peddler-down' | 'peddler-fled' | 'fallen' }` ('fallen' only in a game
 without FIGHT: with FIGHT the fall is its "You fell" card, Get up or Play again), the end
 card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
