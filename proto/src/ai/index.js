@@ -612,7 +612,7 @@ export function install(game) {
       for (const p of PLANS) {
         const c = L.brain.counters[p];
         // the hop from the next swing answers the mash, with the stab into its recovery
-        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && (o.plan === 'stab-recovery' || o.plan === 'wait-out-flurry')));
+        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && o.plan === 'stab-recovery'));
         counters[p] = { active, uses: c.uses, landed: c.landed, missed: c.missed };
       }
       const pr = L.model.predict();

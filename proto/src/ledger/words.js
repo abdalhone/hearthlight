@@ -34,6 +34,12 @@ export const PLAN_WORDS = Object.freeze({
   'keep-distance': 'It will keep out of your reach.',
   'close-in': 'It will crowd you.',
   'feint-bait': 'It will feint to draw out your answer.',
+  // the counters its predictions drive (FIGHT, round 2)
+  'slip-the-beat': 'It has caught your rhythm: it will slip the swing that comes next and cut in after it.',
+  'wait-out-flurry': 'It will let your rushed swings pass, and strike the stumble after each.',
+  'outstep-heavy': 'It will step out of your heavy blow’s reach and strike while you recover.',
+  'meet-the-roll': 'It will be waiting where your roll ends.',
+  'flank-guard': 'It will come at you from the side your guard leaves open.',
 });
 export const planWords = (plan) => PLAN_WORDS[plan] || (plan ? 'It has a plan for that.' : '');
 

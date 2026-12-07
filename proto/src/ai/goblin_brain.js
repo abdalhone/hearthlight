@@ -92,7 +92,7 @@ export const PLANS = Object.freeze([
 export const FLURRY = 0.5;
 // The slip: its hop starts this long before the blow it expects lands (its untouchable moment,
 // 0.27 s, covers the blow); it gives up on a beat that would need a crouch longer than SLIP.maxTell.
-export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, ready: 0.5 });
+export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, ready: 0.5, land: 2.4, landClose: 2.0 });
 // The light swing's wind-up as the goblin knows it (the kit's numbers are no secret): when the
 // blow of a swing that starts lands.
 const SWING_HIT = 0.13;
@@ -120,6 +120,11 @@ export function knownRollSide(model) {
 // model, it is exactly the counter the brain uses (the Ledger quotes it: it must be true): a roll
 // side only once the timing is known too (then the lunge meets the roll); a roll on its wind-up
 // draws a feint while the side is unknown, the lunge once it is known.
+// A flurry it knows (most of your swings rushed, seen often enough to bet on).
+export function flurryKnown(model) {
+  const m = model?.mash?.();
+  return !!(m && sureOf(m.confidence, m.count) >= PLAN_MIN && m.share >= FLURRY);
+}
 // A steady beat of chained light swings it can time a slip to.
 export function beatKnown(model) {
   const b = model?.beat?.();
@@ -149,8 +154,10 @@ export function planFor(obs, model = null) {
   if (k === 'reaction:guard') return 'dirt-on-guard';
   if (k === 'mash') return (obs.share ?? 0) >= FLURRY ? 'wait-out-flurry' : 'stab-recovery';
   if (k === 'guard:patient') return 'lunge-impatient';
-  if (k === 'spacing:close') return 'keep-distance';
-  if (k === 'spacing:far') return 'close-in';
+  // the range it keeps against yours; it claims none while a flurry's or a beat's own range may
+  // take its place (the Ledger only says what is always true)
+  if (k === 'spacing:close') return model && (flurryKnown(model) || beatKnown(model)) ? null : 'keep-distance';
+  if (k === 'spacing:far') return model && (flurryKnown(model) || beatKnown(model)) ? null : 'close-in';
   return null;
 }
 
@@ -314,16 +321,29 @@ export function createGoblinBrain({ model, rng, kit }) {
     const slipFree = stam >= kitS.slip.stamina && t >= s.slipReady && t >= s.hesitateUntil;
     // A slip: crouch (the tell), then hop aside just before the blow it expects lands, the stab
     // winding up through the hop; it darts in as you recover. `hit`: when it expects the blow.
-    const slip = (plan, against, conf, hit) => {
+    const slip = (plan, against, conf, hit, land = SLIP.land) => {
       // the hop starts SLIP.lead before the blow, or later (its untouchable moment still covers
       // the blow) when the crouch it owes would not fit
       const tell = Math.max(FAIR.tell, hit - SLIP.lead - t);
       if (!(t + tell <= hit - SLIP.latest + 1e-9 && tell <= SLIP.maxTell)) return null;
-      // aside, and in or out so it lands a dart's length from you: from far it hops in on a slant,
-      // from too close it hops out a little
-      const k = Math.max(-0.6, Math.min(1.2, (d - 1.4) / 1.2));
-      const hl = Math.hypot(1, k);
-      const dir = { x: (lateral.x + dx * k) / hl, z: (lateral.z + dz * k) / hl };
+      // aside, and in or out so it lands just beyond your next swing and within a dart of you
+      // (SLIP.land): from far it hops in on a slant, from close it hops out
+      const hop = kitS.slip.hop.speed * Math.min(kitS.slip.hop.time, kitS.slip.windup);
+      let dir = lateral;
+      let bestErr = Infinity;
+      for (let k = -1.2; k <= 1.21; k += 0.2) {
+        const hl = Math.hypot(1, k);
+        const ux = (lateral.x + dx * k) / hl;
+        const uz = (lateral.z + dz * k) / hl;
+        const lx = e.pos.x + ux * hop;
+        const lz = e.pos.z + uz * hop;
+        if (v.room && !v.room(lx, lz)) continue;
+        const err = Math.abs(Math.hypot(ex.x - lx, ex.z - lz) - land);
+        if (err < bestErr) {
+          bestErr = err;
+          dir = { x: ux, z: uz };
+        }
+      }
       return mk({ action: 'slip', tell, dir, aim: ex, plan, against, confidence: conf, miss: missChance(conf), windup: kitS.slip.windup });
     };
     // you keep a beat it knows: it trades no plain blow with it (your next swing lands first)
@@ -351,7 +371,7 @@ export function createGoblinBrain({ model, rng, kit }) {
       }
       const key = hit == null ? null : Math.round(start * 20); // one slip per swing it expects
       const inReach = d <= 2.8;
-      const dec = hit != null && key !== s.slipped && inReach && slipFree ? slip('slip-the-beat', 'light', conf, hit) : null;
+      const dec = hit != null && key !== s.slipped && inReach && slipFree ? slip('slip-the-beat', 'light', conf, hit, SLIP.landClose) : null;
       if (dec) add(1.05 + 0.4 * conf, { ...dec, swing: key });
     }
 
@@ -366,7 +386,7 @@ export function createGoblinBrain({ model, rng, kit }) {
       if (next != null && next + SWING_HIT < t + FAIR.tell + SLIP.latest) next += model.flurry?.().every ?? 0.72; // too soon: the one after
       const key = next == null ? null : Math.round(next * 20);
       if (next != null && key !== s.slipped && slipFree && d <= 2.8) {
-        const dec = slip('wait-out-flurry', 'light', conf, next + SWING_HIT);
+        const dec = slip('wait-out-flurry', 'light', conf, next + SWING_HIT, SLIP.landClose);
         if (dec) add(1.0 + 0.3 * conf, { ...dec, swing: key });
       }
     }
@@ -487,8 +507,8 @@ export function createGoblinBrain({ model, rng, kit }) {
 
     // 8. moving: the range it likes (or the one you like least)
     let ring = [1.9, 2.8];
-    if (rhythmic) ring = [1.8, 2.4]; // the edge of your reach: close enough to slip in
-    else if (flurry) ring = [1.2, 1.9]; // in your reach: each rushed swing is one more to slip
+    if (flurry) ring = [1.2, 1.9]; // in your reach: each rushed swing is one more to slip
+    else if (rhythmic) ring = [1.8, 2.4]; // the edge of your reach: close enough to slip in
     else if (sp.bucket === 'close' && sp.confidence >= PLAN_MIN) ring = [2.5, 3.2];
     else if (sp.bucket === 'far' && sp.confidence >= PLAN_MIN) ring = [1.3, 1.9];
     const ringPlan = rhythmic || flurry ? null : ring[0] === 2.5 ? 'keep-distance' : ring[0] === 1.3 ? 'close-in' : null;

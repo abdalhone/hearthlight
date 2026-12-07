@@ -752,11 +752,11 @@ test('memory: it flees when losing, escapes with its model; a new goblin comes b
   const A = await arena({ seed: 6, store });
   const g = A.game;
   const gob = g.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
-  const bot = bots.createBot('habit', { seed: 2 });
+  const bot = bots.createBot('varied', { seed: 2 });
   const evs = [];
   for (const n of ['foe:flee', 'foe:escaped', 'foe:return']) g.bus.on(n, (e) => evs.push([n, e.remembers]));
   A.reset(gob, { x: 0, z: 35 });
-  A.fight(30, bot, gob); // the habit wins its first round: it flees
+  A.fight(30, bot, gob); // a varied player wins its first round comfortably: it flees
   for (let i = 0; i < 600 && !gob.removed; i++) A.step(1, i < 30 ? bot : null);
   assert.ok(evs.some((e) => e[0] === 'foe:flee'));
   assert.ok(evs.some((e) => e[0] === 'foe:escaped' && e[1] === true), JSON.stringify(evs));
