@@ -54,11 +54,17 @@ export function renderCorner(slot, g, { onLevelUp, onCharacter }) {
 }
 
 // ---- the level-up pick ----
-export function renderPick(body, offer, { onPick, onReroll }) {
+// `waiting`: how many more level-up picks wait after this one (shown, so the next card that opens
+// after a short beat is no surprise).
+export function pickIntroHtml(waiting = 0) {
+  const more = waiting > 0 ? `<span class="tw-pick-more" data-waiting="${waiting}">${waiting} more waiting</span>` : '';
+  return `<p class="tw-pick-intro">Choose one. The others are gone.${more}</p>`;
+}
+export function renderPick(body, offer, { waiting = 0, onPick, onReroll }) {
   body.innerHTML = '';
   const wrap = document.createElement('div');
   wrap.className = 'tw-pick';
-  wrap.innerHTML = `<p class="tw-pick-intro">Choose one. The others are gone.</p>`;
+  wrap.innerHTML = pickIntroHtml(waiting);
   const row = document.createElement('div');
   row.className = 'tw-pick-row';
   offer.cards.forEach((c, i) => {

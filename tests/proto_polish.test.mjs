@@ -304,3 +304,194 @@ test('truth-sense: in a first run the first flicker still comes only after the h
   discord();
   assert.equal(flick.length, 1, 'the first flicker comes after the hook');
 });
+
+// ---------------------------------------------------------------- 3. speech pop-ups
+
+// A tiny DOM, enough for the HUD shell's pop-ups and panels.
+class El {
+  constructor(tag) {
+    this.tagName = tag;
+    this.children = [];
+    this.parent = null;
+    this.style = {};
+    this.dataset = {};
+    this.cls = new Set();
+    this.textContent = '';
+    this.rect = null;
+  }
+  set className(v) {
+    this.cls = new Set(String(v).split(/\s+/).filter(Boolean));
+  }
+  get className() {
+    return [...this.cls].join(' ');
+  }
+  get classList() {
+    const c = this.cls;
+    return {
+      add: (...a) => a.forEach((x) => c.add(x)),
+      remove: (...a) => a.forEach((x) => c.delete(x)),
+      toggle: (x, on) => ((on ?? !c.has(x)) ? c.add(x) : c.delete(x), c.has(x)),
+      contains: (x) => c.has(x),
+    };
+  }
+  appendChild(n) {
+    n.parent = this;
+    this.children.push(n);
+    return n;
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+    this.parent = null;
+  }
+  get firstElementChild() {
+    return this.children[0] || null;
+  }
+  get firstChild() {
+    return this.children[0] || null;
+  }
+  set innerHTML(v) {
+    this.children = [];
+  }
+  setAttribute() {}
+  addEventListener() {}
+  querySelector() {
+    return null;
+  }
+  getBoundingClientRect() {
+    const r = this.rect || { left: 0, top: 0, right: 0, bottom: 0 };
+    return { ...r, width: r.right - r.left, height: r.bottom - r.top };
+  }
+  get offsetWidth() {
+    return 200;
+  }
+  get offsetHeight() {
+    return 24;
+  }
+}
+const { createHud } = await import(P('ui/hud.js'));
+function domHud() {
+  const root = new El('div');
+  root.ownerDocument = { createElement: (t) => new El(t) };
+  // a flat projection: 100 px a metre, the world's origin in the middle of a 1280x720 view
+  const hud = createHud(root, { project: (p) => ({ x: 640 + p.x * 100, y: 360 - (p.y || 0) * 100, visible: true }) });
+  const pops = () => hud.layer.children.find((c) => c.cls.has('tw-popups')).children;
+  const at = (n) => {
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n.style.transform || '');
+    return m ? { x: +m[1], y: +m[2] } : null;
+  };
+  return { hud, pops, at };
+}
+const say = (hud, text, x = 0) => hud.popup(text, { at: { x, y: 0, z: 0 }, ms: 2600, rise: 0.25, height: 2.1, className: 'tw-pop-say', group: 'say', max: 2 });
+
+test('speech: at most two at once, the newest first; the one before is dimmed, an older one fades out', () => {
+  const { hud, pops, at } = domHud();
+  const a = say(hud, 'Isolde: Watch the left!');
+  hud.update(0.3);
+  const b = say(hud, 'Corvin: Truce is over, pilgrim.');
+  hud.render(1280, 720);
+  assert.ok(b.cls.has('tw-pop-say') && !b.cls.has('tw-pop-older') && a.cls.has('tw-pop-older'), 'the earlier one is the older');
+  assert.ok(+a.style.opacity < 0.6 && +b.style.opacity === 1, `older ${a.style.opacity}, newest ${b.style.opacity}`);
+  // newest first: both over the same place, the newest keeps it and the older makes way below
+  assert.ok(at(b).y < at(a).y, `newest y ${at(b).y}, older y ${at(a).y}`);
+  assert.equal(at(b).y, 360 - 2.1 * 100 - 0, 'the newest stands where its speaker is');
+  // a third: the first fades out quickly and is gone; never more than two to read
+  hud.update(0.3);
+  const c = say(hud, 'Ambrose: Friend, wait!');
+  hud.render(1280, 720);
+  assert.equal(pops().length, 3, 'the first is still fading');
+  hud.update(0.2);
+  hud.render(1280, 720);
+  assert.ok(+a.style.opacity < 0.5, `the first fades (${a.style.opacity})`);
+  hud.update(0.2);
+  hud.render(1280, 720);
+  assert.deepEqual(pops(), [b, c], 'gone after a moment');
+  assert.ok(b.cls.has('tw-pop-older') && !c.cls.has('tw-pop-older'));
+  // a burst: never more than two above a quarter of full strength at once
+  for (let i = 0; i < 6; i++) {
+    say(hud, `line ${i}`, i % 2);
+    for (let k = 0; k < 4; k++) {
+      hud.update(0.05);
+      hud.render(1280, 720);
+      assert.ok(pops().filter((n) => +n.style.opacity > 0.25).length <= 2);
+    }
+  }
+  // when the newest ends first, the one before it is no longer dimmed
+  const { hud: h2, pops: p2 } = domHud();
+  const old = say(h2, 'long line');
+  h2.popup('short', { at: { x: 0, y: 0, z: 0 }, ms: 300, group: 'say', max: 2, className: 'tw-pop-say' });
+  h2.update(0.4);
+  h2.render(1280, 720);
+  assert.equal(p2().length, 1);
+  assert.ok(!old.cls.has('tw-pop-older') && +old.style.opacity === 1);
+  // other pop-ups (damage, XP) are not speech: no group, no limit
+  const { hud: h3, pops: p3 } = domHud();
+  for (let i = 0; i < 4; i++) h3.popup(String(i + 1), { at: { x: 0, y: 0, z: 0 }, tone: 'dmg' });
+  h3.render(1280, 720);
+  assert.equal(p3().filter((n) => +n.style.opacity === 1).length, 4);
+});
+
+test('speech: never under the chat (a side panel): it moves out the shortest way', () => {
+  const { hud, at } = domHud();
+  const talk = hud.panel({ id: 'talk', pauses: false, className: 'tw-talk' });
+  talk.el.rect = { left: 700, right: 1260, top: 300, bottom: 700 }; // bottom right, as people.css puts it
+  const n = say(hud, 'Corvin: Pilgrim.', 2); // over x 840, y 150..: it would sit on the chat
+  hud.popup('Isolde: Watch the left!', { at: { x: 1.5, y: -1.6, z: 0 }, ms: 2600, className: 'tw-pop-say', group: 'say', max: 2 });
+  hud.render(1280, 720);
+  for (const p of hud.layer.children.find((c) => c.cls.has('tw-popups')).children) {
+    const q = at(p);
+    const r = { left: q.x - 100, right: q.x + 100, top: q.y - 24, bottom: q.y };
+    const over = r.left < 1260 && r.right > 700 && r.top < 700 && r.bottom > 300;
+    assert.ok(!over, `a pop-up at ${JSON.stringify(r)} sits under the chat`);
+  }
+  assert.ok(at(n));
+  // a pausing card is not a side panel: pop-ups hide under it instead (the CSS below)
+});
+
+test('speech: under a card (title, how-to, note, end, pause, You fell) or the pick, no pop-up, no E prompt, no person card', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../proto/styles/hud.css', import.meta.url), 'utf8');
+  const rule = (sel) => new RegExp(`\\.tw-hud:has\\(~ \\.tw-panels > \\.tw-panel-wrap\\.tw-modal > :is\\(\\.tw-card, \\.tw-levelup\\)\\) ${sel}\\s*\\{\\s*(opacity: 0|visibility: hidden);`).test(css);
+  assert.ok(rule('\\.tw-popups'), 'pop-ups out of sight under a card');
+  assert.ok(rule(':is\\(\\.tw-slot-prompt, \\.tw-slot-person\\)'), 'the E prompt and the person card too');
+  // every card the chapter opens is a hud.card (class tw-card), so the rule covers each of them
+  const src = await Promise.all(['story/index.js', 'combat/index.js', 'main.js'].map((f) => readFile(new URL(`../proto/src/${f}`, import.meta.url), 'utf8')));
+  const ids = src.join('\n').match(/hud\.card\(\{\s*id: '([a-z]+)'/g).map((m) => /'([a-z]+)'/.exec(m)[1]);
+  for (const id of ['title', 'howto', 'hook', 'end', 'pause', 'fallen']) assert.ok(ids.includes(id), `${id} is a hud.card (${ids.join(', ')})`);
+  // and the people's words go through the 'say' group of two
+  const people = await readFile(new URL('../proto/src/people/index.js', import.meta.url), 'utf8');
+  assert.match(people, /group: 'say', max: 2/);
+  assert.ok(/hud\.popup\(text, \{[^}]*className: 'tw-pop-say', \.\.\.SAY \}\)/.test(people));
+});
+
+// ---------------------------------------------------------------- 5. two level-ups back to back
+
+const { pickIntroHtml } = await import(P('growth/panels.js'));
+
+test('picks: two level-ups at once: the first card says "1 more waiting", the second opens after a short beat', () => {
+  const game = fakeGame();
+  const opened = [];
+  game.bus.on('growth:offer', (e) => opened.push({ level: e.level, t: game.time }));
+  game.growth.test.xp(50); // 20 + 30: two levels at once
+  assert.equal(game.growth.level, 3);
+  assert.equal(game.growth.pending, 2);
+  assert.ok(game.hud.isOpen('levelup'), 'the first pick opens');
+  // the card says another waits (and never when none does)
+  assert.match(pickIntroHtml(game.growth.pending - 1), /1 more waiting/);
+  assert.doesNotMatch(pickIntroHtml(0), /waiting/);
+  assert.match(pickIntroHtml(2), /2 more waiting/);
+  const first = game.growth.test.core.offer();
+  game.growth.pick(first.cards[0].id);
+  assert.ok(!game.hud.isOpen('levelup'), 'picked: the card closes');
+  // not at once: a short beat of play first
+  step(game, 0.4);
+  assert.ok(!game.hud.isOpen('levelup'), 'no second card right on top of the first');
+  step(game, 0.5);
+  assert.ok(game.hud.isOpen('levelup'), 'then the second opens');
+  assert.equal(opened.length, 2);
+  assert.ok(opened[1].t - opened[0].t >= 0.8 - 1e-9, `${(opened[1].t - opened[0].t).toFixed(2)} s apart`);
+  assert.equal(opened[1].level, 3);
+  game.growth.pick(game.growth.test.core.offer().cards[0].id);
+  step(game, 2);
+  assert.ok(!game.hud.isOpen('levelup'), 'nothing more waits');
+  assert.equal(game.growth.pending, 0);
+});
