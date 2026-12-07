@@ -509,7 +509,7 @@ export function install(game) {
           roll -= w;
         }
       }
-      if (game.combat?.attack?.(e, kind, { aim: { x: target.pos.x, z: target.pos.z } })) m.cd = every[0] + (every[1] - every[0]) * r;
+      if (game.combat?.attack?.(e, kind, { aim: { x: target.pos.x, z: target.pos.z }, target: target.id })) m.cd = every[0] + (every[1] - every[0]) * r;
       else m.cd = 0.3;
     }
   }

@@ -210,7 +210,7 @@ export function install(game) {
       case 'feint':
       case 'dirt':
       case 'bite': {
-        const b = game.combat?.attack(e, dec.action, { aim: dec.aim, miss: dec.miss ?? 0, plan: dec.plan, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence || 0, windup: dec.windup });
+        const b = game.combat?.attack(e, dec.action, { aim: dec.aim, target: game.player?.id, miss: dec.miss ?? 0, plan: dec.plan, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence || 0, windup: dec.windup });
         if (b && typeof b === 'object') {
           fair.attacks++;
           let to = { x: e.pos.x, z: e.pos.z };
@@ -390,7 +390,7 @@ export function install(game) {
       e.fx.squash = 1;
       const seen = per.seen(t, FAIR.reaction);
       if (e.alive && seen && game.combat) {
-        const b = game.combat.attack(e, 'slip', { aim: { x: seen.x, z: seen.z }, dir: ps.dir, miss: 0, plan: ps.plan, against: ps.against, confidence: ps.confidence, windup: ps.windup });
+        const b = game.combat.attack(e, 'slip', { aim: { x: seen.x, z: seen.z }, target: game.player?.id, dir: ps.dir, miss: 0, plan: ps.plan, against: ps.against, confidence: ps.confidence, windup: ps.windup });
         if (b && typeof b === 'object') fair.attacks++;
       }
     }
@@ -473,7 +473,7 @@ export function install(game) {
           const seen = per.seen(t, FAIR.reaction);
           if (!a.spared && seen && dist(e.pos, seen) < ESCAPE.cornered && !e.busy && e.stamina >= 10 && baseRng.next() < 0.35) {
             e.intent.face = facingOf(seen.x - e.pos.x, seen.z - e.pos.z);
-            game.combat?.attack(e, 'stab', { aim: { x: seen.x, z: seen.z }, miss: FAIR.missBase });
+            game.combat?.attack(e, 'stab', { aim: { x: seen.x, z: seen.z }, target: game.player?.id, miss: FAIR.missBase });
           }
         }
         return;

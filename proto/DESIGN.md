@@ -585,8 +585,9 @@ never mid-fight. XP before it is unchanged (GROWTH's numbers).
 
 ## 8. Combat (FIGHT)
 
-`game.combat`: `attack(e, 'light'|'heavy')` (a foe: a move of its kit, `{ aim, miss, plan,
-against, confidence, windup }`), `roll(e, dir)`, `guard(e, on)`, `damage(target, amount, { source,
+`game.combat`: `attack(e, 'light'|'heavy')` (a foe: a move of its kit, `{ aim, target, miss,
+plan, against, confidence, windup }`; `target`: the id of whom the blow is for, kept on its busy
+state; FIGHT's foes name the player, PEOPLE's fighters whoever they strike), `roll(e, dir)`, `guard(e, on)`, `damage(target, amount, { source,
 kind, dir, crit })` → dealt, `canAct(e)`, `isGuarding(e)`, `isRolling(e)`, `isInvulnerable(e)`,
 `engaged()` → the foe the player fights now, `blind(target, by, seconds)`, `stagger(e, seconds)`,
 `spare(foe)`, `retry()`, `phaseOf(e)` → `'windup' | 'active' | 'recover' | null`,
@@ -632,8 +633,8 @@ numbers live in `combat/kit.js`:
   (slot `fight`), the combo pips, the engaged foe's name and bar (slot `foe`), the murk of thrown
   dirt, a red edge when hit, damage pop-ups, the THREAT banner (BASE's `hud.banner`), and the
   edge marks: a foe out of sight (behind you, past an edge, or only its head in the bottom 12% of
-  the view) winding up a blow AT you (its aim within 2.5 m of you, or facing you within 0.8 rad,
-  within 9 m) shows as a small red arrowhead at the screen's edge where it stands, from its
+  the view) winding up a blow AT you (its `target` is you; or, when its maker names no target,
+  its aim within 2.5 m of you, or facing you within 0.8 rad; within 9 m) shows as a small red arrowhead at the screen's edge where it stands, from its
   `combat:windup` to the blow, then fades (`EDGE_MARK`, `windupAt`, `edgeSpot` in `combat/hud.js`).
   It says only what the red glint would say on screen: where, and that a blow comes; never the
   move, a plan or anything early. Hidden while the game is paused and under a cut-in.

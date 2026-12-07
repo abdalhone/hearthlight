@@ -237,6 +237,9 @@ export function install(game) {
       confidence: opts.confidence ?? 0,
       miss: opts.miss ?? 0,
       aim: opts.aim ? { x: opts.aim.x, z: opts.aim.z } : null,
+      // whom the blow is for (an entity id), when its maker says: the edge mark asks this, not
+      // where it aims (a lunge to where your roll will end aims a roll's length from you)
+      target: opts.target ?? null,
       riposte: !!opts.riposte,
     });
     // a slip: the body hops aside while the blow winds up (untouchable for most of the hop)

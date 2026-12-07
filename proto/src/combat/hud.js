@@ -4,8 +4,9 @@
 //                 red edge of a hit (full-screen, under the panels, never catching the mouse);
 //   slot `foe`:   the engaged foe's name and health, and whether it is fleeing or beaten;
 //   the edge marks: a foe out of sight (behind you, past the edge of the view) winding up a blow
-//                 AT YOU shows as a small red mark at the screen's edge, pointing where it stands,
-//                 for exactly its wind-up (from `combat:windup` to the blow). Nothing more than the
+//                 AT YOU (whom it is for, or else where it aims) shows as a small red mark at the
+//                 screen's edge, pointing where it stands, for exactly its wind-up (from
+//                 `combat:windup` to the blow). Nothing more than the
 //                 red glint would show if it were on the screen: never what it plans, never early.
 // DOM only in the browser: in Node (tests) every call is a no-op. Touches the DOM only when a
 // value it shows changed (cheap per frame).
@@ -31,6 +32,10 @@ export function windupAt(e, p, R = EDGE_MARK) {
   const dz = p.pos.z - e.pos.z;
   const d = Math.hypot(dx, dz);
   if (d > R.range) return false;
+  // whom the blow is for, when its maker says (FIGHT's foes, PEOPLE's fighters): a lunge to where
+  // your roll will end is at you, though it aims a roll's length from where you stand
+  const target = e.busy?.target;
+  if (target != null) return target === p.id;
   const aim = e.busy?.aim;
   if (aim && Number.isFinite(aim.x)) return Math.hypot(aim.x - p.pos.x, aim.z - p.pos.z) <= R.aimTo;
   const want = Math.atan2(dx, dz);
