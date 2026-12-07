@@ -13,6 +13,9 @@
     "check": "npm test && npm run smoke"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.4.2",
+    "@gltf-transform/extensions": "4.4.2",
+    "@gltf-transform/functions": "4.4.2",
     "esbuild": "0.25.12",
     "onnxruntime-web": "1.31.1",
     "phonemizer": "1.2.1",
