@@ -568,16 +568,25 @@ test('ledger: Truth-sense never tells an intent (no Ledger text, event or line c
   for (const bad of ['dead', 'kill', 'intent', 'lying', 'lies', 'liar', 'betray', 'sent the goblin']) assert.ok(!new RegExp(`\\b${bad}\\b`, 'i').test(all), `"${bad}" never appears`);
 });
 
-test('ledger: Play again keeps its stage (and nothing else of GROWTH), a reload too', () => {
+test('ledger: Play again keeps its stage and the way toward the next (and nothing else of GROWTH), a reload too', () => {
   const store = createStore();
   let game = fakeGame({ store });
   awake(game);
+  // out-adapt it a little: the hidden meter and the out-adapts of this stage
+  for (let n = 0; n < 40 && game.ledger.meter < 20; n++) actions(game, ['light', 'light', 'light', 'light', 'roll'], 0.3);
+  const meter = game.ledger.meter;
+  const outs = game.ledger.test.core.outadaptsInStage;
+  assert.ok(meter >= 20 && meter < game.ledger.meterMax && outs > 0, `meter ${meter}, out-adapts ${outs}`);
   game.growth.test.xp(100);
   game.ledger.dispose();
   game.growth.dispose();
   game = fakeGame({ store });
   assert.equal(game.ledger.stage, 1, 'the stage is kept');
-  assert.equal(game.ledger.meter, 0);
+  // the Ledger's own growth is kept with its stage (a normal run gives 25 to 55 of the 60 Tallies
+  // needs, and Foresight asks for 8 out-adapts: started over every run, no player ever got there)
+  assert.equal(game.ledger.meter, meter, 'the hidden meter is kept');
+  assert.equal(game.ledger.test.core.outadaptsInStage, outs, 'so are the out-adapts counted toward the next stage');
+  assert.ok(game.ledger.blockers().includes('time'), 'its time gate starts over with the run');
   assert.equal(game.growth.level, 1, 'levels are not');
   assert.deepEqual(game.growth.inventory(), []);
   // a kept stage: the key works from the start, the next gate counts from this run's start

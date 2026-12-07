@@ -27,7 +27,8 @@ import { createStandInLearner, normalizeToken } from './standin.js';
 import { renderWindow, showSlip, showMoment, renderSigil, inkSound } from './window.js';
 import { Billboard } from '../render/billboard.js';
 
-// What survives Play again and a reload: the Ledger's stage only (with the goblin's memory, FIGHT's).
+// What survives Play again and a reload: the Ledger's stage and its way toward the next (the hidden
+// meter, the out-adapts counted for it), with the goblin's memory (FIGHT's). Nothing else.
 export const LEDGER_KEY = KEYS.ledger; // core/store.js KEYS
 
 const DOM = typeof document !== 'undefined';
@@ -35,7 +36,8 @@ const DOM = typeof document !== 'undefined';
 export function install(game) {
   const { bus, hud, input, mods, store } = game;
   const saved = store?.get(LEDGER_KEY, null);
-  const core = createLedgerCore({ stage: saved && saved.v === 1 ? saved.stage : 0 });
+  const kept = saved && saved.v === 1 ? saved : null;
+  const core = createLedgerCore({ stage: kept?.stage ?? 0, meter: kept?.meter ?? 0, outadapts: kept?.outadapts ?? 0 });
   const P = () => game.player?.id || 'player';
   const written = []; // every line, oldest first
   const shown = new Map(); // `${foeId}|${obsKey}` -> the line now on the page for it
@@ -75,8 +77,10 @@ export function install(game) {
   const distTo = (e) => (e && game.player ? Math.hypot(e.pos.x - game.player.pos.x, e.pos.z - game.player.pos.z) : Infinity);
   const inReach = (id) => distTo(foeEntity(id)) <= reach();
 
+  // The stage and its way toward the next one (the hidden meter, the out-adapts counted for it):
+  // the Ledger's own growth, kept by Play again and a reload. Its time gates start over each run.
   function save() {
-    store?.set(LEDGER_KEY, { v: 1, stage: core.stage, savedAt: Date.now() });
+    store?.set(LEDGER_KEY, { v: 1, stage: core.stage, meter: core.meter, outadapts: core.outadaptsInStage, savedAt: Date.now() });
   }
 
   // ---- writing lines: only from the snapshot, only true ----
@@ -177,6 +181,7 @@ export function install(game) {
     return st;
   }
   function meterEvent(reason) {
+    save();
     bus.emit('ledger:meter', { value: core.meter, max: core.meterMax, reason });
   }
 
@@ -242,6 +247,7 @@ export function install(game) {
   on('ai:outadapted', (e = {}) => {
     if (!isLearner({ id: e.foeId })) return;
     if (core.gain('outadapted', e.confidence)) meterEvent('outadapted');
+    else if (core.stage >= 1 && core.stage < 4) save(); // a full meter still counts the out-adapt
   });
   on('ai:habit', (e = {}) => {
     if (core.gain('habit')) meterEvent('habit');

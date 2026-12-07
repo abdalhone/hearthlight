@@ -680,9 +680,14 @@ heartbeat. L toggles the window from stage 1 on (closable: ×, L, Esc); when it 
 the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). The corner shows its
 sigil and stage numeral (a click opens it).
 
-**Kept**: the stage is saved (`store` key `thornwood:ledger`, `{ v: 1, stage, savedAt }`) and
-survives Play again and a reload, with the goblin's memory (§12); the meter and every gate's clock
-start over each run. Nothing else of GROWTH is kept.
+**Kept**: the stage and its way toward the next are saved (`store` key `thornwood:ledger`, `{ v: 1,
+stage, meter, outadapts, savedAt }`: the hidden meter and the out-adapts counted since the stage
+began) and survive Play again and a reload, with the goblin's memory (§12); every gate's clock starts
+over each run. Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
+meter 25 to 55 of the 60 Tallies needs, and Foresight asks for 8 out-adapts; when both started over
+every run, no run ever reached Tallies. Kept, Whispers wakes in run 1 and Tallies comes in run 2, at
+about 6.6 to 6.8 minutes, after the goblin is beaten; Foresight only for a player who keeps
+out-adapting, runs later.)
 
 ### 10.2 It only ever says true things
 
@@ -762,7 +767,7 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 Two things, both kept by Play again and a reload (`KEYS.goblinMemory` and `KEYS.ledger` in
 `core/store.js`): the Ledger's stage (GROWTH: `thornwood:ledger`,
-`{ v: 1, stage, savedAt }`, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
+`{ v: 1, stage, meter, outadapts, savedAt }`: the stage and its way toward the next, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a
