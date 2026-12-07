@@ -65,6 +65,17 @@ const STEP = { delta: 1.0, within: 6 };
 // in the camera's line (metres along the view, metres to the side, the alpha it eases to).
 export const SEE_THROUGH = Object.freeze({ near: 0.15, far: 2.8, side: 0.95, alpha: 0.55, rate: 12 });
 
+// The "You fell" card's words: who stands over you, and a word about learning only for a foe that
+// learns (the goblin keeps its model; the curs and the people learn nothing). A person is named as
+// a person ("Isolde Varrow", never "The Isolde Varrow"). Pure (tests/proto_fight.test.mjs).
+export function fallenLines(fell) {
+  const back = 'Get up and try again a little way back.';
+  if (!fell?.name) return ['The forest goes quiet.', back];
+  if (fell.person) return [`${fell.name} stands over you.`, back];
+  if (fell.learns) return [`The ${fell.name} stands over you. It has not forgotten how you fought.`, `${back} What it learned, it keeps.`];
+  return [`The ${fell.name} stands over you.`, back];
+}
+
 export function install(game) {
   const { bus, input, entities, mods } = game;
   const now = () => game.loop.time;
@@ -743,7 +754,7 @@ export function install(game) {
       id: 'fallen',
       kicker: 'The forest wins this one',
       title: 'You fell',
-      lines: [p?.data?.fight?.fellTo ? `The ${p.data.fight.fellTo} stands over you. It has not forgotten how you fought.` : 'The forest goes quiet.', 'Get up and try again a little way back. What it learned, it keeps.'],
+      lines: fallenLines(p?.data?.fight?.fellTo),
       className: 'tw-fight-fallen',
       buttons: [
         { label: 'Get up', primary: true },
@@ -1010,7 +1021,7 @@ export function install(game) {
   // remember who downed the player (the fallen card names it)
   const offs = [
     bus.on('combat:down', ({ entity, by }) => {
-      if (isPlayer(entity) && by) F(entity).fellTo = (by.name || 'foe').replace(/^The /, '');
+      if (isPlayer(entity) && by) F(entity).fellTo = { name: (by.name || 'foe').replace(/^The /, ''), person: by.kind === 'person', learns: !!game.ai?.learners?.()?.includes?.(by.id) };
     }),
   ];
   const disposeBase = api.dispose;

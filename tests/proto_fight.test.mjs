@@ -17,6 +17,7 @@ const { FLAGS } = await import(P('core/mods.js'));
 const { createStore, KEYS } = await import(P('core/store.js'));
 const { EVENTS } = await import(P('core/events.js'));
 const kit = await import(P('combat/kit.js'));
+const { fallenLines } = await import(P('combat/index.js'));
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
@@ -477,6 +478,37 @@ test('kit: the player falls, a card offers to get up; getting up restores and mo
   assert.ok(Math.hypot(g.player.pos.x - killer.pos.x, g.player.pos.z - killer.pos.z) >= 6, 'a few steps back from it');
   assert.equal(g.ai.snapshot(gob.id).samples, samples, 'it keeps what it learned');
   assert.equal(gob.data.ai.mode, 'home');
+  A.dispose();
+});
+
+test('kit: the "You fell" card speaks of learning only for a foe that learns, and names a person as a person', async () => {
+  // the words (pure)
+  const gob = fallenLines({ name: 'Thornwood Goblin', learns: true }).join(' ');
+  assert.match(gob, /^The Thornwood Goblin stands over you\. It has not forgotten how you fought\./);
+  assert.match(gob, /What it learned, it keeps\./);
+  for (const fell of [{ name: 'Bramble Cur' }, { name: 'Isolde Varrow', person: true }, { name: 'Corvin Slate', person: true, learns: false }, undefined]) {
+    const text = fallenLines(fell).join(' ');
+    assert.ok(!/learn|forgotten/i.test(text), `${fell?.name}: no word of learning: ${text}`);
+    assert.match(text, /Get up and try again a little way back\./);
+  }
+  assert.equal(fallenLines({ name: 'Isolde Varrow', person: true })[0], 'Isolde Varrow stands over you.', 'a person is not "The Isolde Varrow"');
+  assert.equal(fallenLines({ name: 'Bramble Cur' })[0], 'The Bramble Cur stands over you.');
+  assert.equal(fallenLines(null)[0], 'The forest goes quiet.');
+  // in play: a cur (it never learns) downs you; the card says nothing of learning
+  const A = await arena({ seed: 4 });
+  const g = A.game;
+  const shown = [];
+  const card = g.hud.card;
+  g.hud.card = (o) => (shown.push(o), card(o));
+  const cur = g.ai.spawn('bramble', { x: 0, z: 36.2, facing: Math.PI });
+  A.reset(cur, { x: 0, z: 35 });
+  g.player.hp = 1;
+  for (let i = 0; i < 60 * 30 && !g.hud.isOpen('fallen'); i++) A.step(1);
+  assert.ok(g.hud.isOpen('fallen'), 'the fallen card');
+  assert.deepEqual(g.player.data.fight.fellTo, { name: cur.name.replace(/^The /, ''), person: false, learns: false });
+  const lines = shown.find((o) => o.id === 'fallen').lines.join(' ');
+  assert.ok(!/learn|forgotten/i.test(lines), lines);
+  assert.ok(lines.startsWith(`The ${cur.name.replace(/^The /, '')} stands over you.`), lines);
   A.dispose();
 });
 

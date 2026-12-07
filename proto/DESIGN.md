@@ -523,7 +523,9 @@ numbers live in `combat/kit.js`:
 - Hurt: a short stun, knock-back that slows; stamina comes back after 0.55 s of not spending it.
 - Falling: hp 0 → `combat:down`; after a breath a "You fell" card (pauses, closable) offers Get up
   (back a little way, full health, a moment untouchable, `combat:retry`; the goblin keeps what it
-  learned) or Play again (`game.restart()`).
+  learned) or Play again (`game.restart()`). Its words (`fallenLines`) name who stands over you, a
+  person by name ("Isolde Varrow stands over you."), and speak of learning only when that foe
+  learns (the goblin): the curs and the people learn nothing.
 - Who can strike whom: people at peace (team `village`) are never struck; a person against you
   (team `outlaw`: the bandit, anyone turned hostile) can be fought by you and your ally; foes of
   the wild leave people alone. A person who fights is armed with FIGHT's kit:
