@@ -162,14 +162,16 @@
   overflow: hidden;
 }
 .tw-fight-mark {
+  --mark: clamp(30px, 2vw, 40px);
   position: absolute;
   left: 0;
   top: 0;
-  width: 30px;
-  height: 30px;
-  margin: -15px 0 0 -15px;
+  width: var(--mark);
+  height: var(--mark);
+  margin: calc(var(--mark) / -2) 0 0 calc(var(--mark) / -2);
   pointer-events: none;
   will-change: transform;
+  filter: drop-shadow(0 0 5px rgba(255, 107, 94, 0.55));
 }
 .tw-fight-mark[hidden] {
   display: none;
