@@ -1102,8 +1102,9 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   Ledger's late wake, Truth-sense in a later run, speech, the see-through for people, two picks,
   the edge marks): `scripts/proto_polish_check.mjs` (`--dist proto-before` plays the same scenes on
   an older build, for before-and-after screenshots) with `tests/proto_polish.test.mjs`; round 2's
-  joins (§17.1): `scripts/proto_r2_merge_check.mjs` with `tests/proto_r2_merge.test.mjs`. Heavy:
-  run one at a time.
+  joins (§17.1): `scripts/proto_r2_merge_check.mjs` with `tests/proto_r2_merge.test.mjs`; round 2's
+  verifier B (§17.2): `scripts/proto_r2_verify_b_check.mjs` (`--dist proto-before` plays the same
+  scenes on an older build) with `tests/proto_r2_verify_b.test.mjs`. Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1171,3 +1172,16 @@ plays the chapter in the browser.
 `tests/proto_r2_merge.test.mjs` checks each in Node, `scripts/proto_r2_merge_check.mjs` in the
 browser at both sizes. One more join, of a check: GROWTH's browser check staged a goblin with 9999
 health before its wake regrew it for the player's staged 9999 (§7.6); it now grows it first.
+
+### 17.2 Round 2's verifier B (`proto/r2-verify-b`: the whole chapter and the polish, played against)
+
+| found | the fix |
+|---|---|
+| a fast player (straight up the path, no talk: 1.9 to 3.5 minutes a run) never met the Ledger, in any number of runs: minute 4 never came, and Play again started its clock over | asleep, its four minutes are the player's play across runs (`played`, kept with its stage) (§10.1, §12) |
+| the awakening in the goblin's fight came mid-exchange at half the in-fight wakes, and the goblin struck you, unseen, under its cut-in and ink at 10 of 33 | a moment in a fight waits for a lull of it and the fight holds its breath while it plays (§10.1) |
+| the Ledger's window told the goblin that got away and came back twice, the one gone still in the present, the beaten one in mixed tenses | a foe gone or beaten is told in the past at once; the window keeps only what a foe holds now; the one that comes back takes the place of the one that left (§10.2) |
+| a later run with Truth-sense kept: the peddler's first words (his opener, his gifts) flickered nothing until you typed | opening a talk publishes the discord like a reply (§10.4, §13.5) |
+| blinded by thrown dirt, the edge mark glowed through the murk at the screen's edge, pointing at the unseen foe | the mark fades with the murk (§8) |
+
+`tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
+`scripts/proto_r2_verify_b_check.mjs` (both sizes).

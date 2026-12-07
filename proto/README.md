@@ -69,5 +69,8 @@ endings in any order), and `proto_polish_check.mjs` (round 2's polish: speech tw
 people between the camera and you thinning, two level-ups in a row, the marks at the screen's
 edge, and the rest of its list in `proto/DESIGN.md`), and `proto_r2_merge_check.mjs` (where the
 goblin's round meets the polish round: the mark for a lunge where your roll will end, one
-see-through, the Ledger's past tense, a goblin that got away and comes back). On a slow machine,
+see-through, the Ledger's past tense, a goblin that got away and comes back), and
+`proto_r2_verify_b_check.mjs` (round 2 played against: a fast player's Ledger, Truth-sense at the
+peddler's first words, the edge mark under thrown dirt, the Ledger's moment in a fight, its window
+after the goblin's escape). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.
