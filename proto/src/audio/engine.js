@@ -71,7 +71,7 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
   const silencers = new Set();
   const lastAt = new Map(); // sound name -> ctx time it last started (its own min gap)
   const voices = []; // end times of effects still sounding
-  const played = []; // the last plays, for checks: { name, group, at (ctx time), gain, pan }
+  const played = []; // the last plays, for checks: { name, group, at (ctx time), gain, pan, v (its variant, ground, rarity or voice) }
   let listener = { x: 0, z: 0, rx: 1, rz: 0 };
   let suspendTimer = null;
 
@@ -194,7 +194,8 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
       const { ctx } = engine;
       const t = ctx.currentTime + 0.005 + Math.max(0, Math.min(2, +opts.delay || 0));
       const gap = def.gap ?? 0.04;
-      if (t - (lastAt.get(name) ?? -1e9) < gap) return false;
+      const gapKey = opts.gapKey ? `${name}:${opts.gapKey}` : name; // e.g. each person's murmur apart
+      if (t - (lastAt.get(gapKey) ?? -1e9) < gap) return false;
       const sp = spatialize(opts.at, listener);
       const gain = (opts.gain ?? 1) * sp.gain;
       if (gain < 0.01) return false;
@@ -225,9 +226,9 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
           /* gone already */
         }
       }, (dur + 0.4) * 1000);
-      lastAt.set(name, t);
+      lastAt.set(gapKey, t);
       voices.push(t + dur);
-      played.push({ name, group, at: t, gain: +gain.toFixed(3), pan: +sp.pan.toFixed(2) });
+      played.push({ name, group, at: t, gain: +gain.toFixed(3), pan: +sp.pan.toFixed(2), v: opts.ground ?? opts.variant ?? opts.rarity ?? opts.who ?? null });
       if (played.length > 200) played.splice(0, played.length - 200);
       try {
         onPlay?.(name, opts);

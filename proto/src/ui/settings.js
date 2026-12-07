@@ -113,8 +113,8 @@ export function createSettings(game, engine) {
   }
 
   function show(sec) {
-    if (!handle?.body) return;
     section = SECTIONS.some(([id]) => id === sec) ? sec : 'sound';
+    if (!handle?.body) return;
     const body = handle.body.querySelector('.tw-set-body');
     body.dataset.secBody = section;
     for (const b of handle.body.querySelectorAll('.tw-set-tab')) b.setAttribute('aria-selected', String(b.dataset.sec === section));

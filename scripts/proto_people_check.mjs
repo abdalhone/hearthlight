@@ -13,8 +13,8 @@
 //   chapter:   the path, the rats, the clearing, the goblin, the sealed note read with E (a
 //              cut-in and the hook card), back to the edge, the peddler slips away and strikes
 //              when cornered, the end card with its open question, Play again
-//   offline:   ?chat=offline: their own lines and the offline mark; the mouse opens the chat's
-//              Claude settings (Automatic / their own lines, your key, Test key); Esc closes
+//   offline:   ?chat=offline: their own lines and the offline mark; the mouse opens the Settings
+//              screen at Claude (Automatic / their own lines, your key, Test key); Esc closes
 //   leaks:     the page's text never holds a hidden intent
 // Screenshots (deviceScaleFactor 1) into --out. Exit 1 on a failed check or a page error.
 import { createRequire } from 'node:module';
@@ -419,23 +419,23 @@ for (const size of SIZES) {
     await shot(page, `p-offline${tag}`);
     await page.click('.tw-panel[data-panel="talk"] .tw-offline-mark');
     await wait(250);
-    const set = await page.evaluate(() => document.querySelector('.tw-panel[data-panel="talk-claude"]')?.innerText || '');
-    check(`offline${tag}: the mark opens the chat's Claude settings (Automatic, key, Test key)`, /Automatic/.test(set) && /Test key/.test(set) && /API key/.test(set), set.slice(0, 60).replace(/\n/g, ' '));
-    await page.click('.tw-panel[data-panel="talk-claude"] .tw-talk-key');
+    const set = await page.evaluate(() => document.querySelector('.tw-panel[data-panel="settings"]')?.innerText || '');
+    check(`offline${tag}: the mark opens Settings at Claude (Automatic, key, Test key)`, /Automatic/.test(set) && /Test key/.test(set) && /API key/.test(set), set.slice(0, 60).replace(/\n/g, ' '));
+    await page.click('.tw-panel[data-panel="settings"] .tw-talk-key');
     await page.keyboard.type('sk-ant-not-a-real-key-000000', { delay: 5 });
-    await page.click('.tw-panel[data-panel="talk-claude"] [data-act="save"]');
+    await page.click('.tw-panel[data-panel="settings"] [data-act="save"]');
     await wait(150);
-    const saved = await page.evaluate(() => document.querySelector('.tw-panel[data-panel="talk-claude"] .tw-talk-set-result')?.textContent || '');
+    const saved = await page.evaluate(() => document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-set-result')?.textContent || '');
     const keyShown = await page.evaluate(() => document.body.innerText.includes('sk-ant-not-a-real-key'));
     check(`offline${tag}: a key is saved and never shown`, /saved/i.test(saved) && !keyShown, saved);
     await shot(page, `p-claude-settings${tag}`);
-    await page.click('.tw-panel[data-panel="talk-claude"] [data-act="forget"]');
+    await page.click('.tw-panel[data-panel="settings"] [data-act="forget"]');
     await page.keyboard.press('Escape');
     await wait(150);
     await page.keyboard.press('Escape');
     await wait(150);
     const ps = await G(page, () => window.__thornwood.hud.panels());
-    check(`offline${tag}: Esc closes both panels`, !ps.includes('talk') && !ps.includes('talk-claude'), ps.join(','));
+    check(`offline${tag}: Esc closes both panels`, !ps.includes('talk') && !ps.includes('settings'), ps.join(','));
     check(`offline${tag}: no page error`, errors.length === 0, errors.slice(0, 3).join(' | '));
     await ctx.close();
   }

@@ -166,7 +166,7 @@ export function install(game) {
   // ---- people ----
   on('person:speak', ({ person, text }) => {
     const who = person?.data?.people?.role || person?.id;
-    play('murmur', { at: at(person), who, text, syllables: syllablesFor(text) });
+    play('murmur', { at: at(person), who, text, syllables: syllablesFor(text), gapKey: who });
   });
   on('talk:say', () => play('chat-send'));
   on('talk:reply', () => play('chat-recv'));
@@ -258,6 +258,8 @@ export function install(game) {
       }
       // the pause card hushes everything (a Settings screen opened from it lets you hear)
       engine.silence('pause', game.hud.isOpen('pause') && !game.hud.isOpen('settings'));
+      // a paused game (a level-up pick, a card) is a lull: the fight's drums settle
+      if (game.paused) music.set({ fight: false });
       music.tick();
       const area = p ? game.world?.areaAt?.(p.pos) || game.world?.area || null : null;
       ambience.tick({ area, listener: engine.listener, fire: game.world?.spawns?.fire || null });

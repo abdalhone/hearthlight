@@ -159,3 +159,9 @@
 .tw-card-buttons .tw-set-open {
   margin-left: 10px;
 }
+
+/* While Settings is up, the panels under it (the title card's words, the pause card, the chat)
+   step out of sight, so nothing reads through it; they come back when it closes. */
+.tw-panels:has(> .tw-panel-wrap > .tw-settings) > .tw-panel-wrap:not(:has(> .tw-settings)) {
+  visibility: hidden;
+}
