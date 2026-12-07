@@ -97,6 +97,9 @@ export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, rea
 // blow of a swing that starts lands.
 const SWING_HIT = 0.13;
 const BAIT_DRIFT = 1.5; // m/s: it drifts in during its crouch when it baits your opener
+// You roll on its every wind-up: it feints again and again; after this many rolls it saw within
+// `within` seconds, it strikes for real (rolls cost stamina; it has seen you tire).
+export const WINDED = Object.freeze({ rolls: 3, within: 3.2, again: 0.75 });
 
 // The chance a committed counter or attack fails: falls as confidence rises, never below the floor.
 export function missChance(confidence = 0) {
@@ -166,6 +169,8 @@ export function createGoblinBrain({ model, rng, kit }) {
     hesitateUntil: 0,
     lastSeenAttackAt: -9,
     guardSeenSince: null,
+    rollsSeen: [], // when it saw you start a roll (each roll once)
+    lastRollEnds: null,
     slipReady: 0, // the next slip (it needs its feet under it between two)
     slipped: null, // the swing it last slipped (its start time): one slip per swing
   };
@@ -209,6 +214,14 @@ export function createGoblinBrain({ model, rng, kit }) {
     const stam = e.stamina;
     const hpS = e.hpMax > 0 ? e.hp / e.hpMax : 1;
     if (sn.attack) s.lastSeenAttackAt = sn.t;
+    // the rolls it saw: three in a breath and you are winded (a roll tires; it has seen you tire)
+    if (sn.rolling && sn.rollEnds != null && sn.rollEnds !== s.lastRollEnds) {
+      s.lastRollEnds = sn.rollEnds;
+      s.rollsSeen.push(sn.t);
+      if (s.rollsSeen.length > 6) s.rollsSeen.shift();
+    }
+    const winded = s.rollsSeen.filter((x) => sn.t - x <= WINDED.within).length >= WINDED.rolls;
+    s.windedNow = winded;
     if (sn.guarding) s.guardSeenSince ??= sn.t;
     else s.guardSeenSince = null;
 
@@ -248,7 +261,7 @@ export function createGoblinBrain({ model, rng, kit }) {
       if (t >= f.at) {
         s.follow = null;
         if (t <= f.until) {
-          const dec = f.make({ ex, d });
+          const dec = f.make({ ex, d, sn });
           if (dec) {
             if (dec.plan && counters[dec.plan]) counters[dec.plan].uses++;
             return dec;
@@ -434,22 +447,23 @@ export function createGoblinBrain({ model, rng, kit }) {
       add(0.42 + 0.45 * c, mk({ action: 'feint', plan: 'feint-bait', against: rollC >= guardC ? 'roll' : 'guard', confidence: c, miss: 0, aim: ex }));
     }
 
-    // 5. you guard and wait: dirt in your eyes
-    if (sn.guarding && t >= s.dirtReady && d <= 3.9 && stam >= kitS.dirt.stamina) {
-      const c = Math.max(pa.confidence, guardC);
+    // 5. a guard it sees, or one it expects (you open with it, raise it when it winds up, or its
+    //    n-gram says it comes next): dirt in your eyes first (a guard does not stop dirt)
+    const guardNext = expects('guard');
+    const guardKnown = guardNext || guardC >= PLAN_MIN || (op.token === 'guard' && op.confidence >= PLAN_MIN);
+    if ((sn.guarding || guardKnown) && !sn.blind && t >= s.dirtReady && d <= 3.9 && stam >= kitS.dirt.stamina) {
+      const c = Math.max(pa.confidence, guardC, guardNext ? pr.confidence : 0, op.token === 'guard' ? op.confidence : 0);
       const held = s.guardSeenSince != null && sn.t - s.guardSeenSince > 1.0 ? 0.15 : 0;
-      add(0.3 + 0.55 * c + held, attack('dirt', c >= PLAN_MIN ? 'dirt-on-guard' : null, c));
+      add((sn.guarding ? 0.3 : 0.2) + 0.55 * c + held, attack('dirt', c >= PLAN_MIN ? 'dirt-on-guard' : null, c, { against: 'guard' }));
     }
-    // 5b. it expects your guard (or sees it) and its dirt is not ready: round to the side the guard
-    //     leaves open (it covers GUARD_ARC either side of where you face), and stab from there
-    if (expects('guard') && t < s.dirtReady && d <= 3.6) {
+    // 5b. it expects your guard and you are blind with its dirt (or the dirt is not ready): round to
+    //     the side the guard leaves open (it covers GUARD_ARC either side of where you face) and
+    //     stab from there
+    if (guardNext && (sn.blind || t < s.dirtReady) && d <= 3.6) {
       const conf = pr.confidence;
       const off = Math.abs(angleDiff(facingOf(e.pos.x - sn.x, e.pos.z - sn.z), sn.facing ?? 0));
-      if (off > GUARD_ARC + 0.1 && d <= kitS.stab.reach + kitS.stab.dash.max && stam >= kitS.stab.stamina) add(0.95 + 0.3 * conf, attack('stab', 'flank-guard', conf, { against: 'guard' }));
-      else {
-        // which way round is shorter to its open side: keep circling the way it goes
-        add(0.5 + 0.3 * conf, mk({ action: 'circle', move: { x: lateral.x + dx * (d > 2.2 ? 0.35 : -0.15), z: lateral.z + dz * (d > 2.2 ? 0.35 : -0.15) }, plan: 'flank-guard', against: 'guard', confidence: conf, flank: true }));
-      }
+      if ((sn.blind || off > GUARD_ARC + 0.1) && d <= kitS.stab.reach + kitS.stab.dash.max && stam >= kitS.stab.stamina) add(0.95 + 0.3 * conf, attack('stab', 'flank-guard', conf, { against: 'guard' }));
+      else add(0.5 + 0.3 * conf, mk({ action: 'circle', move: { x: lateral.x + dx * (d > 2.2 ? 0.35 : -0.15), z: lateral.z + dz * (d > 2.2 ? 0.35 : -0.15) }, plan: 'flank-guard', against: 'guard', confidence: conf, flank: true }));
     }
 
     // 6. impatience against patience: a committed lunge that leaves it open
@@ -463,7 +477,11 @@ export function createGoblinBrain({ model, rng, kit }) {
     if ((rhythmic || flurry) && !open) {
       // no plain blow into a rhythm: it hovers at the edge of your reach and waits for a swing to slip
     } else if (t >= s.attackReady) {
-      if (d <= kitS.stab.reach + 0.25 && stam >= kitS.stab.stamina) add(0.5, attack('stab', null, 0));
+      // a stab trades badly with a free hand (your light swing winds up in 0.13 s, its stab in 0.3
+      // and more: yours lands first): it stabs only a body that is busy (rolling, blocking,
+      // recovering); a player who will not swing at all is the impatient lunge's (6.)
+      const busyBody = !!(sn.busy && !(sn.attack && sn.phase === 'windup'));
+      if (d <= kitS.stab.reach + 0.25 && stam >= kitS.stab.stamina && busyBody) add(0.5, attack('stab', null, 0));
       else if (d >= 2.0 && d <= 3.5 && stam >= kitS.lunge.stamina && rng.next() < 0.3) add(0.36, attack('lunge', null, 0, { aim: ex }));
     }
 
@@ -536,12 +554,22 @@ export function createGoblinBrain({ model, rng, kit }) {
     if (dec.action === 'lunge' && dec.impatient) s.imp = 0;
     if (dec.action === 'dirt') {
       s.dirtReady = t + 9;
-      s.follow = { at: t + kitS.dirt.windup + kitS.dirt.active + kitS.dirt.recover, until: t + 2.2, make: ({ d: dd }) => (dd <= kitS.stab.reach + 0.5 ? attack('stab', dec.plan, dec.confidence) : dd <= 3.5 ? attack('lunge', dec.plan, dec.confidence) : null) };
+      // then, while you rub your eyes: the stab (from your open side when it expects your guard)
+      s.follow = {
+        at: t + kitS.dirt.windup + kitS.dirt.active + kitS.dirt.recover,
+        until: t + 2.2,
+        make: ({ d: dd, sn: seen }) => {
+          const plan = seen?.blind && expects('guard') ? 'flank-guard' : dec.plan;
+          const conf = plan === 'flank-guard' ? pr.confidence : dec.confidence;
+          return dd <= kitS.stab.reach + 0.5 ? attack('stab', plan, conf) : dd <= 3.5 ? attack('lunge', plan, conf) : null;
+        },
+      };
     }
     if (dec.action === 'feint') {
-      s.feintReady = t + 3.2;
       const against = dec.against;
       const conf = dec.confidence;
+      // against a roller: feint after feint until it has seen you tire, then the real blow
+      s.feintReady = t + (against === 'roll' ? WINDED.again : 3.2);
       s.follow = {
         at: t + kitS.feint.windup + kitS.feint.recover,
         until: t + 1.2,
@@ -550,6 +578,7 @@ export function createGoblinBrain({ model, rng, kit }) {
             s.dirtReady = t + 9;
             return attack('dirt', 'feint-bait', conf);
           }
+          if (against === 'roll' && !s.windedNow) return null; // not yet: another feint
           if (dd <= kitS.stab.reach + 0.5) return attack('stab', 'feint-bait', conf);
           if (dd <= 3.5) return attack('lunge', 'feint-bait', conf);
           return null;

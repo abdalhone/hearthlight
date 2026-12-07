@@ -1,7 +1,8 @@
 // Bots that play the player (tests and browser checks only; never part of play). A bot presses
 // the game's own actions through game.input.inject (the keys a person would press) and steers
 // through player.intent (where a person's WASD and mouse would point). It sees only what is on
-// screen (where the foe is, whether it winds up) and reacts after a human-like delay.
+// screen (where the foe is, whether it winds up) and reacts after a human-like delay; with dirt
+// in its eyes it sees no wind-up and no opening (it still swings where the foe stands).
 //
 //   const bot = createBot('habit' | 'varied' | 'patient' | 'masher' | 'clicker' | 'changer', { seed, targets? });
 //   game.ai.test.bot = bot.step;          // runs at the start of every AI step
@@ -35,7 +36,7 @@ export const HABITS = Object.freeze([
 ]);
 export const BEAT = Object.freeze({ every: 0.45, jitter: 0.03 }); // the clicker's rhythm (seconds)
 
-export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, targets = null } = {}) {
+export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, targets = null, habit = null } = {}) {
   const rng = createRng(seed);
   const held = new Map(); // action -> release at game time
   const st = {
@@ -48,7 +49,7 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
     comboPresses: 0,
     lastMash: 0,
     side: 'left',
-    habit: type === 'habit' || type === 'changer' ? HABITS[0] : null,
+    habit: habit || (type === 'habit' || type === 'changer' ? HABITS[0] : null), // 'habit': another fixed habit when given
     habitIndex: 0,
     streak: 0,
     lastClick: -9,
@@ -171,8 +172,11 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
     p.intent.move.z = z * k;
   }
 
+  // Thrown dirt in its eyes: a person cannot see a wind-up or an opening through it.
+  let blindUntil = 0;
   // the foe's wind-up as a person sees it: after `reaction`, while it still winds up
   function windupSeen(e, t) {
+    if (t < blindUntil) return null;
     const b = e.busy;
     if (!b || !b.kind || !b.kind.startsWith('attack:')) return null;
     if (t - b.start < reaction || t >= b.hitAt) return null;
@@ -180,6 +184,7 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
     return b;
   }
   const vulnerable = (e, t) => {
+    if (t < blindUntil) return false;
     const b = e.busy;
     if (!b) return false;
     if (b.kind === 'stagger' || b.kind === 'hurt') return true;
@@ -476,6 +481,7 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
       releaseDue(game, t);
       const p = game.player;
       if (!p || !p.alive) return;
+      blindUntil = game.combat?.blindedUntil?.(p) || 0;
       const tg = target(game);
       if (!tg) {
         p.intent.move.x = p.intent.move.z = 0;

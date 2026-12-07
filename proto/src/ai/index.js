@@ -515,6 +515,12 @@ export function install(game) {
       const plan = L && attacker.busy?.plan;
       if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
     }),
+    // thrown dirt that found your eyes: the counter it was for landed
+    bus.on('combat:blind', ({ by }) => {
+      const L = by ? learners.get(by.id) : null;
+      const plan = L && by.busy?.plan;
+      if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
+    }),
     bus.on('combat:miss', ({ attacker, dodgedBy }) => {
       if (!attacker || attacker.kind !== 'player' || dodgedBy !== 'sidestep') return;
       for (const L of learners.values()) {

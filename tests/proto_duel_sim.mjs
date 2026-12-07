@@ -69,6 +69,8 @@ export async function duel({ type = 'habit', seed = 1, rounds = 12, build = 'typ
   const bot = bots.createBot(type, { seed: botSeed ?? seed * 13 + 1 });
   const wins = [];
   const times = [];
+  const hpLeft = []; // the player's health share at the end of each round
+  let draws = 0; // rounds nobody won in time (counted as not won)
   const intents = [];
   const predicts = [];
   g.bus.on('ai:intent', (e) => intents.push(e));
@@ -77,9 +79,11 @@ export async function duel({ type = 'habit', seed = 1, rounds = 12, build = 'typ
     A.reset(gob, { x: 0, z: 35 });
     const o = A.fight(seconds, bot, gob);
     wins.push(o.winner === 'player' ? 1 : 0);
+    if (o.winner == null) draws++;
     times.push(+o.t.toFixed(1));
+    hpLeft.push(+(g.player.alive ? g.player.hp / g.player.hpMax : 0).toFixed(3));
   }
-  const out = { A, g, gob, bot, wins, times, intents, predicts, snap: g.ai.snapshot(gob.id), fair: g.ai.test.fair, goblin: { hpMax: gob.hpMax, scale: gob.data.ai.scale ?? null } };
+  const out = { A, g, gob, bot, wins, draws, times, hpLeft, intents, predicts, snap: g.ai.snapshot(gob.id), fair: g.ai.test.fair, goblin: { hpMax: gob.hpMax, scale: gob.data.ai.scale ?? null } };
   return out;
 }
 
@@ -96,10 +100,14 @@ export function seedsOf(spec = '1-8') {
 export async function table(type, { seeds = seedsOf('1-8'), rounds = 12, build = 'typical' } = {}) {
   const byRound = Array.from({ length: rounds }, () => []);
   const counters = {};
+  const hp = [];
   let switches = 0;
+  let draws = 0;
   for (const seed of seeds) {
     const r = await duel({ type, seed, rounds, build });
     r.wins.forEach((w, i) => byRound[i].push(w));
+    hp.push(...r.hpLeft);
+    draws += r.draws;
     for (const [k, c] of Object.entries(r.snap.counters)) {
       if (!c.uses) continue;
       const t = (counters[k] ||= { uses: 0, landed: 0, missed: 0 });
@@ -111,7 +119,7 @@ export async function table(type, { seeds = seedsOf('1-8'), rounds = 12, build =
     r.A.dispose();
   }
   const rate = (from, to) => mean(byRound.slice(from, to).flat());
-  return { type, build, byRound: byRound.map(mean), all: rate(0, rounds), r1to3: rate(0, 3), from4: rate(3, rounds), r7to12: rate(6, rounds), counters, switches: switches / seeds.length };
+  return { type, build, byRound: byRound.map(mean), all: rate(0, rounds), r1to3: rate(0, 3), from4: rate(3, rounds), r7to12: rate(6, rounds), hpLeft: mean(hp), draws, counters, switches: switches / seeds.length };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('proto_duel_sim.mjs')) {
@@ -122,11 +130,11 @@ if (process.argv[1] && process.argv[1].endsWith('proto_duel_sim.mjs')) {
   const seeds = seedsOf(opt('--seeds', '1-8'));
   const rounds = +opt('--rounds', 12);
   console.log(`build ${build}, ${seeds.length} seeds, ${rounds} rounds`);
-  console.log('bot      all   r1-3  r4+   r7-12  by round');
+  console.log('bot      all   r1-3  r4+   r7-12  hp    by round');
   for (const type of types) {
     const t = await table(type, { seeds, rounds, build });
     const f = (x) => x.toFixed(2);
-    console.log(`${type.padEnd(8)} ${f(t.all)}  ${f(t.r1to3)}  ${f(t.from4)}  ${f(t.r7to12)}   ${t.byRound.map(f).join(' ')}${t.switches ? `  switches ${t.switches.toFixed(1)}` : ''}`);
+    console.log(`${type.padEnd(8)} ${f(t.all)}  ${f(t.r1to3)}  ${f(t.from4)}  ${f(t.r7to12)}  ${f(t.hpLeft)}  ${t.byRound.map(f).join(' ')}${t.switches ? `  switches ${t.switches.toFixed(1)}` : ''}${t.draws ? `  draws ${t.draws}` : ''}`);
     if (argv.includes('--counters')) console.log('   ', JSON.stringify(t.counters));
   }
 }

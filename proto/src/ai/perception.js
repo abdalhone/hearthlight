@@ -7,7 +7,7 @@
 //   per.record(player, t, combat)        every step (ai.update)
 //   per.seen(t, delay) -> record | null   the player as seen `delay` seconds ago (or older)
 //   record: { t, x, z, vx, vz, facing, alive, hp (share), busy, phase, combo, fumbled,
-//             guarding, rolling, rollDir, staggered, recovering, busyUntil, openUntil, start, hitAt, mash }
+//             guarding, rolling, rollDir, staggered, recovering, busyUntil, openUntil, start, hitAt, mash, blind }
 
 export const KEEP = 2.5; // seconds of history
 
@@ -34,6 +34,7 @@ export function createPerception() {
         combo: b && b.kind === 'attack:light' ? b.combo : 0,
         fumbled: !!(b && b.fumbled),
         guarding: combat ? !!combat.isGuarding(p) : false,
+        blind: combat?.blindedUntil ? combat.blindedUntil(p) > t : false, // rubbing dirt from its eyes
         rolling: !!(b && b.kind === 'roll'),
         rollDir: b && b.kind === 'roll' ? { ...b.dir } : null,
         rollEnds: b && b.kind === 'roll' ? b.until : null,
