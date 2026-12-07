@@ -309,7 +309,13 @@ for (const size of SIZES) {
       });
     });
     await goblinFight(page, 'habit');
-    const woke = await until(page, () => !!window.__mom, null, 90);
+    // watched on the wall clock (the hold barely moves the game's): the shot lands inside the moment
+    let woke = false;
+    for (const w0 = Date.now(); Date.now() - w0 < 300000; ) {
+      if ((woke = await G(page, () => !!window.__mom))) break;
+      if ((await G(page, () => window.__thornwood.hud.top()?.id || null)) === 'levelup') await page.keyboard.press('Digit1');
+      await page.waitForTimeout(150);
+    }
     await page.waitForTimeout(700);
     await shot(page, `moment-held${tag}`);
     await page.waitForTimeout(3200);
