@@ -754,6 +754,9 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
   onClick }], className, pauses })`: title, how-to, chapter-end and pause cards.
 - `hud.closePanel(id)`, `hud.closeTop()`, `hud.isOpen(id)`, `hud.panels()`, `hud.top()`.
 
+While a chapter card (`tw-card-chapter`: the title, the end) is up, the panels that never pause
+(the Ledger window, the chat) are out of sight (`hud.css`): the card has no box, and nothing may read
+through its words or sit under its close button; they come back when it closes.
 Tones: `info threat reward xp loot dmg heal ledger warn`. No `alert()`, no `confirm()`. Esc:
 closes the top panel, else opens the pause card (Resume, Play again). A hidden tab pauses and
 shows the pause card. Each builder styles its parts in its own sheet, scoped `tw-<owner>-…`.
@@ -893,7 +896,9 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   hidden tab pause, resize, Play again, frame cost, no page error), screenshots at
   deviceScaleFactor 1. Each builder's own: `scripts/proto_world_check.mjs`,
   `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs`; the whole chapter:
-  `scripts/proto_chapter_check.mjs` (§17). Heavy: run one at a time.
+  `scripts/proto_chapter_check.mjs` (§17); the people and the story played against (a misled
+  Claude's leaks, the reckoning's ending in any order, the end card over the Ledger window):
+  `scripts/proto_verify_b_check.mjs` (`--dist` checks another built copy). Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
