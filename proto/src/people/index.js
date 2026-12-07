@@ -126,9 +126,12 @@ export function install(game) {
     return list[i % list.length];
   }
 
+  // Words said aloud over someone's head: at most two at once, the newest first, the one before
+  // it dimmed, an older one fading out (BASE's pop-up group 'say'); none over a card or the chat.
+  const SAY = { group: 'say', max: 2 };
   function sayAloud(e, text, { tone = 'info', ms = 2600 } = {}) {
     if (!text) return;
-    hud.popup(text, { at: e, tone, ms, rise: 0.25, height: 2.1 });
+    hud.popup(text, { at: e, tone, ms, rise: 0.25, height: 2.1, className: 'tw-pop-say', ...SAY });
   }
 
   function deeds(e, kinds) {

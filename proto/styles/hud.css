@@ -245,6 +245,16 @@
 .tw-panels:has(> .tw-panel-wrap.tw-modal > .tw-card-chapter) > .tw-panel-wrap:not(.tw-modal) {
   visibility: hidden;
 }
+/* While any card is up (the title, the how-to, the sealed note, the end, the pause, "You fell")
+   or the level-up pick, the words over the world (a person's speech, damage, XP), the E prompt
+   and the person card step out of sight: nothing reads through a card or waits faintly behind it.
+   They come back with the game. */
+.tw-hud:has(~ .tw-panels > .tw-panel-wrap.tw-modal > :is(.tw-card, .tw-levelup)) .tw-popups {
+  opacity: 0;
+}
+.tw-hud:has(~ .tw-panels > .tw-panel-wrap.tw-modal > :is(.tw-card, .tw-levelup)) :is(.tw-slot-prompt, .tw-slot-person) {
+  visibility: hidden;
+}
 .tw-panel {
   position: relative;
   width: min(560px, 90vw);

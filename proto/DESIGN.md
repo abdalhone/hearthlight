@@ -294,7 +294,14 @@ written on screen).
 - Wind: crowns, bushes and grass sway in the vertex shader (no CPU work).
 - Never hide the player: anything between the camera and the player (a cottage wall, a crown)
   dissolves in an ordered dither around the line of sight, and so does anything right in front
-  of the lens (`uFadeR`, off during establishing shots).
+  of the lens (`uFadeR`, off during establishing shots). The flat characters too
+  (`world/see_through.js`, every drawn frame, so in cut-ins and under a card's shot as well): a
+  PERSON or an ALLY that covers at least a tenth of the player's figure on screen from at least
+  0.3 m nearer the lens, or stands so near the lens that it fills half the view, eases to alpha
+  0.4 at FIGHT's see-through rate (12/s, §8) and back when it steps off the line. It measures the
+  figures where the billboards draw them (leaning back by `TILT` of the pitch), and writes
+  `e.fx.alpha` only while it is 1 (or unset) or still its own last value (`data.world.see`): an
+  opacity another system set (a fading body, a ghost) is never touched. Foes are FIGHT's (§8).
 - Cost: the casters stand still (the flat characters have their own round shadows), so the
   shadow map is redrawn only when its square re-centres (the camera's look point moved 3.5 m),
   or when a placed prop appears, goes or moves; the camera's far plane is 100 m while the world
@@ -619,10 +626,17 @@ numbers live in `combat/kit.js`:
   entity, by, witnesses, at }`); curs fade away. `combat:spare` and `combat:finish` name the
   people who saw it (`witnesses`: persons and allies within 16 m with a line of sight).
 - The view: the player's sprite thins to alpha 0.55 while the foe it fights stands just beyond it
-  in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you.
+  in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you. A
+  person or the ally between the lens and the player thins the same way (WORLD's, §6.3).
 - The HUD (`combat/hud.js`, `styles/fight.css`): health and stamina with a lagging damage bar
   (slot `fight`), the combo pips, the engaged foe's name and bar (slot `foe`), the murk of thrown
-  dirt, a red edge when hit, damage pop-ups, the THREAT banner (BASE's `hud.banner`).
+  dirt, a red edge when hit, damage pop-ups, the THREAT banner (BASE's `hud.banner`), and the
+  edge marks: a foe out of sight (behind you, past an edge, or only its head in the bottom 12% of
+  the view) winding up a blow AT you (its aim within 2.5 m of you, or facing you within 0.8 rad,
+  within 9 m) shows as a small red arrowhead at the screen's edge where it stands, from its
+  `combat:windup` to the blow, then fades (`EDGE_MARK`, `windupAt`, `edgeSpot` in `combat/hud.js`).
+  It says only what the red glint would say on screen: where, and that a blow comes; never the
+  move, a plan or anything early. Hidden while the game is paused and under a cut-in.
 
 Events FIGHT adds to §3 (in its block of `core/events.js`): `combat:finish { entity, by,
 witnesses, at }` (a beaten foe struck down for good), `combat:retry { entity, at }` (the player
@@ -676,7 +690,10 @@ On a level-up GROWTH opens the pick at once when calm, else at the next LULL of 
 blow winding up or landing within 8 m of you in the last 0.9 s, you not mid-swing or mid-roll, no
 cut-in running nor ended in the last 0.6 s, so the card a cut-in leads to (the hook's) comes
 first; the corner's Level up chip opens it any time), so it never freezes a fight
-mid-wind-up. It opens `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
+mid-wind-up; nor during the Ledger's moment (2.2 s after `ledger:stage`). Two level-ups at
+once: the card says "1 more waiting" (`pickIntroHtml(waiting)`), and after a pick the next opens
+after a 0.8 s beat of play, at a lull (never right on top of the first). It opens
+`hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
 (reason `panel:levelup`), three distinct cards, keys 1/2/3 pick, R rerolls once per level (three
 other cards when the pool allows), a click picks. Closing it without a pick (Esc, ×) is allowed:
 the pick waits with the same cards (no free reroll by closing), and a "Level up" chip in the corner
@@ -753,10 +770,23 @@ never the series' wording. Files: `ledger/gates.js` (every gate and number, tune
 | stage | name | what it adds | its gate (all in `LEDGER`, `ledger/gates.js`) |
 |---|---|---|---|
 | 0 | (asleep) | nothing: no window, no sigil, no key (L does nothing) | — |
-| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of play, in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true |
+| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of play, in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true; or, when that fight ended before minute 4, at the first quiet moment after it (below) |
 | 2 | Tallies | counts and the plan ("It has seen you open with a light swing 4 times. It will sidestep your first swing.") | meter 60 and ≥ 300 s after the awakening |
 | 3 | Foresight | a ghost of a foe's committed move (§10.3) | meter 100, ≥ 240 s after Tallies and ≥ 8 out-adapts since Tallies (rare in a first run) |
 | 4 | Truth-sense | it flickers when a person's words and heart differ (§10.4) | the hook seen (`story:deed` hook, `item:pickup` sealed-note, or `story:beat` hook/reckoning/end), meter 60, ≥ 60 s after Foresight |
+
+**The fight that ended early** (`canAwakenLate`): if a learning foe fought you (it was seen in its
+fight, as above), its model saw ≥ 6 of your actions and one of its predictions came true (a
+swing at the air after it fell never counts), but its fight is over (beaten, or gone: its
+snapshot says not alive) before 240 s of play, the Ledger wakes at the first QUIET moment after
+240 s: no foe (or person fighting you) within 12 m, no cut-in, no card or panel open, the player on
+their feet, all of it for 1.2 s of play (`awaken.quietFoe`, `awaken.quietFor`). Its own moment
+("In the quiet, something opens behind your eyes … It kept account while you fought") and its
+first lines tell what the model watched, in the past ("It watched your first swing."): the same
+observations, only true ones (`lineFor(o, 1, clarity, { past: true })`, for any foe whose snapshot
+is not alive). A foe still standing is met again and wakes it in that fight. Measured with the
+chapter bot (`tests/proto_chapter_sim.mjs`, 12 seeds): it wakes in 12 of 12 first runs (before:
+9 of 12; the 3 others had beaten the goblin before minute 4), at 4.0 to 4.7 minutes.
 
 Play time is game time while the game runs (pauses and paused panels do not count). The hidden
 meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confidence, `ai:habit` 15,
@@ -765,7 +795,8 @@ level. A stage-up waits until every gate is open; the meter starts over at each 
 never skipped (`stageUp()` refuses while a gate is shut; A Page Turns fills only the meter). Each
 stage-up is its own event: a short cut-in (WORLD's `ledger` shot, §6.4), its moment (ink over the
 screen, the stage's name writing itself), the window opening wider with a line of its own, the
-heartbeat. L toggles the window from stage 1 on (closable: ×, L, Esc); when it has a new line and
+heartbeat; the window opens wider only while the game runs (never over the level-up pick or a
+card that holds the game: it waits for them). L toggles the window from stage 1 on (closable: ×, L, Esc); when it has a new line and
 the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). The corner shows its
 sigil and stage numeral (a click opens it).
 
@@ -815,8 +846,13 @@ PEOPLE publishes, per person, only a strength: `game.people.discord(personId)` �
 (true for the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
 stage 4 the Ledger flickers (`ledger:flicker { personId, until }`, the sigil and window flicker
 for 1.6 s, the heartbeat, "The Ledger flickers.") when `strength >= mods.value('player',
-'truthSense', 0.5)` (Sharp Heart −0.15). The first flicker can only come after the hook: the
-peddler's last words. Tests check no Ledger text, event or line names an intent.
+'truthSense', 0.5)` (Sharp Heart −0.15). In a FIRST run the first flicker can only come after
+the hook (stage IV waits for it): the peddler's last words. In a LATER run with stage IV kept
+(Play again, a reload), the Ledger remembers: the peddler's first reply at the edge already
+flickers (his words and heart differ from the start), long before any hook; that is the stage
+the player earned, not a leak (tested both ways in `tests/proto_polish.test.mjs` and in the
+browser, `scripts/proto_polish_check.mjs`). Tests check no Ledger text, event or line names an
+intent.
 
 ### 10.5 The window's API
 
@@ -838,8 +874,13 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
 - `hud.slot(name)` → the element.
 - `hud.banner({ kicker, title, sub, tone, ms })`: e.g. `{ kicker: 'Threat', title: 'Thornwood
   Goblin', sub: 'Rank D', tone: 'threat' }` (our own wording).
-- `hud.toast(text, { tone, ms })`; `hud.popup(text, { at: entity | point, tone, ms, rise })`
-  (rises from the world: damage, XP, loot).
+- `hud.toast(text, { tone, ms })`; `hud.popup(text, { at: entity | point, tone, ms, rise,
+  className, group, max })` (rises from the world: damage, XP, loot, a person's words). A `group`
+  holds at most `max` at once, the newest first: it keeps its place, the one before it is dimmed
+  (`tw-pop-older`, 0.55) and makes way, one too many fades out as a faint ghost and takes no room.
+  PEOPLE's words said aloud are group `'say'`, max 2 (class `tw-pop-say`). Pop-ups keep clear of
+  the quest line, the health box and the corner (moved down), and of the side panels that never
+  pause (the chat, the Ledger window: the shortest way out that stays on the screen).
 - `hud.prompt(text | null, key)` (BASE calls it from `game.interact`).
 - `hud.letterbox(on)` (cut-ins).
 - `hud.panel({ id, title, className, pauses, closable, onClose(reason), render(body, handle) })`
@@ -852,7 +893,10 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
 
 While a chapter card (`tw-card-chapter`: the title, the end) is up, the panels that never pause
 (the Ledger window, the chat) are out of sight (`hud.css`): the card has no box, and nothing may read
-through its words or sit under its close button; they come back when it closes.
+through its words or sit under its close button; they come back when it closes. While ANY card is
+up (`hud.card`: the title, the how-to, the sealed note, the end, the pause card, "You fell") or the
+level-up pick, the pop-ups (speech, damage, XP), the E prompt and the person card are out of sight
+too (`hud.css`); they come back with the game.
 Tones: `info threat reward xp loot dmg heal ledger warn`. No `alert()`, no `confirm()`. Esc:
 closes the top panel, else opens the pause card (Resume, Play again). A hidden tab pauses and
 shows the pause card. Each builder styles its parts in its own sheet, scoped `tw-<owner>-…`.
@@ -998,7 +1042,11 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs`; the whole chapter:
   `scripts/proto_chapter_check.mjs` (§17); the people and the story played against (a misled
   Claude's leaks, the reckoning's ending in any order, the end card over the Ledger window):
-  `scripts/proto_verify_b_check.mjs` (`--dist` checks another built copy). Heavy: run one at a time.
+  `scripts/proto_verify_b_check.mjs` (`--dist` checks another built copy); round 2's polish (the
+  Ledger's late wake, Truth-sense in a later run, speech, the see-through for people, two picks,
+  the edge marks): `scripts/proto_polish_check.mjs` (`--dist proto-before` plays the same scenes on
+  an older build, for before-and-after screenshots) with `tests/proto_polish.test.mjs`. Heavy: run
+  one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1048,7 +1096,8 @@ Measured (`tests/proto_chapter_sim.mjs`: the whole chapter in Node with a bot at
 reading, typing, looking around; FIGHT's bots fight): a first run takes 4.5 to 5.5 minutes of game
 time for the bot (a person reading and exploring takes longer), gives 150 to 200 XP and 4
 level-ups (level 5); the Ledger wakes (Whispers) at 4.4 to 4.7 minutes, during the goblin's fight,
-in 8 of 12 runs (in the others the goblin was beaten before the fourth minute: no Ledger that run);
+and since round 2 also in the quiet after a fight that ended before the fourth minute: 12 of 12
+runs (before: 9 of 12; §10.1);
 Tallies (5 more minutes and the meter) and later stages never come in a first run of that length.
 `tests/proto_merge.test.mjs` checks each join and two whole runs; `scripts/proto_chapter_check.mjs`
 plays the chapter in the browser.

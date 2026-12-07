@@ -6,7 +6,9 @@
 //   hud.slot('fight')                          // an element to fill (see SLOTS)
 //   hud.banner({ kicker, title, sub, tone, ms })  // the big top-centre banner (THREAT…)
 //   hud.toast(text, { tone, ms })              // a short line under the banner
-//   hud.popup(text, { at, tone, ms, rise })    // a pop-up that rises from a place in the world
+//   hud.popup(text, { at, tone, ms, rise, className, group, max })  // a pop-up that rises from a
+//                                              // place in the world; `group` + `max`: at most `max`
+//                                              // of that group at once (speech: 2), newest first
 //   hud.prompt(text | null, key = 'E')         // the "E  Talk" hint at the bottom
 //   hud.letterbox(on)                          // cut-in bars
 //   hud.panel({ id, title, className, pauses, closable, onClose, render }) -> handle
@@ -59,6 +61,7 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
   const panelLayer = el('div', 'tw-panels', root);
   const stack = []; // open panels, last = top
   const pops = [];
+  let popSeq = 0;
   let bannerTimer = null;
   let resetting = false;
   let lastPrompt = '';
@@ -71,7 +74,8 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
     }
   }
 
-  // the HUD's own lines that pop-ups keep clear of (only those showing something)
+  // the HUD's own lines that pop-ups keep clear of (only those showing something), and the side
+  // panels that never pause (the chat, the Ledger window): words never sit under them
   const KEEP_CLEAR = ['quest', 'fight', 'corner'];
   function keepClear() {
     const out = [];
@@ -81,7 +85,29 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
       const r = sl.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) out.push(r);
     }
+    for (const h of stack) {
+      if (h.pauses || !h.el) continue;
+      const r = h.el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, panel: true });
+    }
     return out;
+  }
+  // A pop-up group (a person's words: 'say') shows at most `max` at once, the newest first: the
+  // ones before it are dimmed, and one too many fades out quickly.
+  // fade: how long one too many takes to go, starting from `gone` of its strength (a ghost, never
+  // a third line to read); dim: the strength of the one before the newest
+  const POP = { fade: 0.3, gone: 0.45, dim: 0.55 };
+  function regroup(group, max = 0) {
+    const live = pops.filter((q) => q.group === group && q.fadeAt == null);
+    const extra = max > 0 ? live.length - max : 0;
+    live.forEach((q, i) => {
+      if (i < extra) {
+        q.fadeAt = q.t;
+        q.end = Math.min(q.end, q.t + POP.fade);
+      }
+      const older = i < live.length - 1;
+      if (q.older !== older) q.n.classList.toggle('tw-pop-older', (q.older = older));
+    });
   }
   const hud = {
     root,
@@ -117,19 +143,26 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
       return t;
     },
     // at: an entity ({ pos }) or a point { x, y, z }; follows it while it lives.
-    popup(text, { at = null, tone = 'info', ms = 1000, rise = 0.9, height = 1.9 } = {}) {
-      const n = el('div', `tw-pop tw-tone-${tone}`, popLayer);
+    popup(text, { at = null, tone = 'info', ms = 1000, rise = 0.9, height = 1.9, className = '', group = null, max = 0 } = {}) {
+      const n = el('div', `tw-pop tw-tone-${tone}${className ? ` ${className}` : ''}`, popLayer);
       n.textContent = text;
       const p = {
         n,
         at,
         t: 0,
         life: ms / 1000,
+        end: ms / 1000, // gone then (sooner when its group has one too many)
         rise,
         height,
         jitter: (pops.length % 3) * 10 - 10,
+        group,
+        max,
+        seq: ++popSeq,
+        fadeAt: null,
+        older: false,
       };
       pops.push(p);
+      if (group) regroup(group, max);
       return n;
     },
     prompt(text, key = 'E') {
@@ -276,9 +309,10 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
       for (let i = pops.length - 1; i >= 0; i--) {
         const p = pops[i];
         p.t += dt;
-        if (p.t >= p.life) {
+        if (p.t >= p.end) {
           p.n.remove();
           pops.splice(i, 1);
+          if (p.group) regroup(p.group);
         }
       }
     },
@@ -290,7 +324,11 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
       // would cover an earlier one moves down below it
       const clear = pops.length ? keepClear() : null;
       const placed = [];
-      for (const p of pops) {
+      // the newest words first: an earlier pop-up of a group makes way for a later one; one on its
+      // way out takes no room at all
+      const rank = (q) => (q.fadeAt != null ? 2 : q.group ? 0 : 1);
+      const order = pops.length > 1 ? [...pops].sort((a, b) => rank(a) - rank(b) || (a.group ? b.seq - a.seq : a.seq - b.seq)) : pops;
+      for (const p of order) {
         const a = p.at?.pos || p.at;
         if (!a) {
           p.n.style.transform = 'translate(-50%, -50%)';
@@ -298,7 +336,10 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         }
         const k = p.t / p.life;
         const s = project({ x: a.x, y: (a.y || 0) + p.height + p.rise * k, z: a.z }, w, h);
-        p.n.style.opacity = String(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
+        let o = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+        if (p.older) o *= POP.dim;
+        if (p.fadeAt != null) o *= POP.gone * Math.max(0, 1 - (p.t - p.fadeAt) / POP.fade);
+        p.n.style.opacity = String(Math.max(0, o));
         p.n.style.visibility = s.visible ? 'visible' : 'hidden';
         let x = s.x + p.jitter;
         let y = s.y;
@@ -307,19 +348,29 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
           p.h ??= p.n.offsetHeight || 0;
           // whole on the screen: a person at the edge of the view still has readable words
           if (p.w && w > p.w + 16) x = Math.max(p.w / 2 + 8, Math.min(w - p.w / 2 - 8, x));
-          const left = x - p.w / 2;
-          const hits = (r) => left < r.right + 4 && left + p.w > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4;
+          const hits = (r) => x - p.w / 2 < r.right + 4 && x + p.w / 2 > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4;
           for (let pass = 0; pass < 3; pass++) {
             let moved = false;
             for (const r of [...(clear || []), ...placed]) {
-              if (hits(r)) {
+              if (!hits(r)) continue;
+              moved = true;
+              if (!r.panel) {
                 y = r.bottom + 6 + p.h;
-                moved = true;
+                continue;
               }
+              // a side panel: the shortest way out from under it that stays on the screen
+              const ways = [
+                { x: r.left - 6 - p.w / 2, y },
+                { x: r.right + 6 + p.w / 2, y },
+                { x, y: r.top - 6 },
+                { x, y: r.bottom + 6 + p.h },
+              ].filter((c) => c.x - p.w / 2 >= 4 && c.x + p.w / 2 <= w - 4 && c.y - p.h >= 4 && c.y <= h - 4);
+              const best = ways.sort((u, v) => Math.hypot(u.x - x, u.y - y) - Math.hypot(v.x - x, v.y - y))[0];
+              if (best) ({ x, y } = best);
             }
             if (!moved) break;
           }
-          placed.push({ left, right: left + p.w, top: y - p.h, bottom: y });
+          if (p.fadeAt == null) placed.push({ left: x - p.w / 2, right: x + p.w / 2, top: y - p.h, bottom: y });
         }
         p.n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
       }

@@ -88,6 +88,19 @@
   font-family: var(--font-body);
   text-align: center;
 }
+/* "1 more waiting": another level-up's pick comes after this one (after a short beat) */
+.tw-pick-more {
+  display: inline-block;
+  margin-left: 12px;
+  padding: 1px 8px;
+  font: 600 13px var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-1);
+  background: var(--ember-hot);
+  box-shadow: 0 2px 0 0 var(--outline);
+  vertical-align: 1px;
+}
 .tw-pick-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

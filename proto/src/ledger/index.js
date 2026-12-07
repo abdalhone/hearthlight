@@ -109,8 +109,10 @@ export function install(game) {
     if (!s || !Array.isArray(s.observations)) return [];
     const max = 1 + Math.floor(clarity());
     const out = [];
+    // a foe that no longer fights you (beaten, or gone): its Whispers tell what it watched
+    const past = s.alive === false;
     for (const o of s.observations.slice(0, max)) {
-      const text = lineFor(o, core.stage, clarity());
+      const text = lineFor(o, core.stage, clarity(), { past });
       if (!text) continue;
       const key = `${foeId}|${o.key}`;
       const prev = shown.get(key);
@@ -173,16 +175,18 @@ export function install(game) {
     if (game.world?.shot) game.world.shot('ledger', game.player);
     else game.cutin?.({ target: game.player, duration, letterbox: true });
   }
-  function doAwaken(foeId) {
+  // `late`: the fight ended before minute 4 and it wakes in the quiet after (DESIGN §10.1), with
+  // what the foe watched while it fought you (its model, told in the past).
+  function doAwaken(foeId, { late = false } = {}) {
     if (!core.awaken()) return;
     save();
     bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
     cut(1.8); // one cut-in system: WORLD's 'ledger' shot (DESIGN §6.4)
-    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.awaken, stage: 1 });
+    if (DOM) showMoment(hud.root || document.body, { ...(late ? MOMENTS.awakenLate : MOMENTS.awaken), stage: 1 });
     inkSound('heart');
     writeFor(foeId, { quiet: true });
-    note = MOMENTS.first;
-    setTimeout(() => !disposed && api.open(), 900);
+    note = late ? MOMENTS.firstLate : MOMENTS.first;
+    setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
   }
   function doStageUp() {
@@ -195,9 +199,18 @@ export function install(game) {
     inkSound('heart');
     for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
     note = MOMENTS.stageLine[st];
-    setTimeout(() => !disposed && (api.isOpen() ? redraw() : api.open()), 900);
+    setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
     return st;
+  }
+  // After a moment the window opens wider, but never over a card or a pick that holds the game
+  // (the level-up pick, the hook's card): it waits until the game runs again.
+  let wantOpen = false;
+  function openIfClear() {
+    if (!wantOpen || disposed || game.loop?.paused) return;
+    wantOpen = false;
+    if (api.isOpen()) redraw();
+    else api.open();
   }
   function meterEvent(reason) {
     save();
@@ -228,6 +241,22 @@ export function install(game) {
     bus.emit('ledger:foresight', { foeId: evt.foeId, move: evt.move, until: r.until });
   }
 
+  // ---- a quiet moment (the late awakening): no foe near, no cut-in, nothing open ----
+  let quietSince = null;
+  function quietNow() {
+    const p = game.player;
+    if (!p || p.alive === false || game.loop?.paused) return false;
+    if (game.rig?.cutting) return false;
+    if ((hud.panels?.() || []).length) return false; // no card (title, how-to, hook, end…), no chat, no panel
+    const fighting = game.people?.settled?.() || {};
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || e.removed || e.alive === false) continue;
+      const foe = e.kind === 'foe' || (e.kind === 'person' && fighting[e.id] === 'fighting') || (e.team !== p.team && e.busy?.kind?.startsWith?.('attack:'));
+      if (foe && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < LEDGER.awaken.quietFoe) return false;
+    }
+    return true;
+  }
+
   // ---- listeners ----
   const offs = [];
   const on = (n, fn) => offs.push(bus.on(n, fn));
@@ -241,6 +270,10 @@ export function install(game) {
     const id = tk?.foeId || lastPredFoe;
     const token = normalizeToken(tk);
     if (!id || !token || token === 'step-in' || token === 'step-out') return;
+    // a prediction comes true only against a foe still standing: a swing at the air after it
+    // fell is not something it foresaw
+    const foe = foeEntity(id);
+    if (foe && foe.alive === false) return;
     core.noteToken(id, token, Number.isFinite(tk.at) ? tk.at : (game.time ?? 0));
   });
   on('ai:learned', ({ foeId } = {}) => {
@@ -337,21 +370,36 @@ export function install(game) {
     },
     update(dt) {
       core.tick(dt);
+      openIfClear();
       checkT -= dt;
       refreshT -= dt;
       if (checkT > 0) return;
       checkT = 0.25;
       const ids = learners();
       if (core.stage === 0) {
+        const ended = new Set(); // learners whose fight is over: beaten, or gone
         for (const id of ids) {
           const s = snap(id);
           if (!s) continue;
+          if (s.alive === false) ended.add(id);
           core.noteSamples(id, s.samples || 0);
           const engaged = game.combat?.engaged?.();
           const inFight = s.alive !== false && inReach(id) && (engaged?.id === id || distTo(foeEntity(id)) <= 8);
+          if (inFight) core.noteFight(id);
           if (core.canAwaken(id, { inFight })) {
             doAwaken(id);
             break;
+          }
+        }
+        // the fight ended before minute 4 (the foe beaten, or gone): it wakes at the next quiet
+        // moment after it. A foe still on its feet is met again, and wakes it in that fight.
+        if (core.stage === 0) {
+          if (!quietNow()) quietSince = null;
+          else {
+            quietSince ??= core.playTime;
+            const quiet = core.playTime - quietSince >= LEDGER.awaken.quietFor;
+            const id = ids.find((i) => core.canAwakenLate(i, { quiet, ended: ended.has(i) }));
+            if (id) doAwaken(id, { late: true });
           }
         }
         return;
@@ -363,6 +411,7 @@ export function install(game) {
       }
     },
     render() {
+      openIfClear();
       const now = game.time ?? 0;
       for (const g of ghosts.values()) {
         if (!g.bb) continue;

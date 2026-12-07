@@ -65,5 +65,7 @@ time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the pl
 the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
 `proto_chapter_check.mjs` (the whole chapter, title card to Play again), and
 `proto_verify_b_check.mjs` (the people and the story played against: a misled Claude's leaks, the
-endings in any order). On a slow machine,
+endings in any order), and `proto_polish_check.mjs` (round 2's polish: speech two at a time,
+people between the camera and you thinning, two level-ups in a row, the marks at the screen's
+edge, and the rest of its list in `proto/DESIGN.md`). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.

@@ -60,7 +60,8 @@ export function install(game) {
       // the pick pauses the game, so it opens cleanly: at once when calm, else at the next lull
       // of the fight (no blow winding up or landing near you, you not mid-swing or mid-roll, no
       // cut-in running). Meanwhile the corner's "Level up" chip opens it at any time.
-      if (calm()) api.offer();
+      if (hud.isOpen('levelup')) drawPick(); // the open card shows how many more wait
+      else if (calm()) api.offer();
       else pickWaits = true;
     }
     corner();
@@ -69,12 +70,16 @@ export function install(game) {
   // A lull: nothing is mid-blow near the player, nothing struck in the last moment.
   let pickWaits = false;
   let lastBlowAt = -1e9;
-  const LULL = { near: 8, after: 0.9, afterCut: 0.6 };
+  // `beat`: after a pick, a short breath of play before the next waiting pick opens (two
+  // level-ups back to back never open one card right on top of the other)
+  const LULL = { near: 8, after: 0.9, afterCut: 0.6, beat: 0.8, ledger: 2.2 };
   let lastCutAt = -1e9;
+  let pickBeatUntil = -1e9;
   function calm() {
     const p = game.player;
     if (!p) return true;
     const t = game.time ?? 0;
+    if (t < pickBeatUntil) return false;
     // a cut-in, and the moment after it: what the cut-in led to (the hook's card) comes first
     if (game.rig?.cutting || t - lastCutAt < LULL.afterCut) return false;
     if (p.alive && p.busy && p.busy.kind !== 'block') return false;
@@ -87,6 +92,9 @@ export function install(game) {
     return true;
   }
   on('camera:cutout', () => (lastCutAt = game.time ?? 0));
+  // the Ledger's moment (its awakening, a stage-up: ink over the screen, its window opening) is a
+  // cut-in of its own: the pick waits until it has played
+  on('ledger:stage', () => (lastCutAt = Math.max(lastCutAt, (game.time ?? 0) + LULL.ledger)));
   on('combat:windup', ({ attacker } = {}) => {
     const p = game.player;
     if (attacker && p && (attacker === p || Math.hypot(attacker.pos.x - p.pos.x, attacker.pos.z - p.pos.z) < LULL.near)) lastBlowAt = game.time ?? 0;
@@ -136,7 +144,7 @@ export function install(game) {
     const offer = g.offer();
     if (!offer || !pickHandle?.body) return;
     pickHandle.setTitle(`Level ${offer.level}: choose one`);
-    renderPick(pickHandle.body, offer, { onPick: (id) => api.pick(id), onReroll: () => api.reroll() });
+    renderPick(pickHandle.body, offer, { waiting: Math.max(0, g.pending - 1), onPick: (id) => api.pick(id), onReroll: () => api.reroll() });
   }
 
   // ---- panels ----
@@ -344,7 +352,11 @@ export function install(game) {
       bus.emit('growth:pick', { card: r.card, level: r.level });
       hud.toast(`${def.name}${def.max > 1 ? ` ${r.card.level}` : ''}`, { tone: def.kind === 'ledger' ? 'ledger' : 'reward', ms: 2000 });
       hud.closePanel('levelup', 'picked');
-      if (g.pending > 0) setTimeout(() => !disposed && api.offer(), 0);
+      // another pick waits: it opens after a short beat of play, at a lull (DESIGN §9.2)
+      if (g.pending > 0) {
+        pickBeatUntil = (game.time ?? 0) + LULL.beat;
+        pickWaits = true;
+      }
       redrawPanels();
       return r.card;
     },

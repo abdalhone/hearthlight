@@ -6,6 +6,7 @@
 //   L.tick(dt)                                       // play time (only while the game runs)
 //   L.noteSamples(foeId, n) / L.notePrediction(foeId, p) / L.noteToken(foeId, token)
 //   L.canAwaken(foeId, { inFight }) -> bool          // stage 0 only
+//   L.noteFight(foeId) / L.canAwakenLate(foeId, { quiet, ended }) -> bool   // the fight ended early
 //   L.awaken() / L.gain(reason, conf) / L.fill() / L.ready() -> bool / L.stageUp() -> stage
 //   L.foresight(evt, now, { ms, cards }) -> { until } | null
 //   L.flicker(strength, threshold) -> bool
@@ -26,7 +27,7 @@ export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = 
     quill: 0, // Steady Quill levels
     sight: 0, // Long Sight levels
     lastGhost: -Infinity,
-    foes: new Map(), // foeId -> { samples, preds, trues }
+    foes: new Map(), // foeId -> { samples, preds, trues, fought }
     get meterMax() {
       return gateFor(L.stage, G)?.meter ?? 0;
     },
@@ -36,8 +37,17 @@ export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = 
     },
     foe(id) {
       let f = L.foes.get(id);
-      if (!f) L.foes.set(id, (f = { samples: 0, preds: [], trues: 0 }));
+      if (!f) L.foes.set(id, (f = { samples: 0, preds: [], trues: 0, fought: false }));
       return f;
+    },
+    // It fought you (seen in its fight: within reach and engaged, or close by).
+    noteFight(id) {
+      L.foe(id).fought = true;
+    },
+    // Its model truly learned you: enough of your actions seen, a prediction come true.
+    learned(id) {
+      const f = L.foes.get(id);
+      return !!f && f.samples >= G.awaken.minSamples && f.trues >= G.awaken.minTrue;
     },
     noteSamples(id, n) {
       L.foe(id).samples = Math.max(L.foe(id).samples, n | 0);
@@ -61,8 +71,14 @@ export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = 
     // Stage 0 → 1: the brief's awakening, exactly.
     canAwaken(id, { inFight = false } = {}) {
       if (L.stage !== 0 || !inFight) return false;
-      const f = L.foes.get(id);
-      return !!f && L.playTime >= G.awaken.minPlay && f.samples >= G.awaken.minSamples && f.trues >= G.awaken.minTrue;
+      return L.playTime >= G.awaken.minPlay && L.learned(id);
+    },
+    // Stage 0 → 1 after a fight that ended before minute 4: the foe fought you and truly learned
+    // you, its fight is over (`ended`: beaten, or gone), minute 4 has passed, and this is a quiet
+    // moment (index.js decides what is quiet).
+    canAwakenLate(id, { quiet = false, ended = false } = {}) {
+      if (L.stage !== 0 || !quiet || !ended) return false;
+      return !!L.foes.get(id)?.fought && L.playTime >= G.awaken.minPlay && L.learned(id);
     },
     awaken() {
       if (L.stage !== 0) return false;
