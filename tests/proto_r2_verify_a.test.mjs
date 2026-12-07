@@ -218,3 +218,28 @@ test('the goblin never acts on a press it has not seen: the model its brain read
   assert.ok(thinks > 1000, `it thought (${thinks})`);
   assert.equal(early, 0, `its brain knew ${worst} press(es) it had not seen yet, in ${early} of ${thinks} thinks`);
 });
+
+test('its counters are true counts: a blow that whiffs from its miss chance is counted as missed (DESIGN §7.2)', async () => {
+  // Before: `missed` counted only its hesitations; 506 impatient lunges against a player who
+  // stood still showed missed 0 though about 15% of them whiffed.
+  const A = await arena({ seed: 2 });
+  const g = A.game;
+  applyBuild(g, 'typical');
+  const gob = g.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
+  const whiffs = {};
+  g.bus.on('combat:miss', ({ attacker, whiff }) => {
+    if (attacker === gob && whiff && gob.busy?.plan) whiffs[gob.busy.plan] = (whiffs[gob.busy.plan] || 0) + 1;
+  });
+  for (const type of ['habit', 'patient', 'masher']) {
+    const bot = bots.createBot(type, { seed: 5 });
+    for (let r = 0; r < 4; r++) {
+      A.reset(gob, { x: 0, z: 35 });
+      A.fight(90, bot, gob);
+    }
+  }
+  const c = g.ai.snapshot(gob.id).counters;
+  const total = Object.values(whiffs).reduce((a, b) => a + b, 0);
+  assert.ok(total >= 5, `its blows whiffed now and then (${JSON.stringify(whiffs)})`);
+  for (const [plan, n] of Object.entries(whiffs)) assert.ok(c[plan].missed >= n, `${plan}: ${n} whiffs, missed ${c[plan].missed}`);
+  A.dispose();
+});

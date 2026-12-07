@@ -548,7 +548,11 @@ export function install(game) {
       const plan = L && by.busy?.plan;
       if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
     }),
-    bus.on('combat:miss', ({ attacker, dodgedBy }) => {
+    bus.on('combat:miss', ({ attacker, dodgedBy, whiff }) => {
+      // its own blow whiffed from the miss chance (DESIGN §7.2: `missed` counts these too)
+      const W = whiff && attacker ? learners.get(attacker.id) : null;
+      const wp = W && attacker.busy?.plan;
+      if (wp && W.brain.counters[wp]) W.brain.counters[wp].missed++;
       if (!attacker || attacker.kind !== 'player' || dodgedBy !== 'sidestep') return;
       for (const L of learners.values()) {
         const plan = L.e.busy?.kind === 'roll' ? L.e.busy.plan : null;
