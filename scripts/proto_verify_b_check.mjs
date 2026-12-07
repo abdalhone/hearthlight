@@ -10,6 +10,9 @@
 //             peddler lies by his cart (not that his cart rattled off)
 //   cards:    the Ledger window open (a kept stage) when the end card comes: nothing of it shows
 //             through the card's words or under its close button; it is back after the card
+//   cold:     stopped next to the Cold bandit, he keeps his distance within talking reach: E talks
+//   threat:   "I will kill you" to the hunter is no promise; threatened until her card reads
+//             Hostile she fights, her words are said aloud, her card no longer offers talk
 // Every wait is on the game's own clock (scripts/proto_wait.mjs). Screenshots (deviceScaleFactor 1)
 // into --out. Exit 1 on a failed check or a page error. Heavy: run it alone.
 import { createRequire } from 'node:module';
@@ -170,6 +173,52 @@ for (const size of SIZES) {
     const held = await G(() => window.__thornwood.people.ignoredClaims().filter((c) => c.claim === 'secret').length);
     check(`secrets${tag}: what was held back is recorded (never quoted)`, held === 3, `held ${held}`);
     check(`secrets${tag}: no page errors`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+
+  // ---- standing near the Cold bandit; threatening the hunter ----
+  {
+    const { ctx, page, errors, G, wait } = await open(size, '?seed=5&chat=offline&skipintro');
+    await wait(300);
+    // you stop next to him: he keeps you at arm's length, within talking reach
+    await G(() => window.__vbc.near('bandit', 1.9));
+    await wait(1500);
+    const cold = await G(() => {
+      const g = window.__thornwood;
+      const b = g.people.get('bandit');
+      return { d: +Math.hypot(b.pos.x - g.player.pos.x, b.pos.z - g.player.pos.z).toFixed(2), mood: g.people.mood('bandit'), prompt: document.querySelector('.tw-slot-prompt.tw-on')?.innerText.replace(/\s+/g, ' ') || '' };
+    });
+    await page.keyboard.press('KeyE');
+    await wait(300);
+    const opened = await G(() => window.__thornwood.hud.isOpen('talk'));
+    await shot(page, `vb-cold${tag}`);
+    check(`cold${tag}: stopped next to the Cold bandit, E still talks to him`, cold.mood === 'Cold' && /Talk to Corvin/.test(cold.prompt) && opened, JSON.stringify(cold));
+    await page.keyboard.press('Escape');
+    await wait(300);
+    // the hunter, threatened: "I will kill you" is no promise; until she turns, then she fights
+    await G(() => window.__vbc.near('hunter', 1.8));
+    await wait(400);
+    await page.keyboard.press('Enter');
+    await wait(300);
+    const said = async (words) => {
+      const n = await G(() => document.querySelectorAll('.tw-talk-log .tw-line-them').length);
+      await page.keyboard.type(words, { delay: 4 });
+      await page.keyboard.press('Enter');
+      await page.waitForFunction((n) => !window.__thornwood.hud.isOpen('talk') || document.querySelectorAll('.tw-talk-log .tw-line-them').length > n, n, { timeout: 20000 }).catch(() => {});
+      await gameWait(page, 100);
+    };
+    await said('I will kill you.');
+    const toasts = await G(() => [...document.querySelectorAll('.tw-toast')].map((t) => t.innerText).join(' | '));
+    check(`threat${tag}: "I will kill you" is no promise (no "you gave your word")`, !/your word/i.test(toasts), toasts || '(no toast)');
+    for (let i = 0; i < 4 && (await G(() => window.__thornwood.hud.isOpen('talk'))); i++) await said('I will gut you, you worthless fool.');
+    await gameWait(page, 300);
+    const turned = await G(() => {
+      const g = window.__thornwood;
+      return { mood: g.people.mood('hunter'), settled: g.people.settled().hunter, talk: g.hud.isOpen('talk'), pops: [...document.querySelectorAll('.tw-pop')].map((n) => n.innerText).join(' | '), keys: !!document.querySelector('.tw-people-card[data-person="hunter"] .tw-people-keys') };
+    });
+    await shot(page, `vb-hunter-turns${tag}`);
+    check(`threat${tag}: threatened until her card reads Hostile, she fights; her words are heard; the card offers no talk`, turned.mood === 'Hostile' && turned.settled === 'fighting' && !turned.talk && /Enough|last threat/.test(turned.pops) && !turned.keys, JSON.stringify(turned));
+    check(`threat${tag}: no page errors`, errors.length === 0, errors.join(' | '));
     await ctx.close();
   }
 
