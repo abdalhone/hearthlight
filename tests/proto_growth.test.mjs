@@ -634,6 +634,10 @@ test('ledger: words: whispers are vague, tallies give the count and the plan; cl
   assert.ok(!/\d/.test(lineFor({ ...o, key: 'roll-side:left', kind: 'roll-side', subject: 'left' }, 1)), 'whispers carry no numbers');
   assert.equal(lineFor({ ...o, key: 'roll-side:left', kind: 'roll-side', subject: 'left', plan: 'circle-to-roll-side', count: 2 }, 2), 'It has seen you roll to the left twice. It will lunge where your roll ends.');
   assert.equal(lineFor({ ...o, plan: null, count: 1 }, 3), 'It has seen you open with a light swing once.');
+  // patience counts waiting close in AND guarding (FIGHT's model): the line never says it was all
+  // behind a guard (a player who only stood still was never once "behind your guard")
+  const pat = lineFor({ key: 'guard:patient', kind: 'guard', subject: 'patient', count: 7, share: 0.9, plan: 'lunge-impatient' }, 2);
+  assert.ok(!/guard/.test(pat) && /7 times/.test(pat), pat);
   // every PLAN FIGHT publishes has words
   for (const p of ['sidestep-first-swing', 'stab-recovery', 'sidestep-second-swing', 'lunge-impatient', 'circle-to-roll-side', 'dirt-on-guard', 'keep-distance', 'close-in', 'punish-heavy-windup', 'feint-bait']) assert.ok(PLAN_WORDS[p], p);
   for (const kind of ['opener', 'roll-side', 'reaction', 'spacing', 'mash', 'guard', 'next']) {

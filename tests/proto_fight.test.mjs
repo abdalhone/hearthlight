@@ -212,6 +212,46 @@ test('learning: a varied player and a patient player win comfortably; a masher i
   assert.ok(mashCounters > 10);
 });
 
+test('learning: every plan the snapshot names is one the brain really uses (the Ledger quotes them)', () => {
+  // rolls to the left, but never in answer to a wind-up: it knows the side, not when you roll, so
+  // it cannot lunge where the roll ends (that needs both): no plan for it
+  const m = createOpponentModel();
+  let t = 0;
+  for (let i = 0; i < 12; i++) {
+    t += 2;
+    m.observe('roll-left', { at: t, dist: 2 });
+    m.noteWindup(t + 0.5);
+    t += 0.4;
+    m.observe('light', { at: t + 0.4, dist: 1.6, sinceWindup: 0.3, combo: 1 }); // a trade, not a roll
+  }
+  m.tick(t + 5);
+  const side = m.observations().find((o) => o.key === 'roll-side:left');
+  assert.ok(side.confidence >= 0.3 && m.reactionConfidence('roll') < 0.3);
+  assert.equal(planFor(side, m), null, 'no lunge to the roll side without knowing you roll on its wind-up');
+  // rolls left IN ANSWER to its wind-up: both known, the lunge to the roll's end, for both lines
+  const r = createOpponentModel();
+  t = 0;
+  for (let i = 0; i < 10; i++) {
+    t += 2;
+    r.noteWindup(t);
+    r.observe('roll-left', { at: t + 0.25, dist: 2, sinceWindup: 0.25 });
+  }
+  const rs = r.observations().find((o) => o.key === 'roll-side:left');
+  const re = r.observations().find((o) => o.key === 'reaction:roll');
+  assert.equal(planFor(rs, r), 'circle-to-roll-side');
+  assert.equal(planFor(re, r), 'circle-to-roll-side', 'it lunges where the roll ends (the brain feints only while the side is unknown)');
+  // rolls on its wind-up, to random sides: it feints to draw the roll
+  const f = createOpponentModel();
+  t = 0;
+  const sides = ['left', 'right', 'back', 'left', 'right', 'back', 'right', 'left', 'back', 'right'];
+  for (const sd of sides) {
+    t += 2;
+    f.noteWindup(t);
+    f.observe(`roll-${sd}`, { at: t + 0.25, dist: 2, sinceWindup: 0.25 });
+  }
+  assert.equal(planFor(f.observations().find((o) => o.key === 'reaction:roll'), f), 'feint-bait');
+});
+
 test('fair: it sees you >= 220 ms late, misses at least 15% when sure, winds up readably, Foresight gets a lead', async () => {
   assert.equal(missChance(1), FAIR.missFloor);
   assert.equal(missChance(5), FAIR.missFloor);
@@ -684,7 +724,7 @@ test('snapshot: the shape the Ledger reads (DESIGN §7.2), only what the model h
     for (const k of ['key', 'kind', 'subject', 'count', 'share', 'confidence', 'plan', 'since']) assert.ok(k in o, `${o.key}.${k}`);
     assert.ok(['opener', 'next', 'roll-side', 'reaction', 'spacing', 'mash', 'guard'].includes(o.kind), o.kind);
     assert.ok(Number.isInteger(o.count) && o.count > 0 && o.share >= 0 && o.share <= 1 && o.confidence >= 0 && o.confidence <= 1);
-    assert.equal(o.plan, planFor(o));
+    assert.equal(o.plan, planFor(o, r.g.ai.model(r.gob.id)));
   }
   for (let i = 1; i < s.observations.length; i++) assert.ok(s.observations[i - 1].confidence >= s.observations[i].confidence, 'strongest first');
   assert.ok(s.prediction && typeof s.prediction.next === 'string');

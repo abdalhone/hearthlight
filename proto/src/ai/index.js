@@ -107,7 +107,7 @@ export function install(game) {
     if (!L || L.gone || !L.e.alive) return;
     const r = L.model.observe(tk.token, tk);
     const foeId = L.e.id;
-    for (const o of r.learned) bus.emit('ai:learned', { foeId, obs: { ...o, plan: planFor(o) } });
+    for (const o of r.learned) bus.emit('ai:learned', { foeId, obs: { ...o, plan: planFor(o, L.model) } });
     if (r.outadapted) bus.emit('ai:outadapted', { foeId, predicted: r.outadapted.predicted, actual: r.outadapted.actual, confidence: r.outadapted.confidence, at: tk.at });
     for (const h of r.habits) bus.emit('ai:habit', { foeId, key: h.key, peakShare: h.peakShare, share: h.share });
     const p = r.prediction;
@@ -507,12 +507,13 @@ export function install(game) {
     snapshot(foeId) {
       const L = learners.get(foeId);
       if (!L) return null;
-      const observations = L.model.observations().map((o) => ({ ...o, plan: planFor(o) }));
+      const observations = L.model.observations().map((o) => ({ ...o, plan: planFor(o, L.model) }));
       const counters = {};
       for (const p of PLANS) {
         const c = L.brain.counters[p];
-        const via = p === 'sidestep-second-swing' ? 'stab-recovery' : p; // both answer the mash
-        counters[p] = { active: observations.some((o) => o.plan === via), uses: c.uses, landed: c.landed, missed: c.missed };
+        // the hop from the next swing answers the mash, with the stab into its recovery
+        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && o.plan === 'stab-recovery'));
+        counters[p] = { active, uses: c.uses, landed: c.landed, missed: c.missed };
       }
       const pr = L.model.predict();
       return {
