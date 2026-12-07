@@ -249,7 +249,7 @@ for (const size of SIZES) {
     await G(page, () => {
       const g = window.__thornwood;
       window.__twc.place(0, 36, 0);
-      const gob = g.ai.spawn('goblin', { x: 0, z: 33.2, facing: 0 }); // behind you: the camera looks north
+      const gob = g.ai.spawn('goblin', { x: 7.8, z: 36.6, facing: Math.atan2(-7.8, -0.6) }); // past the screen's left edge (+x is on the left)
       gob.data.ai.mode = 'hold';
       window.__gob = gob;
     });
@@ -259,7 +259,7 @@ for (const size of SIZES) {
     await gameWait(page, 350);
     const seeing = await marks();
     await shot(page, `mark-seeing${tag}`);
-    check(`blind${tag}: seeing, a blow from behind shows its mark`, seeing.length === 1 && seeing[0] > 0.9, JSON.stringify(seeing));
+    check(`blind${tag}: seeing, a blow from past the screen's edge shows its mark`, seeing.length === 1 && seeing[0] > 0.9, JSON.stringify(seeing));
     await gameWait(page, 1600);
     await G(page, () => {
       const g = window.__thornwood;

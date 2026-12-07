@@ -147,6 +147,31 @@ class El {
   get textContent() {
     return this._text;
   }
+  // enough for the HUD shell (ui/hud.js) too
+  get dataset() {
+    return (this._data ||= {});
+  }
+  get firstElementChild() {
+    return this.children[0] || null;
+  }
+  get firstChild() {
+    return this.children[0] || null;
+  }
+  get offsetWidth() {
+    return 200;
+  }
+  get offsetHeight() {
+    return 24;
+  }
+  getBoundingClientRect() {
+    const r = this.rect || { left: 0, top: 0, right: 0, bottom: 0 };
+    return { ...r, width: r.right - r.left, height: r.bottom - r.top };
+  }
+  setAttribute() {}
+  addEventListener() {}
+  querySelector() {
+    return null;
+  }
 }
 const { createFightHud } = await import(P('combat/hud.js'));
 const { createEvents } = await import(P('core/events.js'));
@@ -319,5 +344,37 @@ test('ledger: the window tells one goblin, in one tense: past once it got away o
     assert.equal(end.length, 1, `seed ${seed}: one goblin at the end: ${JSON.stringify(end)}`);
     assert.ok(end[0].texts.every((t) => past(end[0].foeId, t)), `seed ${seed}: one tense, the past: ${JSON.stringify(end[0].texts)}`);
     S.dispose();
+  }
+});
+
+// ---------------------------------------------------------------- speech and the lines at the top
+
+const { createHud } = await import(P('ui/hud.js'));
+
+// Talk to the peddler: his hail ("Friend! A moment, a moment!") is said over his head, and his
+// gifts come with a toast at the top centre ("Ambrose gives you a healing draught and a map…"):
+// the hail sat under the toast's box, the two lines on top of each other, neither readable (the
+// browser at 1280x720, the peddler a little ahead of you). A person's words keep clear of the
+// toasts and the banner too, as they do of the quest line, the health box and the corner.
+test('speech: a person\'s words never sit under a toast or the banner', () => {
+  const root = new El('div');
+  root.ownerDocument = { createElement: (t) => new El(t) };
+  // a flat projection: 100 px a metre, the world's origin in the middle of a 1280x720 view
+  const hud = createHud(root, { project: (q) => ({ x: 640 + q.x * 100, y: 360 - (q.y || 0) * 100, visible: true }) });
+  const at = (n) => {
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(n.style.transform || '');
+    return { left: +m[1] - 100, right: +m[1] + 100, top: +m[2] - 24, bottom: +m[2] };
+  };
+  const over = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  for (const slot of ['toasts', 'banner']) {
+    const el = hud.slot(slot);
+    el.rect = { left: 430, right: 850, top: 150, bottom: 194 };
+    if (slot === 'toasts') hud.toast('Ambrose gives you a healing draught and a map of the forest path.');
+    else hud.banner({ kicker: 'Threat', title: 'Thornwood Goblin' });
+    // his head projects onto that line (y 360 - 1.9 m x 100 = 170)
+    const n = hud.popup('Friend! A moment, a moment!', { at: { x: 0, y: 0, z: 0 }, height: 1.9, rise: 0, ms: 3000, className: 'tw-pop-say', group: 'say', max: 2 });
+    hud.render(1280, 720);
+    assert.equal(over(at(n), el.rect), 0, `${slot}: the words ${JSON.stringify(at(n))} keep clear of it ${JSON.stringify(el.rect)}`);
+    hud.reset();
   }
 });

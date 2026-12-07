@@ -934,8 +934,9 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
   holds at most `max` at once, the newest first: it keeps its place, the one before it is dimmed
   (`tw-pop-older`, 0.55) and makes way, one too many fades out as a faint ghost and takes no room.
   PEOPLE's words said aloud are group `'say'`, max 2 (class `tw-pop-say`). Pop-ups keep clear of
-  the quest line, the health box and the corner (moved down), and of the side panels that never
-  pause (the chat, the Ledger window: the shortest way out that stays on the screen).
+  the quest line, the health box, the corner, the toasts and the banner (moved down; the toasts and
+  the banner since round 2's verifier B), and of the side panels that never pause (the chat, the
+  Ledger window: the shortest way out that stays on the screen).
 - `hud.prompt(text | null, key)` (BASE calls it from `game.interact`).
 - `hud.letterbox(on)` (cut-ins).
 - `hud.panel({ id, title, className, pauses, closable, onClose(reason), render(body, handle) })`
@@ -1182,6 +1183,7 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 | the Ledger's window told the goblin that got away and came back twice, the one gone still in the present, the beaten one in mixed tenses | a foe gone or beaten is told in the past at once; the window keeps only what a foe holds now; the one that comes back takes the place of the one that left (§10.2) |
 | a later run with Truth-sense kept: the peddler's first words (his opener, his gifts) flickered nothing until you typed | opening a talk publishes the discord like a reply (§10.4, §13.5) |
 | blinded by thrown dirt, the edge mark glowed through the murk at the screen's edge, pointing at the unseen foe | the mark fades with the murk (§8) |
+| the peddler's hail sat under the toast of his gifts, neither readable | pop-ups keep clear of the toasts and the banner too (§11) |
 
 `tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
 `scripts/proto_r2_verify_b_check.mjs` (both sizes).
