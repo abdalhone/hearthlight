@@ -406,6 +406,7 @@ export function createCameraRig(camera, opts = {}) {
   let cut = null;
   let shot = null;
   let lock = null;
+  let focus = null; // someone the view frames without a lock (a talk)
   let lastLook = -1e9; // game time of the last mouse look
   let time = 0;
   let realT = 0;
@@ -545,6 +546,13 @@ export function createCameraRig(camera, opts = {}) {
     get shapes() {
       return shapes;
     },
+    // Frame someone over the player's shoulder (a talk) until null; a lock wins over it.
+    setFocus(e) {
+      focus = e && !e.removed ? e : null;
+    },
+    get focus() {
+      return focus;
+    },
     lockOn(e) {
       lock = e && e.alive && !e.removed ? e : null;
       return lock;
@@ -627,10 +635,12 @@ export function createCameraRig(camera, opts = {}) {
         tz = lp.z + lead.z;
         const speed = Math.hypot(vx, vz);
         const isMoving = moving ?? speed > 0.8;
-        if (lock) {
-          // frame the player and the foe: look from behind the player, toward the foe
-          const dx = lock.pos.x - who.pos.x;
-          const dz = lock.pos.z - who.pos.z;
+        const framed = lock || (focus && !focus.removed ? focus : null);
+        if (framed) {
+          // frame the player and the foe (or the one you talk to): look from behind the player,
+          // toward them
+          const dx = framed.pos.x - who.pos.x;
+          const dz = framed.pos.z - who.pos.z;
           const sep = Math.hypot(dx, dz);
           if (sep > 0.3) {
             // look past the player's shoulder at the foe: turned a little left of the line to it,
@@ -645,7 +655,7 @@ export function createCameraRig(camera, opts = {}) {
             tz += (dz / sep) * shift;
           }
           want.yaw = free.yaw;
-          want.distance = clamp(zoomDist + Math.max(0, sep - 3) * 0.3, ZOOM_MIN, ZOOM_MAX + 2);
+          want.distance = lock ? clamp(zoomDist + Math.max(0, sep - 3) * 0.3, ZOOM_MIN, ZOOM_MAX + 2) : clamp(Math.min(zoomDist, 4.6) + Math.max(0, sep - 2.5) * 0.4, ZOOM_MIN, ZOOM_MAX); // a talk comes a little closer
           free.pitch += (clamp(free.pitch, 0.18, 0.55) - free.pitch) * damp(3, dt);
           want.pitch = free.pitch;
         } else if (isMoving && time - lastLook > cfg.recentreAfter) {

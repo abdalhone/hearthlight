@@ -631,6 +631,18 @@ async function checkTalk(page, size, shot) {
     return { locked: g.input.look.locked, cue: a.cueState?.name || null, panels: g.hud.panels() };
   });
   check(`talk${tag}: E by a person opens the talk and frees the mouse; the body gestures`, opened && !s.locked && s.cue === 'Interact', JSON.stringify(s));
+  // the view turns to show the person over the player's shoulder (never hidden behind the player)
+  await waitGame(page, 1.2);
+  const seen = await page.evaluate(() => {
+    const g = window.__thornwood;
+    const h = g.entities.get('hunter');
+    const w = g.renderer.width;
+    const ht = g.renderer.height;
+    const a = g.rig.toScreen({ x: h.pos.x, y: 1.2, z: h.pos.z }, w, ht);
+    const b = g.rig.toScreen({ x: g.player.pos.x, y: 1.2, z: g.player.pos.z }, w, ht);
+    return { on: a.visible && a.x > 0 && a.x < w && a.y > 0 && a.y < ht, apart: Math.abs(a.x - b.x) / w };
+  });
+  check(`talk${tag}: the view shows the person beside the player`, seen.on && seen.apart > 0.08, `on screen ${seen.on}, ${(seen.apart * 100).toFixed(0)}% of the width apart`);
   await shot(page, `talk${tag}`);
   await closePanels(page);
 }

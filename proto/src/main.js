@@ -199,6 +199,10 @@ export function boot(mount = document.getElementById('thornwood')) {
       isGuarding: (e) => !!game.combat?.isGuarding?.(e),
     });
     game.fx3d = createFx3d(game);
+    // a talk turns the view to show the person over your shoulder
+    bus.on('talk:open', ({ person } = {}) => rig.setFocus(person || null));
+    bus.on('talk:close', () => rig.setFocus(null));
+    rig.setFocus(null);
     game.aimView = createAimView(game, mount);
     game.systems = [];
     for (const [name, mod] of SYSTEMS) {
