@@ -22,22 +22,24 @@ screen anyone can find (a button on the title card and the pause card, and the O
 
 | check | result |
 |---|---|
-| `npm test` (Hearthlight and the test game) | RESULT_NPM_TEST |
+| `npm test` (Hearthlight and the test game) | 1683/1683 (a later run caught a vendor-prefixed screenshot name in this report: renamed; the test game's 154 tests pass after) |
 | `npm run build` (Hearthlight, unchanged) | builds; no Hearthlight file touched |
 | `npm run build:proto` | builds (1193 KB) |
 | `tests/proto_sound.test.mjs` | 15/15 |
 | `tests/proto_settings.test.mjs` | 8/8 |
-| `scripts/proto_sound_check.mjs` (720 + 1080) | RESULT_SOUND |
-| `scripts/proto_check.mjs` | RESULT_BASE |
+| `scripts/proto_sound_check.mjs` (720 + 1080) | 94/94 (the final run, on the final build; earlier runs found what is fixed below) |
+| `scripts/proto_check.mjs` | 58/58 (it now names the seven systems) |
 | `scripts/proto_world_check.mjs` | 66/66 |
 | `scripts/proto_fight_check.mjs` | 46/46 |
 | `scripts/proto_growth_check.mjs` | 48/48 |
 | `scripts/proto_people_check.mjs` | 74/74 |
-| `scripts/proto_chapter_check.mjs` | RESULT_CHAPTER |
-| `scripts/proto_verify_b_check.mjs` | RESULT_VERIFY |
+| `scripts/proto_chapter_check.mjs` | 76/76 |
+| `scripts/proto_verify_b_check.mjs` | 24/24 |
 
-Frame cost with sound on (world check): the game's own JavaScript per frame avg 1.58 ms at 720,
-2.08 ms at 1080 (budget 8 ms).
+The world, fight, growth, people, chapter and verify-b checks ran on the build before the last
+small commits (a `vital` flag on two sounds, gain targets set only on a change, check fixes); the
+sound check and BASE's check ran again on the final build. Frame cost with sound on (world
+check): the game's own JavaScript per frame avg 1.58 ms at 720, 2.08 ms at 1080 (budget 8 ms).
 
 ## Files touched outside my own
 
@@ -96,11 +98,10 @@ Settings), `s-toast-sound-on` (M's toast), `s-goblin` (the fight the wind-up sou
 - Headless Chromium cannot hear: the check proves that nodes start, gains reach their levels and
   the context suspends, not how it sounds. The mix (levels, the music's loudness against the
   effects) was set by reasoning and wants a listen on a real computer.
-- STILL_WEAK_GOBLIN
+- One run at 720 missed one goblin wind-up sound in the middle of a fight (most likely the 32-voice cap dropping it). The wind-up and the parry are now `vital` (never dropped) and the next two full runs heard every near wind-up, but the cause was not proven.
 - Chromium's `AudioParam.value` getter stalls on a never-ending `setTargetAtTime`; mix changes now
   use a short linear glide (exact at its end). The music layers' readouts (`music.state.tense`,
   `fight`) still read `.value` of a `setTargetAtTime` fade, so a check reading them can lag.
 - Only the player's footfalls sound (not the hunter's, the goblin's walk).
 - The pause card's own key lines (story's `HOWTO`, PEOPLE's file) do not list O and M; the
   Settings button sits on the card and the Controls section lists them.
-- Commit trailer: the commit lines use the session link given in the brief, as asked.
