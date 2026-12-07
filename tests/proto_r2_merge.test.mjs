@@ -203,3 +203,70 @@ test('ledger wake: a goblin that got away unbeaten is waited for; one let go aft
   assert.equal(game.ledger.stage, 1, 'woke in the quiet');
   assert.ok(game.ledger.lines().every((l) => /^It (watched|learned|measured|heard|listened)\b/.test(l.text)), 'told in the past');
 });
+
+// ---------------------------------------------------------------- one see-through with FIGHT's
+
+const THREE = await import('three');
+const see = await import(P('world/see_through.js'));
+const { SEE_THROUGH } = await import(P('combat/index.js'));
+
+function seeGame() {
+  const bus = createEvents();
+  const mods = createMods();
+  const entities = createEntities({ bus, mods });
+  const camera = new THREE.PerspectiveCamera(45, 1280 / 720, 0.1, 100);
+  const game = { bus, mods, entities, three: { camera }, renderer: { width: 1280, height: 720 }, view: { of: () => ({ heightM: 1.5 }) } };
+  game.player = entities.add({ id: 'player', kind: 'player', team: 'player', pos: { x: 0, z: 0 }, hp: 30, look: { id: 'p' } });
+  camera.position.set(0, 3.6, -7.8); // the follow camera: behind (south of) the player, above
+  camera.lookAt(0, 1.05, 0);
+  return game;
+}
+const settle = (st, n = 60) => {
+  for (let i = 0; i < n; i++) st.render(1 / 30);
+};
+
+test('see-through: one rule with FIGHT\'s: nothing hides you or the foe you fight; a foe in the way thins only as far as you do', () => {
+  assert.equal(see.SEE.rate, SEE_THROUGH.rate, 'FIGHT\'s easing');
+  assert.equal(see.SEE.foeAlpha, SEE_THROUGH.alpha, 'a foe thins as far as the player in front of one');
+  assert.ok(see.SEE.foeAlpha > see.SEE.alpha, 'a foe\'s glint stays more readable than a bystander');
+  // the goblin slipped round to the lens's side of you: it thins (you are never hidden), to 0.55
+  let game = seeGame();
+  let st = see.createSeeThrough(game);
+  const gob = game.entities.add({ id: 'goblin', kind: 'foe', team: 'wild', pos: { x: 0.15, z: -1.6 }, hp: 40, look: { id: 'g' } });
+  game.combat = { engaged: () => gob };
+  settle(st);
+  assert.ok(Math.abs(gob.fx.alpha - SEE_THROUGH.alpha) < 0.01, `the goblin in front of you: ${gob.fx.alpha}`);
+  assert.equal(game.player.fx.alpha ?? 1, 1, 'the player is FIGHT\'s, never touched here');
+  // it steps beyond you (FIGHT thins you then): whole again here
+  gob.pos.z = 1.5;
+  settle(st);
+  assert.equal(gob.fx.alpha, 1, 'beyond you it is whole');
+  // the hunter at your side stands in front of the goblin you fight, not in front of you: she thins
+  const hunter = game.entities.add({ id: 'hunter', kind: 'ally', team: 'player', pos: { x: 1.4, z: -0.4 }, hp: 30, look: { id: 'h' } });
+  gob.pos.x = 1.6;
+  gob.pos.z = 2.2;
+  settle(st);
+  assert.ok(Math.abs(hunter.fx.alpha - see.SEE.alpha) < 0.01, `the ally in front of the goblin: ${hunter.fx.alpha}`);
+  assert.equal(gob.fx.alpha, 1, 'the foe you fight is never thinned for standing behind someone');
+  // and a cur in front of the goblin: thins as a foe does
+  const cur = game.entities.add({ id: 'cur', kind: 'foe', team: 'wild', pos: { x: 1.5, z: 0.6 }, hp: 9, look: { id: 'c' } });
+  hunter.pos.x = -4;
+  settle(st);
+  assert.ok(Math.abs(cur.fx.alpha - SEE_THROUGH.alpha) < 0.01, `a cur in front of the goblin: ${cur.fx.alpha}`);
+  assert.equal(hunter.fx.alpha, 1);
+  // a beaten foe's body is combat's to fade: never touched
+  cur.alive = false;
+  cur.fx.alpha = 1;
+  settle(st);
+  assert.equal(cur.fx.alpha, 1);
+  st.dispose();
+  // a bandit fighting you in front of you: a foe's thinning, not a bystander's
+  game = seeGame();
+  st = see.createSeeThrough(game);
+  const bandit = game.entities.add({ id: 'bandit', kind: 'person', team: 'outlaw', pos: { x: 0.1, z: -1.6 }, hp: 30, look: { id: 'b' } });
+  const peddler = game.entities.add({ id: 'peddler', kind: 'person', team: 'village', pos: { x: -0.2, z: -1.2 }, hp: 30, look: { id: 'q' } });
+  settle(st);
+  assert.ok(Math.abs(bandit.fx.alpha - SEE_THROUGH.alpha) < 0.01, `bandit: ${bandit.fx.alpha}`);
+  assert.ok(Math.abs(peddler.fx.alpha - see.SEE.alpha) < 0.01, `a person at peace: ${peddler.fx.alpha}`);
+  st.dispose();
+});

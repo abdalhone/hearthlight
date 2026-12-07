@@ -1,9 +1,15 @@
 // WORLD: never hide the player (proto/DESIGN.md §6.3), the flat characters too. The world's
 // meshes dissolve round the line of sight in the shader (kit.js `uFadeR`); a billboard cannot, so a
-// PERSON or an ALLY standing between the lens and the player thins instead: it eases to
-// `SEE.alpha` at FIGHT's own rate (combat/index.js SEE_THROUGH: 12/s, the player's thinning in
-// front of a foe) while it covers part of the player on screen from nearer the lens, or stands so
-// near the lens that it fills half the view, and eases back once it steps off the line.
+// figure standing between the lens and the player thins instead: it eases at FIGHT's own rate
+// (combat/index.js SEE_THROUGH, the player's thinning in front of a foe) while it covers part of the
+// player on screen from nearer the lens, or stands so near the lens that it fills half the view, and
+// eases back once it steps off the line.
+//
+// One rule with FIGHT's (round 2's merge): nothing hides the player, nor the foe the player fights
+// (`combat.engaged()`: its wind-up must be read). A person or the ally in front of either thins to
+// `SEE.alpha`; a foe in front of either (a goblin that slipped to the lens's side of you, a cur in
+// front of the goblin) thins only to FIGHT's `SEE_THROUGH.alpha`, so its own red glint still reads.
+// The player is FIGHT's alone: it thins in front of the foe it fights (combat/index.js).
 //
 // It never changes an opacity another system set: it writes `e.fx.alpha` only when it was 1 (or
 // unset) or is still the value it wrote last, and lets go as soon as someone else writes it.
@@ -15,10 +21,12 @@
 
 import * as THREE from 'three';
 import { TILT } from '../render/billboard.js';
+import { SEE_THROUGH } from '../combat/index.js';
 
 export const SEE = Object.freeze({
-  alpha: 0.4, // how far a person in the way thins (the player's own thinning is 0.55)
-  rate: 12, // per second: FIGHT's SEE_THROUGH.rate, the same easing
+  alpha: 0.4, // how far a person or the ally in the way thins
+  foeAlpha: SEE_THROUGH.alpha, // how far a foe in the way thins: as far as the player in front of one (0.55)
+  rate: SEE_THROUGH.rate, // per second: FIGHT's own easing
   cover: 0.1, // the share of the player's figure on screen it must cover…
   nearer: 0.3, // …from at least this much nearer the lens (metres)
   fill: 0.5, // standing this tall on the screen (a share of its height) it thins whatever it covers: it fills the view
@@ -42,9 +50,10 @@ export function coverShare(a, b) {
 
 // What it wants for one figure: thin while it covers the player from nearer the lens, or stands so
 // close to the lens that it fills the view; whole otherwise.
-export function wantAlpha({ cover = 0, depth = Infinity, playerDepth = 0, fill = 0 }) {
-  if (fill >= SEE.fill) return SEE.alpha;
-  if (cover >= SEE.cover && depth < playerDepth - SEE.nearer) return SEE.alpha;
+export function wantAlpha({ cover = 0, depth = Infinity, playerDepth = 0, fill = 0, foe = false }) {
+  const thin = foe ? SEE.foeAlpha : SEE.alpha;
+  if (fill >= SEE.fill) return thin;
+  if (cover >= SEE.cover && depth < playerDepth - SEE.nearer) return thin;
   return 1;
 }
 
@@ -117,13 +126,27 @@ export function createSeeThrough(game) {
       if (f.front && t.front) rp = spriteRect(f, t);
       pd = Math.hypot(p.pos.x - eye.x, (p.pos.y || 0) + ph / 2 - eye.y, p.pos.z - eye.z);
     }
+    // the foe the player fights: never hidden either (its wind-up)
+    const foe = game.combat?.engaged?.() || null;
+    let rf = null;
+    let fd = 0;
+    if (foe && foe !== p && foe.alive !== false && !foe.removed && foe.visible !== false) {
+      const fh = heightOf(foe);
+      const [f, t] = figure(foe, fh, cam, w, h);
+      if (f.front && t.front) rf = spriteRect(f, t);
+      fd = Math.hypot(foe.pos.x - eye.x, (foe.pos.y || 0) + fh / 2 - eye.y, foe.pos.z - eye.z);
+    }
     stats.thin = 0;
     stats.checked = 0;
     for (const e of ents.all()) {
-      if (e === p || (e.kind !== 'person' && e.kind !== 'ally') || !e.look) continue;
+      if (e === p || !e.look) continue;
+      const isFoe = e.kind === 'foe';
+      if (e.kind !== 'person' && e.kind !== 'ally' && !(isFoe && e.alive !== false)) continue;
       stats.checked++;
       const eh = heightOf(e);
       const depth = Math.hypot(e.pos.x - eye.x, (e.pos.y || 0) + eh / 2 - eye.y, e.pos.z - eye.z);
+      // a foe, or a person fighting you: it may wind up at you, so it thins only as far as FIGHT's
+      const hostile = isFoe || (e.team && p && e.team !== p.team && e.team !== 'village');
       let want = 1;
       if (e.visible !== false && !e.removed) {
         const [f, t] = figure(e, eh, cam, w, h);
@@ -131,7 +154,9 @@ export function createSeeThrough(game) {
         const cover = rp && box ? coverShare(rp, box) : 0;
         // how much of the view it fills (its part on the screen)
         const fill = box ? Math.max(0, Math.min(h, box.bottom) - Math.max(0, box.top)) / h : 0;
-        want = wantAlpha({ cover, depth, playerDepth: pd, fill });
+        want = wantAlpha({ cover, depth, playerDepth: pd, fill, foe: hostile });
+        // in front of the foe you fight (not that foe itself)
+        if (want === 1 && rf && box && e !== foe) want = wantAlpha({ cover: coverShare(rf, box), depth, playerDepth: fd, foe: hostile });
       }
       const bag = bagOf(e);
       if (easeAlpha(e, want, dt, bag)) {

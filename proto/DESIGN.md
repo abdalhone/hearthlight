@@ -301,7 +301,15 @@ written on screen).
   0.4 at FIGHT's see-through rate (12/s, §8) and back when it steps off the line. It measures the
   figures where the billboards draw them (leaning back by `TILT` of the pitch), and writes
   `e.fx.alpha` only while it is 1 (or unset) or still its own last value (`data.world.see`): an
-  opacity another system set (a fading body, a ghost) is never touched. Foes are FIGHT's (§8).
+  opacity another system set (a fading body, a ghost) is never touched. One rule with FIGHT's
+  (round 2's merge): nothing hides the player, nor the foe the player fights (`combat.engaged()`,
+  its wind-up): a person or the ally in front of either thins to 0.4; a FOE in front of either
+  (the goblin slipped round to the lens's side of you, a cur in front of the goblin), or a person
+  fighting you, thins only to FIGHT's 0.55 (`SEE.foeAlpha` = `SEE_THROUGH.alpha`), so its own red
+  glint still reads; the foe you fight never thins for standing behind someone; a beaten foe's
+  body is FIGHT's to fade. The rate and the foe's alpha are imported from FIGHT, never copied.
+  Measured before the join (Node, the duel bots at the typical build, a real rig): the goblin
+  covered the player from nearer the lens in 2 to 5% of fight frames, and nothing thinned it.
 - Cost: the casters stand still (the flat characters have their own round shadows), so the
   shadow map is redrawn only when its square re-centres (the camera's look point moved 3.5 m),
   or when a placed prop appears, goes or moves; the camera's far plane is 100 m while the world
@@ -628,8 +636,9 @@ numbers live in `combat/kit.js`:
   entity, by, witnesses, at }`); curs fade away. `combat:spare` and `combat:finish` name the
   people who saw it (`witnesses`: persons and allies within 16 m with a line of sight).
 - The view: the player's sprite thins to alpha 0.55 while the foe it fights stands just beyond it
-  in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you. A
-  person or the ally between the lens and the player thins the same way (WORLD's, §6.3).
+  in the camera's line (`SEE_THROUGH`), so a close foe's wind-up is never hidden behind you.
+  Whoever stands in front of you, or of the foe you fight, thins too (WORLD's, §6.3: a person or
+  the ally to 0.4, a foe only to these 0.55), at this same rate.
 - The HUD (`combat/hud.js`, `styles/fight.css`): health and stamina with a lagging damage bar
   (slot `fight`), the combo pips, the engaged foe's name and bar (slot `foe`), the murk of thrown
   dirt, a red edge when hit, damage pop-ups, the THREAT banner (BASE's `hud.banner`), and the
