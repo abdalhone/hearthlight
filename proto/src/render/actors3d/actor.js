@@ -239,7 +239,10 @@ export class Actor3D {
       m.emissive.copy(_c).multiplyScalar(flash * 0.42);
       if (this.glintK > 0.01) m.emissive.add(_c.copy(GLINT).multiplyScalar(this.glintK * 0.07 * pulse));
     }
-    const alpha = f.alpha ?? 1;
+    let alpha = f.alpha ?? 1;
+    // FIGHT thins the player while its foe stands just behind it on screen; a solid body over the
+    // shoulder hides much less than a flat sprite did, so it thins half as far
+    if (entity?.kind === 'player' && alpha < 1 && alpha > 0.2) alpha = 1 - (1 - alpha) * 0.5;
     const transparent = this.ghost || alpha < 0.999;
     if (m.transparent !== transparent) {
       m.transparent = transparent;
@@ -392,6 +395,10 @@ export class Actor3D {
     this.inst.mixer.stopAllAction();
     this.inst.mixer.uncacheRoot(this.inst.model);
     this.material.dispose(); // the atlas stays cached for the next one
+    // the skeletons' bone textures
+    const skels = new Set();
+    this.inst.model.traverse((o) => o.isSkinnedMesh && o.skeleton && skels.add(o.skeleton));
+    for (const sk of skels) sk.dispose();
     for (const m of this.inst.extras.meshes) m.traverse?.((o) => o.material && o.material !== this.material && o.material.dispose?.());
   }
 }

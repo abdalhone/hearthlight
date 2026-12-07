@@ -171,6 +171,8 @@ export function createLibrary(buffers) {
         if (body.optional.has(o.name)) o.visible = show.has(o.name);
       }
     });
+    // (each piece keeps its own Skeleton: quantisation put each piece's scale into its own
+    // inverse bind matrices, so they cannot share one; Actor3D.dispose frees their bone textures)
     const find = (n) => byName.get(n) || null;
     const named = {
       head: bones.head,
