@@ -286,7 +286,10 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
       if (!project) return;
       // pop-ups (a person's words, damage, XP) never cover the HUD's own lines (the quest line,
       // the health bars, the corner): one that would is moved down to just below it
+      // and two pop-ups never sit on each other (two people speaking at once): a later one that
+      // would cover an earlier one moves down below it
       const clear = pops.length ? keepClear() : null;
+      const placed = [];
       for (const p of pops) {
         const a = p.at?.pos || p.at;
         if (!a) {
@@ -299,13 +302,22 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         p.n.style.visibility = s.visible ? 'visible' : 'hidden';
         const x = s.x + p.jitter;
         let y = s.y;
-        if (clear && clear.length) {
+        if (s.visible) {
           p.w ??= p.n.offsetWidth || 0;
           p.h ??= p.n.offsetHeight || 0;
-          for (const r of clear) {
-            const left = x - p.w / 2;
-            if (left < r.right + 4 && left + p.w > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4) y = r.bottom + 6 + p.h;
+          const left = x - p.w / 2;
+          const hits = (r) => left < r.right + 4 && left + p.w > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4;
+          for (let pass = 0; pass < 3; pass++) {
+            let moved = false;
+            for (const r of [...(clear || []), ...placed]) {
+              if (hits(r)) {
+                y = r.bottom + 6 + p.h;
+                moved = true;
+              }
+            }
+            if (!moved) break;
           }
+          placed.push({ left, right: left + p.w, top: y - p.h, bottom: y });
         }
         p.n.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
       }
