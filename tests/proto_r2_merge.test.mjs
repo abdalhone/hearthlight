@@ -54,3 +54,152 @@ test('edge mark: every blow the new goblin winds up in a duel is marked as at yo
   for (const plan of ['circle-to-roll-side', 'slip-the-beat', 'wait-out-flurry']) assert.ok(byPlan[plan]?.n > 0, `${plan} was used (${JSON.stringify(byPlan)})`);
   for (const [plan, o] of Object.entries(byPlan)) assert.equal(o.marked, o.n, `${plan}: ${o.marked} of ${o.n} marked`);
 });
+
+// ---------------------------------------------------------------- the Ledger's wake and the new goblin
+
+const { chapterGame } = await import('./proto_chapter_sim.mjs');
+
+// The new goblin flees and gets away early in most first runs (it grows with you and runs before
+// it loses). Round 2's late wake counted a goblin that got away as a fight that was over, so the
+// Ledger woke in an empty clearing at minute 4 while the goblin was due back (10 of 12 chapter-bot
+// runs). A foe that got away unbeaten is met again: it wakes the Ledger in that fight; the quiet
+// is for a fight that is truly over.
+test('ledger wake with the new goblin: one that got away wakes it when it comes back and fights; one beaten early, in the quiet', async () => {
+  let inFight = 0;
+  let late = 0;
+  for (const seed of [1, 2, 3, 7, 10]) {
+    const S = await chapterGame({ seed });
+    const g = S.game;
+    const log = [];
+    g.bus.on('foe:escaped', (e) => e.foe?.data?.ai?.kind === 'goblin' && log.push(['escaped', g.loop.time]));
+    g.bus.on('foe:return', () => log.push(['return', g.loop.time]));
+    g.bus.on('combat:down', (e) => e.entity?.data?.ai?.kind === 'goblin' && log.push(['down', g.loop.time]));
+    let woke = null;
+    g.bus.on('ledger:stage', (e) => {
+      if (e.stage !== 1) return;
+      const p = g.player;
+      const near = g.ai.learners().some((id) => {
+        const s = g.ai.snapshot(id);
+        const f = g.entities.get(id);
+        return s?.alive && f && Math.hypot(f.pos.x - p.pos.x, f.pos.z - p.pos.z) <= 8;
+      });
+      woke = { t: g.loop.time, near };
+    });
+    const r = await S.playChapter({ maxMinutes: 25 });
+    S.dispose();
+    assert.ok(r.ended, `seed ${seed}: the chapter ends`);
+    assert.ok(woke, `seed ${seed}: the Ledger wakes in a first run (${JSON.stringify(log)})`);
+    const escaped = log.find((x) => x[0] === 'escaped');
+    const back = log.find((x) => x[0] === 'return');
+    if (escaped && back && back[1] > 240) {
+      // it got away before it could wake it: it waits for the goblin, never wakes while it is away
+      assert.ok(!(woke.t > escaped[1] && woke.t < back[1]), `seed ${seed}: not while the goblin is away (woke ${woke.t.toFixed(1)} s, away ${escaped[1].toFixed(1)}–${back[1].toFixed(1)} s)`);
+      if (woke.t >= back[1]) {
+        assert.ok(woke.near, `seed ${seed}: in the fight with the goblin that came back`);
+        inFight++;
+      }
+    } else if (!woke.near) late++;
+  }
+  assert.ok(inFight >= 3, `most runs wake in the fight with the goblin that came back (${inFight})`);
+  assert.ok(late >= 1, `a goblin beaten before minute 4 still wakes it, in the quiet after (${late})`);
+});
+
+// The same rule with the Ledger's stand-in learner (no page, no story): whom it waits for.
+const { createEvents } = await import(P('core/events.js'));
+const { createMods } = await import(P('core/mods.js'));
+const { createRng } = await import(P('core/rng.js'));
+const { createStore } = await import(P('core/store.js'));
+const { createEntities } = await import(P('core/entities.js'));
+const { createInteractions } = await import(P('core/interact.js'));
+const ledgerMod = await import(P('ledger/index.js'));
+const { LEDGER } = await import(P('ledger/gates.js'));
+
+function smallGame() {
+  const bus = createEvents();
+  const open = new Map();
+  const listeners = new Map();
+  const game = {
+    options: { skipIntro: true },
+    session: 1,
+    seed: 7,
+    bus,
+    mods: createMods(),
+    store: createStore(),
+    rng: createRng(7),
+    loop: { time: 0, paused: false },
+    get time() {
+      return game.loop.time;
+    },
+    input: { on: (a, fn) => (listeners.set(a, fn), () => listeners.delete(a)) },
+    hud: {
+      slot: () => ({}),
+      banner() {},
+      toast() {},
+      popup() {},
+      prompt() {},
+      letterbox() {},
+      panel(o) {
+        const h = { id: o.id, setTitle() {}, close: () => open.delete(o.id) };
+        open.set(o.id, h);
+        return h;
+      },
+      closePanel: (id) => open.delete(id),
+      closeTop: () => false,
+      isOpen: (id) => open.has(id),
+      panels: () => [...open.keys()],
+    },
+    interact: createInteractions(),
+    world: { spawns: { chest: [] }, groundAt: () => 0 },
+    rig: { cutting: false },
+    cutin: () => Promise.resolve(true),
+    pause() {},
+    resume() {},
+  };
+  game.entities = createEntities({ bus, mods: game.mods });
+  game.player = game.entities.add({ id: 'player', kind: 'player', team: 'player', pos: { x: 0, z: 0 }, hp: 30 });
+  game.foe = game.entities.add({ id: 'goblin-1', kind: 'foe', name: 'Thornwood Goblin', team: 'wild', pos: { x: 0, z: 2 }, hp: 20, data: { ai: { kind: 'goblin' } } });
+  game.ai = { placeholder: true, foes: () => [game.foe], learners: () => [], snapshot: () => null };
+  game.ledger = ledgerMod.install(game);
+  return game;
+}
+function play(game, seconds, dt = 0.25) {
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    game.loop.time += dt;
+    game.ledger.update(dt, game.loop.time);
+  }
+}
+function habitFight(game, n = 8) {
+  for (let i = 0; i < n; i++) {
+    play(game, 2);
+    game.bus.emit('player:token', { token: 'light', at: game.loop.time, foeId: game.foe.id });
+  }
+}
+const pastMinute4 = (game) => play(game, LEDGER.awaken.minPlay - game.ledger.test.core.playTime + LEDGER.awaken.quietFor + 2);
+
+test('ledger wake: a goblin that got away unbeaten is waited for; one let go after it was beaten is not', () => {
+  // it got away unbeaten: no wake in the quiet while it is away…
+  let game = smallGame();
+  habitFight(game);
+  game.foe.alive = false; // gone from the fight
+  game.bus.emit('foe:escaped', { foe: game.foe, remembers: true });
+  pastMinute4(game);
+  play(game, 30);
+  assert.equal(game.ledger.stage, 0, 'it waits for the goblin to come back');
+  // …it comes back, remembering you, and wakes it in that fight
+  game.foe.alive = true;
+  game.bus.emit('foe:return', { foe: game.foe, remembers: true });
+  habitFight(game, 3);
+  play(game, 0.5);
+  assert.equal(game.ledger.stage, 1, 'woke in the fight with the goblin that came back');
+  assert.ok(game.ledger.lines().some((l) => /^It is /.test(l.text)), 'its words are the fight’s, in the present');
+
+  // beaten, spared and let go: it will not be back, so the quiet after minute 4 wakes it
+  game = smallGame();
+  habitFight(game);
+  game.foe.alive = false;
+  game.bus.emit('combat:down', { entity: game.foe, by: game.player });
+  game.bus.emit('foe:escaped', { foe: game.foe, remembers: true });
+  pastMinute4(game);
+  assert.equal(game.ledger.stage, 1, 'woke in the quiet');
+  assert.ok(game.ledger.lines().every((l) => /^It (watched|learned|measured|heard|listened)\b/.test(l.text)), 'told in the past');
+});

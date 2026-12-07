@@ -579,9 +579,10 @@ alone: a level's points left unspent, or picks that are not blows or health, wou
 stronger while you are not (with a level-only rule a level-4 player with nothing spent met a
 level-4 goblin and fell in the chapter's browser check); what it reads is what you carry. Why the
 floor: without it the chapter bot (it never spends its points) beat a 40-health goblin before the
-fourth minute, so its fight ended before the Ledger could wake (§10.1). It is set when it spawns and again
-whenever it stands at full health about to fight (it wakes, it went home and rested, you got up),
-never mid-fight. XP before it is unchanged (GROWTH's numbers).
+fourth minute, so its fight ended before the Ledger could wake (§10.1; since round 2's merge the
+Ledger also wakes in the quiet after such a fight, but a duel should not be over that soon). It is
+set when it spawns and again whenever it stands at full health about to fight (it wakes, it went
+home and rested, you got up), never mid-fight. XP before it is unchanged (GROWTH's numbers).
 
 ## 8. Combat (FIGHT)
 
@@ -785,9 +786,15 @@ their feet, all of it for 1.2 s of play (`awaken.quietFoe`, `awaken.quietFor`). 
 ("In the quiet, something opens behind your eyes … It kept account while you fought") and its
 first lines tell what the model watched, in the past ("It watched your first swing."): the same
 observations, only true ones (`lineFor(o, 1, clarity, { past: true })`, for any foe whose snapshot
-is not alive). A foe still standing is met again and wakes it in that fight. Measured with the
-chapter bot (`tests/proto_chapter_sim.mjs`, 12 seeds): it wakes in 12 of 12 first runs (before:
-9 of 12; the 3 others had beaten the goblin before minute 4), at 4.0 to 4.7 minutes.
+is not alive). A foe still standing is met again and wakes it in that fight, and so is one that
+got away UNBEATEN (`foe:escaped` of a learner the player never downed: the story brings it back,
+§7.5): while it is away the quiet never wakes it; it wakes in the fight with the goblin that came
+back (a new body, its memory kept). One let go after it was beaten (spared) is not coming back:
+the quiet wakes it. Measured with the chapter bot (`tests/proto_chapter_sim.mjs`, 12 seeds) on
+the merged build (round 2's goblin, which flees and gets away before minute 4 in 10 of 12 first
+runs): it wakes in 12 of 12 first runs, 10 in the fight with the goblin that came back (4.50 to
+4.85 minutes) and 2 in the quiet after a goblin beaten before minute 4 (4.00 and 4.06). (Before
+the merge's join, the 10 woke at minute 4 in an empty clearing while the goblin was due back.)
 
 Play time is game time while the game runs (pauses and paused panels do not count). The hidden
 meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confidence, `ai:habit` 15,
@@ -1096,9 +1103,9 @@ What joining the four builders changed, in one place (each also in its own secti
 Measured (`tests/proto_chapter_sim.mjs`: the whole chapter in Node with a bot at a person's pace:
 reading, typing, looking around; FIGHT's bots fight): a first run takes 4.5 to 5.5 minutes of game
 time for the bot (a person reading and exploring takes longer), gives 150 to 200 XP and 4
-level-ups (level 5); the Ledger wakes (Whispers) at 4.4 to 4.7 minutes, during the goblin's fight,
-and since round 2 also in the quiet after a fight that ended before the fourth minute: 12 of 12
-runs (before: 9 of 12; §10.1);
+level-ups (level 5); the Ledger wakes (Whispers) in 12 of 12 runs: with round 2's goblin, which
+gets away before minute 4 in most runs, in the fight with the goblin that came back (10 of 12, at
+4.50 to 4.85 minutes), else in the quiet after a goblin beaten before minute 4 (§10.1);
 Tallies (5 more minutes and the meter) and later stages never come in a first run of that length.
 `tests/proto_merge.test.mjs` checks each join and two whole runs; `scripts/proto_chapter_check.mjs`
 plays the chapter in the browser.
