@@ -7,6 +7,7 @@
 //   proto/assets/anims.glb    ONE animation library for the shared rig (the clips the game plays,
 //                             only the bones that deform, redundant keys removed)
 //   proto/assets/cur.glb      the bramble cur: the glTF sample Fox (CC-BY 4.0), atlas at 128 px
+//   proto/assets/MANIFEST.json  the sources' and the outputs' sha256 (tests check the files)
 //   proto/assets/clips.json   what the game needs to know about each clip, measured here: its
 //                             length, where the blade passes (an attack's hit frame), and how fast
 //                             the feet carry a walk or a run (so the clip's speed follows the
@@ -282,6 +283,10 @@ export async function buildAssets({ cache = path.join(os.tmpdir(), 'thornwood-as
   sizes['cur.glb'] = fox.byteLength;
   const clips = await measure(anims);
   await writeFile(path.join(OUT, 'clips.json'), JSON.stringify(clips, null, 1) + '\n');
+  // what was written, so a test can tell the committed files are the ones this script made
+  const manifest = { sources: Object.fromEntries(Object.entries(SOURCES).map(([k, v]) => [k, v.sha256])), outputs: {} };
+  for (const f of [...Object.keys(sizes), 'clips.json', 'KAYKIT_LICENSE.txt']) manifest.outputs[f] = sha(await readFile(path.join(OUT, f)));
+  await writeFile(path.join(OUT, 'MANIFEST.json'), JSON.stringify(manifest, null, 1) + '\n');
   return { sizes, clips };
 }
 

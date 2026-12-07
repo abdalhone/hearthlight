@@ -347,7 +347,7 @@ test('camera rig: follows, the mouse turns the view (right is right), cut-ins re
   rig.apply(1, 1 / 60);
   assert.ok(cam.position.z < who.pos.z && cam.position.y > 2, 'behind and above');
   const g = rig.groundAt(0, 0);
-  assert.ok(g && Math.hypot(g.x - who.pos.x, g.z - who.pos.z) < 4, 'the screen centre looks near the player');
+  assert.ok(g && Math.hypot(g.x - who.pos.x, g.z - who.pos.z) < 6.5, 'the screen centre looks just past the player');
   const s = rig.toScreen({ x: who.pos.x, y: 1, z: who.pos.z }, 1280, 720);
   assert.ok(s.visible && s.x > 300 && s.x < 980);
   let ended = false;

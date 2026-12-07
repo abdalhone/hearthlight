@@ -73,7 +73,7 @@ export const LOOKS3D = Object.freeze({
     blade: 'Knife',
     extras: ['goblinHead', 'crudeBlade'],
     hunch: 0.32,
-    recolour: { '0,0': '#7f9866', '1,0': '#3c3b28', '0,1': '#5d4a35', '1,1': '#4a4f2c', '5,2': '#4f3f2c', '5,0': '#6b5a3a' },
+    recolour: { '0,0': '#7f9866', '1,0': '#56583a', '0,1': '#5d4a35', '1,1': '#4a4f2c', '5,2': '#4f3f2c', '5,0': '#6b5a3a' },
     gait: { walk: 'Walking_B', runFrom: 2.0, runTo: 3.0 },
     attacks: { stab: '1H_Melee_Attack_Stab', lunge: '1H_Melee_Attack_Stab', feint: '1H_Melee_Attack_Slice_Diagonal', dirt: 'Throw' },
     glintEyes: true,

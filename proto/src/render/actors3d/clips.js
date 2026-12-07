@@ -200,7 +200,11 @@ export function createAnimState({ scale = 1, gait = {}, attacks = null, idle = n
     }
     grp.target = 1;
     grp.fade = fade;
-    if (current && current !== grp) current.target = 0;
+    if (current && current !== grp) {
+      // the outgoing state fades out as fast as the new one comes in (a true crossfade)
+      current.target = 0;
+      current.fade = fade;
+    }
     current = grp;
     return grp;
   }

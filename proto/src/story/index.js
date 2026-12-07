@@ -21,7 +21,8 @@
 //   Events: story:beat, story:deed ('hook'), item:pickup ('sealed-note'), chapter:start, chapter:end.
 
 export const HOWTO = [
-  { html: '<b>W A S D</b> walk &nbsp;·&nbsp; <b>mouse</b> aim' },
+  { html: '<b>W A S D</b> walk, keep going to run &nbsp;·&nbsp; <b>mouse</b> look around (click the game first)' },
+  { html: '<b>Q</b> or <b>middle click</b> lock on a foe &nbsp;·&nbsp; <b>Tab</b> the next foe' },
   {
     html: '<b>Left click</b> light swing (three in rhythm) &nbsp;·&nbsp; <b>Right click</b> heavy swing',
   },

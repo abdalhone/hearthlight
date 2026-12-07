@@ -40,10 +40,10 @@ import { clamp, damp, lerp, wrapAngle, angleDiff, facingOf } from '../core/math.
 
 export const CAMERA = {
   baseYaw: 0.2, // where the view starts (the village looks north, a slight side angle)
-  pitch: 0.36, // ~21° down: the resting pitch (WORLD's places nudge it)
-  distance: 5.6,
-  height: 1.38, // the look point: this far above the player's feet (chest and head)
-  shoulder: 0.42, // metres the view sits to the player's right (the player a little left)
+  pitch: 0.34, // ~19° down: the resting pitch (WORLD's places nudge it)
+  distance: 6.6,
+  height: 1.78, // the look point: just over the player's head (the player stands low in the frame)
+  shoulder: 0.62, // metres the view sits to the player's right (the player a little left)
   lead: 0.28, // seconds of the player's velocity the look point runs ahead…
   leadMax: 1.1, // …at most this far
   followOmega: 9, // the look point's spring (1/s): quick, never snappy
@@ -393,6 +393,7 @@ export function createCameraRig(camera, opts = {}) {
   const prevPose = { ...pose };
   const drawn = { yaw: pose.yaw, pitch: pose.pitch, distance: pose.distance, shot: false };
   let zoomDist = cfg.distance;
+  let zoomOff = 0; // the wheel's offset from the place's resting distance
   let who = null;
   let aim = null;
   let cut = null;
@@ -481,8 +482,8 @@ export function createCameraRig(camera, opts = {}) {
     },
     setBase({ yaw = null, pitch = base.pitch, distance = base.distance } = {}) {
       if (yaw != null) base.yaw = wrapAngle(yaw);
-      base.pitch = clamp(pitch * 0.85, 0.1, 0.8); // the 3D view sits a little lower than the sprites' did
-      base.distance = clamp(distance, ZOOM_MIN, ZOOM_MAX);
+      base.pitch = clamp(pitch * 0.8, 0.1, 0.8); // the 3D view sits a little lower than the sprites' did
+      base.distance = clamp(distance * 0.78, ZOOM_MIN, ZOOM_MAX); // the places' numbers were set for flat sprites
     },
     // Jump to the settled pose now (a restart, a teleport, getting up).
     snap() {
@@ -491,6 +492,7 @@ export function createCameraRig(camera, opts = {}) {
       free.pitch = base.pitch;
       pose.yaw = free.yaw;
       pose.pitch = free.pitch;
+      zoomDist = clamp(base.distance + zoomOff, ZOOM_MIN, ZOOM_MAX);
       pose.distance = zoomDist;
       Object.assign(prevPose, pose);
       collDist = null;
@@ -525,7 +527,7 @@ export function createCameraRig(camera, opts = {}) {
       return settings.invertY;
     },
     zoom(steps) {
-      zoomDist = clamp(zoomDist + steps * 0.6, ZOOM_MIN, ZOOM_MAX);
+      zoomOff = clamp(zoomOff + steps * 0.6, ZOOM_MIN - base.distance, ZOOM_MAX - base.distance);
     },
     setWorld({ colliders = null, trees = [], groundAt = null } = {}) {
       shapes = cameraShapes({ colliders, trees });
@@ -580,6 +582,7 @@ export function createCameraRig(camera, opts = {}) {
       Object.assign(prevPose, pose);
       if (cut && time >= cut.until) rig.endCut();
       if (lock && (!lock.alive || lock.removed || (who && Math.hypot(lock.pos.x - who.pos.x, lock.pos.z - who.pos.z) > 22))) lock = null;
+      zoomDist = clamp(base.distance + zoomOff, ZOOM_MIN, ZOOM_MAX);
       const want = { yaw: free.yaw, pitch: free.pitch, distance: zoomDist };
       let tx;
       let ty;

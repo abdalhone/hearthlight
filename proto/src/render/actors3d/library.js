@@ -152,7 +152,7 @@ export function createLibrary(buffers) {
     if (!body) return null;
     const model = cloneSkinned(body.scene);
     model.name = `actor3d:${lookId}`;
-    const map = atlasFor(body, spec.body === 'cur' ? { ...spec, tintWhole: spec.tintWhole || '#40342e' } : spec, lookId);
+    const map = atlasFor(body, spec.body === 'cur' ? { ...spec, tintWhole: spec.tintWhole || '#7a5440' } : spec, lookId);
     const material = new THREE.MeshLambertMaterial({ map, flatShading: false });
     material.name = `actor:${lookId}`;
     const show = new Set(spec.show || []);
