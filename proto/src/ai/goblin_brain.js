@@ -92,7 +92,7 @@ export const PLANS = Object.freeze([
 export const FLURRY = 0.5;
 // The slip: its hop starts this long before the blow it expects lands (its untouchable moment,
 // 0.27 s, covers the blow); it gives up on a beat that would need a crouch longer than SLIP.maxTell.
-export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, ready: 0.5, land: 2.4, landClose: 2.0 });
+export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, ready: 0.5, land: 2.4, landClose: 2.0, leadBeat: 0.21, retreat: 0.55 });
 // The light swing's wind-up as the goblin knows it (the kit's numbers are no secret): when the
 // blow of a swing that starts lands.
 const SWING_HIT = 0.13;
@@ -139,7 +139,7 @@ export function planFor(obs, model = null) {
   // what follows what (its n-gram): the counter to the move it expects next
   if (obs.kind === 'next') {
     const [from, to] = String(obs.subject).split('>');
-    if (to === 'light') return from === 'light' && beatKnown(model) ? 'slip-the-beat' : null;
+    if (to === 'light') return from === 'light' && beatKnown(model) && !flurryKnown(model) ? 'slip-the-beat' : null; // a flurry it waits out instead
     if (to === 'heavy') return 'outstep-heavy';
     if (to === 'guard') return 'flank-guard';
     // a roll it expects next: the lunge to where it ends (the reaction it knows, or this guess)
@@ -180,6 +180,7 @@ export function createGoblinBrain({ model, rng, kit }) {
     lastRollEnds: null,
     slipReady: 0, // the next slip (it needs its feet under it between two)
     slipped: null, // the swing it last slipped (its start time): one slip per swing
+    retreatUntil: -1, // after a slip's dart: out of reach
   };
   const counters = Object.fromEntries(PLANS.map((p) => [p, { active: false, uses: 0, landed: 0, missed: 0 }]));
 
@@ -321,10 +322,10 @@ export function createGoblinBrain({ model, rng, kit }) {
     const slipFree = stam >= kitS.slip.stamina && t >= s.slipReady && t >= s.hesitateUntil;
     // A slip: crouch (the tell), then hop aside just before the blow it expects lands, the stab
     // winding up through the hop; it darts in as you recover. `hit`: when it expects the blow.
-    const slip = (plan, against, conf, hit, land = SLIP.land) => {
-      // the hop starts SLIP.lead before the blow, or later (its untouchable moment still covers
-      // the blow) when the crouch it owes would not fit
-      const tell = Math.max(FAIR.tell, hit - SLIP.lead - t);
+    const slip = (plan, against, conf, hit, land = SLIP.land, lead = SLIP.lead) => {
+      // the hop starts `lead` before the blow, or later (its untouchable moment still covers the
+      // blow) when the crouch it owes would not fit
+      const tell = Math.max(FAIR.tell, hit - lead - t);
       if (!(t + tell <= hit - SLIP.latest + 1e-9 && tell <= SLIP.maxTell)) return null;
       // aside, and in or out so it lands just beyond your next swing and within a dart of you
       // (SLIP.land): from far it hops in on a slant, from close it hops out
@@ -371,7 +372,7 @@ export function createGoblinBrain({ model, rng, kit }) {
       }
       const key = hit == null ? null : Math.round(start * 20); // one slip per swing it expects
       const inReach = d <= 2.8;
-      const dec = hit != null && key !== s.slipped && inReach && slipFree ? slip('slip-the-beat', 'light', conf, hit, SLIP.landClose) : null;
+      const dec = hit != null && key !== s.slipped && inReach && slipFree ? slip('slip-the-beat', 'light', conf, hit, SLIP.landClose, SLIP.leadBeat) : null;
       if (dec) add(1.05 + 0.4 * conf, { ...dec, swing: key });
     }
 
@@ -505,6 +506,10 @@ export function createGoblinBrain({ model, rng, kit }) {
       else if (d >= 2.0 && d <= 3.5 && stam >= kitS.lunge.stamina && rng.next() < 0.3) add(0.36, attack('lunge', null, 0, { aim: ex }));
     }
 
+    // 7b. just after a slip's dart: back out of the reach of the swing that follows (a slip it
+    //     can time still beats it)
+    if (t < (s.retreatUntil ?? -1) && d < 2.6) add(1.2, mk({ action: 'back-off', move: { x: -dx * 0.9 + lateral.x * 0.3, z: -dz * 0.9 + lateral.z * 0.3 }, hurry: true }));
+
     // 8. moving: the range it likes (or the one you like least)
     let ring = [1.9, 2.8];
     if (flurry) ring = [1.2, 1.9]; // in your reach: each rushed swing is one more to slip
@@ -540,6 +545,8 @@ export function createGoblinBrain({ model, rng, kit }) {
       } else {
         s.slipReady = t + dec.tell + SLIP.ready;
         s.lastSidestep = t;
+        // after its dart it springs back out of reach of the swing that follows
+        s.retreatUntil = t + dec.tell + kitS.slip.windup + kitS.slip.dash.time + SLIP.retreat;
         dec.miss = 0;
       }
       return dec;

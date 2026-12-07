@@ -456,7 +456,7 @@ own evidence and is used as it is): `opener:light` → `sidestep-first-swing`, `
 once the side is known), `mash` → `stab-recovery`, or `wait-out-flurry` when its share is >= 0.5
 (`FLURRY`: a flurry), `guard:patient` → `lunge-impatient`, `spacing:close` → `keep-distance` and
 `spacing:far` → `close-in` (neither while a flurry or a beat is known: their own range may take
-its place), and what follows what: `after:light>light` → `slip-the-beat` (when the beat is known),
+its place), and what follows what: `after:light>light` → `slip-the-beat` (when the beat is known and no flurry is),
 `after:*>heavy` → `outstep-heavy`, `after:*>roll-<side>` → `meet-the-roll` (or
 `circle-to-roll-side` when that side is the one it knows), `after:*>guard` → `flank-guard`
 (`planFor` in `goblin_brain.js`; the brain uses exactly these). `ai:learned` fires when an
@@ -497,7 +497,8 @@ enough (>= `PLAN_MIN`), prepares for it inside the fairness rules:
 
 Its opener counter is a slip too: it knows where you open from, so it times the hop to the moment
 your first swing (or heavy) will land and the stab lands in its recovery, just beyond the reach
-of the next swing of your combo (`SLIP.land` 2.4 m). A plain stab trades badly with a free hand
+of the next swing of your combo (`SLIP.land` 2.4 m), and after a slip's dart it springs back out
+of the reach of the swing that follows (`SLIP.retreat`). A plain stab trades badly with a free hand
 (your light swing winds up in 0.13 s, its stab in 0.3 s and more): it stabs only a body that is
 busy (rolling, blocking, recovering), and only an opening that lasts until its stab lands (it
 knows how long a reel or a recovery lasts). Against a roller it does not know the side of, it
