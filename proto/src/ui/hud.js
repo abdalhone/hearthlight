@@ -300,11 +300,13 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         const s = project({ x: a.x, y: (a.y || 0) + p.height + p.rise * k, z: a.z }, w, h);
         p.n.style.opacity = String(k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3);
         p.n.style.visibility = s.visible ? 'visible' : 'hidden';
-        const x = s.x + p.jitter;
+        let x = s.x + p.jitter;
         let y = s.y;
         if (s.visible) {
           p.w ??= p.n.offsetWidth || 0;
           p.h ??= p.n.offsetHeight || 0;
+          // whole on the screen: a person at the edge of the view still has readable words
+          if (p.w && w > p.w + 16) x = Math.max(p.w / 2 + 8, Math.min(w - p.w / 2 - 8, x));
           const left = x - p.w / 2;
           const hits = (r) => left < r.right + 4 && left + p.w > r.left - 4 && y - p.h < r.bottom + 4 && y > r.top - 4;
           for (let pass = 0; pass < 3; pass++) {
