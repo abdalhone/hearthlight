@@ -46,14 +46,22 @@ export const CUR_KIT = Object.freeze({
   roll: { time: 0.3, speed: 5, cost: 0, iframes: 0 },
 });
 
-// How a learning foe grows with the player (proto/DESIGN.md §7.6): its health and its blows follow
-// the level you meet it at, by part of what a level gives you, so a build is still worth having
-// while the duel stays a duel. `from`: the level it is made for (a new player's). Per level above
-// it: health × (1 + hp), damage × (1 + damage).
-export const GROWS = Object.freeze({ from: 1, hp: 0.3, damage: 0.25, maxLevel: 8 });
-export function growthOf(level = 1) {
-  const n = Math.max(0, Math.min(GROWS.maxLevel, level || 1) - GROWS.from);
-  return { level: Math.max(1, level || 1), hp: 1 + GROWS.hp * n, damage: 1 + GROWS.damage * n };
+// How a learning foe grows with the player (proto/DESIGN.md §7.6): by part of what the player's
+// levels have given them, read as a new player would feel it: its health follows how much harder
+// your light swing hits than a new player's (so a fight takes about as many of your blows), its
+// blows follow how much more health you have (so you stand about as many of its blows). `share`:
+// the part it takes (the rest is yours: a build still pays); never below a new player's goblin,
+// never above `max` times it. Points left unspent do not make it stronger.
+// A floor by level: a player whose levels went unspent still meets a goblin that has grown a
+// little (`perLevel` per level above 1), so the duel is never a walk-over.
+export const GROWS = Object.freeze({ share: 0.7, max: 2.5, baseHp: 30, baseDamage: 3, perLevel: Object.freeze({ hp: 0.15, damage: 0.1 }) });
+export function growthOf({ hpMax = GROWS.baseHp, damage = GROWS.baseDamage, level = 1 } = {}) {
+  const clamp = (x) => Math.max(1, Math.min(GROWS.max, x));
+  const n = Math.max(0, Math.min(7, (level || 1) - 1));
+  const hp = clamp(Math.max(1 + GROWS.share * (damage / GROWS.baseDamage - 1), 1 + GROWS.perLevel.hp * n));
+  const might = clamp(Math.max(1 + GROWS.share * (hpMax / GROWS.baseHp - 1), 1 + GROWS.perLevel.damage * n));
+  const r = (x) => Math.round(x * 1000) / 1000;
+  return { hp: r(hp), damage: r(might), key: `${Math.round(hpMax * 10)}:${Math.round(damage * 100)}:${n}` };
 }
 
 export const FOES = Object.freeze({

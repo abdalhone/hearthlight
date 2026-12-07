@@ -554,18 +554,26 @@ kept), with 4 stat points, 2 picked cards and 0 to 2 pieces of plain or fine gea
 points spent and the strongest common picks (Strength 2, Vitality 2, Keen Edge, Thick Skin, a fine
 Wolftooth charm: `BUILDS.typical` in `tests/proto_duel_sim.mjs`) that is 56 health and 5.5 a light
 swing against 30 and 3 at level 1: nearly twice as strong both ways, so a 40-health goblin lost to
-any habit (a masher won every round, the fixed habit 96%).
+any habit (measured before this rule: a masher and the fixed habit won 99–100% of 12 rounds).
 
-The rule (`GROWS` in `ai/foes.js`): a learning foe's health and blows follow the player's level
-(`game.growth.level`, 1 without growth) by PART of what a level gives the player: per level above
-1, health × (1 + 0.3) and damage × (1 + 0.25) (`data.fight.might`), up to level 8. At level 3:
-64 health, a stab of 6. Why part: the player's build roughly doubles its health and its damage by
-level 3; the goblin grows by 1.6 and 1.5, so a level still pays (the same bots at level 1 with no
-gear do worse: fewer wins and less health left, `tests/proto_fight.test.mjs`) while what it learned
-decides the duel: a learned habit costs more than stats can pay. It is set when it spawns and again
+The rule (`GROWS` in `ai/foes.js`): a learning foe grows by PART of what the player's levels
+have given them, read as the fight feels it: its health follows how much harder your light swing
+hits than a new player's (3), its blows follow how much more health you have than a new player
+(30), each by `share` 0.7 of the gain (`1 + 0.7 × (yours / new − 1)`, at most 2.5), and never
+less than a small floor by level alone (`perLevel`: +0.15 health, +0.1 blows a level above 1).
+At the typical build (56 health, 5.5 a swing): ×1.58 health (63), ×1.61 blows (a stab of 6.4); at
+level 3 with nothing spent: the floor, ×1.3 health (52), ×1.2 blows. Why: the duel
+should take about as many of your blows, and you should stand about as many of its, as a new
+player's duel does, minus the part that is yours: growth still pays (the same bots at level 1
+with no gear do worse: fewer wins and less health left, `tests/proto_fight.test.mjs`) while what
+it learned decides the duel: a learned habit costs more than stats can pay. Why not the level
+alone: a level's points left unspent, or picks that are not blows or health, would make it
+stronger while you are not (with a level-only rule a level-4 player with nothing spent met a
+level-4 goblin and fell in the chapter's browser check); what it reads is what you carry. Why the
+floor: without it the chapter bot (it never spends its points) beat a 40-health goblin before the
+fourth minute, so its fight ended before the Ledger could wake (§10.1). It is set when it spawns and again
 whenever it stands at full health about to fight (it wakes, it went home and rested, you got up),
-never mid-fight: a level-up during the fight does not change the foe you are fighting. XP before it
-is unchanged (GROWTH's numbers).
+never mid-fight. XP before it is unchanged (GROWTH's numbers).
 
 ## 8. Combat (FIGHT)
 

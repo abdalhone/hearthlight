@@ -180,7 +180,7 @@ window.__twCheck = (() => {
       return { x: s.x, y: s.y };
     },
     // stepped rounds: the whole fight runs inside the page, game time only (fast, exact)
-    rounds(type, n, seed, seconds = 90, level = null) {
+    rounds(type, n, seed, seconds = 90) {
       const game = g();
       wire();
       game.pause('check');
@@ -190,7 +190,7 @@ window.__twCheck = (() => {
       clearFoes();
       game.ai.forget();
       const gob = game.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
-      if (level) game.ai.test.growTo(gob, level); // the level it is measured at (wins level you up)
+      game.ai.test.grow(gob); // grown for the build it is measured at
       gob.hp = gob.hpMax;
       const bot = window.__twBots.createBot(type, { seed });
       game.ai.test.bot = bot.step;
@@ -470,7 +470,7 @@ for (const size of SIZES) {
   check(`learning${tag}: the player stands at the typical build (level 3)`, built.level === 3 && built.hpMax === 56 && Math.abs(built.damage - 5.5) < 1e-6, JSON.stringify(built));
   const duelOf = async (type, seeds) => {
     const rs = [];
-    for (const sd of seeds) rs.push(await page.evaluate(([ty, s2, lv]) => window.__twCheck.rounds(ty, 12, s2, 90, lv), [type, sd, BUILD.level]));
+    for (const sd of seeds) rs.push(await page.evaluate(([ty, s2]) => window.__twCheck.rounds(ty, 12, s2), [type, sd]));
     const byRound = Array.from({ length: 12 }, (_, i) => mean(rs.map((r) => r.wins[i])));
     const part = (a, b) => mean(rs.flatMap((r) => r.wins.slice(a, b)));
     return { rs, byRound, all: part(0, 12), r1to3: part(0, 3), from4: part(3, 12), r7to12: part(6, 12), hp: mean(rs.flatMap((r) => r.hpLeft)), switches: mean(rs.map((r) => r.switches)), goblinHp: rs[0].goblinHp };
@@ -485,7 +485,7 @@ for (const size of SIZES) {
     return Array.from({ length: n }, (_, i) => mean(rows.map((r) => r[i])));
   })();
   console.log(`habit${tag}:`, JSON.stringify({ countered: c, byRound: duels.habit.byRound, runs: duels.habit.rs.map((r) => ({ wins: r.wins.join(''), counters: r.counters })) }));
-  check(`learning${tag}: the goblin grew with you (64 health at level 3)`, duels.habit.goblinHp === 64, `${duels.habit.goblinHp}`);
+  check(`learning${tag}: the goblin grew with what your levels gave you (63 health against 56 and 5.5 a swing)`, duels.habit.goblinHp === 63, `${duels.habit.goblinHp}`);
   check(`learning${tag}: the fixed habit wins its first rounds (1-3 >= 0.6)`, duels.habit.r1to3 >= 0.6, `rounds 1-3 ${duels.habit.r1to3.toFixed(2)}; by round ${fmt(duels.habit.byRound)}`);
   check(`learning${tag}: the fixed habit loses later ones (7-12 <= 0.3)`, duels.habit.r7to12 <= 0.3, `rounds 7-12 ${duels.habit.r7to12.toFixed(2)}; ${duels.habit.rs.map((r) => r.wins.join('')).join(' ')}`);
   check(`learning${tag}: the habit's opener is countered more over time`, mean(c.slice(4)) >= mean(c.slice(0, 1)) + 0.1, `per 6 openers: ${fmt(c)}`);

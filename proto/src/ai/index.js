@@ -63,17 +63,21 @@ export function install(game) {
   const now = () => game.loop.time;
   const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 
-  // The player's level as growth reports it (1 without growth). A learning foe grows with it.
-  const playerLevel = () => Math.max(1, Math.floor(game.growth?.level || 1));
-  // A learner's toughness follows the level you meet it at (ai/foes.js GROWS; DESIGN §7.6): set
-  // when it spawns and again whenever it stands at full health about to fight (it wakes, it went
-  // home and rested, you got up), never in the middle of a fight.
-  function grow(e, level = playerLevel()) {
+  // What the player's levels have given them, as a foe feels it: their health and their light
+  // swing (combat's numbers through game.mods), against a new player's. A learning foe grows by
+  // part of it (ai/foes.js GROWS; DESIGN §7.6): set when it spawns and again whenever it stands at
+  // full health about to fight (it wakes, it went home and rested, you got up), never mid-fight.
+  const playerPower = () => {
+    const p = game.player;
+    if (!p) return {};
+    return { hpMax: p.hpMax || 30, damage: game.mods ? game.mods.value(p.id, 'damage', 3) : 3, level: Math.max(1, Math.floor(game.growth?.level || 1)) };
+  };
+  function grow(e) {
     const a = e.data.ai;
     const def = FOES[a.kind];
     if (!def?.learns) return;
-    const g = growthOf(level);
-    if (a.scale && a.scale.level === g.level) return;
+    const g = growthOf(playerPower());
+    if (a.scale && a.scale.key === g.key) return;
     const full = e.hp >= e.hpMax;
     const hpMax = Math.round(def.hp * g.hp);
     e.hpMax = hpMax;
@@ -633,9 +637,8 @@ export function install(game) {
     // hooks for tests and checks (never shown to a player)
     test: {
       bot: null, // fn(game, dt, t): runs at the start of every AI step, before combat reads input
-      // a learner grown for a given level (a check's duel keeps the level it measures at, while
-      // the rounds it wins level the player up)
-      growTo: (e, level) => e && learners.has(e.id) && grow(e, level),
+      // a learner grown again for the player as they stand now (checks and tests)
+      grow: (e) => e && learners.has(e.id) && grow(e),
       fair,
       perception: per,
       sys,

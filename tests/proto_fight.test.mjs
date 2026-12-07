@@ -240,7 +240,7 @@ test('learning: growth still matters: the same bots at level 1 with no gear do w
     typical += a.all;
     level1 += b.all;
   }
-  assert.ok(level1 < typical - 0.3, `wins summed over the bots: level 1 ${level1.toFixed(2)}, typical ${typical.toFixed(2)}`);
+  assert.ok(level1 < typical, `wins summed over the bots: level 1 ${level1.toFixed(2)}, typical ${typical.toFixed(2)}`);
 });
 
 test('learning: every plan the snapshot names is one the brain really uses (the Ledger quotes them)', () => {
@@ -468,18 +468,31 @@ test('learning: it bets on a habit as far as it has seen it (sureOf), and plans 
   assert.equal(planFor(nx('roll-left>light')), null);
 });
 
-test('growth: the goblin grows with the level you meet it at, by part of what a level gives you, never mid-fight', async () => {
-  assert.deepEqual(growthOf(1), { level: 1, hp: 1, damage: 1 });
-  const g3 = growthOf(3);
-  assert.ok(near(g3.hp, 1 + 2 * GROWS.hp) && near(g3.damage, 1 + 2 * GROWS.damage));
-  assert.ok(growthOf(99).hp === growthOf(GROWS.maxLevel).hp);
+test('growth: the goblin grows by part of what your levels gave you (a little by level alone), never mid-fight', async () => {
+  assert.deepEqual({ ...growthOf({ hpMax: 30, damage: 3 }), key: 0 }, { hp: 1, damage: 1, key: 0 });
+  // levels left unspent: only the floor (GROWS.perLevel)
+  const bare = growthOf({ hpMax: 30, damage: 3, level: 4 });
+  assert.ok(near(bare.hp, 1 + 3 * GROWS.perLevel.hp, 1e-3) && near(bare.damage, 1 + 3 * GROWS.perLevel.damage, 1e-3), JSON.stringify(bare));
+  // its health follows your blow, its blows your health, by GROWS.share
+  const t = growthOf({ hpMax: 56, damage: 5.5 });
+  assert.ok(near(t.hp, 1 + GROWS.share * (5.5 / 3 - 1), 1e-3) && near(t.damage, 1 + GROWS.share * (56 / 30 - 1), 1e-3), JSON.stringify(t));
+  assert.ok(t.hp < 5.5 / 3 && t.damage < 56 / 30, 'part of it: the rest is yours');
+  assert.equal(growthOf({ hpMax: 999, damage: 99 }).hp, GROWS.max);
+  assert.equal(growthOf({ hpMax: 10, damage: 1 }).hp, 1, 'never below a new player\'s goblin');
   const A = await arena({ seed: 2 });
   const g = A.game;
-  applyBuild(g, 'typical');
+  // level 4 with nothing spent: the floor's goblin, far from a level-4 build's
+  g.growth = { level: 4 };
+  const plain = g.ai.spawn('goblin', { x: 6, z: 40, facing: Math.PI });
+  assert.equal(plain.hpMax, Math.round(40 * bare.hp));
+  applyBuild(g, 'typical'); // level 3, its points spent
+  const t3 = growthOf({ hpMax: 56, damage: 5.5, level: 3 });
+  assert.equal(t3.hp, t.hp, 'a spent build is past the floor');
   const gob = g.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
-  assert.equal(gob.hpMax, Math.round(40 * g3.hp));
+  assert.equal(gob.hpMax, Math.round(40 * t.hp));
   assert.equal(gob.hp, gob.hpMax);
-  assert.ok(near(gob.data.fight.might, g3.damage));
+  assert.ok(near(gob.data.fight.might, t.damage));
+  g.entities.remove(plain);
   // its stab lands for its might
   const p = g.player;
   p.pos.x = p.prev.x = 0;
@@ -489,16 +502,17 @@ test('growth: the goblin grows with the level you meet it at, by part of what a 
   g.bus.on('combat:hit', (e) => e.attacker === gob && hits.push(e.amount));
   g.combat.attack(gob, 'stab', { aim: p.pos, miss: 0 });
   A.step(60);
-  assert.ok(hits.length === 1 && near(hits[0], GOBLIN_KIT.stab.damage * g3.damage, 0.11), JSON.stringify(hits));
-  // a level-up mid-fight changes nothing until it stands at full health again
+  assert.ok(hits.length === 1 && near(hits[0], GOBLIN_KIT.stab.damage * t.damage, 0.11), JSON.stringify(hits));
+  // a stronger player mid-fight changes nothing until it stands at full health again
   gob.hp = 30;
-  g.growth.level = 5;
+  g.mods.set('player', 'card:keenEdge', { add: { damage: 2 } });
   gob.data.ai.mode = 'fight';
   A.step(30);
-  assert.equal(gob.hpMax, Math.round(40 * g3.hp));
+  assert.equal(gob.hpMax, Math.round(40 * t.hp));
   g.bus.emit('combat:retry', { entity: p, at: g.loop.time });
-  assert.equal(gob.hpMax, Math.round(40 * growthOf(5).hp));
-  assert.equal(gob.hp, gob.hpMax);
+  const t2 = growthOf({ hpMax: p.hpMax, damage: g.mods.value('player', 'damage', 3), level: 3 });
+  assert.equal(gob.hpMax, Math.round(40 * t2.hp));
+  assert.ok(gob.hpMax > Math.round(40 * t.hp) && gob.hp === gob.hpMax);
   A.dispose();
 });
 

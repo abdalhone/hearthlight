@@ -83,7 +83,7 @@ export async function duel({ type = 'habit', seed = 1, rounds = 12, build = 'typ
     times.push(+o.t.toFixed(1));
     hpLeft.push(+(g.player.alive ? g.player.hp / g.player.hpMax : 0).toFixed(3));
   }
-  const out = { A, g, gob, bot, wins, draws, times, hpLeft, intents, predicts, snap: g.ai.snapshot(gob.id), fair: g.ai.test.fair, goblin: { hpMax: gob.hpMax, scale: gob.data.ai.scale ?? null } };
+  const out = { A, g, gob, bot, wins, draws, times, hpLeft, intents, predicts, snap: g.ai.snapshot(gob.id), fair: g.ai.test.fair, goblin: { hpMax: gob.hpMax, might: gob.data.fight.might ?? 1 } };
   return out;
 }
 
