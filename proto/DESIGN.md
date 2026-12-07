@@ -784,7 +784,7 @@ never the series' wording. Files: `ledger/gates.js` (every gate and number, tune
 | stage | name | what it adds | its gate (all in `LEDGER`, `ledger/gates.js`) |
 |---|---|---|---|
 | 0 | (asleep) | nothing: no window, no sigil, no key (L does nothing) | — |
-| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of play, in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true; or, when that fight ended before minute 4, at the first quiet moment after it (below) |
+| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of the player's play (across runs while it sleeps, below), in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true; or, when that fight ended before minute 4, at the first quiet moment after it (below) |
 | 2 | Tallies | counts and the plan ("It has seen you open with a light swing 4 times. It will sidestep your first swing.") | meter 60 and ≥ 300 s after the awakening |
 | 3 | Foresight | a ghost of a foe's committed move (§10.3) | meter 100, ≥ 240 s after Tallies and ≥ 8 out-adapts since Tallies (rare in a first run) |
 | 4 | Truth-sense | it flickers when a person's words and heart differ (§10.4) | the hook seen (`story:deed` hook, `item:pickup` sealed-note, or `story:beat` hook/reckoning/end), meter 60, ≥ 60 s after Foresight |
@@ -821,9 +821,16 @@ the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). Th
 sigil and stage numeral (a click opens it).
 
 **Kept**: the stage and its way toward the next are saved (`store` key `thornwood:ledger`, `{ v: 1,
-stage, meter, outadapts, savedAt }`: the hidden meter and the out-adapts counted since the stage
-began) and survive Play again and a reload, with the goblin's memory (§12); every gate's clock starts
-over each run. Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
+stage, meter, outadapts, played?, savedAt }`: the hidden meter and the out-adapts counted since the
+stage began) and survive Play again and a reload, with the goblin's memory (§12); every stage-up's
+clock starts over each run. The awakening's is the exception: while it sleeps, its way toward
+waking is the player's own play (`played`, seconds, saved every 5 s of play and when a run ends),
+so its four minutes are the player's, not one run's. (Round 2's verifier B: a player who walks
+straight up the path, no talk, ends the chapter in 1.9 to 3.5 minutes of play with the goblin
+having truly learned them; with the clock started over every run such a player never met the
+Ledger, in any number of runs. Kept, it wakes in their second or third run, in that run's goblin
+fight or the quiet after it, never before 240 s of their play: `tests/proto_r2_verify_b.test.mjs`.)
+Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
 meter 25 to 55 of the 60 Tallies needs, and Foresight asks for 8 out-adapts; when both started over
 every run, no run ever reached Tallies. Kept, Whispers wakes in run 1 and Tallies comes in run 2, at
 about 6.6 to 6.8 minutes, after the goblin is beaten; Foresight only for a player who keeps
@@ -929,7 +936,8 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 Two things, both kept by Play again and a reload (`KEYS.goblinMemory` and `KEYS.ledger` in
 `core/store.js`): the Ledger's stage (GROWTH: `thornwood:ledger`,
-`{ v: 1, stage, meter, outadapts, savedAt }`: the stage and its way toward the next, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
+`{ v: 1, stage, meter, outadapts, played?, savedAt }`: the stage and its way toward the next, and
+while it sleeps the play it has seen, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a

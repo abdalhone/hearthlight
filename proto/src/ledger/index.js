@@ -56,7 +56,7 @@ export function install(game) {
   const { bus, hud, input, mods, store } = game;
   const saved = store?.get(LEDGER_KEY, null);
   const kept = saved && saved.v === 1 ? saved : null;
-  const core = createLedgerCore({ stage: kept?.stage ?? 0, meter: kept?.meter ?? 0, outadapts: kept?.outadapts ?? 0 });
+  const core = createLedgerCore({ stage: kept?.stage ?? 0, meter: kept?.meter ?? 0, outadapts: kept?.outadapts ?? 0, played: kept?.played ?? 0 });
   const P = () => game.player?.id || 'player';
   const written = []; // every line, oldest first
   const shown = new Map(); // `${foeId}|${obsKey}` -> the line now on the page for it
@@ -98,9 +98,15 @@ export function install(game) {
   const inReach = (id) => distTo(foeEntity(id)) <= reach();
 
   // The stage and its way toward the next one (the hidden meter, the out-adapts counted for it):
-  // the Ledger's own growth, kept by Play again and a reload. Its time gates start over each run.
+  // the Ledger's own growth, kept by Play again and a reload. Its time gates start over each run,
+  // except the first: asleep, the play it has seen is kept (`played`), so the awakening's four
+  // minutes are the player's own play, not one run's (a chapter can end before minute 4).
+  let savedPlay = core.playTime;
   function save() {
-    store?.set(LEDGER_KEY, { v: 1, stage: core.stage, meter: core.meter, outadapts: core.outadaptsInStage, savedAt: Date.now() });
+    const rec = { v: 1, stage: core.stage, meter: core.meter, outadapts: core.outadaptsInStage, savedAt: Date.now() };
+    if (core.stage === 0) rec.played = Math.round(core.playTime * 10) / 10;
+    savedPlay = core.playTime;
+    store?.set(LEDGER_KEY, rec);
   }
 
   // ---- writing lines: only from the snapshot, only true ----
@@ -380,6 +386,7 @@ export function install(game) {
       checkT = 0.25;
       const ids = learners();
       if (core.stage === 0) {
+        if (core.playTime - savedPlay >= LEDGER.savePlayEvery) save(); // asleep: its clock is kept (a reload too)
         const ended = new Set(); // learners whose fight is over: beaten, or gone
         let standing = false; // a learner still on its feet here: met again, it wakes in that fight
         for (const id of ids) {
@@ -449,6 +456,7 @@ export function install(game) {
     },
     dispose() {
       disposed = true;
+      if (core.stage === 0 && core.playTime > savedPlay) save(); // Play again: the play it saw is kept
       offs.forEach((f) => f());
       standIn?.dispose();
       slip?.close?.();

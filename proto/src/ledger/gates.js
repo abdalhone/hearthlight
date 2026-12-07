@@ -21,6 +21,9 @@ export const LEDGER = Object.freeze({
     quietFoe: 12,
     quietFor: 1.2,
   }),
+  // Asleep, its clock is the player's own play across runs (Play again, a reload): saved this often
+  // (seconds of play) and when a run ends, so a chapter that ends before minute 4 is not lost.
+  savePlayEvery: 5,
   // Stage 2: the meter full (out-adapting several times) and 5 minutes after the awakening.
   toTallies: Object.freeze({ meter: 60, minAfter: 300 }),
   // Stage 3: rare in a first run: the meter full again by out-adapting after Tallies, enough
