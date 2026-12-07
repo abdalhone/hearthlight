@@ -250,14 +250,15 @@ for (const size of SIZES) {
       const g = window.__thornwood;
       window.__twc.place(-1, -5, 0);
       g.rig.snap();
-      // behind you, toward the lens (under the bottom of the view): 0.3 m right, 2.4 m back
+      // behind you, behind the lens itself (8.5 m back, within the mark's 9 m): out of sight
       const p = g.player;
       const yaw = g.rig.yaw;
-      const x = p.pos.x - 2.4 * Math.sin(yaw) - 0.3 * Math.cos(yaw);
-      const z = p.pos.z - 2.4 * Math.cos(yaw) + 0.3 * Math.sin(yaw);
+      const x = p.pos.x - 8.5 * Math.sin(yaw) - 0.3 * Math.cos(yaw);
+      const z = p.pos.z - 8.5 * Math.cos(yaw) + 0.3 * Math.sin(yaw);
       const gob = g.ai.spawn('goblin', { x, z, facing: Math.atan2(p.pos.x - x, p.pos.z - z) });
       gob.data.ai.mode = 'hold';
       window.__gob = gob;
+      window.__gobAt = { x, z }; // its spot, back to it before each blow (a lunge carries it in)
     });
     await gameWait(page, 800);
     const marks = () => G(page, () => [...document.querySelectorAll('.tw-fight-mark')].filter((x) => !x.hidden).map((x) => +(x.style.opacity || 1)));
@@ -269,7 +270,11 @@ for (const size of SIZES) {
     await gameWait(page, 1600);
     await G(page, () => {
       const g = window.__thornwood;
-      g.combat.blind(g.player, window.__gob, 3);
+      const gob = window.__gob;
+      gob.pos.x = gob.prev.x = window.__gobAt.x;
+      gob.pos.z = gob.prev.z = window.__gobAt.z;
+      gob.busy = null;
+      g.combat.blind(g.player, gob, 3);
       g.combat.attack(window.__gob, 'lunge', { target: g.player.id, aim: { ...g.player.pos }, windup: 1.4 });
     });
     await gameWait(page, 350);
