@@ -129,23 +129,23 @@ window.__twCheck = (() => {
     // the build you meet the goblin with (DESIGN §7.6): level 3 (its growth follows), and the
     // typical sources (points spent, two cards, a charm) in place of whatever the picks gave
     build(spec) {
-      // through GROWTH's own state (its sources stay its own: a level-up later keeps them)
+      // through GROWTH's own state (its sources stay its own: a level-up later keeps them): the
+      // level, then exactly these cards, points and gear (whatever the run had picked before goes)
       const game = g();
       const gr = game.growth;
+      const core = gr.test.core;
       if (gr.level < spec.level) gr.test.xp([0, 0, 20, 50, 90, 140][spec.level] - gr.total);
-      for (const id of spec.cards) {
-        const o = gr.test.core.offer();
-        if (!o) break;
-        o.cards[0] = { ...o.cards[0], id };
-        gr.pick(id);
-      }
-      this.settlePicks();
-      for (const [stat, n] of Object.entries(spec.stats)) for (let i = 0; i < n; i++) gr.spend(stat);
+      core.pending = 0;
+      core.current = null;
+      game.hud.closePanel('levelup');
+      core.held.clear();
+      for (const id of spec.cards) core.held.set(id, 1);
+      for (const st of Object.keys(core.stats)) core.stats[st] = spec.stats[st] || 0;
+      for (const sl of Object.keys(core.slots)) core.slots[sl] = null;
       for (const base of spec.gear) {
-        const core = gr.test.core;
         const item = core.makeItem(spec.gearDefs[base]);
         core.addItem(item);
-        gr.equip(item.id);
+        gr.equip(item.id); // writes every source of GROWTH's (game.mods)
       }
       const p = game.player;
       p.hp = p.hpMax;
@@ -180,7 +180,7 @@ window.__twCheck = (() => {
       return { x: s.x, y: s.y };
     },
     // stepped rounds: the whole fight runs inside the page, game time only (fast, exact)
-    rounds(type, n, seed, seconds = 90) {
+    rounds(type, n, seed, seconds = 90, level = null) {
       const game = g();
       wire();
       game.pause('check');
@@ -190,6 +190,8 @@ window.__twCheck = (() => {
       clearFoes();
       game.ai.forget();
       const gob = game.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
+      if (level) game.ai.test.growTo(gob, level); // the level it is measured at (wins level you up)
+      gob.hp = gob.hpMax;
       const bot = window.__twBots.createBot(type, { seed });
       game.ai.test.bot = bot.step;
       const wins = [];
@@ -468,13 +470,13 @@ for (const size of SIZES) {
   check(`learning${tag}: the player stands at the typical build (level 3)`, built.level === 3 && built.hpMax === 56 && Math.abs(built.damage - 5.5) < 1e-6, JSON.stringify(built));
   const duelOf = async (type, seeds) => {
     const rs = [];
-    for (const sd of seeds) rs.push(await page.evaluate(([ty, s2]) => window.__twCheck.rounds(ty, 12, s2), [type, sd]));
+    for (const sd of seeds) rs.push(await page.evaluate(([ty, s2, lv]) => window.__twCheck.rounds(ty, 12, s2, 90, lv), [type, sd, BUILD.level]));
     const byRound = Array.from({ length: 12 }, (_, i) => mean(rs.map((r) => r.wins[i])));
     const part = (a, b) => mean(rs.flatMap((r) => r.wins.slice(a, b)));
     return { rs, byRound, all: part(0, 12), r1to3: part(0, 3), from4: part(3, 12), r7to12: part(6, 12), hp: mean(rs.flatMap((r) => r.hpLeft)), switches: mean(rs.map((r) => r.switches)), goblinHp: rs[0].goblinHp };
   };
   const duels = {};
-  const HSEEDS = [3, 5, 9];
+  const HSEEDS = [3, 5, 9, 11, 13];
   duels.habit = await duelOf('habit', HSEEDS);
   const habit = duels.habit.rs[0];
   const c = (() => {

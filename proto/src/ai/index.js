@@ -68,11 +68,11 @@ export function install(game) {
   // A learner's toughness follows the level you meet it at (ai/foes.js GROWS; DESIGN §7.6): set
   // when it spawns and again whenever it stands at full health about to fight (it wakes, it went
   // home and rested, you got up), never in the middle of a fight.
-  function grow(e) {
+  function grow(e, level = playerLevel()) {
     const a = e.data.ai;
     const def = FOES[a.kind];
     if (!def?.learns) return;
-    const g = growthOf(playerLevel());
+    const g = growthOf(level);
     if (a.scale && a.scale.level === g.level) return;
     const full = e.hp >= e.hpMax;
     const hpMax = Math.round(def.hp * g.hp);
@@ -633,6 +633,9 @@ export function install(game) {
     // hooks for tests and checks (never shown to a player)
     test: {
       bot: null, // fn(game, dt, t): runs at the start of every AI step, before combat reads input
+      // a learner grown for a given level (a check's duel keeps the level it measures at, while
+      // the rounds it wins level the player up)
+      growTo: (e, level) => e && learners.has(e.id) && grow(e, level),
       fair,
       perception: per,
       sys,
