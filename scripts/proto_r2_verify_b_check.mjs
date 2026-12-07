@@ -9,11 +9,13 @@
 //            your view, no blow lands meanwhile, time and the camera back after
 //   window   the goblin gets away, comes back remembering you and is beaten: the Ledger's window
 //            tells one goblin, in the past
+//   picks    a level-up while you type in the chat: 1 picks (it does not type); a level-up as you
+//            fall: the "You fell" card first, the pick once you are up
 // Every wait is on the game's own clock (scripts/proto_wait.mjs), except where the moment is
 // measured in real time (that is what the hold is). Prints a table (step | pass/fail | evidence) and
 // writes proto_r2_verify_b_check.json and .md with screenshots. Heavy: run it alone.
 //
-//   node scripts/proto_r2_verify_b_check.mjs [--no-build] [--out DIR] [--sizes 720,1080] [--dist proto-before]
+//   node scripts/proto_r2_verify_b_check.mjs [--no-build] [--out DIR] [--sizes 720,1080] [--dist proto-before] [--scenes fast,truth,blind,moment,window,picks]
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -26,7 +28,7 @@ const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 const OUT = opt('--out') || process.env.OUT || path.join(os.tmpdir(), 'thornwood-r2-verify-b-check');
 const SIZES_WANT = (opt('--sizes') || '720,1080').split(',');
 const DIST = opt('--dist') || 'proto';
-const SCENES = (opt('--scenes') || 'fast,truth,blind,moment,window').split(',');
+const SCENES = (opt('--scenes') || 'fast,truth,blind,moment,window,picks').split(',');
 await mkdir(OUT, { recursive: true });
 
 if (!argv.includes('--no-build') && DIST === 'proto') {
@@ -378,6 +380,52 @@ for (const size of SIZES) {
     check(`window${tag}: back and beaten: one goblin in the window, in the past`, beaten && end.length === 1 && !present.test(end[0]), JSON.stringify(end));
     const e = await errs(page, errors);
     check(`window${tag}: no page errors`, e.length === 0, e.join(' | ').slice(0, 200));
+    await ctx.close();
+  }
+
+  // ---- picks: the chat's text box and the fall ----
+  if (SCENES.includes('picks')) {
+    const { ctx, page, errors } = await open(size, '?skipintro&seed=46&chat=offline');
+    await G(page, () => {
+      const e = window.__thornwood.people.get('hunter');
+      window.__twc.place(e.pos.x, e.pos.z - 1.4, 0);
+    });
+    await gameWait(page, 400);
+    await page.keyboard.press('KeyE');
+    await gameWait(page, 300);
+    await page.keyboard.type('Hello th', { delay: 5 });
+    await G(page, () => window.__thornwood.growth.test.xp(25));
+    await gameWait(page, 300);
+    const open1 = await G(page, () => window.__thornwood.hud.panels());
+    await shot(page, `pick-over-chat${tag}`);
+    await page.keyboard.press('Digit1');
+    await gameWait(page, 300);
+    const s1 = await G(page, () => ({ panels: window.__thornwood.hud.panels(), held: window.__thornwood.growth.held().length, typed: document.querySelector('.tw-panel[data-panel="talk"] .tw-input')?.value }));
+    check(`picks${tag}: a level-up while typing in the chat: key 1 picks, it does not type`, open1.includes('levelup') && s1.held === 1 && !s1.panels.includes('levelup') && s1.typed === 'Hello th', `${open1.join('+')} -> ${JSON.stringify(s1)}`);
+    await page.keyboard.press('Escape');
+    await gameWait(page, 300);
+    // a level-up as you fall
+    await G(page, () => {
+      const g = window.__thornwood;
+      window.__twc.place(-1, -5, 0);
+      const gob = g.ai.spawn('goblin', { x: -1, z: -3, facing: Math.PI });
+      gob.data.ai.mode = 'hold';
+      g.combat.damage(g.player, 999, { source: gob });
+      g.growth.test.xp(30);
+    });
+    const seq = [];
+    for (let i = 0; i < 24 && !seq.includes('fallen'); i++) {
+      await gameWait(page, 200);
+      seq.push((await G(page, () => window.__thornwood.hud.top()?.id)) || '-');
+    }
+    await shot(page, `fall-first${tag}`);
+    check(`picks${tag}: a level-up as you fall: the "You fell" card comes first, no pick over your body`, seq.includes('fallen') && !seq.includes('levelup'), seq.join(' '));
+    await page.click('.tw-panel[data-panel="fallen"] .tw-btn-primary');
+    const up = await until(page, () => window.__thornwood.hud.isOpen('levelup'), null, 8);
+    check(`picks${tag}: up again (Get up, a click), the pick opens`, up && (await G(page, () => window.__thornwood.player.alive)));
+    if (up) await page.keyboard.press('Digit2');
+    const e = await errs(page, errors);
+    check(`picks${tag}: no page errors`, e.length === 0, e.join(' | ').slice(0, 200));
     await ctx.close();
   }
 }
