@@ -706,7 +706,9 @@ On a level-up GROWTH opens the pick at once when calm, else at the next LULL of 
 blow winding up or landing within 8 m of you in the last 0.9 s, you not mid-swing or mid-roll, no
 cut-in running nor ended in the last 0.6 s, so the card a cut-in leads to (the hook's) comes
 first; the corner's Level up chip opens it any time), so it never freezes a fight
-mid-wind-up; nor during the Ledger's moment (2.2 s after `ledger:stage`). Two level-ups at
+mid-wind-up; nor during the Ledger's moment (2.2 s after `ledger:stage`); nor while you are down
+(FIGHT's "You fell" card comes first; the pick once you are up: round 2's verifier B found it over
+your body, the fall's card waiting behind it). Two level-ups at
 once: the card says "1 more waiting" (`pickIntroHtml(waiting)`), and after a pick the next opens
 after a 0.8 s beat of play, at a lull (never right on top of the first). It opens
 `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
@@ -941,7 +943,8 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
 - `hud.letterbox(on)` (cut-ins).
 - `hud.panel({ id, title, className, pauses, closable, onClose(reason), render(body, handle) })`
   → `{ id, el, body, close(reason), setTitle }`. Every panel closes (× and Esc). `pauses: true`
-  pauses the game while open. `onClose` reasons: `button`, `escape`, `reset` (a restart: clean up,
+  pauses the game while open, and takes the keys from a text box behind it (the chat's: the pick's
+  1 2 3 typed into the chat before round 2's verifier B). `onClose` reasons: `button`, `escape`, `reset` (a restart: clean up,
   open nothing), or the owner's own (`picked`).
 - `hud.card({ id, kicker, title, lines: [string | { html }], buttons: [{ label, primary,
   onClick }], className, pauses })`: title, how-to, chapter-end and pause cards.
@@ -1184,6 +1187,8 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 | a later run with Truth-sense kept: the peddler's first words (his opener, his gifts) flickered nothing until you typed | opening a talk publishes the discord like a reply (§10.4, §13.5) |
 | blinded by thrown dirt, the edge mark glowed through the murk at the screen's edge, pointing at the unseen foe | the mark fades with the murk (§8) |
 | the peddler's hail sat under the toast of his gifts, neither readable | pop-ups keep clear of the toasts and the banner too (§11) |
+| a level-up as you fell opened its pick over your body; the "You fell" card waited behind it | no pick while you are down (§9.2) |
+| a level-up while typing in the chat: 1, 2, 3 typed into the chat instead of picking | a pausing panel takes the keys from a text box (§11) |
 
 `tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
 `scripts/proto_r2_verify_b_check.mjs` (both sizes).

@@ -242,6 +242,12 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         x.addEventListener('click', () => handle.close('button'));
       }
       if (modal) wrap.addEventListener('pointerdown', (e) => e.stopPropagation());
+      // a panel that holds the game takes the keys from a text box behind it (the chat): its own
+      // keys (the pick's 1 2 3) must not type into the box
+      if (modal) {
+        const a = doc.activeElement;
+        if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName || '') && !wrap.contains?.(a)) a.blur?.();
+      }
       stack.push(handle);
       if (pauses) pause(`panel:${id}`);
       try {

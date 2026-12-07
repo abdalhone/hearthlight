@@ -378,3 +378,49 @@ test('speech: a person\'s words never sit under a toast or the banner', () => {
     hud.reset();
   }
 });
+
+// ---------------------------------------------------------------- the pick, the fall and the chat
+
+// A level-up waiting for a lull when you fall: the lull came (no blow for 0.9 s) before the
+// "You fell" card's breath (1.3 s), so the pick opened over your body, paused the game, and the card
+// that says you fell waited behind it (browser, 1280x720: the pick stayed alone for 4 s).
+test('picks: no pick opens while you are down: the "You fell" card comes first, the pick once you are up', async () => {
+  const S = await chapterGame({ seed: 5 });
+  const g = S.game;
+  const gob = g.ai.spawn('goblin', { x: g.player.pos.x, z: g.player.pos.z + 2, facing: Math.PI });
+  gob.data.ai.mode = 'hold';
+  const run = (sec) => {
+    for (let i = 0; i < sec * 60; i++) S.step();
+  };
+  run(0.2);
+  g.combat.damage(g.player, 999, { source: gob });
+  g.growth.test.xp(25); // a level-up the moment you fall
+  run(3);
+  assert.ok(g.hud.isOpen('fallen'), `the "You fell" card is up: ${g.hud.panels()}`);
+  assert.ok(!g.hud.isOpen('levelup'), `no pick over your fall: ${g.hud.panels()}`);
+  g.hud.press('fallen', 'Get up');
+  run(2);
+  assert.ok(g.player.alive);
+  assert.ok(g.hud.isOpen('levelup'), `up again, the pick: ${g.hud.panels()}`);
+  S.dispose();
+});
+
+// A level-up while you type in the chat: the pick (a pausing panel, not a card) opened over the
+// chat but the text box kept the keys, so 1, 2 and 3 typed into the chat ("Hello th1") instead of
+// picking (browser, 1280x720). A panel that holds the game takes the keys from a text box.
+test('picks: a pausing panel takes the keys from a text box (1, 2, 3 pick, they do not type)', () => {
+  const root = new El('div');
+  const input = new El('input');
+  input.tagName = 'INPUT';
+  const doc = { createElement: (t) => new El(t), activeElement: input };
+  input.blur = () => {
+    input.blurred = true;
+    doc.activeElement = null;
+  };
+  root.ownerDocument = doc;
+  const hud = createHud(root, {});
+  hud.panel({ id: 'talk', pauses: false }); // the chat: never takes the keys
+  assert.ok(!input.blurred, 'a panel that does not pause leaves the text box alone');
+  hud.panel({ id: 'levelup', pauses: true });
+  assert.ok(input.blurred, 'the pick takes the keys');
+});

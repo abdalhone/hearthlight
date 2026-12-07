@@ -78,11 +78,13 @@ export function install(game) {
   function calm() {
     const p = game.player;
     if (!p) return true;
+    // you are down: the "You fell" card comes first; the pick waits until you are up again
+    if (p.alive === false) return false;
     const t = game.time ?? 0;
     if (t < pickBeatUntil) return false;
     // a cut-in, and the moment after it: what the cut-in led to (the hook's card) comes first
     if (game.rig?.cutting || t - lastCutAt < LULL.afterCut) return false;
-    if (p.alive && p.busy && p.busy.kind !== 'block') return false;
+    if (p.busy && p.busy.kind !== 'block') return false;
     if (t - lastBlowAt < LULL.after) return false;
     for (const e of game.entities?.all?.() || []) {
       if (e === p || !e.alive || e.removed || e.team === p.team) continue;
