@@ -415,10 +415,11 @@ for (const size of SIZES) {
   await page.keyboard.press('Escape'); // closes Settings
   await wallWait(200);
   await page.keyboard.press('KeyM');
-  await wallWait(150);
+  const toastOn = await G(page, () => document.querySelector('.tw-slot-toasts')?.innerText || ''); // it lasts 1.4 s
   await shot(page, `s-toast-sound-on${tag}`);
   await wallWait(300);
-  const unmuted = await G(page, () => ({ mix: window.__thornwood.audio.mix, levels: window.__thornwood.audio.levels(), panels: window.__thornwood.hud.panels(), toast: document.querySelector('.tw-slot-toasts')?.innerText || '' }));
+  const unmuted = await G(page, () => ({ mix: window.__thornwood.audio.mix, levels: window.__thornwood.audio.levels(), panels: window.__thornwood.hud.panels() }));
+  unmuted.toast = toastOn;
   check(`mix${tag}: M again (in play, no panel) unmutes, with a toast`, !unmuted.mix.muted && Math.abs(unmuted.levels.master - unmuted.mix.master) < 0.02 && !unmuted.panels.includes('settings') && /Sound on/.test(unmuted.toast), `${unmuted.levels.master.toFixed(3)} "${unmuted.toast.replace(/\n/g, ' ')}"`);
 
   // ---- pause: the card hushes; its Settings button; a hidden tab ----
@@ -484,12 +485,12 @@ for (const size of SIZES) {
   await wallWait(200);
   const saved = await G(page, (KEY) => ({ result: document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-set-result')?.textContent || '', box: document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-key')?.value || '', shown: document.body.innerText.includes(KEY), kept: (JSON.parse(localStorage.getItem('thornwood:chat-settings') || '{}').apiKey || '') === KEY }), KEY);
   check(`claude${tag}: Save key keeps it (in this browser) and never shows it back`, /saved/i.test(saved.result) && !saved.box && !saved.shown && saved.kept, saved.result);
-  await shot(page, `s-settings-claude${tag}`);
+  await shot(page, `s-settings-key${tag}`);
   await page.click('.tw-panel[data-panel="settings"] [data-act="test"]');
   await page.waitForFunction(() => !/Testing/.test(document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-set-result')?.textContent || 'Testing'), null, { timeout: 20000 }).catch(() => {});
   const tested = await G(page, () => document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-set-result')?.textContent || '');
   check(`claude${tag}: Test key shows the API's own reason when the key is refused (a stand-in API)`, /invalid x-api-key \(stand-in\)/.test(tested) && !tested.includes(KEY), tested);
-  await shot(page, `s-settings-claude-test${tag}`);
+  await shot(page, `s-settings-key-test${tag}`);
   await page.click('.tw-panel[data-panel="settings"] [data-act="forget"]');
   await wallWait(200);
   const forgot = await G(page, () => ({ result: document.querySelector('.tw-panel[data-panel="settings"] .tw-talk-set-result')?.textContent || '', kept: JSON.parse(localStorage.getItem('thornwood:chat-settings') || '{}').apiKey || '' }));
