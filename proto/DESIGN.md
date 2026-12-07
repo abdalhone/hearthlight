@@ -1122,3 +1122,14 @@ gets away before minute 4 in most runs, in the fight with the goblin that came b
 Tallies (5 more minutes and the meter) and later stages never come in a first run of that length.
 `tests/proto_merge.test.mjs` checks each join and two whole runs; `scripts/proto_chapter_check.mjs`
 plays the chapter in the browser.
+
+### 17.1 Round 2's joins (`proto/r2-merge`: the goblin's round and the polish round)
+
+| seam | the join |
+|---|---|
+| the edge mark and the new counters | a blow names whom it is for (`attack(e, kind, { target })`, kept on its busy state); the mark asks that, so a lunge aimed where your roll will end (`circle-to-roll-side`, `meet-the-roll`, a roll's length from you) is marked like any blow at you; it still knows no plan (§8) |
+| the Ledger's late wake and a goblin that flees | a goblin that got away unbeaten is still to be met: it wakes the Ledger in its return fight, never in the empty clearing while it is away; the quiet is for a fight truly over (beaten early, or spared) (§10.1) |
+| the new plans in the Ledger's words | every plan has its words both ways: what it will do, and, for a foe beaten or gone, what it meant to do (`PLAN_WORDS_PAST`) (§10.2) |
+| the see-through | one rule with FIGHT's numbers: nothing hides the player or the foe the player fights; a person or the ally in front thins to 0.4, a foe (or a person fighting you) only to FIGHT's 0.55 (§6.3, §8) |
+
+`tests/proto_r2_merge.test.mjs` checks each.
