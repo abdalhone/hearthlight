@@ -151,6 +151,55 @@
   box-shadow: inset 0 0 140px 30px rgba(220, 40, 40, 0.55);
 }
 
+/* ---- the edge marks: a blow winding up at you from out of sight (combat/hud.js EDGE_MARK) ----
+   A small red arrowhead at the screen's edge, pointing where the foe stands, for exactly its
+   wind-up; the glint's own colours, a quick pulse, a dark outline like every HUD part. */
+.tw-fight-marks {
+  position: fixed;
+  inset: 0;
+  pointer-events: none !important;
+  z-index: 1;
+  overflow: hidden;
+}
+.tw-fight-mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  pointer-events: none;
+  will-change: transform;
+}
+.tw-fight-mark[hidden] {
+  display: none;
+}
+.tw-fight-mark::before,
+.tw-fight-mark i {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0, 100% 86%, 50% 64%, 0 86%);
+}
+.tw-fight-mark::before {
+  content: '';
+  background: var(--outline);
+  transform: scale(1.3) translateY(1px);
+}
+.tw-fight-mark i {
+  background: linear-gradient(180deg, #ffb0a0 0%, var(--danger) 45%, var(--danger-deep) 100%);
+  animation: tw-fight-mark 0.22s ease-in-out infinite alternate;
+}
+@keyframes tw-fight-mark {
+  from {
+    transform: translateY(2px) scale(0.92);
+    filter: brightness(1);
+  }
+  to {
+    transform: translateY(-3px) scale(1.08);
+    filter: brightness(1.35);
+  }
+}
+
 /* ---- the foe bar (top centre, under the banner) ---- */
 .tw-foebar {
   --bc: var(--danger-deep);

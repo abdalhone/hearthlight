@@ -36,6 +36,7 @@ import { buildSky, buildLights, SUN_DIR } from './sky.js';
 import { buildAmbience, AIR } from './ambience.js';
 import { createCinema, SHOTS } from './cinema.js';
 import { createOverlay } from './overlay.js';
+import { createSeeThrough } from './see_through.js';
 import { WORLD_UNIFORMS, Kit, litMaterial, glowMaterial, disposeTree, mix, softSpotTexture } from './kit.js';
 import { PAL, PLACES } from './palette.js';
 
@@ -142,6 +143,7 @@ export function install(game) {
   const world = {};
   const cinema = createCinema(game, world);
   const overlay = createOverlay(game);
+  const seeThrough = createSeeThrough(game); // people and allies between the lens and the player thin
 
   // ---- small props others place: a chest, the sealed note, a dropped bag ----
   const placed = new Set();
@@ -296,6 +298,8 @@ export function install(game) {
       }
     }
     amb.update(dt);
+    // a person or an ally between the lens and the player thins (never hide the player)
+    seeThrough.render(dt);
     // the shadow square follows what the camera looks at
     const look = game.rig?.lookAt || focus;
     if (lights.follow(look)) redrawShadows();
@@ -352,9 +356,11 @@ export function install(game) {
         shadowMap: renderer?.shadowMap ? { enabled: renderer.shadowMap.enabled, auto: renderer.shadowMap.autoUpdate } : null,
         fog: scene.fog ? { color: '#' + scene.fog.color.getHexString(), near: +scene.fog.near.toFixed(1), far: +scene.fog.far.toFixed(1) } : null,
         cinema: cinema.state,
+        seeThrough: seeThrough.debug(),
       };
     },
     dispose() {
+      seeThrough.dispose();
       cinema.dispose();
       overlay.dispose();
       for (const h of [...placed]) h.remove();

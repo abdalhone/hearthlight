@@ -495,3 +495,115 @@ test('picks: two level-ups at once: the first card says "1 more waiting", the se
   assert.ok(!game.hud.isOpen('levelup'), 'nothing more waits');
   assert.equal(game.growth.pending, 0);
 });
+
+// ---------------------------------------------------------------- 4. the see-through for people
+
+const THREE = await import('three');
+const see = await import(P('world/see_through.js'));
+const { SEE_THROUGH } = await import(P('combat/index.js'));
+
+function seeGame() {
+  const bus = createEvents();
+  const mods = createMods();
+  const entities = createEntities({ bus, mods });
+  const camera = new THREE.PerspectiveCamera(45, 1280 / 720, 0.1, 100);
+  const game = { bus, mods, entities, three: { camera }, renderer: { width: 1280, height: 720 }, view: { of: () => ({ heightM: 1.5 }) } };
+  game.player = entities.add({ id: 'player', kind: 'player', team: 'player', pos: { x: 0, z: 0 }, hp: 30, look: { id: 'p' } });
+  // the follow camera: behind (south of) the player and above, looking north at the chest
+  camera.position.set(0, 3.6, -7.8);
+  camera.lookAt(0, 1.05, 0);
+  return game;
+}
+
+test('see-through: a person or an ally between the lens and the player thins, eased like the player\'s own, and comes back', () => {
+  assert.equal(see.SEE.rate, SEE_THROUGH.rate, 'the same easing rate as FIGHT\'s see-through');
+  const game = seeGame();
+  const st = see.createSeeThrough(game);
+  // the hunter as an ally, a stride behind the player, on the camera's line
+  const hunter = game.entities.add({ id: 'hunter', kind: 'ally', team: 'player', pos: { x: 0.2, z: -1.6 }, hp: 30, look: { id: 'h' } });
+  // and the bandit off to the side: not in the way
+  const bandit = game.entities.add({ id: 'bandit', kind: 'person', team: 'outlaw', pos: { x: 5, z: 2 }, hp: 30, look: { id: 'b' } });
+  const dt = 1 / 30;
+  st.render(dt);
+  const k = 1 - Math.exp(-SEE_THROUGH.rate * dt);
+  assert.ok(Math.abs(hunter.fx.alpha - (1 + (see.SEE.alpha - 1) * k)) < 1e-9, `one step of the same easing (${hunter.fx.alpha})`);
+  for (let i = 0; i < 60; i++) st.render(dt);
+  assert.ok(Math.abs(hunter.fx.alpha - see.SEE.alpha) < 0.01, `thinned to ${hunter.fx.alpha}`);
+  assert.equal(bandit.fx.alpha ?? 1, 1, 'someone not in the way is left whole');
+  assert.equal(game.player.fx.alpha ?? 1, 1, 'the player is FIGHT\'s, never touched here');
+  // she steps off the line: whole again, and it lets go
+  hunter.pos.x = 3.5;
+  hunter.pos.z = 0.5;
+  for (let i = 0; i < 60; i++) st.render(dt);
+  assert.equal(hunter.fx.alpha, 1);
+  assert.equal(hunter.data.world.see, null, 'no longer its own');
+  // a cut-in's lower, closer camera: a person right in front of the lens (filling half the view)
+  // thins whatever it covers
+  game.three.camera.position.set(-2.5, 1.9, -3.2);
+  game.three.camera.lookAt(0.6, 0.9, 0.8);
+  hunter.pos.x = -1.6;
+  hunter.pos.z = -1.8;
+  for (let i = 0; i < 60; i++) st.render(dt);
+  assert.ok(hunter.fx.alpha < 0.5, `in front of the lens (${hunter.fx.alpha})`);
+  st.dispose();
+  assert.equal(hunter.fx.alpha, 1, 'a restart puts back what it thinned');
+});
+
+test('see-through: never changes an opacity another system set', () => {
+  const game = seeGame();
+  const st = see.createSeeThrough(game);
+  const peddler = game.entities.add({ id: 'peddler', kind: 'person', team: 'village', pos: { x: 0, z: -2 }, hp: 30, look: { id: 'q' } });
+  // another system fades him (say, a body fading): never touched
+  peddler.fx.alpha = 0.7;
+  for (let i = 0; i < 30; i++) st.render(1 / 30);
+  assert.equal(peddler.fx.alpha, 0.7, 'someone else\'s opacity is left as it is');
+  // it thins him; then another system writes: it lets go at once and never writes again
+  peddler.fx.alpha = 1;
+  for (let i = 0; i < 10; i++) st.render(1 / 30);
+  assert.ok(peddler.fx.alpha < 1);
+  peddler.fx.alpha = 0.2;
+  for (let i = 0; i < 30; i++) st.render(1 / 30);
+  assert.equal(peddler.fx.alpha, 0.2);
+  // pure parts
+  assert.equal(see.coverShare({ left: 0, right: 10, top: 0, bottom: 10 }, { left: 5, right: 20, top: 0, bottom: 10 }), 0.5);
+  assert.equal(see.coverShare({ left: 0, right: 10, top: 0, bottom: 10 }, { left: 11, right: 20, top: 0, bottom: 10 }), 0);
+  assert.equal(see.wantAlpha({ cover: 0.5, depth: 5, playerDepth: 8, fill: 0.2 }), see.SEE.alpha);
+  assert.equal(see.wantAlpha({ cover: 0.5, depth: 9, playerDepth: 8, fill: 0.2 }), 1, 'behind the player: not in the way');
+  assert.equal(see.wantAlpha({ cover: 0.02, depth: 5, playerDepth: 8, fill: 0.2 }), 1, 'a sliver is not in the way');
+  assert.equal(see.wantAlpha({ cover: 0, depth: 2, playerDepth: 8, fill: 0.6 }), see.SEE.alpha, 'filling the view');
+});
+
+// ---------------------------------------------------------------- 6. the edge mark
+
+const { windupAt, edgeSpot, EDGE_MARK } = await import(P('combat/hud.js'));
+
+test('edge mark: only a blow winding up AT you, only when its foe is out of sight, at the edge it stands past', () => {
+  const p = { id: 'player', kind: 'player', team: 'player', alive: true, pos: { x: 0, z: 0 } };
+  const foe = (x, z, extra = {}) => ({ id: 'g', kind: 'foe', team: 'wild', alive: true, pos: { x, z }, facing: Math.atan2(-x, -z), ...extra });
+  assert.ok(windupAt(foe(0, -2), p), 'a foe behind you, facing you');
+  assert.ok(windupAt(foe(0, -2, { busy: { kind: 'attack:lunge', aim: { x: 0.5, z: 0.3 } } }), p), 'aimed at you');
+  assert.ok(!windupAt(foe(0, -2, { busy: { kind: 'attack:lunge', aim: { x: 4, z: 3 } } }), p), 'aimed at someone else');
+  assert.ok(!windupAt(foe(0, -2, { facing: Math.PI }), p), 'facing away');
+  assert.ok(!windupAt(foe(0, -(EDGE_MARK.range + 1)), p), 'too far to be at you');
+  assert.ok(!windupAt({ ...foe(0, -2), kind: 'ally', team: 'player' }, p), 'the ally\'s swings are at the foes');
+  assert.ok(!windupAt(p, p), 'never your own');
+  assert.ok(windupAt({ ...foe(1, -1), kind: 'person', team: 'outlaw' }, p), 'a person turned on you');
+  const W = 1280;
+  const H = 720;
+  // in sight: no mark (its own glint says it)
+  assert.equal(edgeSpot({ from: { x: 640, y: 420 }, to: { x: 700, y: 300 }, w: W, h: H }), null);
+  // below the view (behind and under the lens): the bottom edge, pointing down
+  const below = edgeSpot({ from: { x: 640, y: 420 }, to: { x: 640, y: 900 }, w: W, h: H });
+  assert.equal(below.y, H - EDGE_MARK.inset);
+  assert.ok(Math.abs(Math.abs(below.angle) - Math.PI) < 1e-9);
+  // past the left edge: the left edge, pointing left
+  const left = edgeSpot({ from: { x: 640, y: 420 }, to: { x: -300, y: 420 }, w: W, h: H });
+  assert.equal(left.x, EDGE_MARK.inset);
+  assert.ok(Math.abs(left.angle + Math.PI / 2) < 1e-9);
+  // behind the lens altogether: along its way on the ground, still on the edge
+  const back = edgeSpot({ from: { x: 640, y: 420 }, dir: { x: 0.4, y: 1 }, w: W, h: H });
+  assert.ok(back.y === H - EDGE_MARK.inset && back.x > 640 && back.x < W);
+  // the mark only ever carries a place and a direction: the module has no word of plans
+  const src = String(edgeSpot) + String(windupAt);
+  assert.doesNotMatch(src, /plan|against|confidence|predict/);
+});
