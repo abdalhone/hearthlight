@@ -16,6 +16,11 @@ For a computer with a keyboard and a mouse.
   truce (he may not keep it), or fight him.
 - **Ambrose Tull**, a travelling peddler. The warmest face at the edge, and very generous.
 
+Walk up to anyone and press **E** (or **Enter**) and type whatever you like. With Claude (on
+claude.ai, or your own Anthropic key on the chat's **Claude…** button) they answer in their own
+voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
+game decides it from what happens and what you say, never from a clever reply.
+
 ### The goblin in the clearing
 
 The Thornwood Goblin watches how you fight: how you open, which way you roll, the rhythm of your
@@ -24,11 +29,6 @@ many times it answers: it slips the swing your rhythm promises and cuts in after
 pass and strikes the stumble, steps out of a heavy blow, waits where your roll ends, throws dirt
 at a guard. It grows with you, so a level alone does not settle the fight. Change what it has
 learned of you, and you win.
-
-Walk up to anyone and press **E** (or **Enter**) and type whatever you like. With Claude (on
-claude.ai, or your own Anthropic key on the chat's **Claude…** button) they answer in their own
-voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
-game decides it from what happens and what you say, never from a clever reply.
 
 ## Play
 
