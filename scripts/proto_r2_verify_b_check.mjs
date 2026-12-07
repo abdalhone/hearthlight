@@ -332,7 +332,7 @@ for (const size of SIZES) {
       if (gob && gob.alive) g.combat.damage(gob, gob.hp - 2, { source: g.player });
     });
     await gameWait(page, 300);
-    await G(page, () => window.__twc.place(-6, 24, Math.PI));
+    await G(page, () => window.__twc.place(0.5, 4, Math.PI));
     const esc = await until(page, () => window.__twc.log.some((x) => x.n === 'foe:escaped'), null, 40);
     await gameWait(page, 400);
     const sections = () => G(page, () => [...document.querySelectorAll('.tw-panel[data-panel="ledger"] .tw-ledger-foe')].map((s) => s.innerText.replace(/\s+/g, ' ')));
