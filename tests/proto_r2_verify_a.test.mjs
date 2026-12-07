@@ -81,3 +81,101 @@ test('a player who always rolls back loses more over time, like the one who alwa
   assert.ok(late <= 0.4, `and loses most later ones (rounds 7-12: ${late.toFixed(2)})`);
   assert.ok(late <= early - 0.3, `it loses more over time (${early.toFixed(2)} -> ${late.toFixed(2)})`);
 });
+
+// ---- the Ledger's page against the model at the same moment ----
+const ledgerMod = await import(P('ledger/index.js'));
+const { KEYS } = await import(P('core/store.js'));
+
+// The lines the window shows now: its own page when it publishes one (test.page), else rebuilt as
+// windowState() picks them (the last line of each observation, this stage, each text once, the last
+// 2 + floor(clarity)).
+function pageLines(g) {
+  const page = g.ledger.test.page?.();
+  if (page) return page.foes.flatMap((f) => f.lines);
+  const shown = new Map();
+  for (const l of g.ledger.lines()) shown.set(`${l.foeId}|${l.obsKey}`, l);
+  const seen = new Set();
+  return [...shown.values()].filter((l) => l.stage === g.ledger.stage && !seen.has(l.text) && seen.add(l.text)).slice(-3);
+}
+
+// A duel with the Ledger at Tallies (a stage Play again keeps), the page checked every step.
+async function ledgerDuel(type, { seed = 1, rounds = 8, each = null, after = null } = {}) {
+  const A = await arena({ seed });
+  const g = A.game;
+  Object.defineProperty(g, 'time', { get: () => g.loop.time });
+  g.store.set(KEYS.ledger, { v: 1, stage: 2, meter: 0, outadapts: 0 });
+  applyBuild(g, 'typical');
+  const gob = g.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
+  g.ledger = ledgerMod.install(g);
+  const step0 = A.step;
+  A.step = (n = 1, bot = null) => {
+    for (let i = 0; i < n; i++) {
+      step0(1, bot);
+      g.ledger.update(1 / 60, g.loop.time);
+      each?.(g, gob);
+    }
+  };
+  const bot = bots.createBot(type, { seed: seed * 13 + 1 });
+  for (let r = 0; r < rounds; r++) {
+    A.reset(gob, { x: 0, z: 35 });
+    A.fight(90, bot, gob);
+  }
+  await after?.(A, g, gob);
+  A.dispose();
+}
+
+test('the Ledger never leaves a plan on its page that the goblin no longer holds (a player who changes habits)', async () => {
+  // Before: a line keeps its plan until it is among the top lines again; against a player who
+  // changes habits 18-35% of the page's moments held a plan the goblin had dropped, for up to 93 s
+  // ("It has seen you roll to the right 17 times. It will lunge where your roll ends." with no such
+  // plan). The goblin itself reacts 0.22 s late; the page may lag its 0.25 s check, never more.
+  let longest = 0;
+  let worst = '';
+  let steps = 0;
+  for (const seed of [2, 4]) {
+    const since = new Map();
+    await ledgerDuel('changer', {
+      seed,
+      each(g, gob) {
+        steps++;
+        const s = g.ai.snapshot(gob.id);
+        const by = new Map(s.observations.map((o) => [o.key, o]));
+        const now = new Set();
+        for (const l of pageLines(g)) {
+          if (!l.plan || (by.get(l.obsKey)?.plan || null) === l.plan) continue;
+          const k = `${l.obsKey}|${l.text}`;
+          now.add(k);
+          if (!since.has(k)) since.set(k, g.loop.time);
+          const dur = g.loop.time - since.get(k);
+          if (dur > longest) {
+            longest = dur;
+            worst = `"${l.text}" (the plan now: ${by.get(l.obsKey)?.plan || 'none'})`;
+          }
+        }
+        for (const k of [...since.keys()]) if (!now.has(k)) since.delete(k);
+      },
+    });
+  }
+  assert.ok(steps > 20000, `the page was checked through the duels (${steps} steps)`);
+  assert.ok(longest <= 0.3, `a dropped plan stays on the page at most one check (${longest.toFixed(2)} s: ${worst})`);
+});
+
+test('the Ledger: once the goblin is beaten every line on its page speaks in the past', async () => {
+  // Before: only the top lines turned to the past (round 2's merge); a line further down the page
+  // still said what a beaten goblin "will" do.
+  let present = null;
+  await ledgerDuel('changer', {
+    seed: 2,
+    rounds: 6,
+    async after(A, g, gob) {
+      A.reset(gob, { x: 0, z: 35 });
+      g.combat.damage(gob, gob.hp + 50, { source: g.player, kind: 'light' });
+      assert.equal(gob.alive, false, 'beaten');
+      A.step(60); // a second of the quiet after
+      const lines = pageLines(g);
+      assert.ok(lines.length >= 2, `the page holds its lines (${lines.length})`);
+      present = lines.filter((l) => /\bIt will\b|\bhas seen\b|\bIt grows\b|\bIt is\b/.test(l.text)).map((l) => l.text);
+    },
+  });
+  assert.deepEqual(present, [], `no line still in the present for a beaten goblin: ${present?.join(' | ')}`);
+});
