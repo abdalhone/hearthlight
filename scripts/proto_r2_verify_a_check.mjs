@@ -13,7 +13,8 @@
 //   duels:   in the page, stepped: 12 rounds per bot against one goblin that keeps what it learned,
 //            wins per round window (the bots of tests/proto_duel_sim.mjs and the back-roll habit);
 //            a readout of the numbers drawn over the game for the screenshot
-//   change:  a player who changes habits, the Ledger at Tallies: the page against the model
+//   change:  a player who changes habits, the Ledger at Tallies: the page against the model (before
+//            the duels, so the page holds one goblin's lines)
 //   errors:  no page error
 // Screenshots at deviceScaleFactor 1 into --out. Exit 1 on a failed check. Heavy: run it alone.
 // Run from an older checkout (the same file copied there) it still runs: what that build lacks
@@ -442,42 +443,6 @@ for (const size of SIZES) {
     check(`keys${tag}: no line on the Ledger's page kept a plan the goblin had dropped (longer than one check)`, r.falseLongest <= 0.3, `longest ${fmt2(r.falseLongest)} s${r.falseWorst ? `: ${r.falseWorst}` : ''}`);
   }
 
-  if (ONLY.includes('duels')) {
-    // ---- duels: wins per round window, stepped in the page ----
-    const bots = [
-      ['masher', null],
-      ['habit', null],
-      ['clicker', null],
-      ['varied', null],
-      ['patient', null],
-      ['changer', null],
-      ['habit', { opener: 'light', answer: 'back' }],
-    ];
-    const rows = [];
-    sz.duels = {};
-    for (const [type, habit] of bots) {
-      const name = habit ? 'back-roll' : type;
-      const wins = Array.from({ length: 12 }, () => []);
-      let last = null;
-      for (const seed of [3, 11]) {
-        const r = await page.evaluate(({ type, seed, habit }) => window.__vA.rounds(type, 12, seed, habit), { type, seed, habit });
-        r.wins.forEach((w, i) => wins[i].push(w));
-        last = r;
-      }
-      const w = (a, b) => mean(wins.slice(a, b).flat());
-      sz.duels[name] = { r1to3: w(0, 3), r4to6: w(3, 6), r7to12: w(6, 12), all: w(0, 12), top: last.top, counters: last.counters };
-      rows.push([name, fmt2(w(0, 3)), fmt2(w(3, 6)), fmt2(w(6, 12)), fmt2(w(0, 12))]);
-      console.log(`   ${name.padEnd(9)}${tag}: r1-3 ${fmt2(w(0, 3))} r4-6 ${fmt2(w(3, 6))} r7-12 ${fmt2(w(6, 12))} all ${fmt2(w(0, 12))}; ${last.top.join(' | ')}`);
-    }
-    await page.evaluate(({ rows }) => window.__vA.readout('The goblin, 12 rounds x 2 goblins per bot (the typical build): the share of rounds the bot WON', ['bot', 'rounds 1-3', '4-6', '7-12', 'all'], rows, 'in the page, stepped on the game clock; one goblin keeps what it learned from round to round'), { rows });
-    await wait(200);
-    await shot(page, `duels${tag}`);
-    await page.evaluate(() => window.__vA.clearReadout());
-    const D = sz.duels;
-    check(`duels${tag}: a masher and a one-habit player lose more over time`, D.masher.r7to12 <= 0.2 && D.habit.r1to3 >= 0.5 && D.habit.r7to12 <= 0.35 && D.clicker.r7to12 <= 0.35 && D['back-roll'].r7to12 < D['back-roll'].r1to3, `masher ${fmt2(D.masher.r7to12)}, habit ${fmt2(D.habit.r1to3)} -> ${fmt2(D.habit.r7to12)}, clicker ${fmt2(D.clicker.r7to12)}, back-roll ${fmt2(D['back-roll'].r1to3)} -> ${fmt2(D['back-roll'].r7to12)}`);
-    check(`duels${tag}: a varied, a patient player and one who changes when countered win`, D.varied.all >= 0.75 && D.patient.all >= 0.7 && D.changer.all >= 0.65, `varied ${fmt2(D.varied.all)}, patient ${fmt2(D.patient.all)}, changer ${fmt2(D.changer.all)}`);
-  }
-
   if (ONLY.includes('change')) {
     // ---- change: the Ledger's page while a player changes habits (stepped), then a look at it ----
     const res = await page.evaluate(() => {
@@ -518,7 +483,7 @@ for (const size of SIZES) {
       gob.hp = Math.max(gob.hp, 1);
       game.resume('check');
       game.ledger.open();
-      const lines = vA.pageLines().map((l) => {
+      const lines = vA.pageLines().filter((l) => l.foeId === gob.id).map((l) => {
         const s = game.ai.snapshot(l.foeId);
         const o = s && s.observations.find((x) => x.key === l.obsKey);
         return { text: l.text, plan: l.plan || null, now: (o && o.plan) || null };
@@ -531,7 +496,43 @@ for (const size of SIZES) {
     await shot(page, `change${tag}`);
     await page.evaluate(() => window.__vA.clearReadout());
     sz.change = res;
-    check(`change${tag}: every plan on the Ledger's page is one the goblin holds (a dropped one gone within a check)`, res.falseLongest <= 0.3 && res.lines.every((l) => !l.plan || l.plan === l.now), `longest ${fmt2(res.falseLongest)} s${res.falseWorst ? `: ${res.falseWorst}` : ''}; ${res.switches} habit changes`);
+    check(`change${tag}: every plan on the Ledger's page is one the goblin holds (a dropped one gone within a check)`, res.falseLongest <= 0.3 && res.lines.length > 0 && res.lines.every((l) => !l.plan || l.plan === l.now), `longest ${fmt2(res.falseLongest)} s${res.falseWorst ? `: ${res.falseWorst}` : ''}; ${res.switches} habit changes`);
+  }
+
+  if (ONLY.includes('duels')) {
+    // ---- duels: wins per round window, stepped in the page ----
+    const bots = [
+      ['masher', null],
+      ['habit', null],
+      ['clicker', null],
+      ['varied', null],
+      ['patient', null],
+      ['changer', null],
+      ['habit', { opener: 'light', answer: 'back' }],
+    ];
+    const rows = [];
+    sz.duels = {};
+    for (const [type, habit] of bots) {
+      const name = habit ? 'back-roll' : type;
+      const wins = Array.from({ length: 12 }, () => []);
+      let last = null;
+      for (const seed of [3, 11]) {
+        const r = await page.evaluate(({ type, seed, habit }) => window.__vA.rounds(type, 12, seed, habit), { type, seed, habit });
+        r.wins.forEach((w, i) => wins[i].push(w));
+        last = r;
+      }
+      const w = (a, b) => mean(wins.slice(a, b).flat());
+      sz.duels[name] = { r1to3: w(0, 3), r4to6: w(3, 6), r7to12: w(6, 12), all: w(0, 12), top: last.top, counters: last.counters };
+      rows.push([name, fmt2(w(0, 3)), fmt2(w(3, 6)), fmt2(w(6, 12)), fmt2(w(0, 12))]);
+      console.log(`   ${name.padEnd(9)}${tag}: r1-3 ${fmt2(w(0, 3))} r4-6 ${fmt2(w(3, 6))} r7-12 ${fmt2(w(6, 12))} all ${fmt2(w(0, 12))}; ${last.top.join(' | ')}`);
+    }
+    await page.evaluate(({ rows }) => window.__vA.readout('The goblin, 12 rounds x 2 goblins per bot (the typical build): the share of rounds the bot WON', ['bot', 'rounds 1-3', '4-6', '7-12', 'all'], rows, 'in the page, stepped on the game clock; one goblin keeps what it learned from round to round'), { rows });
+    await wait(200);
+    await shot(page, `duels${tag}`);
+    await page.evaluate(() => window.__vA.clearReadout());
+    const D = sz.duels;
+    check(`duels${tag}: a masher and a one-habit player lose more over time`, D.masher.r7to12 <= 0.2 && D.habit.r1to3 >= 0.5 && D.habit.r7to12 <= 0.35 && D.clicker.r7to12 <= 0.35 && D['back-roll'].r7to12 < D['back-roll'].r1to3, `masher ${fmt2(D.masher.r7to12)}, habit ${fmt2(D.habit.r1to3)} -> ${fmt2(D.habit.r7to12)}, clicker ${fmt2(D.clicker.r7to12)}, back-roll ${fmt2(D['back-roll'].r1to3)} -> ${fmt2(D['back-roll'].r7to12)}`);
+    check(`duels${tag}: a varied, a patient player and one who changes when countered win`, D.varied.all >= 0.75 && D.patient.all >= 0.7 && D.changer.all >= 0.65, `varied ${fmt2(D.varied.all)}, patient ${fmt2(D.patient.all)}, changer ${fmt2(D.changer.all)}`);
   }
 
   check(`errors${tag}: no page errors`, errors.length === 0, errors.slice(0, 3).join(' | '));
