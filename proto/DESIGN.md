@@ -1069,8 +1069,9 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   `scripts/proto_verify_b_check.mjs` (`--dist` checks another built copy); round 2's polish (the
   Ledger's late wake, Truth-sense in a later run, speech, the see-through for people, two picks,
   the edge marks): `scripts/proto_polish_check.mjs` (`--dist proto-before` plays the same scenes on
-  an older build, for before-and-after screenshots) with `tests/proto_polish.test.mjs`. Heavy: run
-  one at a time.
+  an older build, for before-and-after screenshots) with `tests/proto_polish.test.mjs`; round 2's
+  joins (§17.1): `scripts/proto_r2_merge_check.mjs` with `tests/proto_r2_merge.test.mjs`. Heavy:
+  run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1135,4 +1136,6 @@ plays the chapter in the browser.
 | the new plans in the Ledger's words | every plan has its words both ways: what it will do, and, for a foe beaten or gone, what it meant to do (`PLAN_WORDS_PAST`) (§10.2) |
 | the see-through | one rule with FIGHT's numbers: nothing hides the player or the foe the player fights; a person or the ally in front thins to 0.4, a foe (or a person fighting you) only to FIGHT's 0.55 (§6.3, §8) |
 
-`tests/proto_r2_merge.test.mjs` checks each.
+`tests/proto_r2_merge.test.mjs` checks each in Node, `scripts/proto_r2_merge_check.mjs` in the
+browser at both sizes. One more join, of a check: GROWTH's browser check staged a goblin with 9999
+health before its wake regrew it for the player's staged 9999 (§7.6); it now grows it first.

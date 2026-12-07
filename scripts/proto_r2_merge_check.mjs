@@ -124,7 +124,19 @@ window.__twm = (() => {
       return { x: Math.round((r.left + r.right) / 2), y: Math.round((r.top + r.bottom) / 2) };
     });
   }
-  return { wire, log, place, put, rel, clearing, teach, marks, since: (t) => log.filter((x) => x.t >= t) };
+  // a level-up pick waiting (the staged clearing gives XP) pauses the game: take each (the first
+  // card), as the fight check does, so the scene runs on
+  function settle() {
+    const G = g();
+    for (let i = 0; i < 8 && G.growth && G.growth.pending > 0; i++) {
+      const o = G.growth.test.core.offer();
+      if (!o || !o.cards.length) break;
+      G.growth.pick(o.cards[0].id);
+    }
+    G.hud.closePanel('levelup');
+    return G.hud.panels();
+  }
+  return { wire, log, place, put, rel, clearing, teach, marks, settle, since: (t) => log.filter((x) => x.t >= t) };
 })();
 `;
 
@@ -294,19 +306,23 @@ for (const size of SIZES) {
     await until(page, () => window.__twm.log.some((x) => x.n === 'foe:escaped' && x.kind === 'goblin'), null, 20);
     const away = await G(page, () => {
       const g = window.__thornwood;
+      window.__twm.settle();
       g.ledger.test.fastForward(Math.max(0, 241 - g.ledger.test.core.playTime));
       return { escaped: window.__twm.log.some((x) => x.n === 'foe:escaped' && x.kind === 'goblin'), play: g.ledger.test.core.playTime };
     });
     check(`wake${tag}: the goblin learned you and got away before minute 4`, first.samples >= 6 && first.trues >= 1 && first.fought && first.play < 240 && away.escaped, JSON.stringify({ first, away }));
     // the quiet clearing after minute 4, while it is away: no wake
-    await gameWait(page, 4000);
+    for (let k = 0; k < 4; k++) {
+      await G(page, () => window.__twm.settle());
+      await gameWait(page, 1000);
+    }
     const quiet = await G(page, () => {
       const g = window.__thornwood;
       const near = g.entities.ofKind('foe').filter((e) => e.alive && Math.hypot(e.pos.x - g.player.pos.x, e.pos.z - g.player.pos.z) < 12).length;
       return { stage: g.ledger.stage, play: +g.ledger.test.core.playTime.toFixed(1), near, panels: g.hud.panels() };
     });
     await shot(page, `wake-away${tag}`);
-    check(`wake${tag}: in the quiet after minute 4 while it is away, the Ledger waits for it`, quiet.stage === 0 && quiet.play > 241 && quiet.near === 0, JSON.stringify(quiet));
+    check(`wake${tag}: in the quiet after minute 4 while it is away (nothing open, no foe near, the clock running), the Ledger waits for it`, quiet.stage === 0 && quiet.play > 243 && quiet.near === 0 && quiet.panels.length === 0, JSON.stringify(quiet));
     // the story brings it back (45 s of game time, stepped), remembering you; you meet it
     const back = await G(page, () => {
       const g = window.__thornwood;
@@ -315,6 +331,7 @@ for (const size of SIZES) {
       if (!gob) return { back: false };
       gob.data.ai.mode = 'hold';
       window.__twm.place(gob.pos.x, gob.pos.z - 2.6, 0);
+      window.__twm.settle();
       window.__twmGob = gob;
       return { back: true, id: gob.id, remembers: !!gob.data.ai.remembers, stage: g.ledger.stage };
     });
@@ -328,6 +345,7 @@ for (const size of SIZES) {
         g.bus.emit('player:token', { token: 'light', at: g.loop.time, dist: 2.6, sinceWindup: null, combo: 1, mash: false, foeId: id });
       }, back.id);
       await gameWait(page, 400);
+      await G(page, () => window.__thornwood.ledger.stage < 1 && window.__twm.settle());
       woke = await G(page, () => window.__thornwood.ledger.stage >= 1);
     }
     await gameWait(page, 500);
