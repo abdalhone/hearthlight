@@ -7,9 +7,11 @@
 //   kit:      real mouse and keys on a held target: a light combo in rhythm (left clicks on the
 //             combo's glow), a mash (fast clicks), a heavy (right click, slow wind-up), a roll
 //             (D + Space: a roll to your right), a guard (Shift) that blocks, a parry
-//   learning: in the page, stepped: the fixed-habit bot (opens with a light swing, rolls left)
-//             against three fresh goblins; its opener is countered more over time and it loses
-//             more; then a varied bot and a patient bot, each against a fresh goblin, win
+//   learning: in the page, stepped, at the build you meet the goblin with (level 3, points
+//             spent, two cards, a charm): 12 rounds per bot against one goblin that keeps what it
+//             learned: the fixed habit (light opener, roll left) wins rounds 1-3 and loses 7-12, a
+//             masher and a steady clicker on the combo's beat lose, a varied, a patient and a
+//             changer (it changes its habit when countered twice in a row) win
 //   live:     the habit bot fights the goblin in real time; screenshots of a wind-up; frame cost
 //   blind:    thrown dirt murks the screen; fallen: the "You fell" card, Get up
 //   memory:   the goblin flees and escapes; after a reload it comes back: "It remembers you"
@@ -36,6 +38,9 @@ if (!argv.includes('--no-build')) {
 // the bots are test code: bundled here and put into the page, never into the game
 const botsJs = (await build({ entryPoints: [path.join(HERE, 'proto/src/ai/bots.js')], bundle: true, format: 'iife', globalName: '__twBots', write: false, logLevel: 'silent' })).outputFiles[0].text;
 
+// the typical build at the goblin (tests/proto_duel_sim.mjs BUILDS.typical, DESIGN §7.6)
+const { BUILDS } = await import(pathToFileURL(path.join(HERE, 'tests/proto_duel_sim.mjs')).href);
+const BUILD = { level: BUILDS.typical.level, sources: BUILDS.typical.sources };
 const require = createRequire(path.join(HERE, 'package.json'));
 const { chromium } = require('playwright');
 const { startServer } = await import(pathToFileURL(path.join(HERE, 'scripts/serve.mjs')).href);
@@ -120,6 +125,19 @@ window.__twCheck = (() => {
       }
       game.hud.closePanel('levelup');
     },
+    // the build you meet the goblin with (DESIGN §7.6): level 3 (its growth follows), and the
+    // typical sources (points spent, two cards, a charm) in place of whatever the picks gave
+    build(sources, level) {
+      const game = g();
+      if (game.growth && game.growth.test && game.growth.level < level) game.growth.test.xp([0, 0, 20, 50, 90, 140][level] - game.growth.total);
+      this.settlePicks();
+      for (const src of game.mods.sources('player')) game.mods.clear('player', src);
+      for (const [src, m] of sources) game.mods.set('player', src, m);
+      const p = game.player;
+      p.hp = p.hpMax;
+      p.stamina = p.staminaMax;
+      return { level: game.growth ? game.growth.level : null, hpMax: p.hpMax, damage: game.mods.value('player', 'damage', 3) };
+    },
     // the merged game: the story stages the curs and the goblin as you walk the path (DESIGN §13)
     stage() {
       const game = g();
@@ -161,6 +179,7 @@ window.__twCheck = (() => {
       const bot = window.__twBots.createBot(type, { seed });
       game.ai.test.bot = bot.step;
       const wins = [];
+      const hpLeft = [];
       const detail = [];
       for (let r = 0; r < n; r++) {
         reset(gob, { x: 0, z: 35 });
@@ -172,6 +191,7 @@ window.__twCheck = (() => {
           else if (!gob.alive || gob.removed || gob.data.ai.mode === 'flee') w = 1;
         }
         wins.push(w || 0);
+        hpLeft.push(game.player.alive ? game.player.hp / game.player.hpMax : 0);
         detail.push((w ? (gob.data.ai.mode === 'flee' ? 'F' : 'W') : 'L') + Math.round(game.loop.time - t0) + 's p' + Math.round(game.player.hp) + ' g' + Math.round(gob.hp) + (game.hud.panels().length ? ' [' + game.hud.panels().join(',') + ']' : ''));
       }
       game.ai.test.bot = null;
@@ -186,7 +206,7 @@ window.__twCheck = (() => {
       while (game.hud.closeTop());
       game.resume('check');
       return {
-        wins, detail, countered: win(6), rolls,
+        wins, hpLeft, detail, countered: win(6), rolls, goblinHp: gob.hpMax, switches: bot.stats.switches.length,
         openers: bot.stats.openers, sidestepped: bot.stats.sidestepped,
         top: snap.observations.slice(0, 4).map((o) => o.key + ' x' + o.count + ' ' + Math.round(o.confidence * 100) + '% ' + (o.plan || '-')),
         counters: Object.fromEntries(Object.entries(snap.counters).filter(([, c]) => c.uses).map(([k, c]) => [k, c.uses + '/' + c.landed])),
@@ -428,36 +448,46 @@ for (const size of SIZES) {
   check(`kit${tag}: Shift just before the bite parries (or at least blocks)`, parried || blocked, parried ? 'parried' : blocked ? 'blocked (the press landed outside the window)' : 'neither');
   summary.sizes[size.name] = { parried };
 
-  // ---- learning: stepped rounds in the page, three fresh goblins against three habit bots ----
+  // ---- learning: the duel at the build you meet it with (level 3, DESIGN §7.6), stepped rounds
+  // in the page: 12 rounds per bot against one goblin that keeps what it learned ----
+  const built = await page.evaluate(([src, lv]) => window.__twCheck.build(src, lv), [BUILD.sources, BUILD.level]);
+  check(`learning${tag}: the player stands at the typical build (level 3)`, built.level === 3 && built.hpMax === 56 && Math.abs(built.damage - 5.5) < 1e-6, JSON.stringify(built));
+  const duelOf = async (type, seeds) => {
+    const rs = [];
+    for (const sd of seeds) rs.push(await page.evaluate(([ty, s2]) => window.__twCheck.rounds(ty, 12, s2), [type, sd]));
+    const byRound = Array.from({ length: 12 }, (_, i) => mean(rs.map((r) => r.wins[i])));
+    const part = (a, b) => mean(rs.flatMap((r) => r.wins.slice(a, b)));
+    return { rs, byRound, all: part(0, 12), r1to3: part(0, 3), from4: part(3, 12), r7to12: part(6, 12), hp: mean(rs.flatMap((r) => r.hpLeft)), switches: mean(rs.map((r) => r.switches)), goblinHp: rs[0].goblinHp };
+  };
+  const duels = {};
   const HSEEDS = [3, 5, 9];
-  const runs = [];
-  for (const s of HSEEDS) runs.push(await page.evaluate((sd) => window.__twCheck.rounds('habit', 10, sd), s));
-  const habit = runs[0];
-  const colMean = (rows) => {
+  duels.habit = await duelOf('habit', HSEEDS);
+  const habit = duels.habit.rs[0];
+  const c = (() => {
+    const rows = duels.habit.rs.map((r) => r.countered);
     const n = Math.min(...rows.map((r) => r.length));
     return Array.from({ length: n }, (_, i) => mean(rows.map((r) => r[i])));
-  };
-  const c = colMean(runs.map((r) => r.countered));
-  const winsBy = colMean(runs.map((r) => r.wins));
-  console.log(`habit${tag}:`, JSON.stringify({ countered: c, wins: winsBy, runs: runs.map((r) => ({ countered: r.countered, wins: r.wins.join(''), counters: r.counters })) }));
-  const early = c.slice(0, 1);
-  const late = c.slice(2);
-  check(`learning${tag}: the fixed habit's opener is countered more over time (3 goblins)`, mean(late) >= mean(early) + 0.1, `per 6 openers: ${fmt(c)}`);
-  check(`learning${tag}: the habit wins early and loses later (3 goblins)`, mean(winsBy.slice(0, 2)) >= mean(winsBy.slice(4)) + 0.25, `wins per round ${fmt(winsBy)}; ${runs.map((r) => r.wins.join('')).join(' ')}`);
+  })();
+  console.log(`habit${tag}:`, JSON.stringify({ countered: c, byRound: duels.habit.byRound, runs: duels.habit.rs.map((r) => ({ wins: r.wins.join(''), counters: r.counters })) }));
+  check(`learning${tag}: the goblin grew with you (64 health at level 3)`, duels.habit.goblinHp === 64, `${duels.habit.goblinHp}`);
+  check(`learning${tag}: the fixed habit wins its first rounds (1-3 >= 0.6)`, duels.habit.r1to3 >= 0.6, `rounds 1-3 ${duels.habit.r1to3.toFixed(2)}; by round ${fmt(duels.habit.byRound)}`);
+  check(`learning${tag}: the fixed habit loses later ones (7-12 <= 0.3)`, duels.habit.r7to12 <= 0.3, `rounds 7-12 ${duels.habit.r7to12.toFixed(2)}; ${duels.habit.rs.map((r) => r.wins.join('')).join(' ')}`);
+  check(`learning${tag}: the habit's opener is countered more over time`, mean(c.slice(4)) >= mean(c.slice(0, 1)) + 0.1, `per 6 openers: ${fmt(c)}`);
   check(`learning${tag}: what it learned is the habit (opener, roll side), with its counters`, habit.top.some((x) => /opener:light .*sidestep-first-swing/.test(x)) && habit.top.some((x) => /roll-side:left .*circle-to-roll-side/.test(x)), habit.top.join(' ; '));
   check(`fair${tag}: it sees you >= 220 ms late; every wind-up >= 0.3 s`, habit.fair.minSeenAge >= 0.2199 && habit.fair.windupMin >= 0.2999, `${habit.fair.minSeenAge.toFixed(3)} s, ${habit.fair.windupMin.toFixed(2)} s`);
-  const varied = await page.evaluate(() => window.__twCheck.rounds('varied', 6, 4));
-  console.log(`varied${tag}:`, JSON.stringify(varied));
-  check(`learning${tag}: a varied player wins comfortably`, mean(varied.wins) >= 0.8, `wins ${varied.wins.join('')}`);
-  const patient = await page.evaluate(() => window.__twCheck.rounds('patient', 5, 6));
-  console.log(`patient${tag}:`, JSON.stringify(patient));
-  check(`learning${tag}: a patient player (guards, waits for its lunge) wins`, mean(patient.wins) >= 0.8, `wins ${patient.wins.join('')}; ${patient.detail.join(' | ')}`);
-  summary.sizes[size.name] = {
-    ...summary.sizes[size.name],
-    habit: { countered: c.map((x) => +x.toFixed(2)), winsByRound: winsBy.map((x) => +x.toFixed(2)), runs: runs.map((r) => ({ countered: r.countered.map((x) => +x.toFixed(2)), rolls: r.rolls, wins: r.wins.join(''), counters: r.counters })), top: habit.top },
-    varied: { wins: varied.wins },
-    patient: { wins: patient.wins, detail: patient.detail },
-  };
+  duels.masher = await duelOf('masher', [4, 8]);
+  check(`learning${tag}: a masher is punished (<= 0.3, <= 0.2 from round 4)`, duels.masher.all <= 0.3 && duels.masher.from4 <= 0.2, `${duels.masher.all.toFixed(2)} / ${duels.masher.from4.toFixed(2)}; ${duels.masher.rs.map((r) => r.wins.join('') + ' ' + JSON.stringify(r.counters)).join(' ')}`);
+  duels.clicker = await duelOf('clicker', [4, 8]);
+  check(`learning${tag}: a steady clicker on the beat is slipped (7-12 <= 0.35)`, duels.clicker.r7to12 <= 0.35, `${duels.clicker.r7to12.toFixed(2)}; ${duels.clicker.rs.map((r) => r.wins.join('') + ' ' + JSON.stringify(r.counters)).join(' ')}`);
+  duels.varied = await duelOf('varied', [4, 8]);
+  check(`learning${tag}: a varied player wins (>= 0.75)`, duels.varied.all >= 0.75, `${duels.varied.all.toFixed(2)}; ${duels.varied.rs.map((r) => r.wins.join('')).join(' ')}`);
+  duels.patient = await duelOf('patient', [6]);
+  check(`learning${tag}: a patient player wins (>= 0.7)`, duels.patient.all >= 0.7, `${duels.patient.all.toFixed(2)}; ${duels.patient.rs.map((r) => r.wins.join('')).join(' ')}`);
+  duels.changer = await duelOf('changer', [4, 8]);
+  check(`learning${tag}: a player who changes when countered twice wins (>= 0.65)`, duels.changer.all >= 0.65 && duels.changer.switches >= 1, `${duels.changer.all.toFixed(2)}, ${duels.changer.switches} changes a duel; ${duels.changer.rs.map((r) => r.wins.join('')).join(' ')}`);
+  const table = Object.fromEntries(Object.entries(duels).map(([k, d]) => [k, { all: +d.all.toFixed(2), r1to3: +d.r1to3.toFixed(2), from4: +d.from4.toFixed(2), r7to12: +d.r7to12.toFixed(2), hp: +d.hp.toFixed(2), byRound: d.byRound.map((x) => +x.toFixed(2)) }]));
+  console.log(`duel${tag}:`, JSON.stringify(table));
+  summary.sizes[size.name] = { ...summary.sizes[size.name], build: built, duel: table, habitCountered: c.map((x) => +x.toFixed(2)), top: habit.top };
 
   // ---- live: the habit bot in real time (screenshots, frame cost) ----
   await page.evaluate(() => window.__twCheck.settlePicks());
