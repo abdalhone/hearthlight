@@ -164,6 +164,48 @@ export function planFor(obs, model = null) {
 }
 
 const ROLL_DIST = ROLL.speed * ROLL.time;
+// The farthest a lunge can strike from where it stands: its dash and its blade (a body it aims at
+// farther off is out of reach when the blow lands).
+export const lungeReach = (kit) => (kit?.lunge?.dash?.max ?? 0) + (kit?.lunge?.reach ?? 0);
+// Where a body moving `dist` metres along `dir` from `from` ends, when what blocks its way turns
+// it: like the world's push-out, a body that meets the rim or a rock slides along it (the nearest
+// free turn of its way, at the part of its speed that goes that way). `room(x, z)`: can a body
+// stand there. Without `room`, a straight line.
+const SLIDE_TURNS = [0.35, 0.7, 1.05, 1.4];
+export function slideAlong(from, dir, dist, room = null, step = 0.15) {
+  let x = from.x;
+  let z = from.z;
+  let left = Math.max(0, dist);
+  while (left > 1e-6) {
+    const s = Math.min(step, left);
+    left -= s;
+    let nx = x + dir.x * s;
+    let nz = z + dir.z * s;
+    if (room && !room(nx, nz)) {
+      let found = false;
+      for (const turn of SLIDE_TURNS) {
+        for (const sg of [1, -1]) {
+          const c = Math.cos(turn * sg);
+          const sn = Math.sin(turn * sg);
+          const tx = dir.x * c - dir.z * sn;
+          const tz = dir.x * sn + dir.z * c;
+          const k = s * Math.cos(turn);
+          if (room(x + tx * k, z + tz * k)) {
+            nx = x + tx * k;
+            nz = z + tz * k;
+            found = true;
+            break;
+          }
+        }
+        if (found) break;
+      }
+      if (!found) break; // stopped dead
+    }
+    x = nx;
+    z = nz;
+  }
+  return { x, z };
+}
 
 export function createGoblinBrain({ model, rng, kit }) {
   const s = {
@@ -250,20 +292,26 @@ export function createGoblinBrain({ model, rng, kit }) {
     const mk = (o) => ({ move: { x: 0, z: 0 }, face, confidence: 0, plan: null, against: null, ...o });
     const attack = (kind, plan, conf, extra = {}) => mk({ action: kind, plan, confidence: plan ? conf : 0, miss: missChance(plan ? conf : 0), aim: extra.aim || ex, ...extra });
 
-    // the lunge that meets a roll where it ends (circle-to-roll-side)
+    // the lunge that meets a roll where it ends (circle-to-roll-side); null when that end is
+    // beyond its lunge from here (a roll back from where it stands: closeIn first)
     const rollLunge = (plan, side = rs.side, conf = null) => {
       const r = rollDelay ?? 0.22;
       const toFoe = { x: e.pos.x - ex.x, z: e.pos.z - ex.z };
       const dir = sideDir(side, toFoe);
       // hit as the roll's untouchable moment ends: the wind-up is timed to its delay (>= 0.3 s)
       const windup = Math.max(0.3, r + ROLL.iframes + 0.1 - kitS.lunge.dash.time);
-      let along = Math.min(ROLL_DIST, ROLL.speed * Math.max(0, windup + kitS.lunge.dash.time - r));
-      // a roll ends where a wall stops it: it aims there, not past the rim
-      while (v.room && along > 0.2 && !v.room(ex.x + dir.x * along, ex.z + dir.z * along)) along -= 0.3;
-      along = Math.max(0, along);
-      const aim = { x: ex.x + dir.x * along, z: ex.z + dir.z * along };
+      const along = Math.min(ROLL_DIST, ROLL.speed * Math.max(0, windup + kitS.lunge.dash.time - r));
+      // a roll into the clearing's rim or a rock slides along it (as a body does): it aims where
+      // the roll really ends, not past the rim nor at the wall
+      const aim = slideAlong(ex, dir, along, v.room);
+      // its dash and its blade reach only so far (lungeReach): it never lunges at a roll's end it
+      // cannot reach (it would only stumble into your answer)
+      if (Math.hypot(aim.x - e.pos.x, aim.z - e.pos.z) > lungeReach(kitS)) return null;
       return attack('lunge', plan, conf ?? Math.min(rs.confidence, rollC), { aim, windup, against: `roll-${side}` });
     };
+    // a roll it knows ends out of its lunge's reach from here: it closes in until it can meet it
+    // (no commitment: a walk in, under the score of any opening it sees)
+    const closeIn = (plan, side, conf) => mk({ action: 'approach', move: { x: dx, z: dz }, plan, against: `roll-${side}`, confidence: conf, closeIn: true });
 
     // a follow-up planned by the last move (a commitment of its own: it counts as a use)
     if (s.follow) {
@@ -462,9 +510,18 @@ export function createGoblinBrain({ model, rng, kit }) {
 
     // 4. it knows how you answer a wind-up (or guesses the roll that comes next)
     const rollKnown = !!knownRollSide(model);
-    if (rollKnown && t >= s.attackReady && d >= 1.2 && d <= 3.8 && stam >= kitS.lunge.stamina && !sn.rolling) add(0.5 + 0.45 * Math.min(rollC, rs.confidence), rollLunge('circle-to-roll-side'));
+    if (rollKnown && t >= s.attackReady && d >= 1.2 && d <= 3.8 && stam >= kitS.lunge.stamina && !sn.rolling) {
+      const c = Math.min(rollC, rs.confidence);
+      const lg = rollLunge('circle-to-roll-side');
+      if (lg) add(0.5 + 0.45 * c, lg);
+      else add(0.4 + 0.3 * c, closeIn('circle-to-roll-side', rs.side, c));
+    }
     const rollNext = pr && pr.confidence >= PLAN_MIN && pr.next.startsWith('roll-') && pr.next !== 'roll-forward' ? pr.next.slice(5) : null;
-    if (!rollKnown && rollNext && t >= s.attackReady && d >= 1.2 && d <= 3.8 && stam >= kitS.lunge.stamina && !sn.rolling && !sn.attack) add(0.55 + 0.45 * pr.confidence, rollLunge('meet-the-roll', rollNext, pr.confidence));
+    if (!rollKnown && rollNext && t >= s.attackReady && d >= 1.2 && d <= 3.8 && stam >= kitS.lunge.stamina && !sn.rolling && !sn.attack) {
+      const lg = rollLunge('meet-the-roll', rollNext, pr.confidence);
+      if (lg) add(0.55 + 0.45 * pr.confidence, lg);
+      else add(0.4 + 0.3 * pr.confidence, closeIn('meet-the-roll', rollNext, pr.confidence));
+    }
     if (t >= s.feintReady && d >= 1.3 && d <= 3.0 && stam >= kitS.feint.stamina + kitS.stab.stamina && Math.max(rollC, guardC) >= PLAN_MIN && !sn.rolling && !rollKnown) {
       const c = Math.max(rollC, guardC);
       add(0.42 + 0.45 * c, mk({ action: 'feint', plan: 'feint-bait', against: rollC >= guardC ? 'roll' : 'guard', confidence: c, miss: 0, aim: ex }));
@@ -505,7 +562,9 @@ export function createGoblinBrain({ model, rng, kit }) {
       // recovering); a player who will not swing at all is the impatient lunge's (6.)
       const busyBody = !!(sn.busy && !(sn.attack && sn.phase === 'windup'));
       if (d <= kitS.stab.reach + 0.25 && stam >= kitS.stab.stamina && busyBody) add(0.5, attack('stab', null, 0));
-      else if (d >= 2.0 && d <= 3.5 && stam >= kitS.lunge.stamina && rng.next() < 0.3) add(0.36, attack('lunge', null, 0, { aim: ex }));
+      // a plain lunge from afar, never at one it knows rolls away from its wind-up (its roll-lunge
+      // or its feint is the answer to that: 4.)
+      else if (d >= 2.0 && d <= 3.5 && stam >= kitS.lunge.stamina && rollC < PLAN_MIN && rng.next() < 0.3) add(0.36, attack('lunge', null, 0, { aim: ex }));
     }
 
     // 7b. just after a slip's dart: back out of the reach of the swing that follows (a slip it
@@ -570,7 +629,8 @@ export function createGoblinBrain({ model, rng, kit }) {
           at: t + FAIR.tell + kitS.roll.time,
           until: t + FAIR.tell + kitS.roll.time + 0.45,
           make: ({ d: dd }) => {
-            if (rollKnown && dd <= 3.6) return rollLunge('circle-to-roll-side');
+            const lg = rollKnown && dd <= 3.6 ? rollLunge('circle-to-roll-side') : null;
+            if (lg) return lg;
             if (dd <= kitS.stab.reach + 0.7) return attack('stab', plan, conf);
             return null;
           },
