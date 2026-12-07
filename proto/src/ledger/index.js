@@ -315,7 +315,7 @@ export function install(game) {
   function lull() {
     const p = game.player;
     if (!p || p.alive === false) return false;
-    if (game.rig?.cutting) return false;
+    if (game.rig?.cutting || (typeof game.loop?.timeScale === 'number' && game.loop.timeScale !== 1)) return false; // no cut-in, no slow motion
     if (p.busy && p.busy.kind !== 'block') return false;
     if ((game.time ?? 0) - lastBlowAt < M.lullAfter) return false;
     for (const e of game.entities?.all?.() || []) {
