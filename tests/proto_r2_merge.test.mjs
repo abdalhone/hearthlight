@@ -311,3 +311,36 @@ test('ledger words: every plan the goblin can name, the five new ones too, is to
   }
   for (const p of ['wait-out-flurry', 'slip-the-beat']) assert.ok(seen.has(p), `${p} named by a real snapshot (${[...seen]})`);
 });
+
+// ---------------------------------------------------------------- a staged goblin and its growth
+
+// GROWTH's browser check stages a goblin that must live through a long fight (9999 health) and a
+// player who cannot fall (9999). The new goblin grows with what the player carries when it wakes
+// (DESIGN §7.6), so the staged numbers were replaced on its wake: it woke at 40, fled and got away,
+// and the Ledger had no fight to wake in. A scene that sets a learner's numbers by hand grows it
+// for the player as staged first (`ai.test.grow`); then its wake leaves them.
+test('a staged goblin: grown first for the player as staged, its wake keeps the numbers a scene gave it', async () => {
+  const stage = async (growFirst) => {
+    const A = await arena({ seed: 3 });
+    const g = A.game;
+    const gob = g.ai.spawn('goblin', { x: g.player.pos.x, z: g.player.pos.z + 5, facing: Math.PI });
+    g.player.hp = g.player.hpMax = 9999;
+    if (growFirst) g.ai.test.grow(gob);
+    gob.hp = gob.hpMax = 9999;
+    let escaped = false;
+    g.bus.on('foe:escaped', () => (escaped = true));
+    const bot = bots.createBot('habit', { seed: 3 });
+    for (let i = 0; i < 40 * 60; i++) {
+      A.step(1, bot);
+      g.player.hp = Math.max(g.player.hp, 100);
+    }
+    const out = { hpMax: gob.hpMax, escaped, mode: gob.data.ai.mode };
+    A.dispose();
+    return out;
+  };
+  const naive = await stage(false);
+  assert.ok(naive.hpMax < 100, `set before its growth, the wake regrows it (${JSON.stringify(naive)})`);
+  const staged = await stage(true);
+  assert.equal(staged.hpMax, 9999, JSON.stringify(staged));
+  assert.ok(!staged.escaped && staged.mode === 'fight', `it fights on (${JSON.stringify(staged)})`);
+});

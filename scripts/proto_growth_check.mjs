@@ -420,8 +420,12 @@ async function realFight(page, tag, shot) {
     if (!gob) gob = game.ai.spawn('goblin', { x: game.player.pos.x, z: game.player.pos.z + 6, facing: Math.PI });
     gob.pos.x = game.player.pos.x;
     gob.pos.z = game.player.pos.z + 5;
-    gob.hp = gob.hpMax = 9999;
     game.player.hp = game.player.hpMax = 9999;
+    // the goblin grows with what the player carries when it wakes (FIGHT, DESIGN §7.6): grow it
+    // for the player as staged here first, so its 9999 below stays (else it wakes at ~50, flees
+    // and gets away, and there is no fight left to wake the Ledger in)
+    game.ai.test.grow?.(gob);
+    gob.hp = gob.hpMax = 9999;
     const run = (type, seconds, until = () => false) => {
       game.ai.test.bot = window.__twBots.createBot(type, { seed: 3 }).step;
       for (let i = 0; i < seconds * 60 && !until(); i++) {

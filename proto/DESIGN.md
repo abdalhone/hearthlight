@@ -590,7 +590,10 @@ floor: without it the chapter bot (it never spends its points) beat a 40-health 
 fourth minute, so its fight ended before the Ledger could wake (§10.1; since round 2's merge the
 Ledger also wakes in the quiet after such a fight, but a duel should not be over that soon). It is
 set when it spawns and again whenever it stands at full health about to fight (it wakes, it went
-home and rested, you got up), never mid-fight. XP before it is unchanged (GROWTH's numbers).
+home and rested, you got up), never mid-fight. A check or a scene that sets a learner's numbers by
+hand grows it first for the player as staged (`ai.test.grow(e)`), then sets them: its wake keeps
+them (round 2's merge: GROWTH's browser check gave a goblin 9999 health before its wake regrew it
+to 40, and it fled). XP before it is unchanged (GROWTH's numbers).
 
 ## 8. Combat (FIGHT)
 
