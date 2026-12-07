@@ -732,13 +732,27 @@ export function createCameraRig(camera, opts = {}) {
       const sh = cfg.shoulder * shoulderK * clamp((p.distance - 1.5) / 3, 0, 1);
       tg.x += rx * sh;
       tg.z += rz * sh;
+      // collision, first leg: the shoulder and the lead never put the look point inside a wall
+      // (cast from the player's head out to it)
+      if (who && !cut && (!shot || shot.weight < 0.5)) {
+        const hx = lerp(who.prev?.x ?? who.pos.x, who.pos.x, alpha);
+        const hz = lerp(who.prev?.z ?? who.pos.z, who.pos.z, alpha);
+        const head = { x: hx, y: (who.pos.y || 0) + cfg.height, z: hz };
+        const t1 = castCamera(head, tg, cfg.radius, shapes, groundFn);
+        if (t1 < 1) {
+          const k = Math.max(0, t1 - 0.02);
+          tg.x = head.x + (tg.x - head.x) * k;
+          tg.y = head.y + (tg.y - head.y) * k;
+          tg.z = head.z + (tg.z - head.z) * k;
+        }
+      }
       let eye = eyeOf(tg, p);
-      // collision: from the look point back to the eye
+      // collision, second leg: from the look point back to the eye
       if (!shot || shot.weight < 0.5) {
         const frac = castCamera(tg, eye, cfg.radius, shapes, groundFn);
         stats.lastCast = frac;
         const full = p.distance;
-        const allowed = Math.max(0.6, full * frac);
+        const allowed = Math.max(0.25, full * frac);
         // pull in at once (never inside a mesh, not for one frame), ease back out slowly
         if (collDist == null || allowed < collDist) collDist = allowed;
         else collDist += (allowed - collDist) * (1 - Math.exp(-cfg.easeOut * rdt));

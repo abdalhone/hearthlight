@@ -660,7 +660,8 @@ async function checkBeats(page, size, shot) {
   await page.evaluate(() => {
     const g = window.__thornwood;
     g.player.hp = 1;
-    g.combat.damage(g.player, 5, { source: null, kind: 'light' });
+    g.player.busy = null;
+    g.combat.damage(g.player, 5, { source: null, kind: 'light', ignoreInvuln: true });
   });
   await waitGame(page, 0.8);
   const down = await actorOf(page);

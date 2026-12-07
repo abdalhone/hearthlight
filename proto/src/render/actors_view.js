@@ -32,7 +32,8 @@ export function createActorsView({ scene, entities, bus = null, clock = null, is
       const pl = player();
       if (pl) view.cue(pl, name, s);
     };
-    offs.push(bus.on('item:pickup', () => cuePlayer('PickUp', 0.9)));
+    // the sealed note is read (Interact); anything else is picked up
+    offs.push(bus.on('item:pickup', ({ item } = {}) => (item === 'sealed-note' ? cuePlayer('Interact', 1.2) : cuePlayer('PickUp', 0.9))));
     offs.push(bus.on('loot:pickup', () => cuePlayer('PickUp', 0.9)));
     offs.push(bus.on('talk:open', () => cuePlayer('Interact', 0.8)));
     offs.push(bus.on('growth:level', () => cuePlayer('Cheer', 1.3)));
