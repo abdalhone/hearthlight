@@ -605,6 +605,7 @@ test('foes: the THREAT banner on first sight; warm-up curs do not learn', async 
   A.step(30);
   assert.deepEqual(seen, [['bramble', true]]);
   assert.ok(g.hud.calls.some((c) => c[0] === 'banner' && c[1].tone === 'threat' && c[1].title === 'Bramble Cur'));
+  g.combat.damage(cur, 99, { source: g.player }); // the warm-up is over (the goblin watched it)
   g.player.pos.z = 31;
   A.step(30);
   assert.ok(seen.some(([k, f]) => k === 'goblin' && f));
@@ -614,6 +615,38 @@ test('foes: the THREAT banner on first sight; warm-up curs do not learn', async 
   assert.equal(g.ai.snapshot(cur.id), null);
   assert.equal(g.ai.model(cur.id), null);
   A.dispose();
+});
+
+test('foes: the curs first, then the goblin: it watches while they fight you, and wakes when they are down (or you come close or strike it)', async () => {
+  // In the real clearing the curs stand at the path's end, inside the clearing: a person who
+  // follows a cur that backs off after its bite walks into the goblin's sight with the curs still
+  // biting (the browser play: three curs and the goblin at once, two falls). The brief: warm-up
+  // foes, THEN the learning goblin. It is sly: it watches how you fight them.
+  const A = await arena({ seed: 3, playerAt: { x: 0, z: 31 } });
+  const g = A.game;
+  const gob = g.ai.spawn('goblin', { x: 0, z: 42, facing: Math.PI });
+  const curs = [g.ai.spawn('bramble', { x: -1.5, z: 33, facing: Math.PI }), g.ai.spawn('bramble', { x: 1.5, z: 33, facing: Math.PI })];
+  const seen = [];
+  g.bus.on('foe:seen', (e) => seen.push(e.foe.data.ai.kind));
+  A.step(60);
+  assert.ok(curs.every((c) => c.data.ai.mode === 'fight'), 'the curs fight you');
+  assert.ok(!seen.includes('goblin') && gob.data.ai.mode === 'idle', `the goblin waits (seen ${seen})`);
+  // the curs go down: now it comes (its banner, its cut-in)
+  for (const c of curs) g.combat.damage(c, 99, { source: g.player });
+  A.step(30);
+  assert.ok(seen.includes('goblin') && gob.data.ai.mode === 'fight', 'then it wakes');
+  A.dispose();
+  // it never stands idle while you are on it: within reach, or struck, it wakes at once
+  const B = await arena({ seed: 3, playerAt: { x: 0, z: 31 } });
+  const h = B.game;
+  const gob2 = h.ai.spawn('goblin', { x: 0, z: 42, facing: Math.PI });
+  h.ai.spawn('bramble', { x: 0, z: 33, facing: Math.PI });
+  B.step(20);
+  assert.equal(gob2.data.ai.mode, 'idle');
+  h.combat.damage(gob2, 2, { source: h.player });
+  B.step(10);
+  assert.equal(gob2.data.ai.mode, 'fight', 'struck: it wakes');
+  B.dispose();
 });
 
 test('view: the player thins while the foe it fights stands just behind it on screen, and comes back after', async () => {

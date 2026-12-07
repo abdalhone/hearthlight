@@ -300,6 +300,19 @@ export function install(game) {
     };
   }
 
+  // Another foe (one that does not learn) fighting you close by, or about to (it sees you): the
+  // goblin waits its turn.
+  const WATCH = { close: 4, near: 10 };
+  function othersFighting(e, p) {
+    for (const o of entities.ofKind('foe')) {
+      const mode = o.data?.ai?.mode;
+      if (o === e || !o.alive || o.removed || learners.has(o.id) || (mode !== 'fight' && mode !== 'idle')) continue;
+      const d = dist(o.pos, p.pos);
+      if (d <= (mode === 'fight' ? WATCH.near : Math.min(WATCH.near, FOES[o.data.ai.kind]?.sight ?? 0))) return true;
+    }
+    return false;
+  }
+
   // ---- one foe, one step ----
   function stepFoe(e, dt, t, p) {
     const a = e.data.ai;
@@ -328,7 +341,16 @@ export function install(game) {
       }
       case 'idle': {
         e.intent.move.x = e.intent.move.z = 0;
-        if (p.alive && dp <= def.sight && (!game.world?.lineOfSight || game.world.lineOfSight(e.pos, p.pos))) wake(e);
+        if (p.alive && dp <= def.sight && (!game.world?.lineOfSight || game.world.lineOfSight(e.pos, p.pos))) {
+          // the curs first, then the goblin: a learner lets the warm-up foes have their go and
+          // watches how you fight them (sly); it comes once they are down, or at once when you
+          // come close or strike it
+          if (def.learns && dp > WATCH.close && e.hp >= e.hpMax && othersFighting(e, p)) {
+            e.intent.face = facingOf(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
+            return;
+          }
+          wake(e);
+        }
         return;
       }
       case 'home': {

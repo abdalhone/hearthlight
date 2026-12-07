@@ -389,7 +389,9 @@ Files: `ai/opponent_model.js` (pure), `ai/goblin_brain.js` (pure, seeded), `ai/w
 `'bramble'` a Bramble Cur, 9 hp, the warm-up foe that does NOT learn), `foes()`, `learners()`,
 `snapshot(foeId)`, `memory()` (the saved model or null), `forget()` (clears it), `model(foeId)` and
 `brain(foeId)` (tests only), `test` (a bot hook and the fairness record; never seen by a player).
-A foe's `data.ai.mode`: `idle` (asleep until it sees you: sight range and `world.lineOfSight`),
+A foe's `data.ai.mode`: `idle` (asleep until it sees you: sight range and `world.lineOfSight`; a
+learner that sees you while a warm-up foe fights you within 10 m, or is about to, stays idle and
+watches: the curs first, then the goblin; it wakes at once when you come within 4 m or strike it),
 `fight`, `home` (you left its leash), `flee`, `hold` (held still by the story or a check: no
 brain, no sight). With BASE's placeholder story (this branch alone) the AI stages the clearing
 itself (three curs, the goblin) and brings an escaped goblin back after 40 s; with PEOPLE's story,
@@ -920,6 +922,7 @@ What joining the four builders changed, in one place (each also in its own secti
 
 | seam | the join |
 |---|---|
+| the curs, then the goblin | the curs stand at the path's end, inside the clearing: a person who follows a cur walks into the goblin's sight with the curs still biting. The goblin watches while they fight you, and comes once they are down (or you come within 4 m or strike it) (§7) |
 | the goblin in the real clearing | it flees to WORLD's forest edges and steers round rocks, the den and the rim; it hops and circles to the open side; it gets away at most once a run (§7.5). FIGHT's tests run in WORLD's real clearing. |
 | the people in the world | they walk by `world.route` (through the gate, along the path) (§6.2, §13.4) |
 | the hunter as an ally | she follows by the route, flanks and swings her hatchet (FIGHT's kit, readable wind-ups), calls out the goblin's wind-up; her blows count as yours for XP and the Ledger (§9.1) |
