@@ -291,7 +291,10 @@ for (const size of SIZES) {
       g.bus.on('combat:windup', (e) => {
         // a goblin within hearing (the story's own goblin may wind up far off, unheard)
         const d = Math.hypot(e.attacker.pos.x - g.player.pos.x, e.attacker.pos.z - g.player.pos.z);
-        if (e.attacker?.data?.ai?.kind === 'goblin' && d < 12) window.__windups.push({ at: e.at, kind: e.kind, glint: !!e.attacker.data.fight?.windupGlint, last: g.audio.played.at(-1)?.name, lastAt: g.audio.played.at(-1)?.at, ctxAt: g.audio.ctx.currentTime });
+        if (e.attacker?.data?.ai?.kind === 'goblin' && d < 12) {
+          const mine = g.audio.played.filter((p) => p.name === 'gob-windup' && Math.abs(p.at - g.audio.ctx.currentTime) < 0.05);
+          window.__windups.push({ at: e.at, kind: e.kind, glint: !!e.attacker.data.fight?.windupGlint, sounded: mine.length > 0, dt: g.audio.ctx.currentTime - (g.audio.played.filter((p) => p.name === 'gob-windup').at(-1)?.at ?? -99), voices: g.audio.played.length });
+        }
       });
       g.ai.spawn('goblin', { x: g.player.pos.x + 0.5, z: g.player.pos.z + 3.2, facing: Math.PI });
     });
@@ -303,7 +306,7 @@ for (const size of SIZES) {
   });
   const w = await G(page, () => window.__windups.slice(0, 4));
   // the sound is the last thing played as the wind-up's event goes round, at the same moment
-  check(`foes${tag}: the goblin's wind-up sounds the moment its blade glints`, w.length >= 1 && w.every((x) => x.glint && x.last === 'gob-windup' && Math.abs(x.lastAt - x.ctxAt) < 0.05), `${w.length} wind-ups near (${w.map((x) => `${x.kind}:${x.last}`).join(',')})`);
+  check(`foes${tag}: the goblin's wind-up sounds the moment its blade glints`, w.length >= 1 && w.every((x) => x.glint && x.sounded), `${w.length} wind-ups near (${w.map((x) => `${x.kind}:${x.sounded ? 'sounded' : `silent, last ${x.dt.toFixed(2)} s before`}`).join(',')})`);
   const layers = await G(page, () => ({ ...window.__thornwood.sound.music.state }));
   check(`foes${tag}: the fight's music layer comes up in a fight`, layers.fight > 0.2, `tense ${layers.tense.toFixed(2)} fight ${layers.fight.toFixed(2)}`);
   await shot(page, `s-goblin${tag}`);
@@ -411,11 +414,12 @@ for (const size of SIZES) {
   check(`mix${tag}: M mutes (master gain 0) with a toast`, muted.mix.muted && muted.levels.master < 0.01 && /Sound off/.test(muted.toast), `${muted.levels.master.toFixed(3)} "${muted.toast.replace(/\n/g, ' ')}"`);
   await page.keyboard.press('Escape'); // closes Settings
   await wallWait(200);
-  await shot(page, `s-muted-toast${tag}`);
   await page.keyboard.press('KeyM');
-  await wallWait(400);
-  const unmuted = await G(page, () => ({ mix: window.__thornwood.audio.mix, levels: window.__thornwood.audio.levels(), panels: window.__thornwood.hud.panels() }));
-  check(`mix${tag}: M again (in play, no panel) unmutes`, !unmuted.mix.muted && Math.abs(unmuted.levels.master - unmuted.mix.master) < 0.02 && !unmuted.panels.includes('settings'), `${unmuted.levels.master.toFixed(3)}`);
+  await wallWait(150);
+  await shot(page, `s-toast-sound-on${tag}`);
+  await wallWait(300);
+  const unmuted = await G(page, () => ({ mix: window.__thornwood.audio.mix, levels: window.__thornwood.audio.levels(), panels: window.__thornwood.hud.panels(), toast: document.querySelector('.tw-slot-toasts')?.innerText || '' }));
+  check(`mix${tag}: M again (in play, no panel) unmutes, with a toast`, !unmuted.mix.muted && Math.abs(unmuted.levels.master - unmuted.mix.master) < 0.02 && !unmuted.panels.includes('settings') && /Sound on/.test(unmuted.toast), `${unmuted.levels.master.toFixed(3)} "${unmuted.toast.replace(/\n/g, ' ')}"`);
 
   // ---- pause: the card hushes; its Settings button; a hidden tab ----
   await page.keyboard.press('Escape');

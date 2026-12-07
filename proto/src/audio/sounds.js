@@ -2,7 +2,8 @@
 // Hearthlight's own WebAudio building blocks (src/ui/synth.js, imported, never edited). A recipe
 // is fn(ctx, out, t, o) -> its length in seconds; `o` carries the engine's noise buffer, `pitch`
 // (a multiplier) and the sound's own options. `group` is where it plays (effects unless said);
-// `gap` is the shortest time between two of the same sound.
+// `gap` is the shortest time between two of the same sound; `vital` sounds (a foe's wind-up, the
+// parry) are never dropped when many play at once.
 
 import { tone, noise, fm, midiToFreq } from '../../../src/ui/synth.js';
 
@@ -132,6 +133,7 @@ export const SOUNDS = {
     },
   },
   parry: {
+    vital: true,
     gap: 0.1,
     fn(ctx, out, t, o) {
       fm(ctx, out, t, { freq: 1320, ratio: 3.5, index: 2, dur: 0.95, gain: 0.12 });
@@ -177,7 +179,8 @@ export const SOUNDS = {
   // ---- the goblin ----
   // A short, clear rise as its blade glints red: a fair warning you can hear.
   'gob-windup': {
-    gap: 0.15,
+    vital: true,
+    gap: 0.12,
     fn(ctx, out, t, o) {
       const w = Math.max(0.2, Math.min(0.5, o.windup || 0.35));
       tone(ctx, out, t, { type: 'triangle', freq: 880, to: 1480, dur: w * 0.35, gain: 0.13 });

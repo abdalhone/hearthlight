@@ -200,7 +200,8 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
       const gain = (opts.gain ?? 1) * sp.gain;
       if (gain < 0.01) return false;
       for (let i = voices.length - 1; i >= 0; i--) if (voices[i] <= t) voices.splice(i, 1);
-      if (voices.length >= MAX_VOICES && gain < 0.8) return false;
+      // a vital sound (a foe's wind-up: a fair warning) is never dropped for want of voices
+      if (voices.length >= MAX_VOICES && gain < 0.8 && !def.vital) return false;
       const group = opts.group || def.group || 'effects';
       const out = ctx.createGain();
       out.gain.value = gain;
