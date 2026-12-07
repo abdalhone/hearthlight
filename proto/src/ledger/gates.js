@@ -14,6 +14,12 @@ export const LEDGER = Object.freeze({
     minSamples: 6, // the foe's model has seen at least 6 of your actions…
     minTrue: 1, // …and one of its predictions came true
     trueConfidence: 0.3, // a prediction this sure counts when the next action matches it
+    // The fight ended before minute 4 (the foe beaten or gone) after it had fought you and truly
+    // learned you: the Ledger wakes later, at the first quiet moment after minute 4, telling what
+    // it watched. Quiet: no foe within `quietFoe` m, no cut-in, no card or panel open, the player
+    // on their feet, and all of that for `quietFor` seconds of play.
+    quietFoe: 12,
+    quietFor: 1.2,
   }),
   // Stage 2: the meter full (out-adapting several times) and 5 minutes after the awakening.
   toTallies: Object.freeze({ meter: 60, minAfter: 300 }),

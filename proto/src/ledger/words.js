@@ -68,6 +68,36 @@ function whisper(o, clarity) {
   }
 }
 
+// Whispers for a foe that no longer fights you (beaten, or gone): what it watched while it did.
+// The same observations, told in the past: still only what its model really holds.
+function whisperPast(o, clarity) {
+  const s = o.subject;
+  switch (o.kind) {
+    case 'opener':
+      if (s === 'light') return 'It watched your first swing.';
+      if (s === 'heavy') return 'It watched the heavy blow you opened with.';
+      if (s === 'guard') return 'It watched you raise your guard first.';
+      return clarity >= 2 ? `It watched how you opened: ${a(s)}.` : 'It watched how you began.';
+    case 'roll-side':
+      return clarity >= 2 ? `It watched you roll ${SIDE[s] || s}.` : 'It watched which way you rolled.';
+    case 'reaction':
+      return clarity >= 2 ? `It learned what you did when it wound up: ${REACT_PAST[s] || s}.` : 'It learned what you did when it wound up.';
+    case 'spacing':
+      return 'It measured the distance you liked.';
+    case 'mash':
+      return 'It heard your swings come too fast.';
+    case 'guard':
+      return 'It learned your patience.';
+    case 'next': {
+      const [from] = String(s).split('>');
+      return `It listened for what followed ${a(from)}.`;
+    }
+    default:
+      return null;
+  }
+}
+const REACT_PAST = { roll: 'you rolled', guard: 'you raised your guard', trade: 'you swung back', none: 'you stood still' };
+
 // Tallies (stage 2+): counts and the plan.
 function tally(o, clarity) {
   const s = o.subject;
@@ -113,9 +143,12 @@ function shareWords(share) {
 }
 
 // The line for one observation at a stage, or null when it has nothing true to say about it.
-export function lineFor(obs, stage, clarity = 1) {
+// `past`: the foe no longer fights you (its snapshot says it is not alive): Whispers tell what it
+// watched rather than what it is watching.
+export function lineFor(obs, stage, clarity = 1, { past = false } = {}) {
   if (!obs || stage < 1) return null;
-  return stage === 1 ? whisper(obs, clarity) : tally(obs, clarity);
+  if (stage === 1) return past ? whisperPast(obs, clarity) : whisper(obs, clarity);
+  return tally(obs, clarity);
 }
 
 // The facts a line rests on (tests check them against the snapshot).
@@ -126,12 +159,15 @@ export function factsOf(obs, stage) {
 // Words for the moments (our own; never the series').
 export const MOMENTS = Object.freeze({
   awaken: { kicker: 'Something opens behind your eyes', title: 'The Ledger', sub: 'It keeps account of what they learn of you' },
+  // the fight ended before it could wake: it wakes in the quiet after, with what it watched
+  awakenLate: { kicker: 'In the quiet, something opens behind your eyes', title: 'The Ledger', sub: 'It kept account while you fought' },
   stage: {
     2: { kicker: 'A page turns', title: 'Tallies', sub: 'It counts now, and knows their plans' },
     3: { kicker: 'The ink runs ahead', title: 'Foresight', sub: 'A breath before they act, you see it' },
     4: { kicker: 'The page grows warm', title: 'Truth-sense', sub: 'It stirs when words and heart part ways' },
   },
   first: 'You are being counted. Now you can count back.',
+  firstLate: 'You were counted while you fought. Now you can count back.',
   stageLine: {
     2: 'The marks become numbers. The numbers become plans.',
     3: 'Where they are certain of you, you will see them move before they move.',
