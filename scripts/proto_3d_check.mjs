@@ -343,6 +343,7 @@ async function checkFight(page, size, shot) {
     window.__cur = cur;
     // the foes stand still (their brains off) while the player's moves are checked; the goblin's
     // own wind-up is started by hand below
+    for (const e of g.entities.ofKind('foe')) if (e !== gob && e !== cur) g.entities.remove(e);
     for (const e of [gob, cur]) {
       e.data.aiOff = e.data.ai;
       delete e.data.ai;
@@ -678,6 +679,9 @@ async function checkBeats(page, size, shot) {
   });
   await waitGame(page, 1.2);
   const fall = await actorOf(page, gobId);
+  // the XP may open a level-up pick (it pauses the game): set it aside
+  await closePanels(page);
+  await until(page, () => !window.__thornwood.loop.paused, null, 5000);
   await shot(page, `goblin-down${tag}`);
   check(`beats${tag}: the goblin beaten falls (a Death clip)`, top(fall.layers, /^Death_/) > 0.8, fall.layers.map((l) => l.clip).join(','));
   // the player falls, and gets up
