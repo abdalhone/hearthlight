@@ -283,7 +283,7 @@ export function createGoblinBrain({ model, rng, kit }) {
     // flee: badly hurt and losing (a coward)
     // (once it has got away from you this run and come back, it does not run again: it came
     // back to finish this, and the chapter's note waits on it: view.canFlee false)
-    if (v.canFlee !== false && hpS < 0.3 && sn.hp > hpS + 0.1) add(1.2, mk({ action: 'flee' }));
+    if (v.canFlee !== false && hpS < 0.3 && sn.hp > hpS + 0.1) add(2.0, mk({ action: 'flee' })); // above every counter: a coward first
 
     const canStep = stam >= kitS.roll.cost && t - s.lastSidestep > 1.1 && t >= s.hesitateUntil;
     const fresh = sn.t - s.lastSeenAttackAt >= 1.1;

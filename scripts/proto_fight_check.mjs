@@ -40,7 +40,8 @@ const botsJs = (await build({ entryPoints: [path.join(HERE, 'proto/src/ai/bots.j
 
 // the typical build at the goblin (tests/proto_duel_sim.mjs BUILDS.typical, DESIGN §7.6)
 const { BUILDS } = await import(pathToFileURL(path.join(HERE, 'tests/proto_duel_sim.mjs')).href);
-const BUILD = { level: BUILDS.typical.level, sources: BUILDS.typical.sources };
+const { GEAR } = await import(pathToFileURL(path.join(HERE, 'proto/src/growth/data.js')).href);
+const BUILD = { level: BUILDS.typical.level, stats: { strength: 2, vitality: 2 }, cards: ['keenEdge', 'thickSkin'], gear: ['wolftooth'], gearDefs: { wolftooth: GEAR.find((x) => x.base === 'wolftooth') } };
 const require = createRequire(path.join(HERE, 'package.json'));
 const { chromium } = require('playwright');
 const { startServer } = await import(pathToFileURL(path.join(HERE, 'scripts/serve.mjs')).href);
@@ -127,12 +128,25 @@ window.__twCheck = (() => {
     },
     // the build you meet the goblin with (DESIGN §7.6): level 3 (its growth follows), and the
     // typical sources (points spent, two cards, a charm) in place of whatever the picks gave
-    build(sources, level) {
+    build(spec) {
+      // through GROWTH's own state (its sources stay its own: a level-up later keeps them)
       const game = g();
-      if (game.growth && game.growth.test && game.growth.level < level) game.growth.test.xp([0, 0, 20, 50, 90, 140][level] - game.growth.total);
+      const gr = game.growth;
+      if (gr.level < spec.level) gr.test.xp([0, 0, 20, 50, 90, 140][spec.level] - gr.total);
+      for (const id of spec.cards) {
+        const o = gr.test.core.offer();
+        if (!o) break;
+        o.cards[0] = { ...o.cards[0], id };
+        gr.pick(id);
+      }
       this.settlePicks();
-      for (const src of game.mods.sources('player')) game.mods.clear('player', src);
-      for (const [src, m] of sources) game.mods.set('player', src, m);
+      for (const [stat, n] of Object.entries(spec.stats)) for (let i = 0; i < n; i++) gr.spend(stat);
+      for (const base of spec.gear) {
+        const core = gr.test.core;
+        const item = core.makeItem(spec.gearDefs[base]);
+        core.addItem(item);
+        gr.equip(item.id);
+      }
       const p = game.player;
       p.hp = p.hpMax;
       p.stamina = p.staminaMax;
@@ -450,7 +464,7 @@ for (const size of SIZES) {
 
   // ---- learning: the duel at the build you meet it with (level 3, DESIGN §7.6), stepped rounds
   // in the page: 12 rounds per bot against one goblin that keeps what it learned ----
-  const built = await page.evaluate(([src, lv]) => window.__twCheck.build(src, lv), [BUILD.sources, BUILD.level]);
+  const built = await page.evaluate((spec) => window.__twCheck.build(spec), BUILD);
   check(`learning${tag}: the player stands at the typical build (level 3)`, built.level === 3 && built.hpMax === 56 && Math.abs(built.damage - 5.5) < 1e-6, JSON.stringify(built));
   const duelOf = async (type, seeds) => {
     const rs = [];
