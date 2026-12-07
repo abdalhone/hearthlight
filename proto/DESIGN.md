@@ -765,6 +765,9 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
   onClick }], className, pauses })`: title, how-to, chapter-end and pause cards.
 - `hud.closePanel(id)`, `hud.closeTop()`, `hud.isOpen(id)`, `hud.panels()`, `hud.top()`.
 
+While a chapter card (`tw-card-chapter`: the title, the end) is up, the panels that never pause
+(the Ledger window, the chat) are out of sight (`hud.css`): the card has no box, and nothing may read
+through its words or sit under its close button; they come back when it closes.
 Tones: `info threat reward xp loot dmg heal ledger warn`. No `alert()`, no `confirm()`. Esc:
 closes the top panel, else opens the pause card (Resume, Play again). A hidden tab pauses and
 shows the pause card. Each builder styles its parts in its own sheet, scoped `tw-<owner>-…`.
@@ -800,6 +803,7 @@ offline lines), `people/heart.js` (trust, fear, ceilings, decisions: pure), `peo
 `game.people`: `list()`, `get(id)`, `byRole(role)`, `nearest(pos, r)`, `mood(id)` →
 `'Friendly' | 'Wary' | 'Cold' | 'Hostile'` (shown words only), `roleLine(id)`, `discord(id)` →
 0..1 (§10.4), `talk(id, text)` → `Promise<{ text, source: 'claude' | 'offline' | 'stand-in' }>`,
+`canTalk(id)` (not while they fight you or are down: the card shows E / Enter only then),
 `open(id)`, `close()`, `notice(fact)` (the story tells it: `path`, `rats-cleared`,
 `goblin-beaten`, `note-read`, `reckoning`, `end`), `settled()` → `{ peddler, bandit, hunter:
 'here'|'leaving'|'fighting'|'down'|'gone', hunterWith }`, `facts()` (`draught`, `map`,
@@ -812,20 +816,28 @@ browser check reads the page's text).
 
 One line of talk: (1) `readWords(text, facts)` tags it: `kindness threat gift promise insult lie`
 (acted on) plus `question truce join accuse greet`; a negation close before a threat or a
-promise cancels it; a claim the game knows is false is a `lie`. (2) `heart.hear(reading, ctx)`
-moves trust and fear within the ceilings and returns the GAME's decision: `join` / `join-no`
-(hunter), `truce-yes` / `truce-no` / `truce-held` / `threat-feared` / `attack` / `join-no` (bandit;
+promise cancels it; a threat drowns a courtesy or a vow in the same breath ("I will kill you" is
+no promise); a claim the game knows is false is a `lie`. (2) `heart.hear(reading, ctx)`
+moves trust and fear within the ceilings and returns the GAME's decision: `join` / `join-no` /
+`attack` (hunter: threatened and insulted until her card would read Hostile, she draws on you), `truce-yes` / `truce-no` / `truce-held` / `threat-feared` / `attack` / `join-no` (bandit;
 he never joins; he may pretend), `accuse` / `last-words` (peddler), `promise`. (3) The decision is
 acted on (`person:join`, `person:truce`, `person:attack`), then the request is built
 (`brief.js`: `RULES` + the person's brief + his secret for the peddler + where they stand in words
 + the facts + what the game decided + the last lines + the player's words). (4) The reply's words
 are shown. `detectClaims(text)` reads a reply for `join truce attack friend`; one the game did not
-decide is recorded in `ignoredClaims()` and nothing happens.
+decide is recorded in `ignoredClaims()` and nothing happens. The game also keeps the secrets:
+`givesAway(text, def)` (chat.js) holds back a reply with eight words in a row from the person's
+hidden truth (`secret`: the peddler's intent, the bandit's price), one of their `tells` (the
+peddler admitting the goblin, the water or wanting you dead; the bandit his price) or words from
+outside the world (a brief, a prompt, an AI); their own line answers instead, and
+`ignoredClaims()` records `{ personId, claim: 'secret', at }` (never the words).
 
 Deeds (`heart.deed`): `help` (her snare line cleared: +0.3), `spare` (a foe spared within 16 m
 of her, or in FIGHT's `witnesses`: +0.25, twice at most), `fought-beside` (a foe beaten within
 9 m of her: +0.12, three at most), `promise-kept` (+0.2) / `promise-broken` (-0.3, at the
-reckoning), `hurt` (the player's swing: -0.4; twice and she turns on you). The bandit's fear rises
+reckoning; a promise is about what it names, her snare line or the travellers, else what she
+asked for, and only about something still undone: `promiseAbout`; with nothing left, none is
+held), `hurt` (the player's swing: -0.4; twice and she turns on you). The bandit's fear rises
 when foes fall near him (+0.12), when the goblin is beaten (+0.3), and at threats once you have
 shown strength. Each deed with a `story:deed` kind is emitted (`help spare promise-kept
 promise-broken hook`): **GROWTH awards the XP** for them.
@@ -845,7 +857,8 @@ their own lines only, your key, Save/Test/Forget; the key is never shown). Kept 
 ### 13.4 How they act their mood
 
 Friendly faces you (the peddler leans in); Wary faces you; Cold turns away and steps back when you
-crowd him; Hostile fights with FIGHT's kit for people (`game.combat.arm(e, role)`, §8: readable
+crowd him (closer than `CROWD_RANGE`, 2.2 m: he stays within talking reach, so you can stop and
+press E); Hostile fights with FIGHT's kit for people (`game.combat.arm(e, role)`, §8: readable
 wind-ups, a blow every 1-1.6 s within 1.5 m, the peddler every 1.3-2 s). People walk by WORLD's
 `route` (through the gate). The
 person card (slot `person`, within 5.5 m, or whoever you talk to): name, role line, mood word and
@@ -871,7 +884,9 @@ pierced by a thorn, the peddler's mark) → `hook` (go back) → `reckoning` (in
 peddler slips toward the south road when you come within 9 m, strikes when you get within 2 m
 (his last words: `person:discord` at 1), is gone if he reaches the road; the bandit breaks a truce
 (once the peddler is busy or you are hurt), attacks if unafraid, or leaves if afraid; the hunter
-stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled):
+stays where her heart is → `end` (2.5 s after the peddler and the bandit are settled, and only
+while they still are: a truce broken in that breath holds it back; `settled()` keeps `down` for
+someone struck down after the body fades, so the ending is told truly in any order):
 `chapter:end { ending: 'peddler-down' | 'peddler-fled' | 'fallen' }` ('fallen' only in a game
 without FIGHT: with FIGHT the fall is its "You fell" card, Get up or Play again), the end
 card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
@@ -883,7 +898,8 @@ means to break (0.6). The Ledger decides when it may flicker (not before the cha
 
 The chat never holds the fight's keys: typed keys are the text box's (BASE's input), a click on
 the canvas gives them back, and when a foe or a hostile person engages you within 6 m, or you walk
-off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
+off from the one you talk to, the talk closes ("A fight! The talk breaks off."). Words that turn someone on you (the game's
+`attack`) close the talk too, and are said aloud over them.
 
 ## 14. Checks and tests
 
@@ -895,7 +911,9 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   hidden tab pause, resize, Play again, frame cost, no page error), screenshots at
   deviceScaleFactor 1. Each builder's own: `scripts/proto_world_check.mjs`,
   `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs`; the whole chapter:
-  `scripts/proto_chapter_check.mjs` (§17). Heavy: run one at a time.
+  `scripts/proto_chapter_check.mjs` (§17); the people and the story played against (a misled
+  Claude's leaks, the reckoning's ending in any order, the end card over the Ledger window):
+  `scripts/proto_verify_b_check.mjs` (`--dist` checks another built copy). Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).

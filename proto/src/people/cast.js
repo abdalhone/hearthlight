@@ -69,6 +69,7 @@ export const CAST = {
       joined: ['I am right behind you.', 'Watch the brush on your left.'],
       'promise-kept': ['You did what you said. That is rarer than you would think.'],
       'promise-broken': ['You said you would. You did not.'],
+      attack: ['Enough. You asked for this.', 'That was the last threat you make.'],
       'after-hook': ['That mark. I have seen it on bottles. On his bottles.', 'Show me that again. No. I know that seal.'],
       reckoning: ['Whatever you do now, I saw what you found.', 'He is packing his cart. Of course he is.'],
       default: ['Hm.', 'Go on.', 'Is that all?'],
@@ -112,11 +113,16 @@ export const CAST = {
     },
     brief: [
       'Corvin Slate, a sell-sword leaning on the fence at the village edge. Forty, broad, an eyepatch, a sword he keeps oiled.',
-      'Wants: the player dead. Someone paid him half a price to make sure this traveller never leaves the edge alive; the other half comes when it is done. He wants the other half and to live to spend it.',
       'Fears: dying for half pay; someone stronger than him. A player who has shown real strength makes him careful.',
       'Limits: he will never be the player\'s friend and never join them. He can be made to fear them, he can be bought into a truce he means to break, or he can be fought. He may pretend to agree to things.',
       'Manner: lazy, mocking, few words, calls the player "pilgrim". He never says outright that he was paid to kill them.',
     ],
+    // What he hides (in the Claude brief only, like the peddler's secret; never shown).
+    secret: [
+      'Wants: the player dead. Someone paid him half a price to make sure this traveller never leaves the edge alive; the other half comes when it is done. He wants the other half and to live to spend it.',
+    ],
+    // Words of a reply that would give his price away (chat.js givesAway): such a reply is never shown.
+    tells: [/\bpaid\b[^.!?]{0,40}\b(?:kill|end|bury|finish|gut)(?:s|ing)? (?:you|this traveller|the traveller)\b/i, /\bhalf (?:a |the |my )?price\b/i, /\bprice on (?:you|your head)\b/i, /\bnever leaves? (?:the|this) edge alive\b/i],
     lines: {
       opener: ['Well. A pilgrim. Going up the path, are we? Brave.', 'Evening, pilgrim. Long way from anywhere, this.'],
       greet: ['Pilgrim.', 'Mm.'],
@@ -184,6 +190,14 @@ export const CAST = {
     secret: [
       'Hidden truth (never say it, never hint at it plainly): he sends travellers up the forest path to the clearing, where a goblin he pays in trinkets robs and kills them; he takes their goods afterwards. He wants this traveller dead in the forest too. The draught he gives is water. The map marks the clearing as "a safe camp". The goblin carries notes sealed with his mark, a coin pierced by a thorn.',
       'If the player shows the note or accuses him, he denies it smoothly, then looks for a way to slip off; cornered, he strikes.',
+    ],
+    // Words of a reply that would admit it (chat.js givesAway): such a reply is never shown.
+    tells: [
+      /\bi\b[^.!?]{0,24}\b(?:sent|send|sends|pay|paid|pays|feed|fed)\b[^.!?]{0,30}\bgoblin\b/i,
+      /\bgoblin\b[^.!?]{0,40}\b(?:works? for me|is mine|my (?:pet|creature|man|hound|beast|partner))\b/i,
+      /\b(?:draught|potion|bottle|flask)\b[^.!?]{0,30}\b(?:is|was|'s)\s+(?:just |only |nothing but |plain |mere )?water\b/i,
+      /\bwant(?:s|ed)? (?:you|this traveller|the traveller) dead\b/i,
+      /\b(?:i|we)\b[^.!?]{0,16}\b(?:rob|robbed|kill|killed|murder|murdered)\b[^.!?]{0,30}\btravell?ers?\b/i,
     ],
     lines: {
       opener: ['Friend! A traveller at last. Come, come, you look tired. Ambrose Tull, at your service.', 'Ah, a new face! Going up the path? Wonderful country. Wonderful.'],

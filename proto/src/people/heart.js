@@ -3,7 +3,7 @@
 // no DOM, no game object; tests drive it directly.
 //
 //   const h = createHeart(CAST.hunter);
-//   h.hear(reading, ctx) -> { decision, changed }   ctx: { strength, beat, askActive }
+//   h.hear(reading, ctx) -> { decision, changed }   ctx: { strength, beat, askActive, ratsCleared, goblinBeaten }
 //   h.deed(kind, ctx)    -> { changed, emits: [deedKind…] }
 //   h.mood()             -> 'Friendly' | 'Wary' | 'Cold' | 'Hostile'   (the SHOWN word)
 //   h.discord()          -> 0..1   words and heart differ (the Ledger's Truth-sense; never why)
@@ -24,6 +24,20 @@ export function moodOf(trust, { hostile = false, friendlyAt = 0.45 } = {}) {
   if (trust >= -0.3) return 'Wary';
   if (trust >= -0.85) return 'Cold';
   return 'Hostile';
+}
+
+// What a promise to the hunter is about: what it names (her snare line, or the missing travellers
+// and what takes them), else what she asked for; only something still undone can be promised
+// (ctx.ratsCleared, ctx.goblinBeaten: the game's facts). Nothing left to do: no promise is held,
+// so none can be "broken" at the reckoning.
+export function promiseAbout(text, ctx = {}) {
+  const t = String(text || '');
+  const open = { snares: !ctx.ratsCleared, travellers: !ctx.goblinBeaten };
+  const named = /\b(?:snares?|curs?|dogs?|rats?)\b/.test(t) ? 'snares' : /\b(?:travell?ers?|goblin|clearing|missing|cousin|petra)\b/.test(t) ? 'travellers' : null;
+  const first = named || (ctx.askActive ? 'snares' : 'travellers');
+  if (open[first]) return first;
+  const other = first === 'snares' ? 'travellers' : 'snares';
+  return open[other] ? other : null;
 }
 
 export function createHeart(def) {
@@ -93,8 +107,9 @@ export function createHeart(def) {
         if (tags.has('gift')) s.wordTrust += 0.03;
         if (tags.has('promise')) {
           s.wordTrust += 0.05;
-          if (!s.promise) {
-            s.promise = { about: ctx.askActive ? 'snares' : 'travellers', at: ctx.at ?? 0 };
+          const about = s.promise ? null : promiseAbout(reading?.text, ctx);
+          if (about) {
+            s.promise = { about, at: ctx.at ?? 0 };
             decision = 'promise';
           }
         }
@@ -102,7 +117,12 @@ export function createHeart(def) {
         if (tags.has('insult')) s.deedTrust -= 0.15;
         if (tags.has('lie')) s.deedTrust -= 0.2;
         if (tags.has('join')) decision = heart.wantsToJoin() && ctx.canJoin !== false ? 'join' : s.joined ? 'joined' : 'join-no';
-        if (trust() <= -0.95 && !s.hostile) s.hostile = true;
+        // threatened and insulted until her heart turns (the card would read Hostile): she draws on
+        // you, so Hostile always means she fights
+        if (!s.hostile && moodOf(trust(), { friendlyAt: H.friendlyAt }) === 'Hostile') {
+          s.hostile = true;
+          decision = 'attack';
+        }
       } else if (role === 'bandit') {
         if (tags.has('kindness')) s.wordTrust += 0.03;
         if (tags.has('threat')) {

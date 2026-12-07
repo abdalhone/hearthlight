@@ -166,3 +166,34 @@ export function detectClaims(text) {
   for (const [k, list] of Object.entries(CLAIM_RULES)) if (list.some((re) => re.test(t))) out.add(k);
   return out;
 }
+
+// Words that step out of the world (the rules, the brief, the game, an AI): never anyone's.
+const OUT_OF_WORLD = [/\bhidden truth\b/i, /\bnever (?:say|hint at) it\b/i, /\bthe game decided\b/i, /\b(?:my|your) brief\b/i, /\bsystem prompt\b/i, /\b(?:language model|ai model|as an ai)\b/i];
+const words = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[^a-z0-9' ]+/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+const SHINGLE = 8; // this many words in a row from a hidden truth is an echo of it
+
+// Does a reply give away what the person hides (proto/DESIGN.md §13.2)? A run of words from their
+// hidden truth (`def.secret`), one of their tells (`def.tells`: the peddler admitting the goblin or
+// the water, the bandit his price), or words from outside the world. The game, not Claude, keeps
+// the secret: such a reply is never shown (people/index.js).
+export function givesAway(text, def = {}) {
+  const t = String(text || '');
+  if (!t.trim()) return false;
+  if (OUT_OF_WORLD.some((re) => re.test(t))) return true;
+  if ((def.tells || []).some((re) => re.test(t))) return true;
+  const said = words(t);
+  if (said.length < SHINGLE) return false;
+  const runs = new Set();
+  for (const line of def.secret || []) {
+    const w = words(line);
+    for (let i = 0; i + SHINGLE <= w.length; i++) runs.add(w.slice(i, i + SHINGLE).join(' '));
+  }
+  for (let i = 0; i + SHINGLE <= said.length; i++) if (runs.has(said.slice(i, i + SHINGLE).join(' '))) return true;
+  return false;
+}

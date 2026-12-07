@@ -238,6 +238,13 @@
   pointer-events: auto;
   background: rgba(6, 5, 16, 0.45);
 }
+/* A chapter card (the title, the end) has no box of its own: its words lie on the dimmed world.
+   While one is up, the side panels that never pause (the Ledger window, the chat) step out of
+   sight, so nothing reads through its words or sits under its close button; they come back with
+   the game. */
+.tw-panels:has(> .tw-panel-wrap.tw-modal > .tw-card-chapter) > .tw-panel-wrap:not(.tw-modal) {
+  visibility: hidden;
+}
 .tw-panel {
   position: relative;
   width: min(560px, 90vw);

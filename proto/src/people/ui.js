@@ -13,6 +13,18 @@ const MOOD_HINT = {
   Hostile: 'means you harm',
 };
 
+// The person card's inner HTML (pure, for tests): a mood word and a few words for it, never
+// numbers or intent. The E / Enter keys show only when they can be talked to (not while they
+// fight you, not when they are down).
+export function personCardHtml(e, { mood, role, talking = false, canTalk = true } = {}) {
+  return `<div class="tw-people-card" data-person="${escapeHtml(e.id)}" data-mood="${mood}">
+      <div class="tw-people-name">${escapeHtml(e.name)}</div>
+      <div class="tw-people-role">${escapeHtml(role)}${e.kind === 'ally' ? ' · <span class="tw-people-ally">walks with you</span>' : ''}</div>
+      <div class="tw-people-mood"><span class="tw-mood-dot"></span><span class="tw-mood-word">${mood}</span><span class="tw-mood-hint">${MOOD_HINT[mood] || ''}</span></div>
+      ${talking || !canTalk ? '' : '<div class="tw-people-keys"><span class="tw-key">E</span> talk <span class="tw-key">Enter</span> chat</div>'}
+    </div>`;
+}
+
 export function createPeopleUi(game, people) {
   const { hud } = game;
   let cardEl = null;
@@ -27,7 +39,8 @@ export function createPeopleUi(game, people) {
 
   function card(e, { talking = false } = {}) {
     if (!dom) return;
-    const sig = e ? `${e.id}|${people.mood(e.id)}|${talking}|${e.kind}` : '';
+    const canTalk = e ? people.canTalk?.(e.id) !== false : false;
+    const sig = e ? `${e.id}|${people.mood(e.id)}|${talking}|${e.kind}|${canTalk}` : '';
     if (sig === cardSig) return;
     cardSig = sig;
     if (!e) {
@@ -35,14 +48,7 @@ export function createPeopleUi(game, people) {
       cardEl.classList.remove('tw-on');
       return;
     }
-    const mood = people.mood(e.id);
-    const role = people.roleLine(e.id);
-    cardEl.innerHTML = `<div class="tw-people-card" data-person="${escapeHtml(e.id)}" data-mood="${mood}">
-      <div class="tw-people-name">${escapeHtml(e.name)}</div>
-      <div class="tw-people-role">${escapeHtml(role)}${e.kind === 'ally' ? ' · <span class="tw-people-ally">walks with you</span>' : ''}</div>
-      <div class="tw-people-mood"><span class="tw-mood-dot"></span><span class="tw-mood-word">${mood}</span><span class="tw-mood-hint">${MOOD_HINT[mood] || ''}</span></div>
-      ${talking ? '' : '<div class="tw-people-keys"><span class="tw-key">E</span> talk <span class="tw-key">Enter</span> chat</div>'}
-    </div>`;
+    cardEl.innerHTML = personCardHtml(e, { mood: people.mood(e.id), role: people.roleLine(e.id), talking, canTalk });
     cardEl.classList.add('tw-on');
   }
 

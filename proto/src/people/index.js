@@ -7,6 +7,7 @@
 //     get(id) -> entity | null
 //     byRole(role) -> entity | null       'hunter' | 'bandit' | 'peddler'
 //     nearest(pos, r) -> entity | null    the one you would talk to
+//     canTalk(id) -> bool                 E / Enter would open their chat (not while they fight)
 //     mood(id) -> 'Friendly' | 'Wary' | 'Cold' | 'Hostile'   what the card shows (never numbers)
 //     roleLine(id) -> string              "a hunter of the edge"
 //     discord(id) -> 0..1                 the Truth-sense signal: words and heart differ now
@@ -15,7 +16,8 @@
 //     open(id) / close()                  the chat and the person card
 //     notice(fact)                        the story tells what happened: 'rats-cleared',
 //                                         'goblin-beaten', 'note-read', 'reckoning', 'end'
-//     settled() -> { peddler, bandit }    the reckoning's state, for the story ('fled'|'down'|…)
+//     settled() -> { peddler, bandit }    the reckoning's state, for the story ('here'|'leaving'|
+//                                         'fighting'|'down'|'gone'; 'down' stays after the body fades)
 //     chatStatus(), chatApi()             the chat's road to Claude (Automatic/offline, key)
 //     ignoredClaims()                     replies that claimed what the game did not allow
 //   E to talk is offered through game.interact (DESIGN §2.6); Enter opens the chat directly.
@@ -29,12 +31,15 @@ import { facingOf, dirOf } from '../core/math.js';
 import { CAST, ROLES } from './cast.js';
 import { createHeart } from './heart.js';
 import { readWords } from './reading.js';
-import { createChat, RULES, detectClaims } from './chat.js';
+import { createChat, RULES, detectClaims, givesAway } from './chat.js';
 import { buildRequest } from './brief.js';
 import { createPeopleUi } from './ui.js';
 
 export const TALK_RANGE = 2.6;
 export const CARD_RANGE = 5.5;
+// How close is crowding a Cold person: he steps back to about here, still within talking reach
+// (so you can stop and press E), never out of it.
+export const CROWD_RANGE = TALK_RANGE - 0.4;
 const WITNESS_RANGE = 16;
 const BESIDE_RANGE = 9;
 
@@ -58,6 +63,7 @@ export function install(game) {
   const modes = new Map(); // id -> 'home' | 'lookout' | 'follow' | 'fight' | 'slip' | 'leave' | 'down'
   const memo = new Map(); // id -> { history: [], opened, lines: {}, cd, said, met }
   const ignored = [];
+  const fates = new Map(); // id -> 'down' | 'gone': what became of someone, kept after the body fades
   const facts = { ratsCleared: false, goblinBeaten: false, goblinSeen: false, noteRead: false, hasCoin: false, draught: false, map: false };
   let foesBeaten = 0;
   let near = null;
@@ -187,6 +193,7 @@ export function install(game) {
     if (line) sayAloud(e, line, { tone: 'warn' });
   }
   function gone(e) {
+    if (!fates.has(e.id)) fates.set(e.id, 'gone');
     heartOf(e)?.deed('gone');
     modes.set(e.id, 'gone');
     if (chatting === e) api.close();
@@ -213,6 +220,7 @@ export function install(game) {
       if (!entity) return;
       if (heartOf(entity)) {
         modes.set(entity.id, 'down');
+        fates.set(entity.id, 'down');
         if (chatting === entity) api.close();
         if (entity.kind === 'ally') leaveParty(entity);
         return;
@@ -267,7 +275,7 @@ export function install(game) {
     const role = roleOf(e);
     const reading = readWords(said, facts);
     // 1. The game decides, from the words read by rules and the person's heart.
-    let { decision } = h.hear(reading, { strength: strength(), beat: beat(), askActive: !!m.asked, at: now(), canJoin: canJoinNow(), noteRead: facts.noteRead });
+    let { decision } = h.hear(reading, { strength: strength(), beat: beat(), askActive: !!m.asked, at: now(), canJoin: canJoinNow(), noteRead: facts.noteRead, ratsCleared: facts.ratsCleared, goblinBeaten: facts.goblinBeaten });
     if (role === 'peddler' && reckoning && !h.state.hostile) {
       decision = 'last-words';
       h.setLastWords();
@@ -279,6 +287,13 @@ export function install(game) {
     let reply;
     if (got.offline) reply = { text: offlineReply(e, decision, reading), source: 'offline', reason: got.reason };
     else reply = { text: got.text, source: got.source };
+    // 2b. Words that would give away a hidden truth (the peddler's intent, the bandit's price) or
+    // step out of the world are never shown, whatever led Claude to write them: their own line
+    // answers instead, and the held-back reply is recorded (never quoted).
+    if (!got.offline && givesAway(reply.text, CAST[role])) {
+      ignored.push({ personId: e.id, claim: 'secret', at: now() });
+      reply = { text: offlineReply(e, decision, reading), source: reply.source };
+    }
     // 3. A reply that claims more than the game allowed is not acted on.
     for (const claim of detectClaims(reply.text)) {
       const allowed = (claim === 'join' && decision === 'join') || (claim === 'truce' && decision === 'truce-yes') || (claim === 'attack' && decision === 'attack');
@@ -290,7 +305,9 @@ export function install(game) {
     const strengthNow = h.discord();
     if (strengthNow > 0) bus.emit('person:discord', { personId: e.id, strength: strengthNow, at: now() });
     emitMood(e);
-    ui.replied(e, reply.text, { source: reply.source });
+    // the words that turned them on you broke the talk off: they are said aloud over them instead
+    if (decision === 'attack' && ui.talking() !== e) sayAloud(e, reply.text, { tone: 'threat', ms: 2800 });
+    else ui.replied(e, reply.text, { source: reply.source });
     return { text: reply.text, source: reply.source };
   }
 
@@ -389,7 +406,8 @@ export function install(game) {
       applyDeed(e, 'reckoning');
       if (roleOf(e) === 'bandit' && living(e)) reckoning.banditPlan = h.reckon();
       if (roleOf(e) === 'peddler' && living(e)) modes.set(e.id, 'wait');
-      if (roleOf(e) === 'hunter' && living(e) && e.kind !== 'ally') modes.set(e.id, 'home');
+      // she goes home to watch, unless she has turned on you (then she fights on)
+      if (roleOf(e) === 'hunter' && living(e) && e.kind !== 'ally' && modes.get(e.id) !== 'fight') modes.set(e.id, 'home');
     }
     if (reckoning.banditPlan === 'leave') {
       const b = api.byRole('bandit');
@@ -599,8 +617,8 @@ export function install(game) {
       if (mood === 'Friendly' && role === 'peddler' && dp > 2.0) {
         tx = a.x + ax * 0.9; // the peddler leans in, eager
         tz = a.z + az * 0.9;
-      } else if ((mood === 'Cold' || mood === 'Hostile') && dp < 3.2) {
-        tx = e.pos.x - ax * 1.2; // keeps his distance
+      } else if ((mood === 'Cold' || mood === 'Hostile') && dp < CROWD_RANGE) {
+        tx = e.pos.x - ax * 1.2; // keeps his distance (within talking reach)
         tz = e.pos.z - az * 1.2;
       }
     }
@@ -708,6 +726,11 @@ export function install(game) {
       return e && !e.removed ? e : null;
     },
     nearest,
+    // can they be talked to now (E, Enter)? Not while they fight you, not when they are down
+    canTalk: (id) => {
+      const e = entities.get(id);
+      return !!e && !e.removed && living(e) && !!heartOf(e) && modes.get(e.id) !== 'fight' && modes.get(e.id) !== 'down';
+    },
     mood: (id) => heartOf(id)?.mood() || 'Wary',
     roleLine: (id) => CAST[roleOf(entities.get(id))]?.role || '',
     discord: (id) => heartOf(id)?.discord() ?? 0,
@@ -745,7 +768,8 @@ export function install(game) {
     settled() {
       const st = (role) => {
         const e = entities.get(role);
-        if (!e || e.removed) return 'gone';
+        // a body that has faded is still someone struck down, not someone who walked away
+        if (!e || e.removed) return fates.get(role) || 'gone';
         if (!e.alive) return 'down';
         const m = modes.get(e.id);
         if (m === 'fight') return 'fighting';
