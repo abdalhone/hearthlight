@@ -270,3 +270,44 @@ test('see-through: one rule with FIGHT\'s: nothing hides you or the foe you figh
   assert.ok(Math.abs(peddler.fx.alpha - see.SEE.alpha) < 0.01, `a person at peace: ${peddler.fx.alpha}`);
   st.dispose();
 });
+
+// ---------------------------------------------------------------- the new plans in the Ledger's words
+
+const words = await import(P('ledger/words.js'));
+const { PLANS } = await import(P('ai/goblin_brain.js'));
+
+test('ledger words: every plan the goblin can name, the five new ones too, is told both ways: what it will do, and (a foe beaten or gone) what it meant to do', async () => {
+  for (const p of PLANS) {
+    assert.ok(/^It /.test(words.PLAN_WORDS[p] || ''), `${p}: its words`);
+    assert.ok(/^It /.test(words.PLAN_WORDS_PAST[p] || ''), `${p}: its words in the past`);
+    assert.ok(!/\bwill\b/.test(words.PLAN_WORDS_PAST[p]), `${p}: no "will" in the past: ${words.PLAN_WORDS_PAST[p]}`);
+  }
+  for (const bad of ['dead', 'kill', 'intent', 'lying', 'lies', 'liar', 'betray']) assert.ok(!new RegExp(`\\b${bad}\\b`, 'i').test(JSON.stringify(words.PLAN_WORDS_PAST)), bad);
+  // real snapshots of the new goblin: the habits its new counters answer
+  const seen = new Set();
+  for (const type of ['masher', 'clicker', 'habit']) {
+    const A = await arena({ seed: 3 });
+    const g = A.game;
+    applyBuild(g, 'typical');
+    const gob = g.ai.spawn('goblin', { x: 0, z: 40, facing: Math.PI });
+    const bot = bots.createBot(type, { seed: 40 });
+    for (let r = 0; r < 4; r++) {
+      A.reset(gob, { x: 0, z: 35 });
+      A.fight(90, bot, gob);
+    }
+    const snap = g.ai.snapshot(gob.id);
+    A.dispose();
+    for (const o of snap.observations) {
+      if (!o.plan) continue;
+      seen.add(o.plan);
+      const now = words.lineFor(o, 2, 2);
+      const then = words.lineFor(o, 2, 2, { past: true });
+      assert.ok(now.includes(words.PLAN_WORDS[o.plan]), now);
+      assert.ok(then.includes(words.PLAN_WORDS_PAST[o.plan]), then);
+      const n = o.count === 1 ? 'once' : o.count === 2 ? 'twice' : `${o.count}`;
+      assert.ok(now.includes(n) && then.includes(n), `the same count both ways: ${now} | ${then}`);
+      assert.ok(!/\bwill\b|has seen|has counted/.test(then), `told in the past: ${then}`);
+    }
+  }
+  for (const p of ['wait-out-flurry', 'slip-the-beat']) assert.ok(seen.has(p), `${p} named by a real snapshot (${[...seen]})`);
+});

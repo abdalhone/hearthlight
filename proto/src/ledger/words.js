@@ -43,6 +43,26 @@ export const PLAN_WORDS = Object.freeze({
 });
 export const planWords = (plan) => PLAN_WORDS[plan] || (plan ? 'It has a plan for that.' : '');
 
+// The same plans told of a foe that no longer fights you (beaten, or gone): what it meant to do.
+export const PLAN_WORDS_PAST = Object.freeze({
+  'sidestep-first-swing': 'It meant to sidestep your first swing.',
+  'punish-heavy-windup': 'It meant to strike while your heavy blow wound up.',
+  'sidestep-second-swing': 'It meant to step aside from your second swing.',
+  'stab-recovery': 'It meant to stab into the moment after a rushed swing.',
+  'lunge-impatient': 'It grew impatient: it meant to lunge, and leave itself open.',
+  'circle-to-roll-side': 'It meant to lunge where your roll ended.',
+  'dirt-on-guard': 'It meant to throw dirt when you hid behind your guard.',
+  'keep-distance': 'It meant to keep out of your reach.',
+  'close-in': 'It meant to crowd you.',
+  'feint-bait': 'It meant to feint to draw out your answer.',
+  'slip-the-beat': 'It had caught your rhythm: it meant to slip the swing that came next and cut in after it.',
+  'wait-out-flurry': 'It meant to let your rushed swings pass, and strike the stumble after each.',
+  'outstep-heavy': 'It meant to step out of your heavy blow’s reach and strike while you recovered.',
+  'meet-the-roll': 'It meant to be waiting where your roll ended.',
+  'flank-guard': 'It meant to come at you from the side your guard left open.',
+});
+export const planWordsPast = (plan) => PLAN_WORDS_PAST[plan] || (plan ? 'It had a plan for that.' : '');
+
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 const a = (k) => (k === 'roll-left' || k === 'roll-right' || k === 'roll-back' || k === 'roll-forward' ? TOKEN[k] : TOKEN[k] || k);
 
@@ -104,40 +124,42 @@ function whisperPast(o, clarity) {
 }
 const REACT_PAST = { roll: 'you rolled', guard: 'you raised your guard', trade: 'you swung back', none: 'you stood still' };
 
-// Tallies (stage 2+): counts and the plan.
-function tally(o, clarity) {
+// Tallies (stage 2+): counts and the plan. `past`: the foe no longer fights you: what it saw, and
+// what it meant to do (the same count, the same plan).
+function tally(o, clarity, past = false) {
   const s = o.subject;
   const n = o.count;
+  const saw = past ? 'saw' : 'has seen';
   let seen;
   switch (o.kind) {
     case 'opener':
-      seen = `It has seen you open with ${a(s)} ${times(n)}.`;
+      seen = past ? `It saw you open with ${a(s)} ${times(n)}.` : `It has seen you open with ${a(s)} ${times(n)}.`;
       break;
     case 'roll-side':
-      seen = `It has seen you roll ${SIDE[s] || s} ${times(n)}.`;
+      seen = `It ${saw} you roll ${SIDE[s] || s} ${times(n)}.`;
       break;
     case 'reaction':
-      seen = `It has seen that ${REACT[s] || s}: ${times(n)}.`;
+      seen = past ? `It saw that ${REACT_PAST[s] ? `${REACT_PAST[s]} when it wound up` : s}: ${times(n)}.` : `It has seen that ${REACT[s] || s}: ${times(n)}.`;
       break;
     case 'spacing':
-      seen = `It has seen you strike ${SPACING[s] || s} ${times(n)}.`;
+      seen = `It ${saw} you strike ${SPACING[s] || s} ${times(n)}.`;
       break;
     case 'mash':
-      seen = `It has counted ${n} swing${n === 1 ? '' : 's'} you rushed before the last one ended.`;
+      seen = `It ${past ? 'counted' : 'has counted'} ${n} swing${n === 1 ? '' : 's'} you rushed before the last one ended.`;
       break;
     case 'guard':
-      seen = `It has seen you hold back close in and wait ${times(n)}.`; // waiting or guarding: both count
+      seen = `It ${saw} you hold back close in and wait ${times(n)}.`; // waiting or guarding: both count
       break;
     case 'next': {
       const [from, to] = String(s).split('>');
-      seen = `After ${a(from)} it has seen ${a(to)} come next ${times(n)}.`;
+      seen = `After ${a(from)} it ${saw} ${a(to)} come next ${times(n)}.`;
       break;
     }
     default:
       return null;
   }
   if (clarity >= 2 && o.kind !== 'mash' && o.kind !== 'guard' && Number.isFinite(o.share)) seen = seen.replace(/\.$/, ` (${shareWords(o.share)}).`);
-  const plan = o.plan ? ` ${planWords(o.plan)}` : '';
+  const plan = o.plan ? ` ${past ? planWordsPast(o.plan) : planWords(o.plan)}` : '';
   return seen + plan;
 }
 
@@ -150,11 +172,11 @@ function shareWords(share) {
 
 // The line for one observation at a stage, or null when it has nothing true to say about it.
 // `past`: the foe no longer fights you (its snapshot says it is not alive): Whispers tell what it
-// watched rather than what it is watching.
+// watched rather than what it is watching; Tallies what it saw and meant to do.
 export function lineFor(obs, stage, clarity = 1, { past = false } = {}) {
   if (!obs || stage < 1) return null;
   if (stage === 1) return past ? whisperPast(obs, clarity) : whisper(obs, clarity);
-  return tally(obs, clarity);
+  return tally(obs, clarity, past);
 }
 
 // The facts a line rests on (tests check them against the snapshot).

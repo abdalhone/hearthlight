@@ -831,7 +831,11 @@ out-adapting, runs later.)
 Every line comes from `game.ai.snapshot(foeId)` at the moment it is written, from ONE observation:
 `lines()` → `{ text, obsKey, foeId, stage, at, count, plan }` (`count`/`plan` set from stage 2).
 Counts in a line equal the observation's `count` then ("once", "twice", "4 times"); a plan in a
-line is the observation's `plan` in words (`PLAN_WORDS`, one per PLAN code of §7.2). It writes on
+line is the observation's `plan` in words (`PLAN_WORDS`, one per PLAN code of §7.2, round 2's
+five new counters included). Of a foe that no longer fights you (its snapshot not alive: beaten,
+or gone) every stage speaks in the past: Whispers what it watched, Tallies what it saw and meant
+to do (`PLAN_WORDS_PAST`: "It saw you open with a light swing 4 times. It meant to sidestep your
+first swing."), the same count and the same plan. It writes on
 `ai:learned` for a foe in reach, at the awakening and each stage-up, and every 2 s for foes in reach
 (changed counts). Lines per foe: the top `1 + floor(ledgerClarity)` observations (base clarity 1;
 Focus +0.5 a point; Clear Ink +1); clarity ≥ 2 also names sides and adds a share ("most times").
