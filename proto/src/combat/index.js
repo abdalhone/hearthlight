@@ -154,7 +154,8 @@ export function install(game) {
     return !!e && e.alive && !e.removed && !e.busy;
   }
   const isRolling = (e) => e?.busy?.kind === 'roll';
-  const isInvulnerable = (e) => !!e && ((isRolling(e) && now() < (e.busy.invulnUntil ?? 0)) || now() < (e.data?.fight?.invulnUntil ?? -1));
+  // untouchable: early in a roll, early in a slip's hop (a foe's move), or just after getting up
+  const isInvulnerable = (e) => !!e && ((e.busy && (isRolling(e) || e.busy.hopUntil != null) && now() < (e.busy.invulnUntil ?? 0)) || now() < (e.data?.fight?.invulnUntil ?? -1));
   const isGuarding = (e) => !!e && guards.has(e.id) && e.alive && (!e.busy || e.busy.kind === 'block');
 
   function guard(e, on) {
@@ -238,6 +239,14 @@ export function install(game) {
       aim: opts.aim ? { x: opts.aim.x, z: opts.aim.z } : null,
       riposte: !!opts.riposte,
     });
+    // a slip: the body hops aside while the blow winds up (untouchable for most of the hop)
+    if (spec.hop && !isPlayer(e) && opts.dir && (opts.dir.x || opts.dir.z)) {
+      const l = Math.hypot(opts.dir.x, opts.dir.z) || 1;
+      b.vel = { x: (opts.dir.x / l) * spec.hop.speed, z: (opts.dir.z / l) * spec.hop.speed };
+      b.hopVel = b.vel;
+      b.hopUntil = t + Math.min(spec.hop.time, windup);
+      b.invulnUntil = t + Math.min(spec.hop.iframes, windup);
+    }
     if (spec.stamina) spend(e, spec.stamina * (opts.mash ? COMBO.mashStamina : 1));
     f.lastWindupAt = t;
     f.lastAttackAt = t;
@@ -548,7 +557,8 @@ export function install(game) {
     if (dealt > 0 && o.alive) {
       const poise = F(o).poise || 0; // a foe mid-lunge shrugs off light blows
       const lungeing = o.busy && o.busy.k === 'lunge' && t < o.busy.activeEnd;
-      if (spec.staggers && !lungeing) stagger(o, spec.staggers, e, null);
+      const reel = Math.max(spec.staggers || 0, counter ? COUNTER.stagger : 0); // caught recovering: it reels
+      if (reel && !lungeing) stagger(o, reel, e, null);
       if (!lungeing && (spec.push || 0) > poise) knock(o, e, spec.push || 1.5);
       if (isPlayer(e) && b.k === 'light') {
         const be = flag(e, 'bleedingEdge');
@@ -562,6 +572,8 @@ export function install(game) {
     const b = e.busy;
     if (!b || !b.kind.startsWith('attack:') || b.done) return;
     const t = now();
+    // a slip's hop ends (its blow still winds up)
+    if (b.hopVel && b.vel === b.hopVel && t >= b.hopUntil) b.vel = null;
     // a dash (the lunge) carries the body between the wind-up and the hit
     if (b.spec.dash && t >= b.dashAt && t < b.hitAt) {
       if (!b.vel) {
@@ -599,6 +611,7 @@ export function install(game) {
       else if (r === 'whiff') whiff = true;
       if (r === 'parry') break;
     }
+    if (hit && b.spec.hitRecover != null) b.until = Math.min(b.until, b.activeEnd + b.spec.hitRecover); // it landed: it springs back
     if (!hit && b.spec.missRecover) {
       b.until += b.spec.missRecover; // overreached: a stumble
       b.stumble = true;
@@ -846,9 +859,10 @@ export function install(game) {
       fx.spin = 0;
       fx.lift = 0;
       if (t < b.hitAt) {
-        // the wind-up: drawn back, a little lower (readable)
+        // the wind-up: drawn back, a little lower (readable); a slip hops aside meanwhile
         fx.lean = b.spec.dash && t >= b.dashAt ? 0.45 : -0.22;
         fx.squash = b.spec.dash && t >= b.dashAt ? 0.92 : 0.94;
+        if (b.hopUntil != null && t < b.hopUntil) fx.lift = Math.sin(Math.min(1, (t - b.start) / Math.max(0.05, b.hopUntil - b.start)) * Math.PI) * 0.28;
       } else if (t < b.activeEnd + 0.06) {
         fx.lean = 0.3;
         fx.squash = 1.04;

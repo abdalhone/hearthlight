@@ -44,6 +44,10 @@ const AGAINST = {
   'feint-bait': 'roll',
   'keep-distance': 'step-in',
   'close-in': 'step-out',
+  'slip-the-beat': 'light',
+  'wait-out-flurry': 'light',
+  'outstep-heavy': 'heavy',
+  'flank-guard': 'guard',
 };
 
 export function install(game) {
@@ -187,7 +191,7 @@ export function install(game) {
       case 'approach':
       case 'circle':
       case 'back-off': {
-        const k = dec.action === 'approach' && !dec.bait ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
+        const k = dec.hurry || (dec.action === 'approach' && !dec.bait) ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
         const mx = dec.move?.x || 0;
         const mz = dec.move?.z || 0;
         const ml = Math.hypot(mx, mz);
@@ -227,6 +231,16 @@ export function install(game) {
         const sx = e.pos.x + (dec.drift?.x || 0) * tell;
         const sz = e.pos.z + (dec.drift?.z || 0) * tell;
         intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
+        break;
+      }
+      case 'slip': {
+        // the crouch (its tell, >= 0.15 s), then the hop with the stab winding up (combat's 'slip')
+        const tell = Math.max(0.15, dec.tell ?? FAIR.tell);
+        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: null };
+        e.fx.squash = 0.86;
+        a.pendingSlip = { at: t + tell, dir: dec.dir, plan: dec.plan, against: dec.against, confidence: dec.confidence, windup: dec.windup };
+        const hop = (kitOf.slip?.hop?.speed || 0) * Math.min(kitOf.slip?.hop?.time || 0, kitOf.slip?.windup || 0);
+        intent(t + tell, dec.dir ? { x: e.pos.x + dec.dir.x * hop, z: e.pos.z + dec.dir.z * hop } : { x: e.pos.x, z: e.pos.z });
         break;
       }
       case 'flee':
@@ -361,6 +375,23 @@ export function install(game) {
       a.pendingStep = null;
       e.fx.squash = 1;
       if (game.combat?.roll(e, ps.dir) && e.busy) e.busy.plan = ps.plan || null;
+    }
+    // a slip's crouch is over: the hop, its stab winding up (aimed where it sees you)
+    if (a.pendingSlip && t >= a.pendingSlip.at) {
+      if (e.busy?.kind === 'tell') e.busy = null;
+      const ps = a.pendingSlip;
+      a.pendingSlip = null;
+      e.fx.squash = 1;
+      const seen = per.seen(t, FAIR.reaction);
+      if (e.alive && seen && game.combat) {
+        const b = game.combat.attack(e, 'slip', { aim: { x: seen.x, z: seen.z }, dir: ps.dir, miss: 0, plan: ps.plan, against: ps.against, confidence: ps.confidence, windup: ps.windup });
+        if (b && typeof b === 'object') fair.attacks++;
+      }
+    }
+    // while a slip winds up it keeps its eyes on you (as seen, 0.22 s late): the dart goes there
+    if (e.busy && e.busy.k === 'slip' && t < e.busy.dashAt) {
+      const seen = per.seen(t, FAIR.reaction);
+      if (seen) e.busy.aim = { x: seen.x, z: seen.z };
     }
     if (!e.alive) {
       e.intent.move.x = e.intent.move.z = 0;
@@ -521,6 +552,7 @@ export function install(game) {
         e.busy = null;
         e.data.ai.mode = 'home';
         e.data.ai.pendingStep = null;
+        e.data.ai.pendingSlip = null;
         e.brain?.reset?.();
       }
     }),
@@ -572,7 +604,7 @@ export function install(game) {
       for (const p of PLANS) {
         const c = L.brain.counters[p];
         // the hop from the next swing answers the mash, with the stab into its recovery
-        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && o.plan === 'stab-recovery'));
+        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && (o.plan === 'stab-recovery' || o.plan === 'wait-out-flurry')));
         counters[p] = { active, uses: c.uses, landed: c.landed, missed: c.missed };
       }
       const pr = L.model.predict();

@@ -15,6 +15,10 @@
 //   m.mash()                how often light swings come faster than the combo timing { share, confidence }
 //   m.patience()            how often the player waits or guards close in { share, confidence }
 //   m.spacing()             where the player starts attacks { bucket, mean, confidence }
+//   m.beat()                the rhythm of chained light swings { every, spread, after3, confidence, count }
+//   m.flurry()              the cadence of rushed (mashed) swings { every, count }
+//   m.predictBefore(cut)    the guess as it stood after the last token at or before `cut` (a brain
+//                           asks with cut = now − its reaction delay: it never knows a press sooner)
 //   m.observations()        every observation, strongest first (DESIGN §7.2 shape, without `plan`)
 //   m.toJSON() / createOpponentModel().fromJSON(json)   the goblin's memory (DESIGN §12)
 //
@@ -51,6 +55,10 @@ export const MODEL = Object.freeze({
   habitMinPeak: 0.5, // a habit is "counted" once its share peaked at least here…
   habitMinCount: 4, // …over at least this many samples
   spacing: [1.5, 2.3], // close < 1.5 m <= mid < 2.3 m <= far
+  // the beat: light swings that follow each other within `chain` seconds; a spread (mean deviation
+  // of the interval) of `steady` seconds or more is no rhythm at all
+  beat: { chain: 1.0, steady: 0.15, clip: 0.15, ema: 0.3 },
+  history: 16, // predictions kept for predictBefore
 });
 
 // The value space of each kind (smoothing needs to know how many values a kind can take).
@@ -130,6 +138,10 @@ export function createOpponentModel(opts = {}) {
     openerDist: null, // EMA of the distance the player OPENS an exchange from
     lastPrediction: null, // made after the previous token (what the next will be)
     lastOpener: null, // the opener prediction at the start of an exchange
+    history: [], // [{ at, prediction }] the guess standing after each token (predictBefore)
+    lastLight: null, // { at, combo } the last light swing (the beat)
+    beat: { every: null, spread: 0, after3: null, w: 0, n: 0 },
+    flurry: { every: null, n: 0 },
   };
 
   const kindTotal = (k) => sum(T[k].w);
@@ -236,6 +248,7 @@ export function createOpponentModel(opts = {}) {
           st.openDist = st.openDist == null ? dist : st.openDist * 0.8 + dist * 0.2;
         }
         if (token === 'light' && (info.mash || (info.combo || 1) >= 2)) bump(T.mash, info.mash ? 'mash' : 'timed', at, decay);
+        if (token === 'light') noteBeat(at, info);
         if (dist == null || dist <= 3.2) {
           if (waitish || token === 'guard') bump(T.guard, 'patient', at, decay);
           else if (ATTACKS.has(token)) bump(T.guard, 'active', at, decay);
@@ -245,6 +258,8 @@ export function createOpponentModel(opts = {}) {
       // what it will guess next
       out.prediction = rowPredict(st.stream.length >= 2 ? st.stream[0] : null, st.stream[st.stream.length - 1]);
       st.lastPrediction = out.prediction;
+      st.history.push({ at, prediction: out.prediction });
+      if (st.history.length > MODEL.history) st.history.shift();
       const op = model.opener();
       st.lastOpener = op.token ? { next: op.token, confidence: op.confidence } : null;
 
@@ -263,6 +278,25 @@ export function createOpponentModel(opts = {}) {
 
     predict() {
       return rowPredict(st.stream.length >= 2 ? st.stream[0] : null, st.stream[st.stream.length - 1]);
+    },
+    // The guess as it stood after the last token at or before `cut`: what a foe that sees the
+    // player `now − cut` seconds late may know (never a press it has not seen yet).
+    predictBefore(cut) {
+      for (let i = st.history.length - 1; i >= 0; i--) if (st.history[i].at <= cut + 1e-9) return st.history[i].prediction;
+      return null;
+    },
+    // The rhythm of chained light swings: how long from one to the next (every), how evenly
+    // (spread), how long after a third swing the next begins (after3). Confidence: evidence (decayed
+    // like every count) times steadiness; an uneven rhythm is no beat.
+    beat() {
+      const b = st.beat;
+      if (b.every == null) return { every: null, spread: null, after3: null, confidence: 0, count: 0 };
+      const steady = Math.max(0, Math.min(1, 1 - b.spread / MODEL.beat.steady));
+      return { every: round(b.every), spread: round(b.spread), after3: b.after3 == null ? null : round(b.after3), confidence: round((1 - Math.exp(-b.w / MODEL.evidence)) * steady), count: b.n };
+    },
+    // The cadence of rushed swings (each starts when the fumbled one before it ends).
+    flurry() {
+      return { every: st.flurry.every == null ? null : round(st.flurry.every), count: st.flurry.n };
     },
     opener() {
       const t = T.opener;
@@ -372,7 +406,7 @@ export function createOpponentModel(opts = {}) {
     },
 
     toJSON() {
-      return JSON.parse(JSON.stringify({ v: 1, T, uni, bi, tri, samples: st.samples, reactDelay: st.reactDelay, openDist: st.openDist, openerDist: st.openerDist }));
+      return JSON.parse(JSON.stringify({ v: 1, T, uni, bi, tri, samples: st.samples, reactDelay: st.reactDelay, openDist: st.openDist, openerDist: st.openerDist, beat: st.beat, flurry: st.flurry }));
     },
     fromJSON(j) {
       if (!j || j.v !== 1) return model;
@@ -384,6 +418,11 @@ export function createOpponentModel(opts = {}) {
       st.reactDelay = { ...(j.reactDelay || {}) };
       st.openDist = Number.isFinite(j.openDist) ? j.openDist : null;
       st.openerDist = Number.isFinite(j.openerDist) ? j.openerDist : null;
+      const num = (x) => (Number.isFinite(x) ? x : null);
+      if (j.beat) st.beat = { every: num(j.beat.every), spread: num(j.beat.spread) ?? 0, after3: num(j.beat.after3), w: num(j.beat.w) ?? 0, n: j.beat.n | 0 };
+      if (j.flurry) st.flurry = { every: num(j.flurry.every), n: j.flurry.n | 0 };
+      st.history = [];
+      st.lastLight = null;
       // times from another session mean nothing here: everything was seen "before"
       const old = (t) => {
         for (const k in t.since) t.since[k] = -1;
@@ -394,6 +433,33 @@ export function createOpponentModel(opts = {}) {
       return model;
     },
   };
+
+  // A light swing: does it keep a beat (chained to the one before, within MODEL.beat.chain)?
+  function noteBeat(at, info) {
+    const c = info.combo || 1;
+    const last = st.lastLight;
+    const b = st.beat;
+    const k = MODEL.beat.ema;
+    const gap = last ? at - last.at : Infinity;
+    if (gap <= MODEL.beat.chain && c >= 2 && !info.mash) {
+      // a chained swing: the beat
+      // one late or early swing moves the beat a little, never all the way (clipped)
+      const dev = b.every == null ? 0 : Math.min(MODEL.beat.clip, Math.abs(gap - b.every));
+      b.spread = b.every == null ? 0 : b.spread * (1 - k) + dev * k;
+      const g2 = b.every == null ? gap : Math.max(b.every - MODEL.beat.clip, Math.min(b.every + MODEL.beat.clip, gap));
+      b.every = b.every == null ? gap : b.every * (1 - k) + g2 * k;
+      b.w = b.w * decay + 1;
+      b.n++;
+    } else {
+      b.w *= decay; // a swing out of any rhythm weakens the one it knew
+      if (last && last.combo >= 3 && c === 1 && !info.mash && gap <= MODEL.beat.chain + 0.3) b.after3 = b.after3 == null ? gap : b.after3 * (1 - k) + gap * k;
+    }
+    if (info.mash && gap <= MODEL.beat.chain) {
+      st.flurry.every = st.flurry.every == null ? gap : st.flurry.every * (1 - k) + gap * k;
+      st.flurry.n++;
+    }
+    st.lastLight = { at, combo: c };
+  }
 
   function fixTable(t) {
     const o = table();

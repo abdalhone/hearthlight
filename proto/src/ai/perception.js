@@ -7,7 +7,7 @@
 //   per.record(player, t, combat)        every step (ai.update)
 //   per.seen(t, delay) -> record | null   the player as seen `delay` seconds ago (or older)
 //   record: { t, x, z, vx, vz, facing, alive, hp (share), busy, phase, combo, fumbled,
-//             guarding, rolling, rollDir, staggered }
+//             guarding, rolling, rollDir, staggered, recovering, busyUntil, openUntil, start, hitAt, mash }
 
 export const KEEP = 2.5; // seconds of history
 
@@ -40,6 +40,10 @@ export function createPerception() {
         staggered: !!(b && (b.kind === 'stagger' || b.kind === 'hurt')),
         recovering: !!(b && b.kind.startsWith('attack:') && t >= b.activeEnd),
         busyUntil: b && b.kind.startsWith('attack:') ? b.until : null, // when the swing it saw ends (its known length)
+        openUntil: b && (b.kind.startsWith('attack:') || b.kind === 'stagger' || b.kind === 'hurt') ? b.until : null, // a recovery or a reel: how long it lasts (a known length)
+        start: b && b.kind.startsWith('attack:') ? b.start : null, // when the swing it sees began
+        hitAt: b && b.kind.startsWith('attack:') ? b.hitAt : null, // when its blow lands (the kit's numbers)
+        mash: !!(b && b.mash), // a swing a rushed press started
       });
       while (buf.length && buf[0].t < t - KEEP) buf.shift();
     },
