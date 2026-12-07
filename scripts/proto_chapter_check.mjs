@@ -131,7 +131,8 @@ async function open(size, query, init = null) {
   page.on('console', (m) => {
     if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`);
   });
-  await page.goto(base + query, { waitUntil: 'load' });
+  // the free mouse (the first version's aim): the captured mouse's path is proto_3d_check.mjs's
+  await page.goto(base + query + '&mouselock=0', { waitUntil: 'load' });
   await page.waitForFunction(() => window.__thornwood && window.__thornwood.loop && window.__thornwood.loop.stats.frames > 5, null, { timeout: 30000 });
   await page.addScriptTag({ content: botsJs });
   await page.addScriptTag({ content: HELPERS });

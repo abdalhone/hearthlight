@@ -115,7 +115,7 @@ for (const size of SIZES) {
   page.on('console', (m) => {
     if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`);
   });
-  await page.goto(`${base}?skipintro&seed=7`, { waitUntil: 'load' });
+  await page.goto(`${base}?skipintro&seed=7&mouselock=0`, { waitUntil: 'load' });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__thornwood?.loop?.stats.frames > 5, null, { timeout: 30000 });

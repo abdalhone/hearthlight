@@ -4,7 +4,8 @@
 //   const rig = createCameraRig(camera);        // camera: a THREE.PerspectiveCamera
 //   rig.follow(entity)                          // whom to follow (the player)
 //   rig.look(dx, dy)                            // mouse movement (CSS px): turns the view at once
-//   rig.update(dt, { moving })                  // every fixed step (game time)
+//   rig.update(dt, { moving, pointerX })        // every fixed step (game time); pointerX: the
+//                                               // free mouse (?mouselock=0) swings the view
 //   rig.apply(alpha, realDt)                    // every render: places the THREE camera
 //   rig.yaw / rig.pitch / rig.distance          // as drawn (WASD reads yaw)
 //   rig.baseYaw                                 // the player's own view (cut-ins turn around it)
@@ -92,9 +93,15 @@ export function eyeOf(target, { yaw, pitch, distance }) {
   };
 }
 
-// Kept for old callers: the pointer no longer swings the view (the mouse looks).
-export function swingFor() {
-  return 0;
+// With the mouse free (`?mouselock=0`), the pointer's horizontal place (-1..1, right = +) swings
+// the view toward it, with a dead zone, at most SWING_MAX (the first version's feel). A camera
+// looking along +z has +x on its LEFT, so a pointer on the right lowers the yaw.
+export const SWING_DEAD = 0.3;
+export function swingFor(pointerX, dead = SWING_DEAD) {
+  if (pointerX == null || !Number.isFinite(pointerX)) return 0;
+  const a = Math.abs(pointerX);
+  if (a <= dead) return 0;
+  return -Math.sign(pointerX) * ((a - dead) / (1 - dead)) * SWING_MAX;
 }
 
 // Where a cut-in looks and from how far (pure: tested). `subject` and `who` are points.
@@ -409,6 +416,7 @@ export function createCameraRig(camera, opts = {}) {
   let shapes = { boxes: [], cyls: [], spheres: [] };
   let groundFn = null;
   let blendBack = 0; // after a cut-in: a slower, smooth hand-back
+  let swing = 0; // the free mouse's swing (?mouselock=0)
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -576,7 +584,7 @@ export function createCameraRig(camera, opts = {}) {
       listeners[name]?.add(fn);
       return () => listeners[name]?.delete(fn);
     },
-    update(dt, { moving = null } = {}) {
+    update(dt, { moving = null, pointerX = null } = {}) {
       time += dt;
       Object.assign(prevTarget, target);
       Object.assign(prevPose, pose);
@@ -630,9 +638,12 @@ export function createCameraRig(camera, opts = {}) {
             const toFoe = facingOf(dx, dz) + clamp(Math.atan2(1.25, sep), 0.12, 0.55);
             free.yaw = wrapAngle(free.yaw + angleDiff(toFoe, free.yaw) * damp(cfg.lockRate, dt));
           }
-          const k = clamp(sep / 10, 0, 1) * 0.35;
-          tx = lerp(tx, lock.pos.x, k);
-          tz = lerp(tz, lock.pos.z, k);
+          // the look point leans toward the foe, never so far the player leaves the frame
+          const shift = Math.min(1.8, sep * 0.3);
+          if (sep > 0.3) {
+            tx += (dx / sep) * shift;
+            tz += (dz / sep) * shift;
+          }
           want.yaw = free.yaw;
           want.distance = clamp(zoomDist + Math.max(0, sep - 3) * 0.3, ZOOM_MIN, ZOOM_MAX + 2);
           free.pitch += (clamp(free.pitch, 0.18, 0.55) - free.pitch) * damp(3, dt);
@@ -650,6 +661,9 @@ export function createCameraRig(camera, opts = {}) {
           want.pitch = free.pitch;
         }
       }
+      // the free mouse swings the view toward the pointer (only when the game passes it)
+      swing = lerp(swing, cut || lock ? 0 : swingFor(pointerX), damp(2, dt));
+      if (!cut && !lock) want.yaw = wrapAngle(want.yaw + swing);
       if (tx != null) {
         // the look point's spring (frame-rate independent; a cut-in moves at its own rate)
         if (cut) {

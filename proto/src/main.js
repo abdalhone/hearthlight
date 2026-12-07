@@ -271,7 +271,9 @@ export function boot(mount = document.getElementById('thornwood')) {
       }
     }
     game.entities.integrate(dt, t);
-    rig.update(dt);
+    // the free mouse (?mouselock=0) swings the view toward the pointer, as in the first version
+    const m = game.input.mouse;
+    rig.update(dt, { pointerX: !options.mouselock && m.inside ? m.ndcX : null });
     game.hud.update(dt);
     game.input.endStep();
   }

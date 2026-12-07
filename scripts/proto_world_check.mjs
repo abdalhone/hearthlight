@@ -62,7 +62,8 @@ async function open(browser, size, query) {
   page.on('console', (m) => {
     if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`);
   });
-  await page.goto(`${open.base}${query}`, { waitUntil: 'load' });
+  // the free mouse (the first version's aim): the captured mouse's path is proto_3d_check.mjs's
+  await page.goto(`${open.base}${query}&mouselock=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__thornwood?.loop?.stats.frames > 5 && window.__thornwood.world, null, { timeout: 60000 });
   // a log of the places entered, kept on the page (the bus is per session)
   await page.evaluate(() => {

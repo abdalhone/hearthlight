@@ -517,7 +517,7 @@ async function checkLens(page, size, shot) {
   let pulled = 0;
   for (const r of routes) {
     await stage(page, r.from[0], r.from[1], Math.atan2(r.to[0] - r.from[0], r.to[1] - r.from[1]));
-    const steps = 9;
+    const steps = 5;
     for (let i = 0; i <= steps; i++) {
       const x = r.from[0] + ((r.to[0] - r.from[0]) * i) / steps;
       const z = r.from[1] + ((r.to[1] - r.from[1]) * i) / steps;

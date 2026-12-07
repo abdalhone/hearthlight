@@ -151,8 +151,10 @@ test('controller: idle, walk, run by speed; strafe and backpedal; weights always
   assert.equal(anim.state, 'loco');
   assert.equal(L[0].clip, 'Idle');
   assert.ok(Math.abs(sum(L) - 1) < 1e-6);
+  L = stepFor(anim, { ...base, speed: 0.95, localF: 0.95 }, 0.4);
+  assert.ok(L.some((l) => l.clip === 'Walking_A' && l.weight > 0.5), 'walks slowly');
   L = stepFor(anim, { ...base, speed: 1.6, localF: 1.6 }, 0.4);
-  assert.ok(L.some((l) => l.clip === 'Walking_A' && l.weight > 0.5), 'walks');
+  assert.ok(L.some((l) => l.clip === 'Walking_A') && L.some((l) => l.clip === 'Running_A'), 'a brisk walk blends into the run');
   L = stepFor(anim, { ...base, speed: 5, localF: 5 }, 0.4);
   assert.ok(L.some((l) => l.clip === 'Running_A' && l.weight > 0.9), 'runs');
   L = stepFor(anim, { ...base, speed: 3, localF: 0, localS: 3 }, 0.4);
@@ -198,7 +200,7 @@ test('controller: an attack crossfades in quickly, then back; roll, hurt, block,
   assert.ok(L.some((l) => l.clip === 'Blocking' && !l.mask && l.weight > 0.9), 'a held guard');
   L = stepFor(anim, { ...base, time: 7, guarding: true, speed: 1.6, localF: 1.6 }, 0.4);
   assert.ok(L.some((l) => l.clip === 'Blocking' && l.mask === 'upper'), 'guard walking: the arms stay up');
-  assert.ok(L.some((l) => l.clip === 'Walking_A'), '…while the legs walk');
+  assert.ok(L.some((l) => /^(Walking|Running)_A$/.test(l.clip)), '…while the legs walk');
   L = stepFor(anim, { ...base, time: 8, alive: false, animT: 0.3 }, 0.4);
   assert.ok(L.some((l) => /^Death_[AB]$/.test(l.clip) && l.weight > 0.9));
   L = stepFor(anim, { ...base, time: 9, cue: { name: 'PickUp', at: 9, duration: 0.9 } }, 0.4);

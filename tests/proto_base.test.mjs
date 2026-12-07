@@ -326,7 +326,11 @@ test('camera: a cut-in or a shot stays within its swing; the view never looks st
   assert.equal(pose.distance, CAM.DIST_MAX);
   assert.ok(CAM.PITCH_MAX < 1.2 && CAM.PITCH_MIN > -0.5, 'never straight down, never straight up');
   assert.ok(CAM.SWING_MAX < Math.PI / 6);
-  assert.equal(CAM.swingFor(1), 0, 'the pointer no longer swings the view: the mouse looks');
+  // the free mouse (?mouselock=0): the pointer on the right turns the view right (yaw down)
+  assert.ok(CAM.swingFor(1) < 0 && CAM.swingFor(-1) > 0);
+  assert.equal(Math.abs(CAM.swingFor(1)), CAM.SWING_MAX);
+  assert.equal(CAM.swingFor(0.1), 0, 'dead zone');
+  assert.equal(CAM.swingFor(null), 0);
   // the eye is behind (south of) and above the target
   const eye = CAM.eyeOf({ x: 0, y: 1, z: 0 }, { yaw: 0, pitch: 0.5, distance: 10 });
   assert.ok(eye.z < -8 && eye.y > 5 && Math.abs(eye.x) < 1e-9);
