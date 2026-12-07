@@ -146,8 +146,12 @@ export function readWords(text, facts = {}) {
       break;
     }
   }
-  // A threat drowns a courtesy said in the same breath ("please die").
-  if (tags.has('threat')) tags.delete('kindness');
+  // A threat drowns a courtesy or a vow said in the same breath ("please die"; "I will kill you"
+  // is no promise to be kept).
+  if (tags.has('threat')) {
+    tags.delete('kindness');
+    tags.delete('promise');
+  }
   // Only the coin in a promise of payment is a gift when the player has none: still a gift
   // offered (the bandit takes the word), and a lie if they claim to carry gold they do not.
   return { tags, text: t };

@@ -286,3 +286,75 @@ test('people: a promise in the chat after the snare line is cleared is kept by b
   assert.ok(!deeds.includes('promise-broken'), deeds.join(','));
   game.dispose();
 });
+
+// ---------------------------------------------------------------- threats are threats
+
+test('reading: "I will kill you" is a threat, never a promise (a threat drowns a promise in the same breath)', () => {
+  const tags = (t) => [...readWords(t).tags];
+  assert.ok(tags('I will kill you').includes('threat'));
+  assert.ok(!tags('I will kill you').includes('promise'));
+  assert.ok(!tags("Thank you. I'll gut you all the same.").includes('promise'));
+  assert.ok(tags('I promise I will kill the goblin').includes('promise'), 'a promise about the goblin is still a promise');
+  assert.ok(!tags('I promise I will kill the goblin').includes('threat'));
+});
+
+test('people: a death threat to the hunter is never held as her promise (and never "kept" by clearing the curs)', async () => {
+  const game = await makeGame();
+  const deeds = [];
+  game.bus.on('story:deed', (d) => deeds.push(d.kind));
+  game.people.notice('path'); // she has asked about her snare line
+  await game.people.talk('hunter', 'I will kill you.');
+  assert.ok(!game.hud.text.some((t) => /gave Isolde your word/.test(String(t))), 'no "you gave your word" toast');
+  game.people.notice('rats-cleared');
+  assert.ok(!deeds.includes('promise-kept'), deeds.join(','));
+  game.dispose();
+});
+
+test('people: threatened until her heart turns, the hunter acts on it (her mood says Hostile only when she fights)', async () => {
+  const game = await makeGame();
+  const attacks = [];
+  game.bus.on('person:attack', (a) => attacks.push(a.person.id));
+  const h = game.people.get('hunter');
+  for (let i = 0; i < 6 && game.people.mood('hunter') !== 'Hostile'; i++) {
+    await game.people.talk('hunter', 'I will kill you, you worthless fool.');
+    game.step(5);
+  }
+  assert.equal(game.people.mood('hunter'), 'Hostile');
+  assert.deepEqual(attacks, ['hunter'], 'she draws on you');
+  assert.equal(game.people.settled().hunter, 'fighting');
+  assert.equal(h.team, 'outlaw', 'and can be fought back');
+  // the chapter's end waits while she fights you at the reckoning
+  await atReckoning(game);
+  game.kill(game.people.get('bandit'));
+  const ped = game.people.get('peddler');
+  for (let i = 0; i < 600 && game.people.settled().peddler !== 'fighting'; i++) {
+    game.put(ped.pos.x - 1.2, ped.pos.z);
+    game.step(1, { hold: true });
+  }
+  game.kill(ped);
+  game.step(60 * 4, { hold: true });
+  assert.equal(game.people.settled().hunter, 'fighting');
+  assert.notEqual(game.story.beat, 'end', 'no end while she fights you');
+  game.kill(h);
+  game.step(60 * 4, { hold: true });
+  assert.equal(game.story.beat, 'end');
+  game.dispose();
+});
+
+test('person card: the E / Enter keys show only for someone you can talk to (not one who fights you)', async () => {
+  const { personCardHtml } = await import(P('people/ui.js'));
+  const game = await makeGame();
+  const h = game.people.get('hunter');
+  assert.equal(game.people.canTalk('hunter'), true);
+  assert.match(personCardHtml(h, { mood: 'Wary', role: 'a hunter of the edge', canTalk: game.people.canTalk('hunter') }), /tw-people-keys/);
+  for (let i = 0; i < 6 && game.people.settled().hunter !== 'fighting'; i++) {
+    await game.people.talk('hunter', 'I will kill you, you worthless fool.');
+    game.step(5);
+  }
+  assert.equal(game.people.settled().hunter, 'fighting');
+  assert.equal(game.people.canTalk('hunter'), false);
+  const html = personCardHtml(h, { mood: game.people.mood('hunter'), role: 'a hunter of the edge', canTalk: game.people.canTalk('hunter') });
+  assert.doesNotMatch(html, /tw-people-keys/, 'no "E talk" on the card of someone fighting you');
+  assert.match(html, /Hostile/);
+  game.dispose();
+});

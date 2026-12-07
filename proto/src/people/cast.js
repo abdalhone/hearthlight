@@ -69,6 +69,7 @@ export const CAST = {
       joined: ['I am right behind you.', 'Watch the brush on your left.'],
       'promise-kept': ['You did what you said. That is rarer than you would think.'],
       'promise-broken': ['You said you would. You did not.'],
+      attack: ['Enough. You asked for this.', 'That was the last threat you make.'],
       'after-hook': ['That mark. I have seen it on bottles. On his bottles.', 'Show me that again. No. I know that seal.'],
       reckoning: ['Whatever you do now, I saw what you found.', 'He is packing his cart. Of course he is.'],
       default: ['Hm.', 'Go on.', 'Is that all?'],

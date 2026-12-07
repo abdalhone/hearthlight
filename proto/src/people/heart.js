@@ -117,7 +117,12 @@ export function createHeart(def) {
         if (tags.has('insult')) s.deedTrust -= 0.15;
         if (tags.has('lie')) s.deedTrust -= 0.2;
         if (tags.has('join')) decision = heart.wantsToJoin() && ctx.canJoin !== false ? 'join' : s.joined ? 'joined' : 'join-no';
-        if (trust() <= -0.95 && !s.hostile) s.hostile = true;
+        // threatened and insulted until her heart turns (the card would read Hostile): she draws on
+        // you, so Hostile always means she fights
+        if (!s.hostile && moodOf(trust(), { friendlyAt: H.friendlyAt }) === 'Hostile') {
+          s.hostile = true;
+          decision = 'attack';
+        }
       } else if (role === 'bandit') {
         if (tags.has('kindness')) s.wordTrust += 0.03;
         if (tags.has('threat')) {

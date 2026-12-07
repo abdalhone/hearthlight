@@ -792,6 +792,7 @@ offline lines), `people/heart.js` (trust, fear, ceilings, decisions: pure), `peo
 `game.people`: `list()`, `get(id)`, `byRole(role)`, `nearest(pos, r)`, `mood(id)` →
 `'Friendly' | 'Wary' | 'Cold' | 'Hostile'` (shown words only), `roleLine(id)`, `discord(id)` →
 0..1 (§10.4), `talk(id, text)` → `Promise<{ text, source: 'claude' | 'offline' | 'stand-in' }>`,
+`canTalk(id)` (not while they fight you or are down: the card shows E / Enter only then),
 `open(id)`, `close()`, `notice(fact)` (the story tells it: `path`, `rats-cleared`,
 `goblin-beaten`, `note-read`, `reckoning`, `end`), `settled()` → `{ peddler, bandit, hunter:
 'here'|'leaving'|'fighting'|'down'|'gone', hunterWith }`, `facts()` (`draught`, `map`,
@@ -804,9 +805,10 @@ browser check reads the page's text).
 
 One line of talk: (1) `readWords(text, facts)` tags it: `kindness threat gift promise insult lie`
 (acted on) plus `question truce join accuse greet`; a negation close before a threat or a
-promise cancels it; a claim the game knows is false is a `lie`. (2) `heart.hear(reading, ctx)`
-moves trust and fear within the ceilings and returns the GAME's decision: `join` / `join-no`
-(hunter), `truce-yes` / `truce-no` / `truce-held` / `threat-feared` / `attack` / `join-no` (bandit;
+promise cancels it; a threat drowns a courtesy or a vow in the same breath ("I will kill you" is
+no promise); a claim the game knows is false is a `lie`. (2) `heart.hear(reading, ctx)`
+moves trust and fear within the ceilings and returns the GAME's decision: `join` / `join-no` /
+`attack` (hunter: threatened and insulted until her card would read Hostile, she draws on you), `truce-yes` / `truce-no` / `truce-held` / `threat-feared` / `attack` / `join-no` (bandit;
 he never joins; he may pretend), `accuse` / `last-words` (peddler), `promise`. (3) The decision is
 acted on (`person:join`, `person:truce`, `person:attack`), then the request is built
 (`brief.js`: `RULES` + the person's brief + his secret for the peddler + where they stand in words

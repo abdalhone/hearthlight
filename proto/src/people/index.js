@@ -7,6 +7,7 @@
 //     get(id) -> entity | null
 //     byRole(role) -> entity | null       'hunter' | 'bandit' | 'peddler'
 //     nearest(pos, r) -> entity | null    the one you would talk to
+//     canTalk(id) -> bool                 E / Enter would open their chat (not while they fight)
 //     mood(id) -> 'Friendly' | 'Wary' | 'Cold' | 'Hostile'   what the card shows (never numbers)
 //     roleLine(id) -> string              "a hunter of the edge"
 //     discord(id) -> 0..1                 the Truth-sense signal: words and heart differ now
@@ -400,7 +401,8 @@ export function install(game) {
       applyDeed(e, 'reckoning');
       if (roleOf(e) === 'bandit' && living(e)) reckoning.banditPlan = h.reckon();
       if (roleOf(e) === 'peddler' && living(e)) modes.set(e.id, 'wait');
-      if (roleOf(e) === 'hunter' && living(e) && e.kind !== 'ally') modes.set(e.id, 'home');
+      // she goes home to watch, unless she has turned on you (then she fights on)
+      if (roleOf(e) === 'hunter' && living(e) && e.kind !== 'ally' && modes.get(e.id) !== 'fight') modes.set(e.id, 'home');
     }
     if (reckoning.banditPlan === 'leave') {
       const b = api.byRole('bandit');
@@ -719,6 +721,11 @@ export function install(game) {
       return e && !e.removed ? e : null;
     },
     nearest,
+    // can they be talked to now (E, Enter)? Not while they fight you, not when they are down
+    canTalk: (id) => {
+      const e = entities.get(id);
+      return !!e && !e.removed && living(e) && !!heartOf(e) && modes.get(e.id) !== 'fight' && modes.get(e.id) !== 'down';
+    },
     mood: (id) => heartOf(id)?.mood() || 'Wary',
     roleLine: (id) => CAST[roleOf(entities.get(id))]?.role || '',
     discord: (id) => heartOf(id)?.discord() ?? 0,

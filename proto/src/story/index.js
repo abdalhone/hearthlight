@@ -121,7 +121,7 @@ export function install(game) {
         // ending is read as it stands when the chapter ends.
         const s = game.people?.settled?.() || { peddler: 'gone', bandit: 'gone' };
         const peddlerDone = s.peddler === 'gone' || s.peddler === 'down';
-        const banditDone = s.bandit !== 'fighting';
+        const banditDone = s.bandit !== 'fighting' && s.hunter !== 'fighting'; // no one still fighting you
         if (!peddlerDone || !banditDone) state.endAt = null;
         else {
           if (state.endAt == null) state.endAt = now() + 2.5;

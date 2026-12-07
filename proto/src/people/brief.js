@@ -9,6 +9,7 @@ const DECIDED = {
     joined: 'You are already walking with the player.',
     'join-no': 'The game decided: you do NOT go with them, not yet. Deeds would change your mind, not words.',
     promise: 'The player just gave their word. Take note of it; you will judge them by what they do.',
+    attack: 'The game decided: you have had enough of their threats. You draw on them now. A few hard words, no more.',
   },
   bandit: {
     'truce-yes': 'The game decided: you accept a truce now. Say yes, lazily.',
