@@ -362,15 +362,32 @@ for (const size of SIZES) {
   t0 = await T(page);
   await page.keyboard.down('KeyD');
   await wait(60);
+  // Watched every frame from before the press (the roll lasts 0.4 s of game time, at least five
+  // frames): a single read after a wait could land after it ended when frames come slowly.
+  const watching = page.evaluate(
+    () =>
+      new Promise((res) => {
+        const g = window.__thornwood;
+        const t0 = g.loop.time;
+        const w0 = performance.now();
+        const seen = { r: false, i: false };
+        const look = () => {
+          if (g.combat.isRolling(g.player)) seen.r = true;
+          if (seen.r && g.combat.isInvulnerable(g.player)) seen.i = true;
+          if ((seen.r && seen.i) || g.loop.time - t0 > 1.2 || performance.now() - w0 > 20000) return res(seen);
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+  );
   await page.keyboard.press('Space');
-  await wait(120);
-  const rolling = await page.evaluate(() => ({ r: window.__thornwood.combat.isRolling(window.__thornwood.player), i: window.__thornwood.combat.isInvulnerable(window.__thornwood.player) }));
+  const rolling = await watching;
   await shot(page, `kit-roll${tag}`);
   await page.keyboard.up('KeyD');
   await wait(600);
   ev = await since(page, t0);
   const rt = ev.find((x) => x.n === 'player:token' && x.token && x.token.startsWith('roll-'));
-  check(`kit${tag}: D + Space rolls to your right, untouchable for a moment`, rt && rt.token === 'roll-right' && rolling.r, `${rt?.token}, rolling ${rolling.r}, untouchable ${rolling.i}`);
+  check(`kit${tag}: D + Space rolls to your right, untouchable for a moment`, rt && rt.token === 'roll-right' && rolling.r && rolling.i, `${rt?.token}, rolling ${rolling.r}, untouchable ${rolling.i}`);
   // guard: hold Shift, the cur bites: blocked
   await page.evaluate((id) => {
     window.__twCheck.target(1.4);

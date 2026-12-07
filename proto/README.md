@@ -54,5 +54,7 @@ The contract between the game's modules is `proto/DESIGN.md`; the ideas saved fo
 `tests/proto_merge.test.mjs`, which plays the whole chapter in Node), and in the browser, one at a
 time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the place, its light and
 the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
-`proto_chapter_check.mjs` (the whole chapter, title card to Play again). On a slow machine,
+`proto_chapter_check.mjs` (the whole chapter, title card to Play again), and
+`proto_verify_b_check.mjs` (the people and the story played against: a misled Claude's leaks, the
+endings in any order). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.
