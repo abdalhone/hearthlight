@@ -202,9 +202,10 @@ window.__vA = (() => {
   }
   function state() {
     const game = g(); const p = game.player; const gob = W.gob; const c = game.three.canvas;
+    const keys = { toward: toward(1), away: toward(-1) };
     const s = game.rig.toScreen({ x: gob.pos.x, y: 0.7, z: gob.pos.z }, c.clientWidth, c.clientHeight);
     const b = gob.busy;
-    return { t: game.loop.time, d: Math.hypot(gob.pos.x - p.pos.x, gob.pos.z - p.pos.z), sx: s.x, sy: s.y, pAlive: p.alive, gAlive: gob.alive && !gob.removed && gob.data.ai.mode !== 'flee',
+    return { ...keys, t: game.loop.time, d: Math.hypot(gob.pos.x - p.pos.x, gob.pos.z - p.pos.z), sx: s.x, sy: s.y, pAlive: p.alive, gAlive: gob.alive && !gob.removed && gob.data.ai.mode !== 'flee',
       windup: !!(b && b.kind && b.kind.startsWith('attack:') && game.loop.time < b.hitAt && b.k !== 'feint' || (b && b.k === 'feint')), windupStart: b && b.start, stamina: p.stamina, busy: !!p.busy, paused: game.loop.paused };
   }
   // stepped rounds in the page: the whole fight, game time only
@@ -309,14 +310,30 @@ async function playKeys(page, box, kind, secs) {
     await page.keyboard.down('ShiftLeft');
     heldKeys.add('ShiftLeft');
   }
-  while (st.t - t0 < secs && st.pAlive && st.gAlive) {
+  const w0 = Date.now();
+  while (st.t - t0 < secs && st.pAlive && st.gAlive && Date.now() - w0 < secs * 60000) {
+    if (st.paused) {
+      // a level-up pick (the goblin beaten gives XP) holds the game: take it, as a person would
+      await page.evaluate(() => {
+        const vA = window.__vA;
+        vA.settlePicks();
+        while (vA.g().hud.closeTop());
+      });
+      await sleep(200);
+      st = await S();
+      continue;
+    }
     if (!st.paused) await page.mouse.move(box.x + st.sx, box.y + st.sy); // aim at it, as a person does
-    const toward = await page.evaluate(() => window.__vA.toward(1));
-    const away = await page.evaluate(() => window.__vA.toward(-1));
+    const { toward, away } = st;
     if (kind === 'still') await hold([]);
     else if (kind === 'mash') {
+      // as fast as a hand goes: a click every 0.09 s of game time (the game slowed so the slow
+      // frames of software rendering keep up with the clicks)
       await hold(st.d > 1.6 ? toward : []);
-      if (st.d <= 2.0) await click();
+      if (st.d <= 2.0 && st.t - last >= 0.09) {
+        last = st.t;
+        await click();
+      }
     } else if (kind === 'rhythm') {
       await hold(st.d > 1.6 ? toward : []);
       if (st.d <= 2.0 && st.t - last >= 0.45) {
@@ -401,7 +418,8 @@ for (const size of SIZES) {
       });
       await wait(150);
       const tok0 = await page.evaluate(() => { const g = window.__thornwood; window.__vAtok = {}; if (!window.__vAtokOn) { window.__vAtokOn = true; g.bus.on('player:token', (tk) => (window.__vAtok[tk.token] = (window.__vAtok[tk.token] || 0) + 1)); } return 0; });
-      const out = await playKeys(page, box, kind, 14);
+      await page.evaluate((k) => (window.__thornwood.loop.timeScale = k === 'mash' ? 0.06 : k === 'rhythm' ? 0.2 : 0.35), kind);
+      const out = await playKeys(page, box, kind, kind === 'mash' ? 6 : kind === 'rhythm' ? 10 : 14);
       out.tokens = await page.evaluate(() => window.__vAtok);
       // the Ledger open over the fight (L), as a player reads it
       await page.evaluate(() => window.__thornwood.loop.timeScale = 1);
