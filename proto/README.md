@@ -17,7 +17,7 @@ For a computer with a keyboard and a mouse.
 - **Ambrose Tull**, a travelling peddler. The warmest face at the edge, and very generous.
 
 Walk up to anyone and press **E** (or **Enter**) and type whatever you like. With Claude (on
-claude.ai, or your own Anthropic key on the chat's **Claude…** button) they answer in their own
+claude.ai, or your own Anthropic key in **Settings**, under Claude) they answer in their own
 voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
 game decides it from what happens and what you say, never from a clever reply.
 
@@ -45,7 +45,23 @@ game decides it from what happens and what you say, never from a clever reply.
 | I / C | gear / character |
 | 1 2 3, R | pick a card on a level-up, reroll once |
 | Esc | close a panel, or pause |
+| O | Settings (sound, Claude, the keys) |
+| M | sound on or off, anywhere |
 | F3 | frame cost (for testing) |
+
+## Settings
+
+The **Settings** button on the title card and on the pause card (Esc), or **O** at any time,
+opens the Settings screen:
+
+- **Sound**: master, music, effects, ambience and voices, and a mute. **M** turns all sound off or
+  on anywhere. Every sound is made by the game as it plays (no sound files): the music, the forest
+  at dusk, every swing. Sound starts with your first click.
+- **Claude**: who answers (Automatic, or their own lines only), and your Anthropic API key (Save
+  key, Test key, Forget key). On claude.ai no key is needed: the people talk through claude.ai.
+  The key is for playing on your own computer with `play-thornwood.bat`; it stays in this browser
+  and is never shown again. The chat's **Claude…** button opens this same section.
+- **Controls**: the keys.
 
 ## For builders
 
@@ -56,5 +72,5 @@ time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the pl
 the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
 `proto_chapter_check.mjs` (the whole chapter, title card to Play again), and
 `proto_verify_b_check.mjs` (the people and the story played against: a misled Claude's leaks, the
-endings in any order). On a slow machine,
+endings in any order), and `proto_sound_check.mjs` (the sound, spied on, and the Settings screen). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.

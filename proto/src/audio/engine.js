@@ -252,8 +252,11 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
     const set = (param, v) => {
       if (immediate) param.value = v;
       else {
-        param.cancelScheduledValues(ctx.currentTime);
-        param.setTargetAtTime(v, ctx.currentTime, 0.04);
+        // a short glide with an end (no click, and the level is exactly v once it is over)
+        const t = ctx.currentTime;
+        param.cancelScheduledValues(t);
+        param.setValueAtTime(param.value, t);
+        param.linearRampToValueAtTime(v, t + 0.06);
       }
     };
     set(nodes.master.gain, lv.master);
