@@ -106,3 +106,101 @@ test('truth-sense: in a first run his first words at the edge never flicker (sta
   assert.equal(flick.length, 0);
   S.dispose();
 });
+
+// ---------------------------------------------------------------- the edge mark under thrown dirt
+
+// A tiny element for FIGHT's HUD in Node: what createFightHud touches, nothing more.
+class El {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+    this.style = {};
+    this.hidden = false;
+    this.nodeType = 1;
+    this._cls = new Set();
+  }
+  set className(v) {
+    this._cls = new Set(String(v).split(/\s+/).filter(Boolean));
+  }
+  get className() {
+    return [...this._cls].join(' ');
+  }
+  get classList() {
+    const c = this._cls;
+    return { add: (...a) => a.forEach((x) => c.add(x)), remove: (...a) => a.forEach((x) => c.delete(x)), toggle: (x, on) => ((on ?? !c.has(x)) ? c.add(x) : c.delete(x), c.has(x)), contains: (x) => c.has(x) };
+  }
+  appendChild(n) {
+    n.parent = this;
+    this.children.push(n);
+    return n;
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+    this.parent = null;
+  }
+  set innerHTML(v) {
+    this.children = [];
+  }
+  set textContent(v) {
+    this._text = v;
+  }
+  get textContent() {
+    return this._text;
+  }
+}
+const { createFightHud } = await import(P('combat/hud.js'));
+const { createEvents } = await import(P('core/events.js'));
+
+// The goblin's thrown dirt blinds you: a murk near-black at the screen's edges (combat/hud.js,
+// styles/fight.css). A glint there is lost in it, yet the edge mark (drawn over the murk) still
+// glowed red at the edge, pointing at the unseen foe winding up: more than the glint would say,
+// which is all the mark may say (DESIGN §8). Blinded, the mark fades with the murk.
+test('edge mark: blinded by thrown dirt, the mark says no more than the murk lets a glint say', () => {
+  const had = { document: globalThis.document, window: globalThis.window };
+  globalThis.document = { createElement: (t) => new El(t) };
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  try {
+    const bus = createEvents();
+    const slots = { fight: new El('div'), foe: new El('div') };
+    const player = { id: 'player', kind: 'player', team: 'player', alive: true, hp: 30, hpMax: 30, stamina: 10, staminaMax: 10, pos: { x: 0, y: 0, z: 0 }, data: { fight: {} } };
+    const game = {
+      bus,
+      player,
+      loop: { time: 10, paused: false },
+      hud: { slot: (n) => slots[n] },
+      // the camera looks north: a foe south of you is behind the lens
+      rig: { yaw: 0, toScreen: (p) => ({ x: 640, y: 400, visible: p.z >= 0 }) },
+      view: { of: () => ({ heightM: 1.2 }) },
+    };
+    const hud = createFightHud(game, { engaged: () => null, comboState: () => ({ step: 0, open: false, fumbled: false }) });
+    const gob = { id: 'gob', kind: 'foe', team: 'wild', alive: true, pos: { x: 0, y: 0, z: -2 }, facing: 0, data: {} };
+    const windUp = () => {
+      gob.busy = { kind: 'attack:lunge', hitAt: game.loop.time + 0.6, target: 'player' };
+      bus.emit('combat:windup', { attacker: gob, kind: 'lunge', at: game.loop.time, hitAt: gob.busy.hitAt });
+    };
+    const mark = () => {
+      const m = slots.fight.children.find((c) => c._cls.has('tw-fight-marks')).children[0];
+      return m && !m.hidden ? +(m.style.opacity ?? 1) : 0;
+    };
+    // seeing: a blow from behind shows at the bottom edge, whole
+    windUp();
+    hud.render(1 / 60);
+    assert.equal(mark(), 1, 'seeing, the mark shows');
+    // blinded (the murk at its darkest): no mark
+    game.loop.time += 1;
+    player.data.fight.blindUntil = game.loop.time + 1.2;
+    windUp();
+    hud.render(1 / 60);
+    assert.equal(mark(), 0, `blinded, no mark (opacity ${mark()})`);
+    // the murk clearing (its last half second): the mark comes back with the view
+    game.loop.time += 0.95;
+    windUp();
+    hud.render(1 / 60);
+    const clearing = mark();
+    assert.ok(clearing > 0 && clearing <= 0.55, `clearing: ${clearing}`);
+    hud.dispose();
+  } finally {
+    globalThis.document = had.document;
+    globalThis.window = had.window;
+  }
+});

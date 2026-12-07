@@ -650,7 +650,9 @@ numbers live in `combat/kit.js`:
   its aim within 2.5 m of you, or facing you within 0.8 rad; within 9 m) shows as a small red arrowhead at the screen's edge where it stands, from its
   `combat:windup` to the blow, then fades (`EDGE_MARK`, `windupAt`, `edgeSpot` in `combat/hud.js`).
   It says only what the red glint would say on screen: where, and that a blow comes; never the
-  move, a plan or anything early. Hidden while the game is paused and under a cut-in.
+  move, a plan or anything early. Hidden while the game is paused and under a cut-in, and it fades
+  with thrown dirt's murk (near-black at the screen's edges, where a glint is lost too: round 2's
+  verifier B found it glowing through the murk, pointing at the unseen foe).
 
 Events FIGHT adds to §3 (in its block of `core/events.js`): `combat:finish { entity, by,
 witnesses, at }` (a beaten foe struck down for good), `combat:retry { entity, at }` (the player
