@@ -860,7 +860,14 @@ line is the observation's `plan` in words (`PLAN_WORDS`, one per PLAN code of §
 five new counters included). Of a foe that no longer fights you (its snapshot not alive: beaten,
 or gone) every stage speaks in the past: Whispers what it watched, Tallies what it saw and meant
 to do (`PLAN_WORDS_PAST`: "It saw you open with a light swing 4 times. It meant to sidestep your
-first swing."), the same count and the same plan. It writes on
+first swing."), the same count and the same plan. The window shows what a foe holds NOW: its top
+observations' lines only (a line of one that has left the top goes), and a foe beaten or gone is
+told in the past at once, wherever it is (`combat:down`, `foe:escaped`); the goblin that comes back
+remembering you (`foe:return`) takes the place of the one that got away, so the window tells one
+goblin. (Round 2's verifier B: a slower first run wakes the Ledger in the goblin's first fight; it
+then got away and came back, and the window showed it twice, the one gone still in the present, and
+the beaten one mixing "It is measuring the distance you like." with "It measured the distance you
+liked.".) It writes on
 `ai:learned` for a foe in reach, at the awakening and each stage-up, and every 2 s for foes in reach
 (changed counts). Lines per foe: the top `1 + floor(ledgerClarity)` observations (base clarity 1;
 Focus +0.5 a point; Clear Ink +1); clarity ≥ 2 also names sides and adds a share ("most times").

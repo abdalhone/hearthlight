@@ -275,3 +275,49 @@ test('ledger: a moment in a fight comes at a lull, and no blow lands while it ho
     assert.equal(r.back, 1, 'and time comes back');
   }
 });
+
+// ---------------------------------------------------------------- the window across an escape
+
+const { lineFor } = await import(P('ledger/words.js'));
+
+// A slower first run meets the goblin after minute 4, so the Ledger wakes in its FIRST fight; then
+// the goblin flees and gets away (most runs) and comes back remembering you. The window then showed
+// the same goblin twice: the one that got away still in the present ("It is measuring the distance
+// you like."), never rewritten because a foe gone is never in reach, and the one that came back;
+// and once that one was beaten, its own section mixed tenses (lines of observations that had left
+// its top stayed as they were: "It is measuring the distance you like." beside "It measured the
+// distance you liked."). Now a foe gone or beaten is told in the past at once, the window shows
+// only what a foe holds now, and the goblin that comes back takes the place of the one that left.
+test('ledger: the window tells one goblin, in one tense: past once it got away or fell, replaced by the one that came back', async () => {
+  for (const seed of [1, 3, 4]) {
+    const S = await chapterGame({ seed });
+    const g = S.game;
+    g.ledger.test.fastForward(230); // a slower player: minute 4 passes before the goblin's fight
+    const seen = [];
+    const look = (tag) => {
+      const v = g.ledger.test.view();
+      seen.push({ tag, foes: v.foes.map((f) => ({ foeId: f.foeId, texts: f.lines.map((l) => l.text) })) });
+    };
+    const learnerIds = new Set();
+    g.bus.on('foe:escaped', ({ foe }) => (learnerIds.add(foe.id), look('escaped')));
+    g.bus.on('foe:return', ({ foe }) => (learnerIds.add(foe.id), setImmediate(() => look('return'))));
+    g.bus.on('chapter:end', () => look('end'));
+    await S.playChapter({ maxMinutes: 12, style: 'first', pace: 'human' });
+    const tag = (t) => seen.find((x) => x.tag === t);
+    assert.ok(tag('escaped') && tag('return') && tag('end'), `seed ${seed}: woke in the first fight, it got away and came back (${seen.map((x) => x.tag)})`);
+    // the one that got away: told in the past at once
+    const esc = tag('escaped').foes[0];
+    const past = (foeId, text) => {
+      const s = g.ai.snapshot(foeId);
+      return s.observations.some((o) => lineFor(o, 1, 1, { past: true }) === text);
+    };
+    assert.ok(esc && esc.texts.length && esc.texts.every((t) => past(esc.foeId, t)), `seed ${seed}: gone, told in the past: ${JSON.stringify(esc)}`);
+    // back again: one goblin in the window
+    assert.ok(tag('return').foes.length <= 1, `seed ${seed}: one goblin after it came back: ${JSON.stringify(tag('return').foes)}`);
+    // beaten: one goblin, every line in the past, none twice
+    const end = tag('end').foes;
+    assert.equal(end.length, 1, `seed ${seed}: one goblin at the end: ${JSON.stringify(end)}`);
+    assert.ok(end[0].texts.every((t) => past(end[0].foeId, t)), `seed ${seed}: one tense, the past: ${JSON.stringify(end[0].texts)}`);
+    S.dispose();
+  }
+});

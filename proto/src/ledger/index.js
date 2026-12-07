@@ -118,7 +118,19 @@ export function install(game) {
     const out = [];
     // a foe that no longer fights you (beaten, or gone): its Whispers tell what it watched
     const past = s.alive === false;
-    for (const o of s.observations.slice(0, max)) {
+    const top = s.observations.slice(0, max);
+    // the window shows what it holds now: a line of an observation that has left its top goes
+    // (else a section mixes what it held with what it holds, and tenses with them)
+    const keep = new Set(top.map((o) => `${foeId}|${o.key}`));
+    let pruned = false;
+    for (const [k, l] of shown) {
+      if (l.foeId === foeId && !keep.has(k)) {
+        shown.delete(k);
+        fresh.delete(k);
+        pruned = true;
+      }
+    }
+    for (const o of top) {
       const text = lineFor(o, core.stage, clarity(), { past });
       if (!text) continue;
       const key = `${foeId}|${o.key}`;
@@ -133,8 +145,23 @@ export function install(game) {
       bus.emit('ledger:line', { text, obsKey: o.key, foeId, stage: core.stage });
     }
     if (out.length && !quiet) announce(out[0].text);
-    if (out.length) redraw();
+    if (out.length || pruned) redraw();
     return out;
+  }
+  // A foe the player no longer fights (beaten, or gone where the Ledger cannot reach): its lines in
+  // the past at once, wherever it is.
+  const tellPast = (id) => core.stage >= 1 && writeFor(id, { quiet: true });
+  // The goblin back, remembering you: the same creature in a new body. The one that got away gives
+  // its place in the window to it (its lines are written afresh as it is read).
+  function forget(id) {
+    let gone = false;
+    for (const [k, l] of shown) {
+      if (l.foeId !== id) continue;
+      shown.delete(k);
+      fresh.delete(k);
+      gone = true;
+    }
+    if (gone) redraw();
   }
 
   function announce(text) {
@@ -366,16 +393,26 @@ export function install(game) {
     if (core.gain('habit')) meterEvent('habit');
   });
   on('combat:down', ({ entity, by } = {}) => {
+    if (entity && isLearner(entity)) tellPast(entity.id);
     if (!entity || !isLearner(entity) || hasBeaten.has(entity.id)) return;
     if (by && by.kind !== 'player' && by.id !== P() && by.team !== 'player') return; // you, or your ally beside you
     hasBeaten.add(entity.id);
     if (core.gain('beaten')) meterEvent('beaten');
   });
+  const gotAway = new Set(); // learners that got away (spared or not): a returning one takes their place
   on('foe:escaped', ({ foe } = {}) => {
     if (foe && isLearner(foe) && !hasBeaten.has(foe.id)) away.add(foe.id); // it will be back (a spared one will not)
+    if (foe && isLearner(foe)) {
+      gotAway.add(foe.id);
+      tellPast(foe.id);
+    }
     if (foe && isLearner(foe) && core.gain('escaped')) meterEvent('escaped');
   });
-  on('foe:return', () => away.clear());
+  on('foe:return', ({ foe } = {}) => {
+    away.clear();
+    for (const id of gotAway) if (id !== foe?.id) forget(id);
+    gotAway.clear();
+  });
   // the hook: the wax-sealed note (any of PEOPLE's facts for it)
   const hook = () => {
     core.hookSeen = true;
@@ -524,6 +561,7 @@ export function install(game) {
       core,
       gates: LEDGER,
       source: () => src(),
+      view: () => windowState(), // what the window shows now (tests: it draws this)
       check() {
         checkT = 0;
         api.update(0);
