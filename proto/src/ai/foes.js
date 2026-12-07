@@ -37,7 +37,7 @@ export const GOBLIN_KIT = Object.freeze({
   // stab winds up (>= 0.3 s, the red glint), then darts in: the stab lands in your recovery. A
   // sidestep's crouch (0.15 s) always comes first (the brain's tell).
   // (hitRecover: a slip that lands springs back at once; one that finds nothing recovers in full)
-  slip: { windup: 0.3, hop: { time: 0.28, speed: 5.6, iframes: 0.27 }, active: 0.08, recover: 0.42, hitRecover: 0.2, reach: 1.45, arc: 0.9, damage: 4, push: 2.4, stamina: 14, track: true, dash: { time: 0.08, max: 0.9, stop: 1.0 } },
+  slip: { windup: 0.3, hop: { time: 0.28, speed: 5.6, iframes: 0.27 }, active: 0.08, recover: 0.42, hitRecover: 0.1, reach: 1.45, arc: 0.9, damage: 4, push: 2.4, stamina: 14, track: true, dash: { time: 0.08, max: 0.9, stop: 1.0 } },
   // its "roll" is a sidestep: a quick hop to the side, untouchable for most of it
   roll: { time: 0.28, speed: 5.6, cost: 12, iframes: 0.27 },
 });

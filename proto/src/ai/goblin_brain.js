@@ -48,7 +48,7 @@
 // dirty, cowardly when losing; no magic.
 
 import { facingOf, angleDiff } from '../core/math.js';
-import { sideDir, ROLL, GUARD } from '../combat/kit.js';
+import { sideDir, ROLL, GUARD, HEAVY } from '../combat/kit.js';
 
 const GUARD_ARC = GUARD.arc; // a guard covers this far either side of where you face
 
@@ -57,11 +57,18 @@ export const FAIR = Object.freeze({
   staggered: 0.15, // more while staggered or hurt
   think: 0.1, // seconds between decisions
   missFloor: 0.15,
-  missBase: 0.32,
-  missSlope: 0.45,
+  missBase: 0.55,
+  missSlope: 0.6,
   tell: 0.15, // the crouch before a sidestep (Foresight's ai:intent needs >= 0.15 s)
 });
 export const PLAN_MIN = 0.3; // an observation this sure has a counter in use
+// It bets on a habit only as far as it has SEEN it: what it acts on is the model's confidence
+// times its experience of that habit, 1 − exp(−count / SURE.count). A habit seen a handful of
+// times is a hunch (its counters come late, clumsy, often not at all); seen dozens of times, a
+// certainty. (The n-gram's guess of the next move carries its own evidence.)
+export const SURE = Object.freeze({ count: 12 });
+export const experience = (count) => 1 - Math.exp(-Math.max(0, count || 0) / SURE.count);
+export const sureOf = (confidence, count) => Math.round((confidence || 0) * experience(count) * 1000) / 1000;
 export const INTENT_MIN = 0.6; // ai:intent (Foresight) only for predictions this sure
 export const PLANS = Object.freeze([
   'sidestep-first-swing',
@@ -85,10 +92,11 @@ export const PLANS = Object.freeze([
 export const FLURRY = 0.5;
 // The slip: its hop starts this long before the blow it expects lands (its untouchable moment,
 // 0.27 s, covers the blow); it gives up on a beat that would need a crouch longer than SLIP.maxTell.
-export const SLIP = Object.freeze({ lead: 0.18, maxTell: 0.42, ready: 0.5 });
+export const SLIP = Object.freeze({ lead: 0.18, latest: 0.04, maxTell: 0.42, ready: 0.5 });
 // The light swing's wind-up as the goblin knows it (the kit's numbers are no secret): when the
 // blow of a swing that starts lands.
 const SWING_HIT = 0.13;
+const BAIT_DRIFT = 1.5; // m/s: it drifts in during its crouch when it baits your opener
 
 // The chance a committed counter or attack fails: falls as confidence rises, never below the floor.
 export function missChance(confidence = 0) {
@@ -101,7 +109,8 @@ export function missChance(confidence = 0) {
 export function knownRollSide(model) {
   if (!model) return null;
   const rs = model.rollSide();
-  return rs.side && rs.side !== 'forward' && rs.confidence >= PLAN_MIN && model.reactionConfidence('roll') >= PLAN_MIN ? rs.side : null;
+  const rollC = sureOf(model.reactionConfidence('roll'), model.reactionCount ? model.reactionCount('roll') : 99);
+  return rs.side && rs.side !== 'forward' && sureOf(rs.confidence, rs.count) >= PLAN_MIN && rollC >= PLAN_MIN ? rs.side : null;
 }
 
 // The counter used against an observation, when it is sure enough (DESIGN §7.2 `plan`). With the
@@ -111,11 +120,13 @@ export function knownRollSide(model) {
 // A steady beat of chained light swings it can time a slip to.
 export function beatKnown(model) {
   const b = model?.beat?.();
-  return !!(b && b.every && b.confidence >= PLAN_MIN);
+  return !!(b && b.every && sureOf(b.confidence, b.count) >= PLAN_MIN);
 }
 
 export function planFor(obs, model = null) {
-  if (!obs || !(obs.confidence >= PLAN_MIN)) return null;
+  if (!obs) return null;
+  const sure = obs.kind === 'next' ? obs.confidence : sureOf(obs.confidence, obs.count);
+  if (!(sure >= PLAN_MIN)) return null;
   const k = obs.key;
   // what follows what (its n-gram): the counter to the move it expects next
   if (obs.kind === 'next') {
@@ -201,14 +212,16 @@ export function createGoblinBrain({ model, rng, kit }) {
     if (sn.guarding) s.guardSeenSince ??= sn.t;
     else s.guardSeenSince = null;
 
-    // what it has learned
-    const op = model.opener();
-    const rs = model.rollSide();
-    const ms = model.mash();
-    const pa = model.patience();
-    const sp = model.spacing();
-    const rollC = model.reactionConfidence('roll');
-    const guardC = model.reactionConfidence('guard');
+    // what it has learned, as far as it has seen it (sureOf: confidence × experience)
+    const sure = (o) => ({ ...o, confidence: sureOf(o.confidence, o.count) });
+    const op = sure(model.opener());
+    const rs = sure(model.rollSide());
+    const ms = sure(model.mash());
+    const pa = sure(model.patience());
+    const sp = sure(model.spacing());
+    const rcount = (r) => (model.reactionCount ? model.reactionCount(r) : 99);
+    const rollC = sureOf(model.reactionConfidence('roll'), rcount('roll'));
+    const guardC = sureOf(model.reactionConfidence('guard'), rcount('guard'));
     const rollDelay = model.reactionDelay('roll');
 
     const mk = (o) => ({ move: { x: 0, z: 0 }, face, confidence: 0, plan: null, against: null, ...o });
@@ -220,7 +233,7 @@ export function createGoblinBrain({ model, rng, kit }) {
       const toFoe = { x: e.pos.x - ex.x, z: e.pos.z - ex.z };
       const dir = sideDir(side, toFoe);
       // hit as the roll's untouchable moment ends: the wind-up is timed to its delay (>= 0.3 s)
-      const windup = Math.max(0.3, r + ROLL.iframes + 0.05 - kitS.lunge.dash.time);
+      const windup = Math.max(0.3, r + ROLL.iframes + 0.1 - kitS.lunge.dash.time);
       let along = Math.min(ROLL_DIST, ROLL.speed * Math.max(0, windup + kitS.lunge.dash.time - r));
       // a roll ends where a wall stops it: it aims there, not past the rim
       while (v.room && along > 0.2 && !v.room(ex.x + dir.x * along, ex.z + dir.z * along)) along -= 0.3;
@@ -282,16 +295,23 @@ export function createGoblinBrain({ model, rng, kit }) {
     // 0. what it expects you to do next, as it stood when it last saw you (never sooner)
     const pr = model.predictBefore ? model.predictBefore(t - (v.delay ?? FAIR.reaction)) : model.predict();
     const expects = (tok) => !!(pr && pr.next === tok && pr.confidence >= PLAN_MIN);
-    const bt = model.beat ? model.beat() : null;
+    const bt = model.beat ? sure(model.beat()) : null;
     const flurry = ms.confidence >= PLAN_MIN && ms.share >= FLURRY;
     const reachOf = (k = 1) => (k >= 3 ? 1.95 : 1.75) + (e.radius || 0.3) + 0.05; // your swing's reach on it
     const slipFree = stam >= kitS.slip.stamina && t >= s.slipReady && t >= s.hesitateUntil;
     // A slip: crouch (the tell), then hop aside just before the blow it expects lands, the stab
     // winding up through the hop; it darts in as you recover. `hit`: when it expects the blow.
     const slip = (plan, against, conf, hit) => {
-      const tell = hit - SLIP.lead - t;
-      if (!(tell >= FAIR.tell - 1e-9 && tell <= SLIP.maxTell)) return null;
-      return mk({ action: 'slip', tell, dir: lateral, aim: ex, plan, against, confidence: conf, miss: missChance(conf), windup: kitS.slip.windup });
+      // the hop starts SLIP.lead before the blow, or later (its untouchable moment still covers
+      // the blow) when the crouch it owes would not fit
+      const tell = Math.max(FAIR.tell, hit - SLIP.lead - t);
+      if (!(t + tell <= hit - SLIP.latest + 1e-9 && tell <= SLIP.maxTell)) return null;
+      // aside, and in or out so it lands a dart's length from you: from far it hops in on a slant,
+      // from too close it hops out a little
+      const k = Math.max(-0.6, Math.min(1.2, (d - 1.4) / 1.2));
+      const hl = Math.hypot(1, k);
+      const dir = { x: (lateral.x + dx * k) / hl, z: (lateral.z + dz * k) / hl };
+      return mk({ action: 'slip', tell, dir, aim: ex, plan, against, confidence: conf, miss: missChance(conf), windup: kitS.slip.windup });
     };
     // you keep a beat it knows: it trades no plain blow with it (your next swing lands first)
     const beatOn = !!(bt && bt.every && bt.confidence >= PLAN_MIN && expects('light'));
@@ -311,31 +331,30 @@ export function createGoblinBrain({ model, rng, kit }) {
       for (let i = 0; i < 4; i++) {
         start += combo >= 3 ? Math.max(bt.every, bt.after3 ?? 0.66) : bt.every;
         combo = combo >= 3 || broken ? 1 : combo + 1;
-        if (start + SWING_HIT - SLIP.lead - t >= FAIR.tell - 1e-9) {
+        if (start + SWING_HIT - SLIP.latest - t >= FAIR.tell - 1e-9) {
           hit = start + SWING_HIT;
           break;
         }
       }
       const key = hit == null ? null : Math.round(start * 20); // one slip per swing it expects
-      const inReach = d <= reachOf(combo) + 0.4;
+      const inReach = d <= 2.8;
       const dec = hit != null && key !== s.slipped && inReach && slipFree ? slip('slip-the-beat', 'light', conf, hit) : null;
       if (dec) add(1.05 + 0.4 * conf, { ...dec, swing: key });
     }
 
-    // 0b. a flurry (most swings rushed): it waits just beyond your reach; a rushed swing in reach is
-    //     slipped (the next one comes as soon as the stumble ends), one out of reach is let go
-    //     and its stumble struck
-    if (flurry && sn.attack === 'light' && sn.start != null && s.slipped !== sn.start && d <= 2.9) {
+    // 0b. a flurry (most swings rushed): it waits at the edge of your reach and lets each rushed
+    //     swing pass (a slip), striking the stumble after it. A rushed swing starts the moment the
+    //     one before it (or the reel its stab caused) ends: it knows how long those last.
+    if (flurry && d <= 2.9) {
       const conf = ms.confidence;
-      if (sn.fumbled && sn.busyUntil != null && d <= kitS.stab.reach + kitS.stab.dash.max + 0.3 && stam >= kitS.stab.stamina) {
-        // the stumble it sees: strike before it ends
-        const windup = Math.max(0.3, Math.min(0.6, sn.busyUntil - 0.12 - t - kitS.stab.dash.time));
-        if (t + windup + kitS.stab.dash.time < sn.busyUntil + 0.05) add(1.0 + 0.3 * conf, { ...attack('stab', 'wait-out-flurry', conf, { windup, against: 'light' }), swing: sn.start });
-      } else if (sn.busyUntil != null && slipFree && d <= reachOf(1) + 0.35) {
-        // the next rushed swing starts as this one's stumble ends
-        const next = sn.fumbled || sn.mash ? sn.busyUntil : sn.start + (model.flurry?.().every ?? 0.72);
+      let next = null;
+      if (sn.attack === 'light' && sn.busyUntil != null) next = sn.fumbled || sn.mash ? sn.busyUntil : sn.start + (model.flurry?.().every ?? 0.72);
+      else if (sn.staggered && sn.openUntil != null) next = sn.openUntil;
+      if (next != null && next + SWING_HIT < t + FAIR.tell + SLIP.latest) next += model.flurry?.().every ?? 0.72; // too soon: the one after
+      const key = next == null ? null : Math.round(next * 20);
+      if (next != null && key !== s.slipped && slipFree && d <= 2.8) {
         const dec = slip('wait-out-flurry', 'light', conf, next + SWING_HIT);
-        if (dec) add(0.95 + 0.3 * conf, { ...dec, swing: sn.start });
+        if (dec) add(1.0 + 0.3 * conf, { ...dec, swing: key });
       }
     }
 
@@ -355,7 +374,9 @@ export function createGoblinBrain({ model, rng, kit }) {
     }
 
     // 1. it expects your opener: it steps into your reach to draw the swing, and hops aside as
-    //    the blow comes (or as you close in yourself)
+    //    the blow comes (or as you close in yourself). It knows where you open from: it times a
+    //    slip to the moment your swing (or your heavy, a slower blow) will land, so its stab
+    //    winds up through the hop and lands in the swing's recovery.
     if (canStep && fresh && (op.token === 'light' || op.token === 'heavy') && op.confidence >= PLAN_MIN && !sn.rolling) {
       const plan = op.token === 'light' ? 'sidestep-first-swing' : 'punish-heavy-windup';
       const gap = d - openDist;
@@ -365,19 +386,23 @@ export function createGoblinBrain({ model, rng, kit }) {
       // swing comes as the hop starts; you closing in: hop as you arrive
       const baiting = closing < 0.6;
       const soon = baiting ? gap <= 0.22 : gap <= 0.12 || (rel > 0.4 && gap / rel <= 0.22);
-      if (soon && d <= openDist + 1.0) add(0.55 + 0.6 * op.confidence, stepAside(plan, op.token, op.confidence, baiting ? { x: dx * 1.5, z: dz * 1.5 } : null));
+      const pressIn = baiting ? (gap <= 0.32 && gap > -0.05 ? Math.max(0, gap) / BAIT_DRIFT : null) : rel > 0.4 && gap > 0 ? gap / rel : null;
+      const blowAt = pressIn == null ? null : t + pressIn + (op.token === 'light' ? SWING_HIT : HEAVY.windup) + 0.03;
+      const sl = blowAt != null && slipFree && !sn.attack && d <= openDist + 1.0 ? slip(plan, op.token, op.confidence, blowAt) : null;
+      if (sl) add(0.62 + 0.6 * op.confidence, { ...sl, drift: baiting ? { x: dx * BAIT_DRIFT, z: dz * BAIT_DRIFT } : null });
+      else if (soon && d <= openDist + 1.0) add(0.5 + 0.6 * op.confidence, stepAside(plan, op.token, op.confidence, baiting ? { x: dx * BAIT_DRIFT, z: dz * BAIT_DRIFT } : null));
       else if (closing < 0.5 && d <= openDist + 1.8 && d > openDist) add(0.45 + 0.4 * op.confidence, mk({ action: 'approach', move: { x: dx * 0.36, z: dz * 0.36 }, plan, against: op.token, confidence: op.confidence, bait: true }));
     }
     // 2. you mash: hop aside from the next swing of the flurry. It knows how long a swing takes:
     //    the crouch lasts until just before the next blow is due (a longer, readable tell)
-    if (canStep && ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && d < 2.5) {
+    if (canStep && !flurry && ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && d < 2.5) {
       const nextHit = sn.busyUntil + 0.13;
       const tell = Math.max(FAIR.tell, Math.min(0.5, nextHit - 0.1 - t));
       if (nextHit - t > 0.1) add(0.5 + 0.6 * ms.confidence, { ...stepAside('sidestep-second-swing', 'light', ms.confidence), tell });
     }
 
     // 2b. you mash: it times a stab to land in the sloppy recovery of the swing it sees
-    if (ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && !sn.recovering && d <= kitS.stab.reach + 0.75 && stam >= kitS.stab.stamina) {
+    if (!flurry && ms.confidence >= PLAN_MIN && sn.attack === 'light' && sn.busyUntil && !sn.recovering && d <= kitS.stab.reach + 0.75 && stam >= kitS.stab.stamina) {
       const windup = Math.min(0.6, Math.max(0.3, sn.busyUntil - 0.1 - t - kitS.stab.dash.time));
       add(0.62 + 0.4 * ms.confidence, attack('stab', 'stab-recovery', ms.confidence, { windup, against: 'light' }));
     }
@@ -385,7 +410,7 @@ export function createGoblinBrain({ model, rng, kit }) {
     // 3. an opening it can see: a recovery, a stagger, the end of a roll (one that lasts until its
     //    stab lands: a reel it sees ending is no opening any more; it knows how long a reel lasts)
     const stabLands = t + kitS.stab.windup + kitS.stab.dash.time;
-    const open = (sn.recovering || sn.staggered) && (sn.openUntil == null || sn.openUntil + 0.12 >= stabLands || !beatOn);
+    const open = (sn.recovering || sn.staggered) && (sn.openUntil == null || sn.openUntil + 0.12 >= stabLands || !(beatOn || flurry));
     if (open && d <= kitS.stab.reach + 0.6 && stam >= kitS.stab.stamina) {
       let plan = null;
       let c = 0;
@@ -435,7 +460,7 @@ export function createGoblinBrain({ model, rng, kit }) {
 
     // 7. plain attacks, on a goblin's rhythm (it mostly waits for you to commit); never a trade
     //    with a rhythm it knows (your next swing would land first): it steps out of its reach
-    if (rhythmic && !open) {
+    if ((rhythmic || flurry) && !open) {
       // no plain blow into a rhythm: it hovers at the edge of your reach and waits for a swing to slip
     } else if (t >= s.attackReady) {
       if (d <= kitS.stab.reach + 0.25 && stam >= kitS.stab.stamina) add(0.5, attack('stab', null, 0));
@@ -445,9 +470,10 @@ export function createGoblinBrain({ model, rng, kit }) {
     // 8. moving: the range it likes (or the one you like least)
     let ring = [1.9, 2.8];
     if (rhythmic) ring = [1.8, 2.4]; // the edge of your reach: close enough to slip in
+    else if (flurry) ring = [1.2, 1.9]; // in your reach: each rushed swing is one more to slip
     else if (sp.bucket === 'close' && sp.confidence >= PLAN_MIN) ring = [2.5, 3.2];
     else if (sp.bucket === 'far' && sp.confidence >= PLAN_MIN) ring = [1.3, 1.9];
-    const ringPlan = rhythmic ? null : ring[0] === 2.5 ? 'keep-distance' : ring[0] === 1.3 ? 'close-in' : null;
+    const ringPlan = rhythmic || flurry ? null : ring[0] === 2.5 ? 'keep-distance' : ring[0] === 1.3 ? 'close-in' : null;
     const ringConf = ringPlan ? sp.confidence : 0;
     if (t >= s.circleFlipAt) {
       s.circleFlipAt = t + 1.2 + rng.next() * 1.8;

@@ -323,6 +323,7 @@ export function createOpponentModel(opts = {}) {
       return round(confOf(T.reaction, resp, KIND_VALUES.reaction.length));
     },
     reactionDelay: (resp) => st.reactDelay[resp] ?? null,
+    reactionCount: (resp) => T.reaction.n[resp] || 0,
     rollSide() {
       const t = T['roll-side'];
       const side = best(t);

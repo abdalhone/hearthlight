@@ -236,11 +236,13 @@ export function install(game) {
       case 'slip': {
         // the crouch (its tell, >= 0.15 s), then the hop with the stab winding up (combat's 'slip')
         const tell = Math.max(0.15, dec.tell ?? FAIR.tell);
-        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: null };
+        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: dec.drift ? { x: dec.drift.x, z: dec.drift.z } : null };
         e.fx.squash = 0.86;
         a.pendingSlip = { at: t + tell, dir: dec.dir, plan: dec.plan, against: dec.against, confidence: dec.confidence, windup: dec.windup };
         const hop = (kitOf.slip?.hop?.speed || 0) * Math.min(kitOf.slip?.hop?.time || 0, kitOf.slip?.windup || 0);
-        intent(t + tell, dec.dir ? { x: e.pos.x + dec.dir.x * hop, z: e.pos.z + dec.dir.z * hop } : { x: e.pos.x, z: e.pos.z });
+        const sx = e.pos.x + (dec.drift?.x || 0) * tell;
+        const sz = e.pos.z + (dec.drift?.z || 0) * tell;
+        intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
         break;
       }
       case 'flee':
