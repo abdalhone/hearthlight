@@ -212,6 +212,46 @@ test('learning: a varied player and a patient player win comfortably; a masher i
   assert.ok(mashCounters > 10);
 });
 
+test('learning: every plan the snapshot names is one the brain really uses (the Ledger quotes them)', () => {
+  // rolls to the left, but never in answer to a wind-up: it knows the side, not when you roll, so
+  // it cannot lunge where the roll ends (that needs both): no plan for it
+  const m = createOpponentModel();
+  let t = 0;
+  for (let i = 0; i < 12; i++) {
+    t += 2;
+    m.observe('roll-left', { at: t, dist: 2 });
+    m.noteWindup(t + 0.5);
+    t += 0.4;
+    m.observe('light', { at: t + 0.4, dist: 1.6, sinceWindup: 0.3, combo: 1 }); // a trade, not a roll
+  }
+  m.tick(t + 5);
+  const side = m.observations().find((o) => o.key === 'roll-side:left');
+  assert.ok(side.confidence >= 0.3 && m.reactionConfidence('roll') < 0.3);
+  assert.equal(planFor(side, m), null, 'no lunge to the roll side without knowing you roll on its wind-up');
+  // rolls left IN ANSWER to its wind-up: both known, the lunge to the roll's end, for both lines
+  const r = createOpponentModel();
+  t = 0;
+  for (let i = 0; i < 10; i++) {
+    t += 2;
+    r.noteWindup(t);
+    r.observe('roll-left', { at: t + 0.25, dist: 2, sinceWindup: 0.25 });
+  }
+  const rs = r.observations().find((o) => o.key === 'roll-side:left');
+  const re = r.observations().find((o) => o.key === 'reaction:roll');
+  assert.equal(planFor(rs, r), 'circle-to-roll-side');
+  assert.equal(planFor(re, r), 'circle-to-roll-side', 'it lunges where the roll ends (the brain feints only while the side is unknown)');
+  // rolls on its wind-up, to random sides: it feints to draw the roll
+  const f = createOpponentModel();
+  t = 0;
+  const sides = ['left', 'right', 'back', 'left', 'right', 'back', 'right', 'left', 'back', 'right'];
+  for (const sd of sides) {
+    t += 2;
+    f.noteWindup(t);
+    f.observe(`roll-${sd}`, { at: t + 0.25, dist: 2, sinceWindup: 0.25 });
+  }
+  assert.equal(planFor(f.observations().find((o) => o.key === 'reaction:roll'), f), 'feint-bait');
+});
+
 test('fair: it sees you >= 220 ms late, misses at least 15% when sure, winds up readably, Foresight gets a lead', async () => {
   assert.equal(missChance(1), FAIR.missFloor);
   assert.equal(missChance(5), FAIR.missFloor);
@@ -234,6 +274,42 @@ test('fair: it sees you >= 220 ms late, misses at least 15% when sure, winds up 
     failed += r.snap.counters[p].missed;
   }
   assert.ok(tried > 30 && failed > 0, `counters ${tried}, hesitations ${failed}`);
+});
+
+test('fair: Foresight is told where the move takes it (ai:intent `to`), and the move goes there', async () => {
+  // The Ledger's ghost shows "where the move will take it" (DESIGN §10.3). It guessed: a sidestep
+  // always to one side (the hop goes to whichever side is open, often the other), a lunge always
+  // straight at you (the lunge for a habitual roll goes where the roll ends). A ghost on the wrong
+  // side is no aid at all: it sends you into the move.
+  const r = await rounds('habit', 4, 8);
+  const g = r.g;
+  const checked = { sidestep: 0, lunge: 0 };
+  let off = 0;
+  const intents = r.intents.filter((i) => i.move === 'sidestep' || i.move === 'lunge');
+  assert.ok(intents.length > 5, `intents ${intents.length}`);
+  for (const i of intents) assert.ok(i.to && Number.isFinite(i.to.x) && Number.isFinite(i.to.z), `intent ${i.move} has no 'to'`);
+  // replay one more round and follow each committed move to where it ends
+  const A = r.A;
+  const gob = r.gob;
+  const open = [];
+  g.bus.on('ai:intent', (i) => (i.move === 'sidestep' || i.move === 'lunge') && open.push({ ...i }));
+  for (let k = 0; k < 3; k++) {
+    A.reset(gob, { x: 0, z: 35 });
+    for (let n = 0; n < 60 * 40 && g.player.alive && gob.alive; n++) {
+      A.step(1, r.bot);
+      for (const i of open.slice()) {
+        const b = gob.busy;
+        const done = i.move === 'sidestep' ? g.loop.time >= i.actsAt + 0.3 && (!b || b.kind !== 'roll') : g.loop.time >= i.actsAt + 0.02;
+        if (!done) continue;
+        open.splice(open.indexOf(i), 1);
+        const d = Math.hypot(gob.pos.x - i.to.x, gob.pos.z - i.to.z);
+        checked[i.move]++;
+        if (d > 0.6) off++;
+      }
+    }
+  }
+  assert.ok(checked.sidestep >= 3 && checked.lunge >= 3, JSON.stringify(checked));
+  assert.ok(off <= Math.ceil((checked.sidestep + checked.lunge) * 0.15), `${off} of ${checked.sidestep + checked.lunge} ended over 0.6 m from where the intent said`);
 });
 
 test('fair: over many confident attacks the miss rate stays near the floor, never below it', async () => {
@@ -565,6 +641,7 @@ test('foes: the THREAT banner on first sight; warm-up curs do not learn', async 
   A.step(30);
   assert.deepEqual(seen, [['bramble', true]]);
   assert.ok(g.hud.calls.some((c) => c[0] === 'banner' && c[1].tone === 'threat' && c[1].title === 'Bramble Cur'));
+  g.combat.damage(cur, 99, { source: g.player }); // the warm-up is over (the goblin watched it)
   g.player.pos.z = 31;
   A.step(30);
   assert.ok(seen.some(([k, f]) => k === 'goblin' && f));
@@ -574,6 +651,38 @@ test('foes: the THREAT banner on first sight; warm-up curs do not learn', async 
   assert.equal(g.ai.snapshot(cur.id), null);
   assert.equal(g.ai.model(cur.id), null);
   A.dispose();
+});
+
+test('foes: the curs first, then the goblin: it watches while they fight you, and wakes when they are down (or you come close or strike it)', async () => {
+  // In the real clearing the curs stand at the path's end, inside the clearing: a person who
+  // follows a cur that backs off after its bite walks into the goblin's sight with the curs still
+  // biting (the browser play: three curs and the goblin at once, two falls). The brief: warm-up
+  // foes, THEN the learning goblin. It is sly: it watches how you fight them.
+  const A = await arena({ seed: 3, playerAt: { x: 0, z: 31 } });
+  const g = A.game;
+  const gob = g.ai.spawn('goblin', { x: 0, z: 42, facing: Math.PI });
+  const curs = [g.ai.spawn('bramble', { x: -1.5, z: 33, facing: Math.PI }), g.ai.spawn('bramble', { x: 1.5, z: 33, facing: Math.PI })];
+  const seen = [];
+  g.bus.on('foe:seen', (e) => seen.push(e.foe.data.ai.kind));
+  A.step(60);
+  assert.ok(curs.every((c) => c.data.ai.mode === 'fight'), 'the curs fight you');
+  assert.ok(!seen.includes('goblin') && gob.data.ai.mode === 'idle', `the goblin waits (seen ${seen})`);
+  // the curs go down: now it comes (its banner, its cut-in)
+  for (const c of curs) g.combat.damage(c, 99, { source: g.player });
+  A.step(30);
+  assert.ok(seen.includes('goblin') && gob.data.ai.mode === 'fight', 'then it wakes');
+  A.dispose();
+  // it never stands idle while you are on it: within reach, or struck, it wakes at once
+  const B = await arena({ seed: 3, playerAt: { x: 0, z: 31 } });
+  const h = B.game;
+  const gob2 = h.ai.spawn('goblin', { x: 0, z: 42, facing: Math.PI });
+  h.ai.spawn('bramble', { x: 0, z: 33, facing: Math.PI });
+  B.step(20);
+  assert.equal(gob2.data.ai.mode, 'idle');
+  h.combat.damage(gob2, 2, { source: h.player });
+  B.step(10);
+  assert.equal(gob2.data.ai.mode, 'fight', 'struck: it wakes');
+  B.dispose();
 });
 
 test('view: the player thins while the foe it fights stands just behind it on screen, and comes back after', async () => {
@@ -684,7 +793,7 @@ test('snapshot: the shape the Ledger reads (DESIGN §7.2), only what the model h
     for (const k of ['key', 'kind', 'subject', 'count', 'share', 'confidence', 'plan', 'since']) assert.ok(k in o, `${o.key}.${k}`);
     assert.ok(['opener', 'next', 'roll-side', 'reaction', 'spacing', 'mash', 'guard'].includes(o.kind), o.kind);
     assert.ok(Number.isInteger(o.count) && o.count > 0 && o.share >= 0 && o.share <= 1 && o.confidence >= 0 && o.confidence <= 1);
-    assert.equal(o.plan, planFor(o));
+    assert.equal(o.plan, planFor(o, r.g.ai.model(r.gob.id)));
   }
   for (let i = 1; i < s.observations.length; i++) assert.ok(s.observations[i - 1].confidence >= s.observations[i].confidence, 'strongest first');
   assert.ok(s.prediction && typeof s.prediction.next === 'string');

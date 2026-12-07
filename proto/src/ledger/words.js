@@ -90,7 +90,7 @@ function tally(o, clarity) {
       seen = `It has counted ${n} swing${n === 1 ? '' : 's'} you rushed before the last one ended.`;
       break;
     case 'guard':
-      seen = `It has seen you wait behind your guard ${times(n)}.`;
+      seen = `It has seen you hold back close in and wait ${times(n)}.`; // waiting or guarding: both count
       break;
     case 'next': {
       const [from, to] = String(s).split('>');

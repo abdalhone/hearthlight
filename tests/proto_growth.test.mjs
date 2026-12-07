@@ -568,16 +568,25 @@ test('ledger: Truth-sense never tells an intent (no Ledger text, event or line c
   for (const bad of ['dead', 'kill', 'intent', 'lying', 'lies', 'liar', 'betray', 'sent the goblin']) assert.ok(!new RegExp(`\\b${bad}\\b`, 'i').test(all), `"${bad}" never appears`);
 });
 
-test('ledger: Play again keeps its stage (and nothing else of GROWTH), a reload too', () => {
+test('ledger: Play again keeps its stage and the way toward the next (and nothing else of GROWTH), a reload too', () => {
   const store = createStore();
   let game = fakeGame({ store });
   awake(game);
+  // out-adapt it a little: the hidden meter and the out-adapts of this stage
+  for (let n = 0; n < 40 && game.ledger.meter < 20; n++) actions(game, ['light', 'light', 'light', 'light', 'roll'], 0.3);
+  const meter = game.ledger.meter;
+  const outs = game.ledger.test.core.outadaptsInStage;
+  assert.ok(meter >= 20 && meter < game.ledger.meterMax && outs > 0, `meter ${meter}, out-adapts ${outs}`);
   game.growth.test.xp(100);
   game.ledger.dispose();
   game.growth.dispose();
   game = fakeGame({ store });
   assert.equal(game.ledger.stage, 1, 'the stage is kept');
-  assert.equal(game.ledger.meter, 0);
+  // the Ledger's own growth is kept with its stage (a normal run gives 25 to 55 of the 60 Tallies
+  // needs, and Foresight asks for 8 out-adapts: started over every run, no player ever got there)
+  assert.equal(game.ledger.meter, meter, 'the hidden meter is kept');
+  assert.equal(game.ledger.test.core.outadaptsInStage, outs, 'so are the out-adapts counted toward the next stage');
+  assert.ok(game.ledger.blockers().includes('time'), 'its time gate starts over with the run');
   assert.equal(game.growth.level, 1, 'levels are not');
   assert.deepEqual(game.growth.inventory(), []);
   // a kept stage: the key works from the start, the next gate counts from this run's start
@@ -634,6 +643,10 @@ test('ledger: words: whispers are vague, tallies give the count and the plan; cl
   assert.ok(!/\d/.test(lineFor({ ...o, key: 'roll-side:left', kind: 'roll-side', subject: 'left' }, 1)), 'whispers carry no numbers');
   assert.equal(lineFor({ ...o, key: 'roll-side:left', kind: 'roll-side', subject: 'left', plan: 'circle-to-roll-side', count: 2 }, 2), 'It has seen you roll to the left twice. It will lunge where your roll ends.');
   assert.equal(lineFor({ ...o, plan: null, count: 1 }, 3), 'It has seen you open with a light swing once.');
+  // patience counts waiting close in AND guarding (FIGHT's model): the line never says it was all
+  // behind a guard (a player who only stood still was never once "behind your guard")
+  const pat = lineFor({ key: 'guard:patient', kind: 'guard', subject: 'patient', count: 7, share: 0.9, plan: 'lunge-impatient' }, 2);
+  assert.ok(!/guard/.test(pat) && /7 times/.test(pat), pat);
   // every PLAN FIGHT publishes has words
   for (const p of ['sidestep-first-swing', 'stab-recovery', 'sidestep-second-swing', 'lunge-impatient', 'circle-to-roll-side', 'dirt-on-guard', 'keep-distance', 'close-in', 'punish-heavy-windup', 'feint-bait']) assert.ok(PLAN_WORDS[p], p);
   for (const kind of ['opener', 'roll-side', 'reaction', 'spacing', 'mash', 'guard', 'next']) {
@@ -679,6 +692,16 @@ test('foresight: only at stage 3, only confident, never before the event, short,
   step(game, LEDGER.foresight.cooldown);
   game.bus.emit('ai:intent', { foeId: game.foe.id, move: 'stab', confidence: 0.7, at: game.time, actsAt: game.time + 2 });
   assert.ok(Math.abs(seen[1].until - (game.time + 0.5)) < 1e-9, 'Long Sight: 350 + 150 ms');
+  // the ghost stands where FIGHT says the move takes it (ai:intent `to`), not on a guessed side:
+  // a hop to your LEFT shows on your left, a lunge at where your roll ends shows there
+  const foe = { x: 0, z: 0 };
+  const you = { x: 0, z: 3 };
+  const hop = ledgerMod.ghostSpot(foe, you, { move: 'sidestep', to: { x: 1.57, z: 0.1 } });
+  assert.deepEqual([hop.x, hop.z], [1.57, 0.1]);
+  const hop2 = ledgerMod.ghostSpot(foe, you, { move: 'sidestep', to: { x: -1.57, z: 0.1 } });
+  assert.deepEqual([hop2.x, hop2.z], [-1.57, 0.1], 'the other side when it hops the other way');
+  const lunge = ledgerMod.ghostSpot(foe, you, { move: 'lunge', to: { x: 2.4, z: 2.2 } });
+  assert.deepEqual([lunge.x, lunge.z], [2.4, 2.2]);
 });
 
 // ---------------------------------------------------------------- the stand-in and the contract

@@ -11,7 +11,7 @@
 //                 'sidestep' | 'flee' | 'hold', move {x,z}, face, aim {x,z}, dir {x,z}, tell,
 //                 plan (a PLAN code or null), against (the predicted token), confidence, miss }
 //   brain.counters  { [PLAN]: { active, uses, landed, missed } }
-//   planFor(obs)    the counter the brain uses against an observation now (snapshot's `plan`)
+//   planFor(obs, model)  the counter the brain uses against an observation now (snapshot's `plan`)
 //
 // What it does, every ~0.1 s, scoring each choice: approach, circle, back off, stab, lunge,
 // feint, throw dirt, sidestep the predicted attack, flee when badly hurt. A prediction's
@@ -68,15 +68,26 @@ export function missChance(confidence = 0) {
   return Math.max(FAIR.missFloor, FAIR.missBase - FAIR.missSlope * c);
 }
 
-// The counter used against an observation, when it is sure enough (DESIGN §7.2 `plan`).
-export function planFor(obs) {
+// The side a lunge can meet a roll at: known only when both are known, which way you roll AND
+// that you roll when it winds up (the timing), and never 'forward'. The brain's own test.
+export function knownRollSide(model) {
+  if (!model) return null;
+  const rs = model.rollSide();
+  return rs.side && rs.side !== 'forward' && rs.confidence >= PLAN_MIN && model.reactionConfidence('roll') >= PLAN_MIN ? rs.side : null;
+}
+
+// The counter used against an observation, when it is sure enough (DESIGN §7.2 `plan`). With the
+// model, it is exactly the counter the brain uses (the Ledger quotes it: it must be true): a roll
+// side only once the timing is known too (then the lunge meets the roll); a roll on its wind-up
+// draws a feint while the side is unknown, the lunge once it is known.
+export function planFor(obs, model = null) {
   if (!obs || !(obs.confidence >= PLAN_MIN)) return null;
   const k = obs.key;
   if (k === 'opener:light') return 'sidestep-first-swing';
   if (k === 'opener:heavy') return 'punish-heavy-windup';
   if (k === 'opener:guard') return 'dirt-on-guard';
-  if (k.startsWith('roll-side:')) return 'circle-to-roll-side';
-  if (k === 'reaction:roll') return 'feint-bait';
+  if (k.startsWith('roll-side:')) return !model || knownRollSide(model) === obs.subject ? 'circle-to-roll-side' : null;
+  if (k === 'reaction:roll') return model && knownRollSide(model) ? 'circle-to-roll-side' : 'feint-bait';
   if (k === 'reaction:guard') return 'dirt-on-guard';
   if (k === 'mash') return 'stab-recovery';
   if (k === 'guard:patient') return 'lunge-impatient';
@@ -106,7 +117,7 @@ export function createGoblinBrain({ model, rng, kit }) {
   function refreshActive() {
     for (const p of PLANS) counters[p].active = false;
     for (const o of model.observations()) {
-      const p = planFor(o);
+      const p = planFor(o, model);
       if (p) counters[p].active = true;
     }
   }
@@ -268,7 +279,7 @@ export function createGoblinBrain({ model, rng, kit }) {
     }
 
     // 4. it knows how you answer a wind-up
-    const rollKnown = rollC >= PLAN_MIN && rs.confidence >= PLAN_MIN && rs.side && rs.side !== 'forward';
+    const rollKnown = !!knownRollSide(model);
     if (rollKnown && t >= s.attackReady && d >= 1.2 && d <= 3.8 && stam >= kitS.lunge.stamina && !sn.rolling) add(0.5 + 0.45 * Math.min(rollC, rs.confidence), rollLunge('circle-to-roll-side'));
     if (t >= s.feintReady && d >= 1.3 && d <= 3.0 && stam >= kitS.feint.stamina + kitS.stab.stamina && Math.max(rollC, guardC) >= PLAN_MIN && !sn.rolling && !rollKnown) {
       const c = Math.max(rollC, guardC);

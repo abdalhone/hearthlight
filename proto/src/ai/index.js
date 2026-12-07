@@ -107,7 +107,7 @@ export function install(game) {
     if (!L || L.gone || !L.e.alive) return;
     const r = L.model.observe(tk.token, tk);
     const foeId = L.e.id;
-    for (const o of r.learned) bus.emit('ai:learned', { foeId, obs: { ...o, plan: planFor(o) } });
+    for (const o of r.learned) bus.emit('ai:learned', { foeId, obs: { ...o, plan: planFor(o, L.model) } });
     if (r.outadapted) bus.emit('ai:outadapted', { foeId, predicted: r.outadapted.predicted, actual: r.outadapted.actual, confidence: r.outadapted.confidence, at: tk.at });
     for (const h of r.habits) bus.emit('ai:habit', { foeId, key: h.key, peakShare: h.peakShare, share: h.share });
     const p = r.prediction;
@@ -155,10 +155,13 @@ export function install(game) {
     e.intent.move.x = 0;
     e.intent.move.z = 0;
     if (dec.face != null) e.intent.face = dec.face;
-    const intent = (actsAt) => {
+    // `to`: where the committed move takes it (the Ledger's Foresight ghost stands there): a hop
+    // to the side it really chose, a lunge's or a stab's dash toward its real aim (DESIGN §7.4)
+    const intent = (actsAt, to) => {
       if (!L || !dec.plan || !(dec.confidence >= INTENT_MIN) || !(actsAt - t >= 0.15 - 1e-9)) return;
-      bus.emit('ai:intent', { foeId: e.id, move: dec.action, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence, at: t, actsAt, plan: dec.plan });
+      bus.emit('ai:intent', { foeId: e.id, move: dec.action, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence, at: t, actsAt, plan: dec.plan, to });
     };
+    const kitOf = FOES[a.kind]?.kit || {};
     switch (dec.action) {
       case 'approach':
       case 'circle':
@@ -181,7 +184,16 @@ export function install(game) {
         const b = game.combat?.attack(e, dec.action, { aim: dec.aim, miss: dec.miss ?? 0, plan: dec.plan, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence || 0, windup: dec.windup });
         if (b && typeof b === 'object') {
           fair.attacks++;
-          intent(b.hitAt);
+          let to = { x: e.pos.x, z: e.pos.z };
+          const dash = kitOf[dec.action]?.dash;
+          if (dash && b.aim) {
+            const dx = b.aim.x - e.pos.x;
+            const dz = b.aim.z - e.pos.z;
+            const l = Math.hypot(dx, dz) || 1;
+            const want = Math.min(dash.max, Math.max(0.6, l - (dash.stop ?? 0.7)));
+            to = { x: e.pos.x + (dx / l) * want, z: e.pos.z + (dz / l) * want };
+          }
+          intent(b.hitAt, to);
         }
         break;
       }
@@ -190,7 +202,10 @@ export function install(game) {
         e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: dec.drift ? { x: dec.drift.x, z: dec.drift.z } : null };
         e.fx.squash = 0.86;
         a.pendingStep = { at: t + tell, dir: dec.dir, plan: dec.plan };
-        intent(t + tell);
+        const hop = (kitOf.roll?.speed || 0) * (kitOf.roll?.time || 0);
+        const sx = e.pos.x + (dec.drift?.x || 0) * tell;
+        const sz = e.pos.z + (dec.drift?.z || 0) * tell;
+        intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
         break;
       }
       case 'flee':
@@ -300,6 +315,19 @@ export function install(game) {
     };
   }
 
+  // Another foe (one that does not learn) fighting you close by, or about to (it sees you): the
+  // goblin waits its turn.
+  const WATCH = { close: 4, near: 10 };
+  function othersFighting(e, p) {
+    for (const o of entities.ofKind('foe')) {
+      const mode = o.data?.ai?.mode;
+      if (o === e || !o.alive || o.removed || learners.has(o.id) || (mode !== 'fight' && mode !== 'idle')) continue;
+      const d = dist(o.pos, p.pos);
+      if (d <= (mode === 'fight' ? WATCH.near : Math.min(WATCH.near, FOES[o.data.ai.kind]?.sight ?? 0))) return true;
+    }
+    return false;
+  }
+
   // ---- one foe, one step ----
   function stepFoe(e, dt, t, p) {
     const a = e.data.ai;
@@ -328,7 +356,16 @@ export function install(game) {
       }
       case 'idle': {
         e.intent.move.x = e.intent.move.z = 0;
-        if (p.alive && dp <= def.sight && (!game.world?.lineOfSight || game.world.lineOfSight(e.pos, p.pos))) wake(e);
+        if (p.alive && dp <= def.sight && (!game.world?.lineOfSight || game.world.lineOfSight(e.pos, p.pos))) {
+          // the curs first, then the goblin: a learner lets the warm-up foes have their go and
+          // watches how you fight them (sly); it comes once they are down, or at once when you
+          // come close or strike it
+          if (def.learns && dp > WATCH.close && e.hp >= e.hpMax && othersFighting(e, p)) {
+            e.intent.face = facingOf(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
+            return;
+          }
+          wake(e);
+        }
         return;
       }
       case 'home': {
@@ -507,12 +544,13 @@ export function install(game) {
     snapshot(foeId) {
       const L = learners.get(foeId);
       if (!L) return null;
-      const observations = L.model.observations().map((o) => ({ ...o, plan: planFor(o) }));
+      const observations = L.model.observations().map((o) => ({ ...o, plan: planFor(o, L.model) }));
       const counters = {};
       for (const p of PLANS) {
         const c = L.brain.counters[p];
-        const via = p === 'sidestep-second-swing' ? 'stab-recovery' : p; // both answer the mash
-        counters[p] = { active: observations.some((o) => o.plan === via), uses: c.uses, landed: c.landed, missed: c.missed };
+        // the hop from the next swing answers the mash, with the stab into its recovery
+        const active = observations.some((o) => o.plan === p || (p === 'sidestep-second-swing' && o.plan === 'stab-recovery'));
+        counters[p] = { active, uses: c.uses, landed: c.landed, missed: c.missed };
       }
       const pr = L.model.predict();
       return {

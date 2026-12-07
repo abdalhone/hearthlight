@@ -2,7 +2,7 @@
 // the awakening test, Foresight's fairness and Truth-sense's threshold. No DOM, no game object:
 // index.js feeds it facts and play time; the tests drive it directly.
 //
-//   const L = createLedgerCore({ stage })          // stage: kept from an earlier run (Play again)
+//   const L = createLedgerCore({ stage, meter, outadapts })   // kept from an earlier run (Play again)
 //   L.tick(dt)                                       // play time (only while the game runs)
 //   L.noteSamples(foeId, n) / L.notePrediction(foeId, p) / L.noteToken(foeId, token)
 //   L.canAwaken(foeId, { inFight }) -> bool          // stage 0 only
@@ -12,7 +12,9 @@
 
 import { LEDGER, gateFor } from './gates.js';
 
-export function createLedgerCore({ stage = 0, gates = LEDGER } = {}) {
+// A kept stage brings its way toward the next stage with it (`meter`, `outadapts`): Play again keeps
+// the Ledger's growth; its time gates start over with the run.
+export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = LEDGER } = {}) {
   const G = gates;
   const L = {
     stage: Math.max(0, Math.min(4, stage | 0)),
@@ -144,5 +146,9 @@ export function createLedgerCore({ stage = 0, gates = LEDGER } = {}) {
       return L.stage >= 4 && Number.isFinite(strength) && strength >= threshold;
     },
   };
+  if (L.stage >= 1 && L.stage < 4) {
+    L.meter = Math.max(0, Math.min(L.meterMax, +meter || 0));
+    L.outadaptsInStage = Math.max(0, outadapts | 0);
+  }
   return L;
 }

@@ -159,7 +159,7 @@ names). Payloads always include the entities themselves (not ids) unless said; `
 | `foe:flee` / `foe:escaped` / `foe:return` | FIGHT | `{ foe, remembers: bool }` |
 | `ai:learned` | FIGHT | `{ foeId, obs }` an observation crossed a threshold (§7.2) |
 | `ai:predict` | FIGHT | `{ foeId, next, confidence, given }` (each new prediction) |
-| `ai:intent` | FIGHT | `{ foeId, move, against, confidence, at, actsAt }` (§7.4: Foresight) |
+| `ai:intent` | FIGHT | `{ foeId, move, against, confidence, at, actsAt, to }` (§7.4: Foresight; `to` where the move takes it) |
 | `ai:outadapted` | FIGHT | `{ foeId, predicted, actual, confidence, at }` |
 | `ai:habit` | FIGHT | `{ foeId, key, peakShare, share }` a counted habit fell below half its peak |
 | `xp:gain` | GROWTH | `{ amount, reason, total, at? }` (a report; only GROWTH emits it) |
@@ -389,7 +389,9 @@ Files: `ai/opponent_model.js` (pure), `ai/goblin_brain.js` (pure, seeded), `ai/w
 `'bramble'` a Bramble Cur, 9 hp, the warm-up foe that does NOT learn), `foes()`, `learners()`,
 `snapshot(foeId)`, `memory()` (the saved model or null), `forget()` (clears it), `model(foeId)` and
 `brain(foeId)` (tests only), `test` (a bot hook and the fairness record; never seen by a player).
-A foe's `data.ai.mode`: `idle` (asleep until it sees you: sight range and `world.lineOfSight`),
+A foe's `data.ai.mode`: `idle` (asleep until it sees you: sight range and `world.lineOfSight`; a
+learner that sees you while a warm-up foe fights you within 10 m, or is about to, stays idle and
+watches: the curs first, then the goblin; it wakes at once when you come within 4 m or strike it),
 `fight`, `home` (you left its leash), `flee`, `hold` (held still by the story or a check: no
 brain, no sight). With BASE's placeholder story (this branch alone) the AI stages the clearing
 itself (three curs, the goblin) and brings an escaped goblin back after 40 s; with PEOPLE's story,
@@ -476,8 +478,10 @@ punished.
 ### 7.4 Foresight (what FIGHT publishes for the Ledger's stage 3)
 
 When a brain commits to a move BECAUSE of a prediction with `confidence >= 0.6`, FIGHT emits
-`ai:intent { foeId, move, against (the predicted token), confidence, at, actsAt }` at the moment
-it commits, never earlier, with `actsAt - at >= 0.15 s`. FIGHT does not draw it; the Ledger
+`ai:intent { foeId, move, against (the predicted token), confidence, at, actsAt, to }` at the
+moment it commits, never earlier, with `actsAt - at >= 0.15 s`. `to { x, z }` is where the move
+takes it: a hop to the side it really chose, a lunge's or a stab's dash toward its real aim (a lunge
+for a habitual roll goes where the roll ends), its own spot for a feint or dirt. FIGHT does not draw it; the Ledger
 decides (§10.3). `ai:outadapted` fires when a prediction with `confidence >= 0.5` was wrong (the
 player did something else); `ai:habit` when a counted habit's share fell below half its peak.
 
@@ -680,9 +684,14 @@ heartbeat. L toggles the window from stage 1 on (closable: ×, L, Esc); when it 
 the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). The corner shows its
 sigil and stage numeral (a click opens it).
 
-**Kept**: the stage is saved (`store` key `thornwood:ledger`, `{ v: 1, stage, savedAt }`) and
-survives Play again and a reload, with the goblin's memory (§12); the meter and every gate's clock
-start over each run. Nothing else of GROWTH is kept.
+**Kept**: the stage and its way toward the next are saved (`store` key `thornwood:ledger`, `{ v: 1,
+stage, meter, outadapts, savedAt }`: the hidden meter and the out-adapts counted since the stage
+began) and survive Play again and a reload, with the goblin's memory (§12); every gate's clock starts
+over each run. Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
+meter 25 to 55 of the 60 Tallies needs, and Foresight asks for 8 out-adapts; when both started over
+every run, no run ever reached Tallies. Kept, Whispers wakes in run 1 and Tallies comes in run 2, at
+about 6.6 to 6.8 minutes, after the goblin is beaten; Foresight only for a player who keeps
+out-adapting, runs later.)
 
 ### 10.2 It only ever says true things
 
@@ -709,8 +718,10 @@ Shown only at stage ≥ 3, only on FIGHT's `ai:intent` for a learner within reac
 `confidence >= 0.6` and `actsAt - at >= 0.15 s`, never before the event, for `mods.value('player',
 'foresightMs', 350)` ms, at most 900 ms and never past `actsAt`, with a cooldown of 6 s (Long Sight
 −1.5 s a level, never below 3 s). The ghost: a translucent pale-blue billboard of the foe (BASE's
-`Billboard`, `fx.alpha` ≈ 0.5) where the move will take it (a lunge toward you, a sidestep to your
-side…). Emits `ledger:foresight { foeId, move, until }`.
+`Billboard`, `fx.alpha` ≈ 0.5) where the move will take it: FIGHT's `to` (`ghostSpot` in
+`ledger/index.js`), so a hop shows on the side it really hops to and a lunge where it really lands
+(measured over 245 committed moves: 0.05 to 0.10 m off; the old guess put half the hops on the
+wrong side and the lunges a median 2 m off). Emits `ledger:foresight { foeId, move, until }`.
 
 ### 10.4 Truth-sense never tells the intent
 
@@ -762,7 +773,7 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 Two things, both kept by Play again and a reload (`KEYS.goblinMemory` and `KEYS.ledger` in
 `core/store.js`): the Ledger's stage (GROWTH: `thornwood:ledger`,
-`{ v: 1, stage, savedAt }`, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
+`{ v: 1, stage, meter, outadapts, savedAt }`: the stage and its way toward the next, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a
@@ -915,6 +926,7 @@ What joining the four builders changed, in one place (each also in its own secti
 
 | seam | the join |
 |---|---|
+| the curs, then the goblin | the curs stand at the path's end, inside the clearing: a person who follows a cur walks into the goblin's sight with the curs still biting. The goblin watches while they fight you, and comes once they are down (or you come within 4 m or strike it) (§7) |
 | the goblin in the real clearing | it flees to WORLD's forest edges and steers round rocks, the den and the rim; it hops and circles to the open side; it gets away at most once a run (§7.5). FIGHT's tests run in WORLD's real clearing. |
 | the people in the world | they walk by `world.route` (through the gate, along the path) (§6.2, §13.4) |
 | the hunter as an ally | she follows by the route, flanks and swings her hatchet (FIGHT's kit, readable wind-ups), calls out the goblin's wind-up; her blows count as yours for XP and the Ledger (§9.1) |
