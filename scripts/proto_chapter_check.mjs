@@ -303,8 +303,8 @@ for (const size of SIZES) {
       });
       samples += o.length;
       worst = Math.max(worst, ...o, 0);
+      if (i === 1) await shot(page, `c-popups${tag}`);
     }
-    await shot(page, `c-popups${tag}`);
     check(`popups${tag}: speech pop-ups never overlap the quest line`, samples > 0 && worst === 0, `${samples} pop-up samples, worst overlap ${worst.toFixed(0)} px²`);
   }
 
@@ -338,14 +338,24 @@ for (const size of SIZES) {
 
   // ---- 5. the clearing: the goblin, one cut-in, the hunter beside you, a level-up pick ----
   await until(page, () => !window.__thornwood.rig.cutting, null, 6); // the last cur's finishing shot runs out
+  await gameWait(page, 1500); // (WORLD starts no lesser cut-in within 1.2 s of the last: a walk takes longer)
+  await settlePicks(page); // the pick that waited for the lull after the curs
+  await G(page, () => {
+    // the banners as shown (their fade runs on the wall clock: at 4 fps one can be gone before we look)
+    const g = window.__thornwood;
+    window.__twcBanners = [];
+    const b = g.hud.banner;
+    g.hud.banner = (o) => (window.__twcBanners.push([o.kicker, o.title, o.sub].filter(Boolean).join(' | ')), b(o));
+  });
   tf = await T(page);
   await G(page, () => window.__twc.place(0, 31.5, 0));
-  await gameWait(page, 2600);
+  await until(page, () => window.__twc.log.some((x) => x.n === 'foe:seen' && x.whoKind === 'foe' && /gob/i.test(String(window.__thornwood.entities.get(x.who)?.name))), null, 8);
+  await gameWait(page, 1800);
   ev = await since(page, tf);
   s = await st(page);
   const gob = s.foes.find((f) => f.kind === 'goblin');
   const cutsAtSight = ev.filter((x) => x.n === 'camera:cutin');
-  const banner = await G(page, () => document.querySelector('.tw-slot-banner')?.innerText || '');
+  const banner = (await G(page, () => window.__twcBanners.join(' / '))) || (await G(page, () => document.querySelector('.tw-slot-banner')?.innerText || ''));
   check(`clearing${tag}: the goblin is met; one cut-in (WORLD's) and the THREAT banner`, s.beat === 'clearing' && gob && cutsAtSight.length === 1 && /Thornwood Goblin/.test(banner) && ev.some((x) => x.n === 'foe:seen' && x.first), `cut-ins ${cutsAtSight.length}; banner ${banner.replace(/\n/g, ' | ')}`);
   await shot(page, `c-goblin${tag}`);
   check(`ledger${tag}: still asleep when the goblin is met (${(s.t / 60).toFixed(1)} min of play)`, s.stage === 0);
