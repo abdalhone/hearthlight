@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { modelNamePattern } = await import('./proto_model_words.mjs');
 const P = (rel) => new URL(`../proto/src/${rel}`, import.meta.url).href;
 
 const THREE = await import('three');
@@ -568,7 +569,7 @@ test('world code: no Math.random (the place is seeded), no model names, no serie
   for (const f of readdirSync(dir)) {
     const src = readFileSync(path.join(dir, f), 'utf8');
     assert.ok(!/Math\.random\(/.test(src), `${f}: Math.random`);
-    assert.ok(!/\b(opus|sonnet|haiku)\b|claude-[0-9a-z]/i.test(src), `${f}: model name`);
+    assert.ok(!modelNamePattern().test(src), `${f}: model name`);
     assert.ok(!/DANGER DETECTED|HIDDEN SYSTEM EVENT|Follow for Episode/.test(src), `${f}: series wording`);
   }
   const css = readFileSync(path.join(ROOT, 'proto/styles/world.css'), 'utf8');

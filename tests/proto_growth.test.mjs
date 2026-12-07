@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
+import { modelNamePattern } from './proto_model_words.mjs';
 
 const P = (p) => new URL(`../proto/src/${p}`, import.meta.url).href;
 const { createEvents, known } = await import(P('core/events.js'));
@@ -756,7 +757,7 @@ test('events: GROWTH emits only names on the list; our own words, no model names
   for (const f of files) {
     const src = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
     for (const m of src.matchAll(/emit\('([a-z]+:[a-z-]+)'/g)) assert.ok(known(m[1]), `${f}: ${m[1]}`);
-    for (const bad of [/claude-|opus|sonnet|haiku|fable/i, /HIDDEN SYSTEM/i, /DANGER DETECTED/i, /Follow for Episode/i, /\bPUNCH\b/, /\b(Liam|Jason|Emily)\b/]) assert.ok(!bad.test(src), `${f}: ${bad}`);
+    for (const bad of [modelNamePattern(), /HIDDEN SYSTEM/i, /DANGER DETECTED/i, /Follow for Episode/i, /\bPUNCH\b/, /\b(Liam|Jason|Emily)\b/]) assert.ok(!bad.test(src), `${f}: ${bad}`);
     assert.ok(!/\balert\(|\bconfirm\(/.test(src), `${f}: no alert/confirm`);
     if (f.endsWith('.js') && !f.includes('window.js')) assert.ok(!/Math\.random/.test(src), `${f}: seeded randomness only`);
   }

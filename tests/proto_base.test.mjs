@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { modelNamePattern } = await import('./proto_model_words.mjs');
 const P = (rel) => new URL(`../proto/src/${rel}`, import.meta.url).href;
 
 const { createEvents, EVENTS, known } = await import(P('core/events.js'));
@@ -601,6 +602,8 @@ test('scripts: the test game has its own port and page; play-thornwood.bat build
 });
 
 test('words: no model names, no series wording in the test game', () => {
+  const MODEL_NAME = modelNamePattern();
+  assert.ok(MODEL_NAME.test(readFileSync(path.join(ROOT, 'src/core/settings.js'), 'utf8')), 'the guard is live: it finds the one identifier kept on purpose');
   const files = [];
   const walk = (d) => {
     for (const f of readdirSync(d, { withFileTypes: true })) {
@@ -613,7 +616,7 @@ test('words: no model names, no series wording in the test game', () => {
   const bad = [];
   for (const f of files) {
     const s = readFileSync(f, 'utf8');
-    if (/\b(opus|sonnet|haiku)\b|claude-[0-9a-z]/i.test(s)) bad.push(`${path.relative(ROOT, f)}: model name`);
+    if (MODEL_NAME.test(s)) bad.push(`${path.relative(ROOT, f)}: model name`);
     if (/DANGER DETECTED|HIDDEN SYSTEM EVENT|Follow for Episode|\bLiam\b|\bJason\b|\bEmily\b/.test(s) && !f.endsWith('DESIGN.md')) bad.push(`${path.relative(ROOT, f)}: series wording`);
   }
   assert.deepEqual(bad, []);
