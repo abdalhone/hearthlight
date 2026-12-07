@@ -448,9 +448,10 @@ recovery after a mash), `sidestep-second-swing`, `lunge-impatient` (against a pa
 `circle-to-roll-side`, `dirt-on-guard`, `keep-distance`, `close-in`, `punish-heavy-windup`,
 `feint-bait`, and the five its predictions drive (§7.3): `slip-the-beat`, `wait-out-flurry`,
 `outstep-heavy`, `meet-the-roll`, `flank-guard`. A plan is set once it is SURE of the observation:
-`sureOf(confidence, count) = confidence × (1 − exp(−count / 12))` >= 0.3 (`PLAN_MIN`, `SURE`:
-it bets on a habit only as far as it has seen it; a 'next' observation's confidence carries its
-own evidence and is used as it is): `opener:light` → `sidestep-first-swing`, `opener:heavy` →
+`sureOf(confidence, count) = confidence × (1 − exp(−count / n))` >= 0.3 (`PLAN_MIN`, `SURE`:
+it bets on a habit only as far as it has seen it; n is 20 for the rarer moves, how you open, which
+way you roll and how you answer its wind-up, and 12 for the rest; a 'next' observation's
+confidence carries its own evidence and is used as it is): `opener:light` → `sidestep-first-swing`, `opener:heavy` →
 `punish-heavy-windup`, `opener:guard` and `reaction:guard` → `dirt-on-guard`, `roll-side:*` →
 `circle-to-roll-side` (once the timing is known too), `reaction:roll` → `feint-bait` (the lunge
 once the side is known), `mash` → `stab-recovery`, or `wait-out-flurry` when its share is >= 0.5

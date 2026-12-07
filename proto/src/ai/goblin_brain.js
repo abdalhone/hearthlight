@@ -66,9 +66,11 @@ export const PLAN_MIN = 0.3; // an observation this sure has a counter in use
 // times its experience of that habit, 1 − exp(−count / SURE.count). A habit seen a handful of
 // times is a hunch (its counters come late, clumsy, often not at all); seen dozens of times, a
 // certainty. (The n-gram's guess of the next move carries its own evidence.)
-export const SURE = Object.freeze({ count: 12 });
-export const experience = (count) => 1 - Math.exp(-Math.max(0, count || 0) / SURE.count);
-export const sureOf = (confidence, count) => Math.round((confidence || 0) * experience(count) * 1000) / 1000;
+// It needs more of the rarer moves (how you open an exchange, which way you roll, what you do
+// when it winds up: a handful a round) than of your swings (dozens a round) before it bets.
+export const SURE = Object.freeze({ count: 12, opener: 20, 'roll-side': 20, reaction: 20 });
+export const experience = (count, kind = null) => 1 - Math.exp(-Math.max(0, count || 0) / (SURE[kind] || SURE.count));
+export const sureOf = (confidence, count, kind = null) => Math.round((confidence || 0) * experience(count, kind) * 1000) / 1000;
 export const INTENT_MIN = 0.6; // ai:intent (Foresight) only for predictions this sure
 export const PLANS = Object.freeze([
   'sidestep-first-swing',
@@ -112,8 +114,8 @@ export function missChance(confidence = 0) {
 export function knownRollSide(model) {
   if (!model) return null;
   const rs = model.rollSide();
-  const rollC = sureOf(model.reactionConfidence('roll'), model.reactionCount ? model.reactionCount('roll') : 99);
-  return rs.side && rs.side !== 'forward' && sureOf(rs.confidence, rs.count) >= PLAN_MIN && rollC >= PLAN_MIN ? rs.side : null;
+  const rollC = sureOf(model.reactionConfidence('roll'), model.reactionCount ? model.reactionCount('roll') : 99, 'reaction');
+  return rs.side && rs.side !== 'forward' && sureOf(rs.confidence, rs.count, 'roll-side') >= PLAN_MIN && rollC >= PLAN_MIN ? rs.side : null;
 }
 
 // The counter used against an observation, when it is sure enough (DESIGN §7.2 `plan`). With the
@@ -133,7 +135,7 @@ export function beatKnown(model) {
 
 export function planFor(obs, model = null) {
   if (!obs) return null;
-  const sure = obs.kind === 'next' ? obs.confidence : sureOf(obs.confidence, obs.count);
+  const sure = obs.kind === 'next' ? obs.confidence : sureOf(obs.confidence, obs.count, obs.kind);
   if (!(sure >= PLAN_MIN)) return null;
   const k = obs.key;
   // what follows what (its n-gram): the counter to the move it expects next
@@ -234,15 +236,15 @@ export function createGoblinBrain({ model, rng, kit }) {
     else s.guardSeenSince = null;
 
     // what it has learned, as far as it has seen it (sureOf: confidence × experience)
-    const sure = (o) => ({ ...o, confidence: sureOf(o.confidence, o.count) });
-    const op = sure(model.opener());
-    const rs = sure(model.rollSide());
+    const sure = (o, kind = null) => ({ ...o, confidence: sureOf(o.confidence, o.count, kind) });
+    const op = sure(model.opener(), 'opener');
+    const rs = sure(model.rollSide(), 'roll-side');
     const ms = sure(model.mash());
     const pa = sure(model.patience());
     const sp = sure(model.spacing());
     const rcount = (r) => (model.reactionCount ? model.reactionCount(r) : 99);
-    const rollC = sureOf(model.reactionConfidence('roll'), rcount('roll'));
-    const guardC = sureOf(model.reactionConfidence('guard'), rcount('guard'));
+    const rollC = sureOf(model.reactionConfidence('roll'), rcount('roll'), 'reaction');
+    const guardC = sureOf(model.reactionConfidence('guard'), rcount('guard'), 'reaction');
     const rollDelay = model.reactionDelay('roll');
 
     const mk = (o) => ({ move: { x: 0, z: 0 }, face, confidence: 0, plan: null, against: null, ...o });

@@ -589,33 +589,43 @@ test('fair: Foresight is told where the move takes it (ai:intent `to`), and the 
   // side is no aid at all: it sends you into the move.
   const r = await rounds('habit', 4, 8);
   const g = r.g;
-  const checked = { sidestep: 0, lunge: 0 };
+  // a hop aside: a sidestep or a slip (its hop, while its stab winds up), and a lunge
+  const MOVED = new Set(['sidestep', 'slip', 'lunge']);
+  const checked = { sidestep: 0, slip: 0, lunge: 0 };
   let off = 0;
-  const intents = r.intents.filter((i) => i.move === 'sidestep' || i.move === 'lunge');
+  const intents = r.intents.filter((i) => MOVED.has(i.move));
   assert.ok(intents.length > 5, `intents ${intents.length}`);
   for (const i of intents) assert.ok(i.to && Number.isFinite(i.to.x) && Number.isFinite(i.to.z), `intent ${i.move} has no 'to'`);
-  // replay one more round and follow each committed move to where it ends
+  // replay more rounds and follow each committed move to where it ends
   const A = r.A;
   const gob = r.gob;
   const open = [];
-  g.bus.on('ai:intent', (i) => (i.move === 'sidestep' || i.move === 'lunge') && open.push({ ...i }));
-  for (let k = 0; k < 3; k++) {
+  g.bus.on('ai:intent', (i) => MOVED.has(i.move) && open.push({ ...i }));
+  for (let k = 0; k < 4; k++) {
     A.reset(gob, { x: 0, z: 35 });
-    for (let n = 0; n < 60 * 40 && g.player.alive && gob.alive; n++) {
+    for (let n = 0; n < 60 * 40 && g.player.alive && gob.alive && gob.data.ai.mode !== 'flee'; n++) {
       A.step(1, r.bot);
       for (const i of open.slice()) {
         const b = gob.busy;
-        const done = i.move === 'sidestep' ? g.loop.time >= i.actsAt + 0.3 && (!b || b.kind !== 'roll') : g.loop.time >= i.actsAt + 0.02;
+        const done =
+          i.move === 'sidestep'
+            ? g.loop.time >= i.actsAt + 0.3 && (!b || b.kind !== 'roll')
+            : i.move === 'slip'
+              ? g.loop.time >= i.actsAt + GOBLIN_KIT.slip.hop.time + 0.005 // the hop is over, the dart not begun
+              : g.loop.time >= i.actsAt + 0.02;
         if (!done) continue;
         open.splice(open.indexOf(i), 1);
+        // a move it never made (a hit stopped it, it hesitated) says nothing about where it goes
+        if (i.move === 'slip' && !(b && b.k === 'slip')) continue;
         const d = Math.hypot(gob.pos.x - i.to.x, gob.pos.z - i.to.z);
         checked[i.move]++;
         if (d > 0.6) off++;
       }
     }
   }
-  assert.ok(checked.sidestep >= 3 && checked.lunge >= 3, JSON.stringify(checked));
-  assert.ok(off <= Math.ceil((checked.sidestep + checked.lunge) * 0.15), `${off} of ${checked.sidestep + checked.lunge} ended over 0.6 m from where the intent said`);
+  const hops = checked.sidestep + checked.slip;
+  assert.ok(hops >= 3 && checked.lunge >= 3, JSON.stringify(checked));
+  assert.ok(off <= Math.ceil((hops + checked.lunge) * 0.15), `${off} of ${hops + checked.lunge} ended over 0.6 m from where the intent said`);
 });
 
 test('fair: over many confident attacks the miss rate stays near the floor, never below it', async () => {
