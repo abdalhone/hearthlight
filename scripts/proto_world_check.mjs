@@ -364,6 +364,18 @@ async function checkCuts(page, size, shot) {
   check(`cuts${tag}: the finishing blow stops time, slows it, and gives it back`, minScale < 0.1 && scales.some((s) => s > 0.2 && s < 0.5) && back, `min ${minScale}, back ${back}`);
   await until(page, () => !window.__thornwood.rig.cutting, null, 20000);
   await waitGame(page, 1.5);
+  // the merged game: the finishing blow's XP brought a level-up, whose pick (GROWTH) opens at
+  // the lull after the cut-in and pauses the game; a person takes it (the first card) first
+  await page.evaluate(() => {
+    const g = window.__thornwood;
+    for (let i = 0; i < 8 && g.growth && g.growth.pending > 0; i++) {
+      const o = g.growth.test.core.offer();
+      if (!o || !o.cards.length) break;
+      g.growth.pick(o.cards[0].id);
+    }
+    g.hud.closePanel('levelup');
+  });
+  await waitGame(page, 0.3);
   // the hook: the sealed note at the player's feet
   await page.evaluate(() => {
     const g = window.__thornwood;
