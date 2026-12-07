@@ -186,7 +186,7 @@ export function install(game) {
     inkSound('heart');
     writeFor(foeId, { quiet: true });
     note = late ? MOMENTS.firstLate : MOMENTS.first;
-    setTimeout(() => !disposed && api.open(), 900);
+    setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
   }
   function doStageUp() {
@@ -199,9 +199,18 @@ export function install(game) {
     inkSound('heart');
     for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
     note = MOMENTS.stageLine[st];
-    setTimeout(() => !disposed && (api.isOpen() ? redraw() : api.open()), 900);
+    setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
     return st;
+  }
+  // After a moment the window opens wider, but never over a card or a pick that holds the game
+  // (the level-up pick, the hook's card): it waits until the game runs again.
+  let wantOpen = false;
+  function openIfClear() {
+    if (!wantOpen || disposed || game.loop?.paused) return;
+    wantOpen = false;
+    if (api.isOpen()) redraw();
+    else api.open();
   }
   function meterEvent(reason) {
     save();
@@ -361,6 +370,7 @@ export function install(game) {
     },
     update(dt) {
       core.tick(dt);
+      openIfClear();
       checkT -= dt;
       refreshT -= dt;
       if (checkT > 0) return;
@@ -401,6 +411,7 @@ export function install(game) {
       }
     },
     render() {
+      openIfClear();
       const now = game.time ?? 0;
       for (const g of ghosts.values()) {
         if (!g.bb) continue;

@@ -72,7 +72,7 @@ export function install(game) {
   let lastBlowAt = -1e9;
   // `beat`: after a pick, a short breath of play before the next waiting pick opens (two
   // level-ups back to back never open one card right on top of the other)
-  const LULL = { near: 8, after: 0.9, afterCut: 0.6, beat: 0.8 };
+  const LULL = { near: 8, after: 0.9, afterCut: 0.6, beat: 0.8, ledger: 2.2 };
   let lastCutAt = -1e9;
   let pickBeatUntil = -1e9;
   function calm() {
@@ -92,6 +92,9 @@ export function install(game) {
     return true;
   }
   on('camera:cutout', () => (lastCutAt = game.time ?? 0));
+  // the Ledger's moment (its awakening, a stage-up: ink over the screen, its window opening) is a
+  // cut-in of its own: the pick waits until it has played
+  on('ledger:stage', () => (lastCutAt = Math.max(lastCutAt, (game.time ?? 0) + LULL.ledger)));
   on('combat:windup', ({ attacker } = {}) => {
     const p = game.player;
     if (attacker && p && (attacker === p || Math.hypot(attacker.pos.x - p.pos.x, attacker.pos.z - p.pos.z) < LULL.near)) lastBlowAt = game.time ?? 0;

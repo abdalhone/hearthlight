@@ -16,7 +16,9 @@ export const EDGE_MARK = Object.freeze({
   aimTo: 2.5, // its aim lands this close to you…
   faceTo: 0.8, // …or it faces you within this many radians
   inset: 34, // px from the screen's edge to the mark's middle
-  onScreen: 26, // px: the foe's chest this far inside the view counts as seen (no mark)
+  onScreen: 26, // px: the foe's chest this far inside the view counts as seen (no mark)…
+  bottom: 0.12, // …and above the bottom strip (a share of the height): a foe from behind shows
+  // only its head there, under the person card and the prompt
   after: 0.12, // s the mark stays after the blow, fading
 });
 
@@ -39,8 +41,8 @@ export function windupAt(e, p, R = EDGE_MARK) {
 // Where on the screen's edge the mark goes (pure, for tests): from `from` (the player on the
 // screen) toward `to` (the foe's projection), or along `dir` when the foe is behind the lens; the
 // point where that ray leaves the view inset by `inset`. Null when the foe is in sight.
-export function edgeSpot({ from, to = null, dir = null, w, h, inset = EDGE_MARK.inset, onScreen = EDGE_MARK.onScreen }) {
-  if (to && to.x >= onScreen && to.x <= w - onScreen && to.y >= onScreen && to.y <= h - onScreen) return null;
+export function edgeSpot({ from, to = null, dir = null, w, h, inset = EDGE_MARK.inset, onScreen = EDGE_MARK.onScreen, bottom = EDGE_MARK.bottom }) {
+  if (to && to.x >= onScreen && to.x <= w - onScreen && to.y >= onScreen && to.y <= h - Math.max(onScreen, h * bottom)) return null;
   const o = { x: Math.max(inset, Math.min(w - inset, from?.x ?? w / 2)), y: Math.max(inset, Math.min(h - inset, from?.y ?? h / 2)) };
   let dx = to ? to.x - o.x : dir?.x || 0;
   let dy = to ? to.y - o.y : dir?.y || 0;
@@ -152,7 +154,7 @@ export function createFightHud(game, { engaged, comboState }) {
         continue;
       }
       v.x = e.pos.x;
-      v.y = (e.pos.y || 0) + 0.8;
+      v.y = (e.pos.y || 0) + (game.view?.of?.(e)?.heightM || 1.4) * 0.55; // its chest
       v.z = e.pos.z;
       const to = rig?.toScreen ? rig.toScreen(v, w, hh) : null;
       let spot;

@@ -592,6 +592,9 @@ test('edge mark: only a blow winding up AT you, only when its foe is out of sigh
   const H = 720;
   // in sight: no mark (its own glint says it)
   assert.equal(edgeSpot({ from: { x: 640, y: 420 }, to: { x: 700, y: 300 }, w: W, h: H }), null);
+  // only its head in the bottom strip (a foe from behind): a mark at the bottom edge
+  const strip = edgeSpot({ from: { x: 640, y: 420 }, to: { x: 650, y: H - 40 }, w: W, h: H });
+  assert.ok(strip && strip.y === H - EDGE_MARK.inset, JSON.stringify(strip));
   // below the view (behind and under the lens): the bottom edge, pointing down
   const below = edgeSpot({ from: { x: 640, y: 420 }, to: { x: 640, y: 900 }, w: W, h: H });
   assert.equal(below.y, H - EDGE_MARK.inset);
@@ -606,4 +609,28 @@ test('edge mark: only a blow winding up AT you, only when its foe is out of sigh
   // the mark only ever carries a place and a direction: the module has no word of plans
   const src = String(edgeSpot) + String(windupAt);
   assert.doesNotMatch(src, /plan|against|confidence|predict/);
+});
+
+test('the Ledger\'s moment and the pick never land on each other: the pick waits for the moment, the window for the card', async () => {
+  const game = fakeGame();
+  game.ledger.test.fastForward(LEDGER.awaken.minPlay);
+  // a level-up right in its moment (the same breath it wakes): the pick waits until it has played
+  game.bus.on('ledger:stage', () => game.growth.test.xp(20));
+  for (let i = 0; i < 12 && game.ledger.stage < 1; i++) actions(game, ['light'], 2);
+  assert.equal(game.ledger.stage, 1, 'it woke');
+  assert.equal(game.growth.pending, 1);
+  assert.ok(!game.hud.isOpen('levelup'), 'not over the Ledger\'s moment');
+  play(game, 1.0);
+  assert.ok(!game.hud.isOpen('levelup'));
+  play(game, 2.0);
+  assert.ok(game.hud.isOpen('levelup'), 'then the pick opens');
+  // the pick holds the game: the window, due to open wider after the moment, waits for it
+  game.loop.paused = true;
+  await new Promise((r) => setTimeout(r, 950));
+  game.ledger.render();
+  assert.ok(!game.hud.isOpen('ledger'), 'never over a card that holds the game');
+  game.growth.pick(game.growth.test.core.offer().cards[0].id);
+  game.loop.paused = false;
+  game.ledger.render();
+  assert.ok(game.hud.isOpen('ledger'), 'it opens once the game runs again');
 });

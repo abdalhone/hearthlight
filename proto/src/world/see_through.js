@@ -14,6 +14,7 @@
 //   pure, for tests: SEE, spriteRect(feet, top), coverShare(a, b), wantAlpha(f), easeAlpha(e, want, dt, bag)
 
 import * as THREE from 'three';
+import { TILT } from '../render/billboard.js';
 
 export const SEE = Object.freeze({
   alpha: 0.4, // how far a person in the way thins (the player's own thinning is 0.55)
@@ -81,6 +82,21 @@ export function createSeeThrough(game) {
   };
   const heightOf = (e) => game.view?.of?.(e)?.heightM || 1.5;
   const bagOf = (e) => (e.data.world ||= {});
+  // A billboard leans back (away from the lens) by TILT of the camera's pitch, pivoting at the
+  // feet (render/billboard.js): the top of the head is where it is drawn, not straight above.
+  const lean = { up: 1, fwdX: 0, fwdZ: 0 };
+  function setLean() {
+    const yaw = game.rig?.yaw ?? 0;
+    const l = (game.rig?.pitch ?? 0.5) * TILT;
+    lean.up = Math.cos(l);
+    lean.fwdX = Math.sin(l) * Math.sin(yaw);
+    lean.fwdZ = Math.sin(l) * Math.cos(yaw);
+  }
+  // its feet and the top of its head on the screen
+  const figure = (e, eh, cam, w, h) => {
+    const y = e.pos.y || 0;
+    return [screen(e.pos.x, y, e.pos.z, cam, w, h), screen(e.pos.x + eh * lean.fwdX, y + eh * lean.up, e.pos.z + eh * lean.fwdZ, cam, w, h)];
+  };
 
   function render(realDt = 1 / 60) {
     const cam = game.three?.camera;
@@ -92,12 +108,12 @@ export function createSeeThrough(game) {
     const h = game.renderer?.height || 720;
     cam.updateMatrixWorld();
     eye.setFromMatrixPosition(cam.matrixWorld);
+    setLean();
     let rp = null;
     let pd = 0;
     if (p && p.visible !== false && !p.removed) {
       const ph = heightOf(p);
-      const f = screen(p.pos.x, p.pos.y || 0, p.pos.z, cam, w, h);
-      const t = screen(p.pos.x, (p.pos.y || 0) + ph, p.pos.z, cam, w, h);
+      const [f, t] = figure(p, ph, cam, w, h);
       if (f.front && t.front) rp = spriteRect(f, t);
       pd = Math.hypot(p.pos.x - eye.x, (p.pos.y || 0) + ph / 2 - eye.y, p.pos.z - eye.z);
     }
@@ -110,8 +126,7 @@ export function createSeeThrough(game) {
       const depth = Math.hypot(e.pos.x - eye.x, (e.pos.y || 0) + eh / 2 - eye.y, e.pos.z - eye.z);
       let want = 1;
       if (e.visible !== false && !e.removed) {
-        const f = screen(e.pos.x, e.pos.y || 0, e.pos.z, cam, w, h);
-        const t = screen(e.pos.x, (e.pos.y || 0) + eh, e.pos.z, cam, w, h);
+        const [f, t] = figure(e, eh, cam, w, h);
         const box = f.front && t.front ? spriteRect(f, t) : null;
         const cover = rp && box ? coverShare(rp, box) : 0;
         // how much of the view it fills (its part on the screen)
