@@ -129,6 +129,7 @@ export function install(game) {
   function sayAloud(e, text, { tone = 'info', ms = 2600 } = {}) {
     if (!text) return;
     hud.popup(text, { at: e, tone, ms, rise: 0.25, height: 2.1 });
+    bus.emit('person:speak', { person: e, text });
   }
 
   function deeds(e, kinds) {

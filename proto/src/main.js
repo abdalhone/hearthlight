@@ -28,6 +28,7 @@ import * as people from './people/index.js';
 import * as story from './story/index.js';
 import * as growth from './growth/index.js';
 import * as ledger from './ledger/index.js';
+import * as sound from './audio/index.js';
 import { HOWTO } from './story/index.js';
 
 export const VERSION = 'thornwood-0.1';
@@ -44,6 +45,7 @@ export const SYSTEMS = [
   ['story', story], // PEOPLE: the chapter's beats
   ['growth', growth], // GROWTH: XP, levels, picks, loot
   ['ledger', ledger], // GROWTH: the Ledger reads what the fight learned
+  ['sound', sound], // SOUND: hears everything above (its engine and the Settings screen live for the page)
 ];
 // ---- end HOOK POINT -------------------------------------------------------------------------
 

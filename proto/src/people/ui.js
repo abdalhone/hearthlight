@@ -25,6 +25,86 @@ export function personCardHtml(e, { mood, role, talking = false, canTalk = true 
     </div>`;
 }
 
+// The chat's Claude settings (DESIGN §13.3, §18): who answers (Automatic or their own lines), the
+// player's own API key (Save, Test, Forget; never shown back, never judged by how it starts), the
+// status line. Rendered into the Settings screen's Claude section (ui/settings.js) or, without
+// it, a panel of its own. onStatus(status) after each change (the chat's offline mark).
+export function renderClaudeSettings(body, chat, { onStatus = null } = {}) {
+  const st = chat.status();
+  const set = chat.settings();
+  const statusText = (s) => (s.online ? `The people’s words come from ${s.label}.` : s.words || 'Their own lines answer.');
+  body.innerHTML = `<p class="tw-talk-set-status" data-online="${st.online}">${escapeHtml(statusText(st))}</p>
+      <p class="tw-talk-set-where${set.onClaudeAi ? ' tw-on' : ''}">${
+        set.onClaudeAi
+          ? 'You are playing on claude.ai: no key is needed here. The people talk through claude.ai.'
+          : 'On claude.ai no key is needed: the people talk through claude.ai. A key is for playing on your own computer (play-thornwood.bat).'
+      }</p>
+      <div class="tw-talk-set-row" role="radiogroup" aria-label="Who answers">
+        <button type="button" class="tw-btn${set.brain !== 'local' ? ' tw-btn-primary' : ''}" data-brain="auto">Automatic</button>
+        <button type="button" class="tw-btn${set.brain === 'local' ? ' tw-btn-primary' : ''}" data-brain="local">Their own lines only</button>
+      </div>
+      <p class="tw-muted">Automatic: Claude on claude.ai, or your own key on this computer. What anyone does is decided by the game, never by Claude.</p>
+      <label class="tw-talk-set-label">Your Anthropic API key <span class="tw-muted tw-talk-set-kept">(${set.hasKey ? 'one is kept here' : 'none kept'})</span></label>
+      <input class="tw-input tw-talk-key" type="password" autocomplete="off" spellcheck="false" placeholder="${set.hasKey ? 'A key is kept (type to replace it)' : 'Paste your key here'}" aria-label="Your API key">
+      <div class="tw-talk-set-row">
+        <button type="button" class="tw-btn" data-act="save">Save key</button>
+        <button type="button" class="tw-btn" data-act="test">Test key</button>
+        <button type="button" class="tw-btn" data-act="forget">Forget key</button>
+      </div>
+      <p class="tw-talk-set-result" aria-live="polite"></p>
+      <p class="tw-muted">The key stays in this browser, on this address only, and is never shown again.</p>`;
+  const result = body.querySelector('.tw-talk-set-result');
+  const keyEl = body.querySelector('.tw-talk-key');
+  const kept = body.querySelector('.tw-talk-set-kept');
+  const refresh = () => {
+    const s2 = chat.status();
+    const p = body.querySelector('.tw-talk-set-status');
+    p.dataset.online = String(s2.online);
+    p.textContent = statusText(s2);
+    kept.textContent = `(${chat.settings().hasKey ? 'one is kept here' : 'none kept'})`;
+    onStatus?.(s2);
+  };
+  for (const b of body.querySelectorAll('[data-brain]')) {
+    b.addEventListener('click', () => {
+      chat.setBrain(b.dataset.brain);
+      for (const o of body.querySelectorAll('[data-brain]')) o.classList.toggle('tw-btn-primary', o === b);
+      refresh();
+    });
+  }
+  const save = () => {
+    if (keyEl.value.trim()) {
+      chat.setKey(keyEl.value);
+      keyEl.value = '';
+      keyEl.placeholder = 'A key is kept (type to replace it)';
+      result.textContent = 'Key saved.';
+    } else if (!chat.settings().hasKey) result.textContent = 'Paste a key first.';
+    refresh();
+  };
+  keyEl.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.stopPropagation();
+      save();
+    }
+  });
+  body.querySelector('[data-act="save"]').addEventListener('click', save);
+  body.querySelector('[data-act="forget"]').addEventListener('click', () => {
+    chat.forget();
+    keyEl.value = '';
+    keyEl.placeholder = 'Paste your key here';
+    result.textContent = 'Key forgotten.';
+    refresh();
+  });
+  body.querySelector('[data-act="test"]').addEventListener('click', async () => {
+    if (keyEl.value.trim()) save();
+    result.textContent = 'Testing…';
+    const r = await chat.testKey();
+    // a refused key: our words, then the API's own reason (never the key)
+    const api = !r.ok && r.apiReason && r.apiReason !== r.reason ? ` The API said: “${r.apiReason}”` : '';
+    result.textContent = r.ok ? `The key answered (${Math.round((r.ms || 0) / 100) / 10} s).` : `${r.reason || 'The key did not answer.'}${api}`;
+    refresh();
+  });
+}
+
 export function createPeopleUi(game, people) {
   const { hud } = game;
   let cardEl = null;
@@ -165,8 +245,11 @@ export function createPeopleUi(game, people) {
     }
   }
 
+  // The chat's "Claude…" button and offline mark open the game's one Settings screen at its
+  // Claude section (proto/src/ui/settings.js); without it (Node tests), the section on its own.
   function openSettings() {
     if (!dom) return null;
+    if (game.settings?.open) return game.settings.open('claude', { onStatus: statusMark });
     const chat = people.chatApi();
     return hud.panel({
       id: 'talk-claude',
@@ -174,69 +257,7 @@ export function createPeopleUi(game, people) {
       className: 'tw-talk-settings',
       pauses: false,
       render(body) {
-        const st = chat.status();
-        const set = chat.settings();
-        body.innerHTML = `<p class="tw-talk-set-status" data-online="${st.online}">${st.online ? `The people’s words come from ${escapeHtml(st.label)}.` : escapeHtml(st.words || 'Their own lines answer.')}</p>
-          <div class="tw-talk-set-row" role="radiogroup" aria-label="Who answers">
-            <button type="button" class="tw-btn${set.brain !== 'local' ? ' tw-btn-primary' : ''}" data-brain="auto">Automatic</button>
-            <button type="button" class="tw-btn${set.brain === 'local' ? ' tw-btn-primary' : ''}" data-brain="local">Their own lines only</button>
-          </div>
-          <p class="tw-muted">Automatic: Claude on claude.ai, or your own key on this computer. What anyone does is decided by the game, never by Claude.</p>
-          <label class="tw-talk-set-label">Your Anthropic API key <span class="tw-muted">(${set.hasKey ? 'one is kept here' : 'none kept'})</span></label>
-          <input class="tw-input tw-talk-key" type="password" autocomplete="off" spellcheck="false" placeholder="${set.hasKey ? 'A key is kept (type to replace it)' : 'sk-ant-…'}" aria-label="Your API key">
-          <div class="tw-talk-set-row">
-            <button type="button" class="tw-btn" data-act="save">Save key</button>
-            <button type="button" class="tw-btn" data-act="test">Test key</button>
-            <button type="button" class="tw-btn" data-act="forget">Forget key</button>
-          </div>
-          <p class="tw-talk-set-result" aria-live="polite"></p>
-          <p class="tw-muted">The key stays in this browser, on this address only.</p>`;
-        const result = body.querySelector('.tw-talk-set-result');
-        const keyEl = body.querySelector('.tw-talk-key');
-        const refresh = () => {
-          const s2 = chat.status();
-          const p = body.querySelector('.tw-talk-set-status');
-          p.dataset.online = String(s2.online);
-          p.textContent = s2.online ? `The people’s words come from ${s2.label}.` : s2.words || 'Their own lines answer.';
-          statusMark(s2);
-        };
-        for (const b of body.querySelectorAll('[data-brain]')) {
-          b.addEventListener('click', () => {
-            chat.setBrain(b.dataset.brain);
-            for (const o of body.querySelectorAll('[data-brain]')) o.classList.toggle('tw-btn-primary', o === b);
-            refresh();
-          });
-        }
-        const save = () => {
-          if (keyEl.value.trim()) {
-            chat.setKey(keyEl.value);
-            keyEl.value = '';
-            keyEl.placeholder = 'A key is kept (type to replace it)';
-            result.textContent = 'Key saved.';
-          }
-          refresh();
-        };
-        keyEl.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter') {
-            ev.stopPropagation();
-            save();
-          }
-        });
-        body.querySelector('[data-act="save"]').addEventListener('click', save);
-        body.querySelector('[data-act="forget"]').addEventListener('click', () => {
-          chat.forget();
-          keyEl.value = '';
-          keyEl.placeholder = 'sk-ant-…';
-          result.textContent = 'Key forgotten.';
-          refresh();
-        });
-        body.querySelector('[data-act="test"]').addEventListener('click', async () => {
-          if (keyEl.value.trim()) save();
-          result.textContent = 'Testing…';
-          const r = await chat.testKey();
-          result.textContent = r.ok ? `The key answered (${Math.round((r.ms || 0) / 100) / 10} s).` : r.reason || 'The key did not answer.';
-          refresh();
-        });
+        renderClaudeSettings(body, chat, { onStatus: statusMark });
       },
     });
   }
