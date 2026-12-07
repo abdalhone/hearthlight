@@ -873,14 +873,16 @@ wrong side and the lunges a median 2 m off). Emits `ledger:foresight { foeId, mo
 ### 10.4 Truth-sense never tells the intent
 
 PEOPLE publishes, per person, only a strength: `game.people.discord(personId)` → 0..1 now, and
-`person:discord { personId, strength, at }` when a reply is spoken whose words and heart differ
-(true for the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
+`person:discord { personId, strength, at }` when words are spoken whose words and heart differ (a
+reply, and their first words when you open the talk: the peddler's opener and his gifts; true for
+the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
 stage 4 the Ledger flickers (`ledger:flicker { personId, until }`, the sigil and window flicker
 for 1.6 s, the heartbeat, "The Ledger flickers.") when `strength >= mods.value('player',
 'truthSense', 0.5)` (Sharp Heart −0.15). In a FIRST run the first flicker can only come after
 the hook (stage IV waits for it): the peddler's last words. In a LATER run with stage IV kept
-(Play again, a reload), the Ledger remembers: the peddler's first reply at the edge already
-flickers (his words and heart differ from the start), long before any hook; that is the stage
+(Play again, a reload), the Ledger remembers: the peddler's first words at the edge already
+flicker as you open his talk (his opener and his gifts: his words and heart differ from the start;
+until round 2's verifier B only a reply to something typed did), long before any hook; that is the stage
 the player earned, not a leak (tested both ways in `tests/proto_polish.test.mjs` and in the
 browser, `scripts/proto_polish_check.mjs`). Tests check no Ledger text, event or line names an
 intent.
@@ -1053,8 +1055,8 @@ without FIGHT: with FIGHT the fall is its "You fell" card, Get up or Play again)
 card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
 while. `?skipintro` and `session > 1` skip the title and the how-to.
 
-The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply whose words and heart
-differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
+The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply, and on their first words
+when you open the talk, whose words and heart differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
 means to break (0.6). The Ledger decides when it may flicker (not before the chapter's end).
 
 The chat never holds the fight's keys: typed keys are the text box's (BASE's input), a click on

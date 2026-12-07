@@ -55,3 +55,54 @@ test('ledger: asleep, the play it has seen comes back with its stage; once awake
   assert.equal(createLedgerCore({ stage: 0, played: -5 }).playTime, 0);
   assert.equal(createLedgerCore({ stage: 0, played: 'x' }).playTime, 0);
 });
+
+// ---------------------------------------------------------------- Truth-sense at his first words
+
+const { createStore } = await import(P('core/store.js'));
+const { memoryBackend } = await import('./proto_chapter_sim.mjs');
+const ledgerMod = await import(P('ledger/index.js'));
+
+// In a later run with stage IV kept, the peddler's words and heart differ from the start (DESIGN
+// §10.4): the Ledger should flicker at his first words. Talk to him and his first words are the
+// opener and his gifts ("a draught for the road… The clearing is a fine place to camp": the water
+// and the trap, his most false words of all); PEOPLE published the discord only for a reply to
+// something typed, so a player who opened his talk and read them saw no flicker at all.
+test('truth-sense: stage IV kept, the peddler’s first words when you talk to him flicker (before you type anything)', async () => {
+  const store = createStore(memoryBackend());
+  store.set(ledgerMod.LEDGER_KEY, { v: 1, stage: 4, meter: 0, outadapts: 0, savedAt: 1 });
+  const S = await chapterGame({ seed: 2, store });
+  const g = S.game;
+  assert.equal(g.ledger.stage, 4);
+  const flick = [];
+  g.bus.on('ledger:flicker', (e) => flick.push(e.personId));
+  const ped = g.people.get('peddler');
+  g.player.pos.x = ped.pos.x;
+  g.player.pos.z = ped.pos.z - 1.4;
+  for (let i = 0; i < 10; i++) S.step();
+  g.people.open('peddler');
+  for (let i = 0; i < 10; i++) S.step();
+  assert.equal(g.story.beat, 'edge', 'at the edge, long before any hook');
+  assert.deepEqual(flick, ['peddler'], 'his first words flicker');
+  g.people.close();
+  // the hunter's and the bandit's first words agree with their hearts: nothing
+  for (const id of ['hunter', 'bandit']) {
+    g.people.open(id);
+    for (let i = 0; i < 5; i++) S.step();
+    g.people.close();
+  }
+  assert.deepEqual(flick, ['peddler']);
+  S.dispose();
+});
+
+test('truth-sense: in a first run his first words at the edge never flicker (stage IV waits for the hook)', async () => {
+  const S = await chapterGame({ seed: 2 });
+  const g = S.game;
+  const flick = [];
+  g.bus.on('ledger:flicker', (e) => flick.push(e.personId));
+  g.ledger.test.fastForward(LEDGER.awaken.minPlay + 10);
+  g.people.open('peddler');
+  for (let i = 0; i < 10; i++) S.step();
+  g.people.close();
+  assert.equal(flick.length, 0);
+  S.dispose();
+});
