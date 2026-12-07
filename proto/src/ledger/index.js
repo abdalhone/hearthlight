@@ -33,6 +33,25 @@ export const LEDGER_KEY = KEYS.ledger; // core/store.js KEYS
 
 const DOM = typeof document !== 'undefined';
 
+// Where Foresight's ghost stands: where FIGHT says the committed move takes the foe (`to` on
+// ai:intent: the side its hop really goes to, the end of a lunge at its real aim), facing you.
+// Only an intent without `to` falls back to a guess along the line between you.
+export function ghostSpot(foePos, playerPos, evt = {}) {
+  const dx = playerPos ? playerPos.x - foePos.x : 0;
+  const dz = playerPos ? playerPos.z - foePos.z : 1;
+  const d = Math.hypot(dx, dz) || 1;
+  const ux = dx / d;
+  const uz = dz / d;
+  const to = evt.to && Number.isFinite(evt.to.x) && Number.isFinite(evt.to.z) ? evt.to : null;
+  if (to) {
+    const fx = playerPos ? playerPos.x - to.x : ux;
+    const fz = playerPos ? playerPos.z - to.z : uz;
+    return { x: to.x, z: to.z, facing: Math.atan2(fx, fz) };
+  }
+  const step = { lunge: Math.min(1.6, d - 0.8), stab: Math.min(0.7, d - 0.7), sidestep: 0, 'back-off': -1, dirt: 0.2, feint: 0.4, flee: -1.5 }[evt.move] ?? 0.5;
+  return { x: foePos.x + ux * step, z: foePos.z + uz * step, facing: Math.atan2(ux, uz) };
+}
+
 export function install(game) {
   const { bus, hud, input, mods, store } = game;
   const saved = store?.get(LEDGER_KEY, null);
@@ -186,22 +205,6 @@ export function install(game) {
   }
 
   // ---- Foresight: a ghost of the foe's committed move (DESIGN §10.3) ----
-  function ghostAt(foe, move) {
-    const p = game.player;
-    const dx = p ? p.pos.x - foe.pos.x : 0;
-    const dz = p ? p.pos.z - foe.pos.z : 1;
-    const d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d;
-    const uz = dz / d;
-    const step = { lunge: Math.min(1.6, d - 0.8), stab: Math.min(0.7, d - 0.7), sidestep: 0, 'back-off': -1, dirt: 0.2, feint: 0.4, flee: -1.5 }[move] ?? 0.5;
-    let x = foe.pos.x + ux * step;
-    let z = foe.pos.z + uz * step;
-    if (move === 'sidestep') {
-      x += -uz * 1.2;
-      z += ux * 1.2;
-    }
-    return { x, z, facing: Math.atan2(ux, uz) };
-  }
   function onIntent(evt) {
     if (!evt || !isLearner({ id: evt.foeId }) || !inReach(evt.foeId)) return;
     const foe = foeEntity(evt.foeId);
@@ -221,7 +224,7 @@ export function install(game) {
         g = { bb: null };
       }
     }
-    if (g) Object.assign(g, { from: r.from, until: r.until, move: evt.move, foe, at: ghostAt(foe, evt.move) });
+    if (g) Object.assign(g, { from: r.from, until: r.until, move: evt.move, foe, at: ghostSpot(foe.pos, game.player?.pos, evt) });
     bus.emit('ledger:foresight', { foeId: evt.foeId, move: evt.move, until: r.until });
   }
 

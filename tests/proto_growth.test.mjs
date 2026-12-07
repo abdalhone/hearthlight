@@ -692,6 +692,16 @@ test('foresight: only at stage 3, only confident, never before the event, short,
   step(game, LEDGER.foresight.cooldown);
   game.bus.emit('ai:intent', { foeId: game.foe.id, move: 'stab', confidence: 0.7, at: game.time, actsAt: game.time + 2 });
   assert.ok(Math.abs(seen[1].until - (game.time + 0.5)) < 1e-9, 'Long Sight: 350 + 150 ms');
+  // the ghost stands where FIGHT says the move takes it (ai:intent `to`), not on a guessed side:
+  // a hop to your LEFT shows on your left, a lunge at where your roll ends shows there
+  const foe = { x: 0, z: 0 };
+  const you = { x: 0, z: 3 };
+  const hop = ledgerMod.ghostSpot(foe, you, { move: 'sidestep', to: { x: 1.57, z: 0.1 } });
+  assert.deepEqual([hop.x, hop.z], [1.57, 0.1]);
+  const hop2 = ledgerMod.ghostSpot(foe, you, { move: 'sidestep', to: { x: -1.57, z: 0.1 } });
+  assert.deepEqual([hop2.x, hop2.z], [-1.57, 0.1], 'the other side when it hops the other way');
+  const lunge = ledgerMod.ghostSpot(foe, you, { move: 'lunge', to: { x: 2.4, z: 2.2 } });
+  assert.deepEqual([lunge.x, lunge.z], [2.4, 2.2]);
 });
 
 // ---------------------------------------------------------------- the stand-in and the contract

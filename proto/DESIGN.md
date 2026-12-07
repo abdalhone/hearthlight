@@ -159,7 +159,7 @@ names). Payloads always include the entities themselves (not ids) unless said; `
 | `foe:flee` / `foe:escaped` / `foe:return` | FIGHT | `{ foe, remembers: bool }` |
 | `ai:learned` | FIGHT | `{ foeId, obs }` an observation crossed a threshold (§7.2) |
 | `ai:predict` | FIGHT | `{ foeId, next, confidence, given }` (each new prediction) |
-| `ai:intent` | FIGHT | `{ foeId, move, against, confidence, at, actsAt }` (§7.4: Foresight) |
+| `ai:intent` | FIGHT | `{ foeId, move, against, confidence, at, actsAt, to }` (§7.4: Foresight; `to` where the move takes it) |
 | `ai:outadapted` | FIGHT | `{ foeId, predicted, actual, confidence, at }` |
 | `ai:habit` | FIGHT | `{ foeId, key, peakShare, share }` a counted habit fell below half its peak |
 | `xp:gain` | GROWTH | `{ amount, reason, total, at? }` (a report; only GROWTH emits it) |
@@ -478,8 +478,10 @@ punished.
 ### 7.4 Foresight (what FIGHT publishes for the Ledger's stage 3)
 
 When a brain commits to a move BECAUSE of a prediction with `confidence >= 0.6`, FIGHT emits
-`ai:intent { foeId, move, against (the predicted token), confidence, at, actsAt }` at the moment
-it commits, never earlier, with `actsAt - at >= 0.15 s`. FIGHT does not draw it; the Ledger
+`ai:intent { foeId, move, against (the predicted token), confidence, at, actsAt, to }` at the
+moment it commits, never earlier, with `actsAt - at >= 0.15 s`. `to { x, z }` is where the move
+takes it: a hop to the side it really chose, a lunge's or a stab's dash toward its real aim (a lunge
+for a habitual roll goes where the roll ends), its own spot for a feint or dirt. FIGHT does not draw it; the Ledger
 decides (§10.3). `ai:outadapted` fires when a prediction with `confidence >= 0.5` was wrong (the
 player did something else); `ai:habit` when a counted habit's share fell below half its peak.
 
@@ -716,8 +718,10 @@ Shown only at stage ≥ 3, only on FIGHT's `ai:intent` for a learner within reac
 `confidence >= 0.6` and `actsAt - at >= 0.15 s`, never before the event, for `mods.value('player',
 'foresightMs', 350)` ms, at most 900 ms and never past `actsAt`, with a cooldown of 6 s (Long Sight
 −1.5 s a level, never below 3 s). The ghost: a translucent pale-blue billboard of the foe (BASE's
-`Billboard`, `fx.alpha` ≈ 0.5) where the move will take it (a lunge toward you, a sidestep to your
-side…). Emits `ledger:foresight { foeId, move, until }`.
+`Billboard`, `fx.alpha` ≈ 0.5) where the move will take it: FIGHT's `to` (`ghostSpot` in
+`ledger/index.js`), so a hop shows on the side it really hops to and a lunge where it really lands
+(measured over 245 committed moves: 0.05 to 0.10 m off; the old guess put half the hops on the
+wrong side and the lunges a median 2 m off). Emits `ledger:foresight { foeId, move, until }`.
 
 ### 10.4 Truth-sense never tells the intent
 

@@ -276,6 +276,42 @@ test('fair: it sees you >= 220 ms late, misses at least 15% when sure, winds up 
   assert.ok(tried > 30 && failed > 0, `counters ${tried}, hesitations ${failed}`);
 });
 
+test('fair: Foresight is told where the move takes it (ai:intent `to`), and the move goes there', async () => {
+  // The Ledger's ghost shows "where the move will take it" (DESIGN §10.3). It guessed: a sidestep
+  // always to one side (the hop goes to whichever side is open, often the other), a lunge always
+  // straight at you (the lunge for a habitual roll goes where the roll ends). A ghost on the wrong
+  // side is no aid at all: it sends you into the move.
+  const r = await rounds('habit', 4, 8);
+  const g = r.g;
+  const checked = { sidestep: 0, lunge: 0 };
+  let off = 0;
+  const intents = r.intents.filter((i) => i.move === 'sidestep' || i.move === 'lunge');
+  assert.ok(intents.length > 5, `intents ${intents.length}`);
+  for (const i of intents) assert.ok(i.to && Number.isFinite(i.to.x) && Number.isFinite(i.to.z), `intent ${i.move} has no 'to'`);
+  // replay one more round and follow each committed move to where it ends
+  const A = r.A;
+  const gob = r.gob;
+  const open = [];
+  g.bus.on('ai:intent', (i) => (i.move === 'sidestep' || i.move === 'lunge') && open.push({ ...i }));
+  for (let k = 0; k < 3; k++) {
+    A.reset(gob, { x: 0, z: 35 });
+    for (let n = 0; n < 60 * 40 && g.player.alive && gob.alive; n++) {
+      A.step(1, r.bot);
+      for (const i of open.slice()) {
+        const b = gob.busy;
+        const done = i.move === 'sidestep' ? g.loop.time >= i.actsAt + 0.3 && (!b || b.kind !== 'roll') : g.loop.time >= i.actsAt + 0.02;
+        if (!done) continue;
+        open.splice(open.indexOf(i), 1);
+        const d = Math.hypot(gob.pos.x - i.to.x, gob.pos.z - i.to.z);
+        checked[i.move]++;
+        if (d > 0.6) off++;
+      }
+    }
+  }
+  assert.ok(checked.sidestep >= 3 && checked.lunge >= 3, JSON.stringify(checked));
+  assert.ok(off <= Math.ceil((checked.sidestep + checked.lunge) * 0.15), `${off} of ${checked.sidestep + checked.lunge} ended over 0.6 m from where the intent said`);
+});
+
 test('fair: over many confident attacks the miss rate stays near the floor, never below it', async () => {
   const A = await arena({ seed: 3 });
   const g = A.game;

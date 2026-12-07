@@ -155,10 +155,13 @@ export function install(game) {
     e.intent.move.x = 0;
     e.intent.move.z = 0;
     if (dec.face != null) e.intent.face = dec.face;
-    const intent = (actsAt) => {
+    // `to`: where the committed move takes it (the Ledger's Foresight ghost stands there): a hop
+    // to the side it really chose, a lunge's or a stab's dash toward its real aim (DESIGN §7.4)
+    const intent = (actsAt, to) => {
       if (!L || !dec.plan || !(dec.confidence >= INTENT_MIN) || !(actsAt - t >= 0.15 - 1e-9)) return;
-      bus.emit('ai:intent', { foeId: e.id, move: dec.action, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence, at: t, actsAt, plan: dec.plan });
+      bus.emit('ai:intent', { foeId: e.id, move: dec.action, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence, at: t, actsAt, plan: dec.plan, to });
     };
+    const kitOf = FOES[a.kind]?.kit || {};
     switch (dec.action) {
       case 'approach':
       case 'circle':
@@ -181,7 +184,16 @@ export function install(game) {
         const b = game.combat?.attack(e, dec.action, { aim: dec.aim, miss: dec.miss ?? 0, plan: dec.plan, against: dec.against || AGAINST[dec.plan] || null, confidence: dec.confidence || 0, windup: dec.windup });
         if (b && typeof b === 'object') {
           fair.attacks++;
-          intent(b.hitAt);
+          let to = { x: e.pos.x, z: e.pos.z };
+          const dash = kitOf[dec.action]?.dash;
+          if (dash && b.aim) {
+            const dx = b.aim.x - e.pos.x;
+            const dz = b.aim.z - e.pos.z;
+            const l = Math.hypot(dx, dz) || 1;
+            const want = Math.min(dash.max, Math.max(0.6, l - (dash.stop ?? 0.7)));
+            to = { x: e.pos.x + (dx / l) * want, z: e.pos.z + (dz / l) * want };
+          }
+          intent(b.hitAt, to);
         }
         break;
       }
@@ -190,7 +202,10 @@ export function install(game) {
         e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: dec.drift ? { x: dec.drift.x, z: dec.drift.z } : null };
         e.fx.squash = 0.86;
         a.pendingStep = { at: t + tell, dir: dec.dir, plan: dec.plan };
-        intent(t + tell);
+        const hop = (kitOf.roll?.speed || 0) * (kitOf.roll?.time || 0);
+        const sx = e.pos.x + (dec.drift?.x || 0) * tell;
+        const sz = e.pos.z + (dec.drift?.z || 0) * tell;
+        intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
         break;
       }
       case 'flee':
