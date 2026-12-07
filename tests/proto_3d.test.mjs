@@ -1,4 +1,4 @@
-// Thornwood Edge in 3D (proto/DESIGN.md §18): the models and their licences, the animation
+// Thornwood Edge in 3D (proto/DESIGN.md §5a): the models and their licences, the animation
 // controller (states, crossfades, gaits), attack clips time-warped onto the combat kit (the hit
 // frame inside the active window, the wind-up exactly the kit's, the goblin's readable), the
 // camera's spring, collision and lock-on, and the 3D actor keeping the Billboard's interface.

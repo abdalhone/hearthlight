@@ -1,4 +1,4 @@
-// Who looks like what in 3D (proto/DESIGN.md §18.1). Plain data: the KayKit body each look wears,
+// Who looks like what in 3D (proto/DESIGN.md §5a.1). Plain data: the KayKit body each look wears,
 // its height, which of the body's own pieces it shows (weapons, shields, hats, capes), how its
 // atlas is repainted so each person looks like themselves, what it carries, and how it moves.
 // Keyed by the look's `id` (the same looks the billboards draw: entities/looks.js, ai/foes.js,
@@ -31,7 +31,6 @@ export const LOOKS3D = Object.freeze({
     show: ['1H_Sword', 'Badge_Shield', 'Knight_Cape'],
     blade: '1H_Sword',
     recolour: { '0,1': '#2f5f8f', '7,1': '#6d5338' },
-    gait: { runFrom: 2.4, runTo: 3.4 },
   },
   // Isolde Varrow, the hunter: hooded, moss and olive, a knife in hand, her crossbow on her back.
   'tw-hunter': {
@@ -74,7 +73,7 @@ export const LOOKS3D = Object.freeze({
     extras: ['goblinHead', 'crudeBlade'],
     hunch: 0.32,
     recolour: { '0,0': '#7f9866', '1,0': '#6a8456', '0,1': '#5d4a35', '1,1': '#4a4f2c', '5,2': '#4f3f2c', '5,0': '#6b5a3a' },
-    gait: { walk: 'Walking_B', runFrom: 2.0, runTo: 3.0 },
+    gait: { walk: 'Walking_B' },
     attacks: { stab: '1H_Melee_Attack_Stab', lunge: '1H_Melee_Attack_Stab', feint: '1H_Melee_Attack_Slice_Diagonal', dirt: 'Throw' },
     glintEyes: true,
   },

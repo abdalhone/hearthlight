@@ -121,6 +121,7 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
     supported: !!(mouseLock && canvas && typeof canvas.requestPointerLock === 'function'),
     failed: 0, // refusals in a row (a browser that never grants it: clicks attack again)
     releasing: false,
+    events: 0, // mouse movements seen while captured (checks)
   };
 
   const input = {
@@ -283,8 +284,12 @@ export function createInput({ canvas = null, target = typeof window !== 'undefin
     };
     listen(target, 'pointermove', (e) => {
       if (look.locked) {
-        // the captured mouse looks around (the cursor stays where it was)
-        fire2('look', e.movementX || 0, e.movementY || 0);
+        // the captured mouse looks around (the cursor stays where it was); a jump of hundreds of
+        // pixels in one event is a browser glitch (a warp, a spike), never a hand
+        const dx = e.movementX || 0;
+        const dy = e.movementY || 0;
+        if (Math.abs(dx) < 300 && Math.abs(dy) < 300) fire2('look', dx, dy);
+        look.events++;
         return;
       }
       place(e);

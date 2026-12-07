@@ -1,4 +1,4 @@
-// The 3D characters' library (proto/DESIGN.md §18.1): parses the bundled glTF files once (five
+// The 3D characters' library (proto/DESIGN.md §5a.1): parses the bundled glTF files once (five
 // KayKit bodies, one shared animation library for their rig, the cur), and makes a posable copy
 // of a body for each look: its own pieces shown or hidden, its atlas repainted, extras attached.
 //

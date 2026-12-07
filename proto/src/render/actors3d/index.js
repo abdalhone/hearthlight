@@ -1,4 +1,4 @@
-// The 3D actors' switch (proto/DESIGN.md §18): whether characters are drawn as 3D bodies or as
+// The 3D actors' switch (proto/DESIGN.md §5a): whether characters are drawn as 3D bodies or as
 // the flat billboards (the fallback), and the one place that makes either.
 //
 //   start3d({ assets, quality })   at boot: parse the bundled models (async; billboards until ready)

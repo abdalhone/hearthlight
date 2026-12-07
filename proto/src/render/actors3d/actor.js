@@ -1,4 +1,4 @@
-// A 3D character behind the Billboard's interface (proto/DESIGN.md §18): whatever drew a
+// A 3D character behind the Billboard's interface (proto/DESIGN.md §5a): whatever drew a
 // Billboard draws one of these the same way, and combat, AI, people, growth and the story need not
 // know which they got.
 //

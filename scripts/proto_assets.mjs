@@ -1,4 +1,4 @@
-// Thornwood Edge's 3D characters (proto/DESIGN.md §18): downloads the exact source files, checks
+// Thornwood Edge's 3D characters (proto/DESIGN.md §5a): downloads the exact source files, checks
 // them against the sha256 sums recorded here, and writes the optimised files the game bundles:
 //
 //   proto/assets/<body>.glb   one per body (Knight, Barbarian, Mage, Rogue, Rogue_Hooded):
@@ -187,10 +187,10 @@ async function measure(animsGlb) {
   const bone = (n) => rig.getObjectByName(n);
   const hand = bone('handslotr');
   const handL = bone('handslotl');
-  const feet = [bone('footl'), bone('footr')];
+  const toes = [bone('toesl'), bone('toesr')];
   const v = new THREE.Vector3();
   const out = {};
-  const FPS = 120;
+  const FPS = 240;
   for (const clip of gltf.animations) {
     const meta = { duration: +clip.duration.toFixed(4) };
     const act = mixer.clipAction(clip);
@@ -201,7 +201,7 @@ async function measure(animsGlb) {
       const t = (clip.duration * i) / n;
       mixer.setTime(t);
       rig.updateMatrixWorld(true);
-      samples.push({ t, hand: hand.getWorldPosition(v).clone(), handL: handL.getWorldPosition(v).clone(), feet: feet.map((f) => f.getWorldPosition(v).clone()) });
+      samples.push({ t, hand: hand.getWorldPosition(v).clone(), handL: handL.getWorldPosition(v).clone(), toes: toes.map((f) => f.getWorldPosition(v).clone()) });
     }
     act.stop();
     mixer.uncacheClip(clip);
@@ -241,18 +241,20 @@ async function measure(animsGlb) {
       meta.handSpeed = +best.toFixed(2);
     }
     if (GAITS.includes(clip.name)) {
-      // the ground speed the feet carry: while a foot is the lower one (planted), how fast it
-      // moves along the ground, averaged over the cycle
+      // the ground speed the feet carry: while a foot is planted (its toes within 1.5 cm of their
+      // lowest), how fast it moves along the ground; both feet, averaged. A run touches down only
+      // briefly, so this is measured on a finer clock
       let sum = 0;
       let cnt = 0;
-      for (let i = 1; i < samples.length; i++) {
-        const a = samples[i - 1];
-        const b = samples[i];
-        const k = a.feet[0].y < a.feet[1].y ? 0 : 1;
-        const dx = b.feet[k].x - a.feet[k].x;
-        const dz = b.feet[k].z - a.feet[k].z;
-        sum += Math.hypot(dx, dz) * FPS;
-        cnt++;
+      for (let k = 0; k < 2; k++) {
+        const minY = Math.min(...samples.map((s) => s.toes[k].y));
+        for (let i = 1; i < samples.length; i++) {
+          const a = samples[i - 1].toes[k];
+          const b = samples[i].toes[k];
+          if (a.y > minY + 0.015 || b.y > minY + 0.015) continue;
+          sum += Math.hypot(b.x - a.x, b.z - a.z) / (samples[i].t - samples[i - 1].t);
+          cnt++;
+        }
       }
       meta.speed = +(sum / Math.max(1, cnt)).toFixed(3);
     }

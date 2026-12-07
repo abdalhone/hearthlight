@@ -174,7 +174,7 @@ export function setLocalLight(fn) {
 }
 export const localLightFn = () => localLight;
 
-// The 3D characters (render/actors3d, DESIGN §18) stand in for billboards once their models are
+// The 3D characters (render/actors3d, DESIGN §5a) stand in for billboards once their models are
 // ready: `new Billboard(look)` then returns a 3D body with the same interface (root, update,
 // topOf, dispose, heightM), so callers that make their own (the Ledger's Foresight ghost) need
 // not know. { sprite: true } always gives the flat sprite; { shadow: false } (no ground shadow)

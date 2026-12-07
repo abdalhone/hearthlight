@@ -33,7 +33,10 @@ game decides it from what happens and what you say, never from a clever reply.
 
 ## Controls
 
-Click the game once to take the mouse for looking around (Esc gives it back and pauses).
+Click the game once to take the mouse for looking around (Esc gives it back and pauses). Mouse
+sensitivity and invert-Y are kept per browser (the camera's settings: `rig.setSensitivity`,
+`rig.setInvertY`). `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
+version, and the camera follows behind you by itself.
 
 | | |
 |---|---|
@@ -52,10 +55,6 @@ Click the game once to take the mouse for looking around (Esc gives it back and 
 | Esc | close a panel, or pause |
 | F3 | frame cost (for testing) |
 
-Mouse sensitivity and invert-Y are kept per browser (the camera's settings: `rig.setSensitivity`,
-`rig.setInvertY`). `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
-version, and the camera follows behind you by itself.
-
 ## For builders
 
 The contract between the game's modules is `proto/DESIGN.md`; the ideas saved for later are in
@@ -65,10 +64,12 @@ time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the pl
 the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
 `proto_chapter_check.mjs` (the whole chapter, title card to Play again), and
 `proto_verify_b_check.mjs` (the people and the story played against: a misled Claude's leaks, the
-endings in any order), and `proto_3d_check.mjs` (the 3D characters, their movement and the
-camera). On a slow machine, `?quality=low` turns off the shadows, thins the forest and draws the
-characters as the flat pixel sprites of the first version.
+endings in any order). On a slow machine,
+`?quality=low` turns off the shadows and thins the forest.
 
-The 3D models are made by `node scripts/proto_assets.mjs` (it downloads the exact source files,
-checks their sha256 and writes `proto/assets/`); they are committed, so a build never downloads
-anything. Credits and licences: `proto/CREDITS.md`.
+The 3D characters: `proto_3d_check.mjs` checks them in the browser (their movement, the fight's
+animation and effects, the camera and its collision). The models are made by
+`node scripts/proto_assets.mjs` (it downloads the exact source files, checks their sha256 and
+writes `proto/assets/`); they are committed, so a build never downloads anything. Credits and
+licences: `proto/CREDITS.md`. With `?quality=low` the characters are the flat pixel sprites of the
+first version.

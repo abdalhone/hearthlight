@@ -1,4 +1,4 @@
-// The third-person action camera (proto/DESIGN.md §4.2, §18.4). BASE wrote the first one; the 3D
+// The third-person action camera (proto/DESIGN.md §4.2, §5a.4). BASE wrote the first one; the 3D
 // round rebuilt it for real 3D characters: the player looks around freely with the mouse.
 //
 //   const rig = createCameraRig(camera);        // camera: a THREE.PerspectiveCamera

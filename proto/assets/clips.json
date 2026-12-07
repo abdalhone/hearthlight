@@ -1,45 +1,45 @@
 {
  "1H_Melee_Attack_Chop": {
   "duration": 1.0667,
-  "hit": 0.575,
+  "hit": 0.5708,
   "top": 0.5333,
   "swingEnd": 0.6167,
-  "handSpeed": 7.11
+  "handSpeed": 7.23
  },
  "1H_Melee_Attack_Slice_Diagonal": {
   "duration": 1,
-  "hit": 0.375,
+  "hit": 0.3708,
   "top": 0.3333,
-  "swingEnd": 0.4583,
-  "handSpeed": 9.61
+  "swingEnd": 0.45,
+  "handSpeed": 9.74
  },
  "1H_Melee_Attack_Slice_Horizontal": {
   "duration": 1.0667,
-  "hit": 0.2417,
+  "hit": 0.2375,
   "top": 0.2,
-  "swingEnd": 0.3083,
-  "handSpeed": 12.5
+  "swingEnd": 0.3042,
+  "handSpeed": 12.56
  },
  "1H_Melee_Attack_Stab": {
   "duration": 1.6,
-  "hit": 0.375,
+  "hit": 0.3708,
   "top": 0.3333,
-  "swingEnd": 0.4417,
-  "handSpeed": 15.88
+  "swingEnd": 0.4375,
+  "handSpeed": 15.93
  },
  "2H_Melee_Attack_Chop": {
   "duration": 1.6333,
-  "hit": 0.7083,
+  "hit": 0.7042,
   "top": 0.6,
-  "swingEnd": 0.875,
-  "handSpeed": 5.23
+  "swingEnd": 0.8708,
+  "handSpeed": 5.25
  },
  "2H_Melee_Attack_Slice": {
   "duration": 1.1,
-  "hit": 0.375,
+  "hit": 0.3708,
   "top": 0.3333,
-  "swingEnd": 0.4417,
-  "handSpeed": 6.59
+  "swingEnd": 0.4375,
+  "handSpeed": 6.8
  },
  "2H_Melee_Idle": {
   "duration": 1.0667
@@ -94,36 +94,36 @@
  },
  "Running_A": {
   "duration": 0.8,
-  "speed": 1.746
+  "speed": 4.582
  },
  "Running_B": {
   "duration": 1.0667,
-  "speed": 1.343
+  "speed": 2.332
  },
  "Running_Strafe_Left": {
   "duration": 0.8,
-  "speed": 1.731
+  "speed": 4.576
  },
  "Running_Strafe_Right": {
   "duration": 0.8,
-  "speed": 1.734
+  "speed": 4.558
  },
  "Sit_Floor_Idle": {
   "duration": 4
  },
  "Spellcast_Shoot": {
   "duration": 0.9333,
-  "hit": 0.075,
+  "hit": 0.0708,
   "top": 0,
-  "swingEnd": 0.275,
-  "handSpeed": 3.96
+  "swingEnd": 0.2708,
+  "handSpeed": 3.97
  },
  "Throw": {
   "duration": 1.3667,
-  "hit": 0.7083,
+  "hit": 0.7042,
   "top": 0.5667,
-  "swingEnd": 0.775,
-  "handSpeed": 11.16
+  "swingEnd": 0.7708,
+  "handSpeed": 11.2
  },
  "Unarmed_Idle": {
   "duration": 1.0667
@@ -133,18 +133,18 @@
  },
  "Walking_A": {
   "duration": 1.0667,
-  "speed": 0.792
+  "speed": 0.804
  },
  "Walking_B": {
   "duration": 1.0667,
-  "speed": 0.76
+  "speed": 0.854
  },
  "Walking_Backwards": {
   "duration": 1.0667,
-  "speed": 0.779
+  "speed": 0.81
  },
  "Walking_C": {
   "duration": 1.6,
-  "speed": 0.531
+  "speed": 0.571
  }
 }

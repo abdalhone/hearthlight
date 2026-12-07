@@ -1,4 +1,4 @@
-// Small things over the canvas for the 3D camera (proto/DESIGN.md §18.4): the lock-on marker over
+// Small things over the canvas for the 3D camera (proto/DESIGN.md §5a.4): the lock-on marker over
 // the locked foe, and a quiet hint to click the game to look around while the mouse is free.
 // DOM only; it reads the rig and the input.
 //

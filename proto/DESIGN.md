@@ -200,18 +200,26 @@ Keys typed into a text box are never game actions; a click on a panel is never a
 at 1.5, `?quality=low` → 1), a `Scene`, a 45° `PerspectiveCamera`. The canvas fills the page; the
 buffer follows the window (ResizeObserver + resize). No WebGL → a plain card says so (no crash).
 
-**Camera** (`render/camera.js`, feel owned by WORLD): third person, behind and above the player at
-a slight side angle (`CAMERA`: base yaw 0.2, pitch 0.42, distance 8.6; per place in §6.4), following smoothly with a
-small look-ahead toward the aim; the pointer swings it toward itself, at most `SWING_MAX` (0.42
-rad) from the base yaw; the wheel zooms within 6..14 m. **Never** past `SWING_MAX` and never
-outside `PITCH_MIN..PITCH_MAX` (0.30..0.78): flat characters drawn for a side-front view must not
-be seen edge-on or from straight above (`clampPose` enforces it; tested). `rig.setBase({ yaw,
-pitch, distance })` per place. `game.cutin({ target, duration, distance, pitch, yawOffset,
+**Camera** (`render/camera.js`): the 3D round's third-person action camera, §5a.4. The mouse
+looks around (pointer lock: a click on the game takes the mouse, Esc frees it and pauses); the
+look point follows the player on a frame-rate independent spring with a shoulder offset and a
+little lead; the lens never goes inside a mesh (a sphere cast against the world's solids and
+trees); Q or the middle button locks on a foe; the wheel zooms within 3.2..9.5 m. Cut-ins and
+establishing shots keep their limits: `clampPose` holds a cut's or a shot's yaw within
+`SWING_MAX` (0.42 rad) of the player's own view (`rig.baseYaw`) and pitch within
+`PITCH_MIN..PITCH_MAX` (-0.32..1.1). `rig.setBase({ yaw, pitch, distance })` per place (the
+resting pitch and distance). `game.cutin({ target, duration, distance, pitch, yawOffset,
 letterbox })` → Promise: a short framed moment with letterbox bars (a threat first seen, a
-finishing hit, the hook). `rig.shake(strength, seconds)`. `rig.groundAt(ndcX, ndcY)`,
-`rig.toScreen(p, w, h)`.
+finishing hit, the hook). `rig.shake(strength, seconds)` (now trauma), `rig.addTrauma(x)`,
+`rig.kickFov(deg)`, `rig.look(dx, dy)`, `rig.lockOn(e)`, `rig.settings()`,
+`rig.setSensitivity(v)`, `rig.setInvertY(on)`, `rig.groundAt(ndcX, ndcY)`,
+`rig.toScreen(p, w, h)`. Input adds `lockon` (Q, middle mouse), `target` (Tab), `look` (mouse
+movement while captured) and `lockchange`; `input.capture()` / `input.release()`.
 
 ## 5. Billboards and looks
+
+(Since the 3D round the characters are 3D bodies behind this same interface, §5a; the
+billboards below are the fallback: `?quality=low`, or a page without the models.)
 
 `render/billboard.js` + `render/sheets.js` (BASE internals) turn Hearthlight's `paintHumanoid`
 (`src/art/characters_humanoid.js`) and `paintCreature` (`src/art/creatures_art.js`) frames into
@@ -228,6 +236,128 @@ A look: `{ kind: 'humanoid', id, appearance: {…characters_appearance fields…
 (metres), `dir` (force a direction), `hidden`, `shadow` (0..1). `globalTint` (WORLD) lights every
 sprite (dusk); `setLocalLight(fn)` (WORLD) adds the light where each one stands (§6.3). `game.view.of(e)` → its Billboard (`topOf()` for anchors). Characters are drawn
 only this way. Never the series' style (round white heads, dot eyes, stick limbs, mitten hands).
+
+## 5a. Real 3D: actors, animation, movement and the camera (the 3D round)
+
+The author played the 2.5D game and asked for full 3D characters "like the map", movement "like a
+really cool game", and a better camera. The flat sprites stay as the fallback (`?quality=low`, or
+a page without the models); everything below sits behind the Billboard's interface, so combat,
+the AI, the people, growth, the Ledger and the story did not change to get it.
+
+### 5a.1 The models (`proto/assets/`, `render/actors3d/library.js`, `looks3d.js`, `extras.js`)
+
+- Bodies: KayKit Character Pack: Adventurers 1.0 by Kay Lousberg (CC0): Knight, Barbarian, Mage,
+  Rogue, Rogue_Hooded, one shared rig. The curs: the glTF sample Fox (CC-BY 4.0). Credits:
+  `proto/CREDITS.md`. `scripts/proto_assets.mjs` downloads the exact files (raw.githubusercontent),
+  checks their sha256, and writes one `.glb` per body (no animations, the atlas at 256 px,
+  quantised geometry), ONE animation library for the shared rig (`anims.glb`: the 36 clips the game
+  plays, control bones dropped, keys resampled), `cur.glb`, `clips.json` (each clip measured in
+  Node: an attack's hit frame where the weapon hand is fastest, its raised `top` and `swingEnd`; a
+  gait's ground speed from the planted foot) and `MANIFEST.json` (sources' and outputs' sha256).
+  About 2 MB of models; the built page is 3.9 MB.
+- The build puts the models in the page as base64 in a script before the game's
+  (`window.__THORNWOOD_ASSETS__`, `scripts/build_proto.mjs`), so no game module imports a binary
+  and every module stays importable in Node. `actors3d/index.js` parses them at boot in the
+  background (`start3d`); until they are ready, and if they fail, characters are billboards.
+- Looks (`LOOKS3D`, keyed by the look's `id`): body, height (a grown-up 1.75 m; the goblin 0.75 of
+  that), which of the body's own pieces show (weapons, shields, hats, capes), the atlas repainted
+  per person (`recolour`: swatch cells of the 8x4 gradient atlas, shading kept; a cloned texture
+  per look), extras built in code and parented to bones (the goblin's ears, nose, eyes and crude
+  blade; the peddler's satchel; the hunter's crossbow moved to her back; the curs' thorns), gait
+  and attack clip overrides, the goblin's hunch. Faces are the pack's.
+
+### 5a.2 Animation (`render/actors3d/clips.js`, pure; `actor.js`)
+
+- One controller per actor, people and foes alike (`createAnimState`): states `loco` (idle, walk,
+  run blended by speed; strafe left/right and backpedal by the velocity in the body's own frame;
+  a shuffle when turning in place), `guard` (Blocking; walking with a guard keeps the legs walking
+  and the arms up: an upper-body copy of the clip), `attack`, `roll` (Dodge_Forward/Backward/
+  Left/Right by the roll's direction relative to the body), `hurt`/`stagger` (Hit_A/B),
+  `block` (Block_Hit), `dead` (Death_A/B, held), `cue` (one-shot gestures: PickUp on a pickup or
+  loot, Interact on talking or sparing, Cheer on a level). Every change is a true crossfade (the
+  outgoing state fades as fast as the new one comes in; weights always sum to 1): 0.07 s into an
+  attack, 0.06 a roll, 0.05 a hit, 0.16 back to moving.
+- No foot sliding: a gait's clip rate is ground speed / (the clip's measured speed × the body's
+  scale), within 0.55..2.4.
+- **The combat kit decides timing; animation follows.** An attack's clip is time-warped
+  (`attackKnots`, piecewise linear) so that: the wind-up lasts exactly the kit's (`start` to
+  `hitAt`), reaching the raised pose early and holding it (readable); the measured hit frame lands
+  exactly at `hitAt`; the swing (hit frame to `swingEnd`) plays inside the active window; the
+  recovery returns to guard by `until`. A dash (the goblin's lunge) carries the body between
+  `dashAt` and `hitAt` with the blade up. A feint raises and pulls back. Clips by move: the light
+  combo chop → slice → stab, the heavy the two-handed chop; the goblin's stab and lunge the 1H
+  stab, its dirt the throw; the sell-sword's cut and hack, the peddler's knife, the hunter's slash.
+- The goblin's fairness shows: every foe wind-up (>= 0.3 s, FIGHT's rule) holds the raised pose,
+  its crude blade glows red and its eyes turn red (`glint`), and the body takes a faint red; the
+  curs rear their heads (procedural: the fox has no attack clips).
+- The adapter (`Actor3D`) has the Billboard's interface: `root`, `update({ x, y, z, facing,
+  camYaw, camPitch, anim, elapsed, speed, fx })`, `topOf()`, `heightM`, `dispose()`; from `fx` it
+  keeps `flash`, `flashColor`, `tint`, `alpha` (the see-through), `hidden`, `shadow`, `lift`, and
+  ignores the flat sprite's `lean`, `spin`, `squash`. The view (`render/actors_view.js`) also
+  passes the entity, the game clock (interpolated like positions, so slow motion slows the clips),
+  the guard and the light probe (a lantern's pool, the fire: the body's colour warms). The body
+  turns on a critically damped spring and banks into turns at speed.
+- `new Billboard(look)` returns a 3D body once the models are ready (`setActorFactory`); `{ sprite:
+  true }` always gives the sprite, `{ shadow: false }` (the Ledger's Foresight ghost) a translucent,
+  pale clone posed at the predicted move. The view swaps every billboard for its body when the
+  models become ready.
+
+### 5a.3 Movement (`entities/player.js`)
+
+- WASD relative to the camera's view; quick starts and stops (BASE's acceleration); the body turns
+  fast (22 rad/s) and the 3D body eases the last degrees. Out of a fight (no engaged foe, no
+  lock, no awake foe within 9 m), a walk that keeps going for 0.45 s becomes a run (5.2 m/s); in a
+  fight the pace is the kit's 3.6 m/s. A hard turn while running sheds speed.
+- Facing: locked on, toward the foe (WASD strafes and backs away facing it); an attack pressed,
+  toward the locked foe, else the foe in front within a 0.9 rad cone and 3.4 m (soft assist), else
+  where the player pushes, else where the camera looks (a fresh swing turns at once, and tracks
+  its foe through the wind-up); else the way it walks. With the mouse free (not captured, or
+  `?mouselock=0`), the old aim still works (the ground point under the pointer).
+
+### 5a.4 The camera (`render/camera.js`, `render/aimview.js`)
+
+- Mouse look with pointer lock: a click on the game takes the mouse (that click is not a swing);
+  Esc frees it and pauses (the browser keeps Esc while the mouse is held); any panel, the chat and
+  the pause free it. `rig.look(dx, dy)` turns the view at once. Sensitivity (0.2..3) and invert-Y:
+  `rig.settings()`, `rig.setSensitivity(v)`, `rig.setInvertY(on)` (kept in localStorage
+  `thornwood.camera`; a Settings screen calls these).
+- Follow: the look point (1.78 m, just over the head) rides a critically damped spring (ω 9,
+  frame-rate independent), leads where the player moves (0.28 s of velocity, at most 1.1 m), and
+  sits 0.62 m to the player's right (the shoulder); pitch -0.32..1.1; the wheel zooms 3.2..9.5 m
+  around the place's resting distance (WORLD's per-place numbers ×0.78; pitch ×0.8). After 1.3 s
+  without the mouse while walking, the view eases behind the player (never while they walk toward
+  the lens).
+- Collision: a 0.3 m sphere cast from the look point back to the eye against WORLD's solids
+  (cottages to their ridges, the fence, cart, woodpile, den, well, lanterns, rocks) and every tree
+  of the seeded forest (trunks, an oak's three crown spheres, a pine's tiers, a thorn tree's
+  crown), and the ground (hills): the lens comes in at once and goes back out slowly
+  (`castCamera`, `cameraShapes`, pure, tested). WORLD's dissolve still thins what stands between.
+- Lock-on (Q or the middle button; Tab the next, left to right on screen): an awake foe or a
+  person against you within 16 m; the view turns to frame the player and the foe, pulls back with
+  their distance, and a small diamond marks the foe. It drops when the foe falls or is 22 m away.
+- Shake is trauma (hits taken via FIGHT's `rig.shake`, heavy blows landed, guards, parries): the
+  offset grows with trauma², smooth noise, decays in real time. A roll kicks the FOV by 5°.
+- Cut-ins and establishing shots are WORLD's as before (§6.4): a cut frames the player and its
+  subject around the player's own view (`rig.baseYaw` is now that view), within `SWING_MAX`; the
+  hand-back eases over 0.9 s. The old clamp that kept billboards from being seen edge-on is gone
+  from the follow view (cut-ins and shots keep theirs).
+
+### 5a.5 Effects (`render/actors3d/fx3d.js`)
+
+Slash trails (a ribbon between the hand and the blade's tip, drawn from just before the hit to
+just after the active window), sparks on a guarded hit and more on a parry (with a white flash),
+a short impact flash on a clean hit, dust on running footsteps, rolls, landings and a fall. Two
+point clouds and one ribbon mesh: three draws in all. FIGHT's hit-stop and WORLD's slow motion
+are untouched (the clips follow game time).
+
+### 5a.6 Checks
+
+`tests/proto_3d.test.mjs` (assets and licences, controller states and crossfades, gaits, the
+time-warp against every kit move, the goblin's readable wind-ups, the camera spring, collision,
+lock-on and assist, the adapter in Node with the real models). `scripts/proto_3d_check.mjs`
+(Chromium 1280x720 and 1920x1080, real keys and mouse, pointer lock and the camera's API both):
+walk, run, turn, roll, the combo, heavy, guard, lock-on, the lens never inside a mesh along the
+cottages, trees and fence, cut-ins, talking, the chapter's key beats, frame cost.
 
 ## 6. The world (WORLD)
 
@@ -969,125 +1099,3 @@ in 8 of 12 runs (in the others the goblin was beaten before the fourth minute: n
 Tallies (5 more minutes and the meter) and later stages never come in a first run of that length.
 `tests/proto_merge.test.mjs` checks each join and two whole runs; `scripts/proto_chapter_check.mjs`
 plays the chapter in the browser.
-
-## 18. Real 3D: actors, animation, movement and the camera (the 3D round)
-
-The author played the 2.5D game and asked for full 3D characters "like the map", movement "like a
-really cool game", and a better camera. The flat sprites stay as the fallback (`?quality=low`, or
-a page without the models); everything below sits behind the Billboard's interface, so combat,
-the AI, the people, growth, the Ledger and the story did not change to get it.
-
-### 18.1 The models (`proto/assets/`, `render/actors3d/library.js`, `looks3d.js`, `extras.js`)
-
-- Bodies: KayKit Character Pack: Adventurers 1.0 by Kay Lousberg (CC0): Knight, Barbarian, Mage,
-  Rogue, Rogue_Hooded, one shared rig. The curs: the glTF sample Fox (CC-BY 4.0). Credits:
-  `proto/CREDITS.md`. `scripts/proto_assets.mjs` downloads the exact files (raw.githubusercontent),
-  checks their sha256, and writes one `.glb` per body (no animations, the atlas at 256 px,
-  quantised geometry), ONE animation library for the shared rig (`anims.glb`: the 36 clips the game
-  plays, control bones dropped, keys resampled), `cur.glb`, `clips.json` (each clip measured in
-  Node: an attack's hit frame where the weapon hand is fastest, its raised `top` and `swingEnd`; a
-  gait's ground speed from the planted foot) and `MANIFEST.json` (sources' and outputs' sha256).
-  About 2 MB of models; the built page is 3.9 MB.
-- The build puts the models in the page as base64 in a script before the game's
-  (`window.__THORNWOOD_ASSETS__`, `scripts/build_proto.mjs`), so no game module imports a binary
-  and every module stays importable in Node. `actors3d/index.js` parses them at boot in the
-  background (`start3d`); until they are ready, and if they fail, characters are billboards.
-- Looks (`LOOKS3D`, keyed by the look's `id`): body, height (a grown-up 1.75 m; the goblin 0.75 of
-  that), which of the body's own pieces show (weapons, shields, hats, capes), the atlas repainted
-  per person (`recolour`: swatch cells of the 8x4 gradient atlas, shading kept; a cloned texture
-  per look), extras built in code and parented to bones (the goblin's ears, nose, eyes and crude
-  blade; the peddler's satchel; the hunter's crossbow moved to her back; the curs' thorns), gait
-  and attack clip overrides, the goblin's hunch. Faces are the pack's.
-
-### 18.2 Animation (`render/actors3d/clips.js`, pure; `actor.js`)
-
-- One controller per actor, people and foes alike (`createAnimState`): states `loco` (idle, walk,
-  run blended by speed; strafe left/right and backpedal by the velocity in the body's own frame;
-  a shuffle when turning in place), `guard` (Blocking; walking with a guard keeps the legs walking
-  and the arms up: an upper-body copy of the clip), `attack`, `roll` (Dodge_Forward/Backward/
-  Left/Right by the roll's direction relative to the body), `hurt`/`stagger` (Hit_A/B),
-  `block` (Block_Hit), `dead` (Death_A/B, held), `cue` (one-shot gestures: PickUp on a pickup or
-  loot, Interact on talking or sparing, Cheer on a level). Every change is a true crossfade (the
-  outgoing state fades as fast as the new one comes in; weights always sum to 1): 0.07 s into an
-  attack, 0.06 a roll, 0.05 a hit, 0.16 back to moving.
-- No foot sliding: a gait's clip rate is ground speed / (the clip's measured speed × the body's
-  scale), within 0.55..2.4.
-- **The combat kit decides timing; animation follows.** An attack's clip is time-warped
-  (`attackKnots`, piecewise linear) so that: the wind-up lasts exactly the kit's (`start` to
-  `hitAt`), reaching the raised pose early and holding it (readable); the measured hit frame lands
-  exactly at `hitAt`; the swing (hit frame to `swingEnd`) plays inside the active window; the
-  recovery returns to guard by `until`. A dash (the goblin's lunge) carries the body between
-  `dashAt` and `hitAt` with the blade up. A feint raises and pulls back. Clips by move: the light
-  combo chop → slice → stab, the heavy the two-handed chop; the goblin's stab and lunge the 1H
-  stab, its dirt the throw; the sell-sword's cut and hack, the peddler's knife, the hunter's slash.
-- The goblin's fairness shows: every foe wind-up (>= 0.3 s, FIGHT's rule) holds the raised pose,
-  its crude blade glows red and its eyes turn red (`glint`), and the body takes a faint red; the
-  curs rear their heads (procedural: the fox has no attack clips).
-- The adapter (`Actor3D`) has the Billboard's interface: `root`, `update({ x, y, z, facing,
-  camYaw, camPitch, anim, elapsed, speed, fx })`, `topOf()`, `heightM`, `dispose()`; from `fx` it
-  keeps `flash`, `flashColor`, `tint`, `alpha` (the see-through), `hidden`, `shadow`, `lift`, and
-  ignores the flat sprite's `lean`, `spin`, `squash`. The view (`render/actors_view.js`) also
-  passes the entity, the game clock (interpolated like positions, so slow motion slows the clips),
-  the guard and the light probe (a lantern's pool, the fire: the body's colour warms). The body
-  turns on a critically damped spring and banks into turns at speed.
-- `new Billboard(look)` returns a 3D body once the models are ready (`setActorFactory`); `{ sprite:
-  true }` always gives the sprite, `{ shadow: false }` (the Ledger's Foresight ghost) a translucent,
-  pale clone posed at the predicted move. The view swaps every billboard for its body when the
-  models become ready.
-
-### 18.3 Movement (`entities/player.js`)
-
-- WASD relative to the camera's view; quick starts and stops (BASE's acceleration); the body turns
-  fast (22 rad/s) and the 3D body eases the last degrees. Out of a fight (no engaged foe, no
-  lock, no awake foe within 9 m), a walk that keeps going for 0.45 s becomes a run (5.2 m/s); in a
-  fight the pace is the kit's 3.6 m/s. A hard turn while running sheds speed.
-- Facing: locked on, toward the foe (WASD strafes and backs away facing it); an attack pressed,
-  toward the locked foe, else the foe in front within a 0.9 rad cone and 3.4 m (soft assist), else
-  where the player pushes, else where the camera looks (a fresh swing turns at once, and tracks
-  its foe through the wind-up); else the way it walks. With the mouse free (not captured, or
-  `?mouselock=0`), the old aim still works (the ground point under the pointer).
-
-### 18.4 The camera (`render/camera.js`, `render/aimview.js`)
-
-- Mouse look with pointer lock: a click on the game takes the mouse (that click is not a swing);
-  Esc frees it and pauses (the browser keeps Esc while the mouse is held); any panel, the chat and
-  the pause free it. `rig.look(dx, dy)` turns the view at once. Sensitivity (0.2..3) and invert-Y:
-  `rig.settings()`, `rig.setSensitivity(v)`, `rig.setInvertY(on)` (kept in localStorage
-  `thornwood.camera`; a Settings screen calls these).
-- Follow: the look point (1.78 m, just over the head) rides a critically damped spring (ω 9,
-  frame-rate independent), leads where the player moves (0.28 s of velocity, at most 1.1 m), and
-  sits 0.62 m to the player's right (the shoulder); pitch -0.32..1.1; the wheel zooms 3.2..9.5 m
-  around the place's resting distance (WORLD's per-place numbers ×0.78; pitch ×0.8). After 1.3 s
-  without the mouse while walking, the view eases behind the player (never while they walk toward
-  the lens).
-- Collision: a 0.3 m sphere cast from the look point back to the eye against WORLD's solids
-  (cottages to their ridges, the fence, cart, woodpile, den, well, lanterns, rocks) and every tree
-  of the seeded forest (trunks, an oak's three crown spheres, a pine's tiers, a thorn tree's
-  crown), and the ground (hills): the lens comes in at once and goes back out slowly
-  (`castCamera`, `cameraShapes`, pure, tested). WORLD's dissolve still thins what stands between.
-- Lock-on (Q or the middle button; Tab the next, left to right on screen): an awake foe or a
-  person against you within 16 m; the view turns to frame the player and the foe, pulls back with
-  their distance, and a small diamond marks the foe. It drops when the foe falls or is 22 m away.
-- Shake is trauma (hits taken via FIGHT's `rig.shake`, heavy blows landed, guards, parries): the
-  offset grows with trauma², smooth noise, decays in real time. A roll kicks the FOV by 5°.
-- Cut-ins and establishing shots are WORLD's as before (§6.4): a cut frames the player and its
-  subject around the player's own view (`rig.baseYaw` is now that view), within `SWING_MAX`; the
-  hand-back eases over 0.9 s. The old clamp that kept billboards from being seen edge-on is gone
-  from the follow view (cut-ins and shots keep theirs).
-
-### 18.5 Effects (`render/actors3d/fx3d.js`)
-
-Slash trails (a ribbon between the hand and the blade's tip, drawn from just before the hit to
-just after the active window), sparks on a guarded hit and more on a parry (with a white flash),
-a short impact flash on a clean hit, dust on running footsteps, rolls, landings and a fall. Two
-point clouds and one ribbon mesh: three draws in all. FIGHT's hit-stop and WORLD's slow motion
-are untouched (the clips follow game time).
-
-### 18.6 Checks
-
-`tests/proto_3d.test.mjs` (assets and licences, controller states and crossfades, gaits, the
-time-warp against every kit move, the goblin's readable wind-ups, the camera spring, collision,
-lock-on and assist, the adapter in Node with the real models). `scripts/proto_3d_check.mjs`
-(Chromium 1280x720 and 1920x1080, real keys and mouse, pointer lock and the camera's API both):
-walk, run, turn, roll, the combo, heavy, guard, lock-on, the lens never inside a mesh along the
-cottages, trees and fence, cut-ins, talking, the chapter's key beats, frame cost.

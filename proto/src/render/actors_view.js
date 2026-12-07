@@ -1,4 +1,4 @@
-// Draws every entity that has a `look` (proto/DESIGN.md §5, §18). BASE owns it. It only READS
+// Draws every entity that has a `look` (proto/DESIGN.md §5, §5a). BASE owns it. It only READS
 // entities (position, facing, anim, fx, busy, velocity); nobody draws a character any other way.
 // Each one is a 3D body (render/actors3d) once the models are ready, else a flat billboard (the
 // fallback, and `?quality=low`): both have the Billboard's interface.

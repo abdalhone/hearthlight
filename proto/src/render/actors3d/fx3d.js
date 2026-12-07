@@ -1,4 +1,4 @@
-// The fight's effects on the 3D bodies (proto/DESIGN.md §18.5): slash trails that follow the
+// The fight's effects on the 3D bodies (proto/DESIGN.md §5a.5): slash trails that follow the
 // blade through the swing, sparks on a guarded hit and a parry (a parry also flashes), a short
 // impact flash on a clean hit, dust on footsteps, rolls and landings; and the camera's trauma and
 // FOV kick. Read-only on the game: it listens to FIGHT's events and reads the bodies' bones.

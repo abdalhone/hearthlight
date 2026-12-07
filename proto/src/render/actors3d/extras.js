@@ -1,4 +1,4 @@
-// Pieces built in code and parented to a body's bones (proto/DESIGN.md §18.1): the goblin's big
+// Pieces built in code and parented to a body's bones (proto/DESIGN.md §5a.1): the goblin's big
 // ears, long nose and eyes, its crude blade; the peddler's satchel; the hunter's crossbow on her
 // back; the cur's thorns. Low-poly and flat-shaded like the world. Sizes are in the body's own
 // units (a KayKit body stands ~2.2 units; the actor scales the whole model to its height).

@@ -1,4 +1,4 @@
-// The 3D actors' animation logic (proto/DESIGN.md §18.2), pure: no three.js, no DOM, tested in
+// The 3D actors' animation logic (proto/DESIGN.md §5a.2), pure: no three.js, no DOM, tested in
 // Node (tests/proto_3d.test.mjs). The actor (actor.js) feeds it what the entity is doing and
 // gets back the clips to play, with their weights and times; the mixer only draws that.
 //
@@ -126,8 +126,10 @@ export function gaitRate(clip, speed, scale = 1) {
 export function locomotion(localF, localS, speed, gait = {}, scale = 1) {
   const walk = gait.walk || GAITS.walk;
   const run = gait.run || GAITS.run;
-  const runFrom = gait.runFrom ?? 2.3;
-  const runTo = gait.runTo ?? 3.3;
+  // a walk's feet carry ~0.6 m/s at rate 1, a run's ~3.5 (the pack's short legs): past a slow
+  // walk the run takes over, so the feet keep to the ground
+  const runFrom = gait.runFrom ?? 1.1;
+  const runTo = gait.runTo ?? 2.0;
   if (speed < 0.12) return [{ clip: gait.idle || 'Idle', w: 1, rate: 1 }];
   const l = Math.hypot(localF, localS) || 1;
   const f = localF / l;

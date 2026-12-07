@@ -1,4 +1,4 @@
-// The player: the entity and its controller (proto/DESIGN.md §2.3, §18.3). BASE owns movement
+// The player: the entity and its controller (proto/DESIGN.md §2.3, §5a.3). BASE owns movement
 // and facing; FIGHT owns everything the player DOES (attacks, roll, guard), reading game.input
 // and writing e.busy / e.moveScale (DESIGN §8.1).
 //
@@ -57,7 +57,8 @@ function inFight(game, p) {
   if (game.rig?.locked) return true;
   for (const e of game.entities?.all?.() || []) {
     if (!e.alive || e === p) continue;
-    if (e.kind !== 'foe' && !(e.kind === 'person' && e.team === 'outlaw')) continue;
+    // a person counts once armed to fight (FIGHT's combat.arm), not for standing against you
+    if (e.kind !== 'foe' && !(e.kind === 'person' && e.team === 'outlaw' && e.data?.fight?.kit)) continue;
     const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
     const mode = e.data?.ai?.mode;
     if (d < RUN.calm && mode !== 'idle' && mode !== 'home') return true;
