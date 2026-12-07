@@ -33,6 +33,11 @@ export const GOBLIN_KIT = Object.freeze({
   lunge: { windup: 0.42, active: 0.08, recover: 0.7, missRecover: 0.35, reach: 1.25, arc: 1.0, damage: 6, push: 3.4, stamina: 18, dash: { time: 0.22, max: 3.6, stop: 0.75 } },
   feint: { windup: 0.3, active: 0, recover: 0.06, feint: true, stamina: 4, track: true },
   dirt: { windup: 0.38, active: 0.05, recover: 0.4, reach: 4.2, arc: 0.7, blind: 1.6, stamina: 8, anim: 'cast' },
+  // a slip: it hops aside from the blow it expects (untouchable for most of the hop) while its
+  // stab winds up (>= 0.3 s, the red glint), then darts in: the stab lands in your recovery. A
+  // sidestep's crouch (0.15 s) always comes first (the brain's tell).
+  // (hitRecover: a slip that lands springs back at once; one that finds nothing recovers in full)
+  slip: { windup: 0.3, hop: { time: 0.28, speed: 5.6, iframes: 0.27 }, active: 0.08, recover: 0.42, hitRecover: 0.1, reach: 1.45, arc: 0.9, damage: 4, push: 2.4, stamina: 14, track: true, dash: { time: 0.08, max: 0.9, stop: 1.0 } },
   // its "roll" is a sidestep: a quick hop to the side, untouchable for most of it
   roll: { time: 0.28, speed: 5.6, cost: 12, iframes: 0.27 },
 });
@@ -40,6 +45,24 @@ export const CUR_KIT = Object.freeze({
   bite: { windup: 0.36, active: 0.08, recover: 0.5, reach: 1.25, arc: 0.85, damage: 3, push: 1.8, stamina: 0, track: true },
   roll: { time: 0.3, speed: 5, cost: 0, iframes: 0 },
 });
+
+// How a learning foe grows with the player (proto/DESIGN.md §7.6): by part of what the player's
+// levels have given them, read as a new player would feel it: its health follows how much harder
+// your light swing hits than a new player's (so a fight takes about as many of your blows), its
+// blows follow how much more health you have (so you stand about as many of its blows). `share`:
+// the part it takes (the rest is yours: a build still pays); never below a new player's goblin,
+// never above `max` times it. Points left unspent do not make it stronger.
+// A floor by level: a player whose levels went unspent still meets a goblin that has grown a
+// little (`perLevel` per level above 1), so the duel is never a walk-over.
+export const GROWS = Object.freeze({ share: 0.7, max: 2.5, baseHp: 30, baseDamage: 3, perLevel: Object.freeze({ hp: 0.15, damage: 0.1 }) });
+export function growthOf({ hpMax = GROWS.baseHp, damage = GROWS.baseDamage, level = 1 } = {}) {
+  const clamp = (x) => Math.max(1, Math.min(GROWS.max, x));
+  const n = Math.max(0, Math.min(7, (level || 1) - 1));
+  const hp = clamp(Math.max(1 + GROWS.share * (damage / GROWS.baseDamage - 1), 1 + GROWS.perLevel.hp * n));
+  const might = clamp(Math.max(1 + GROWS.share * (hpMax / GROWS.baseHp - 1), 1 + GROWS.perLevel.damage * n));
+  const r = (x) => Math.round(x * 1000) / 1000;
+  return { hp: r(hp), damage: r(might), key: `${Math.round(hpMax * 10)}:${Math.round(damage * 100)}:${n}` };
+}
 
 export const FOES = Object.freeze({
   goblin: {

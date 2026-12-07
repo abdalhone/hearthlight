@@ -150,6 +150,7 @@ export async function arena({ seed = 7, store = null, playerAt = { x: 0, z: 35 }
         foe.brain?.reset?.();
       }
       for (const a of ['light', 'heavy', 'roll', 'guard']) game.input.inject(a, false);
+      game.ai?.test?.perception?.clear(); // a new round: what it saw before is gone (as on Get up)
       A.step(1);
     },
     dispose() {

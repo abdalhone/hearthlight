@@ -411,7 +411,12 @@ roll sides, preferred spacing (close < 1.5 m <= mid < 2.3 m <= far), mashing, pa
 or guarding within 3.2 m). Each observation keeps a RAW count (what the Ledger may quote) and a
 decayed weight (×0.92 per new sample of the same kind), so shares and confidence follow a player
 who changes, while counts stay honest. Confidence = smoothed share × evidence × dominance: a coin
-flip is never a habit. `model.toJSON()` / `fromJSON()` (§12). All numbers in `MODEL`.
+flip is never a habit. It also keeps the BEAT of chained light swings (`beat()`: how long from one
+chained swing to the next, how evenly, how long after a third swing the next begins; an uneven
+rhythm is no beat) and the cadence of rushed ones (`flurry()`), and every guess it made
+(`predictBefore(cut)`: the n-gram's guess as it stood after the last token at or before `cut`; a
+brain asks with `cut = now − its reaction delay`, so it never knows a press it has not seen yet).
+`model.toJSON()` / `fromJSON()` (§12; the beat and the flurry are kept too). All numbers in `MODEL`.
 
 ### 7.2 What the opponent model publishes (the Ledger reads this, nothing else)
 
@@ -441,12 +446,25 @@ flip is never a habit. `model.toJSON()` / `fromJSON()` (§12). All numbers in `M
 PLAN codes (the Ledger turns them into words): `sidestep-first-swing`, `stab-recovery` (into the
 recovery after a mash), `sidestep-second-swing`, `lunge-impatient` (against a patient guard),
 `circle-to-roll-side`, `dirt-on-guard`, `keep-distance`, `close-in`, `punish-heavy-windup`,
-`feint-bait`. A plan is set once an observation's confidence is >= 0.3 (`PLAN_MIN`): `opener:light`
-→ `sidestep-first-swing`, `opener:heavy` → `punish-heavy-windup`, `opener:guard` and
-`reaction:guard` → `dirt-on-guard`, `roll-side:*` → `circle-to-roll-side`, `reaction:roll` →
-`feint-bait`, `mash` → `stab-recovery`, `guard:patient` → `lunge-impatient`, `spacing:close` →
-`keep-distance`, `spacing:far` → `close-in` (`planFor` in `goblin_brain.js`). `ai:learned` fires
-when an observation is new or its count crosses 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100.
+`feint-bait`, and the five its predictions drive (§7.3): `slip-the-beat`, `wait-out-flurry`,
+`outstep-heavy`, `meet-the-roll`, `flank-guard`. A plan is set once it is SURE of the observation:
+`sureOf(confidence, count) = confidence × (1 − exp(−count / n))` >= 0.3 (`PLAN_MIN`, `SURE`:
+it bets on a habit only as far as it has seen it; n is 20 for the rarer moves, how you open, which
+way you roll and how you answer its wind-up, and 12 for the rest; a 'next' observation's
+confidence carries its own evidence and is used as it is): `opener:light` → `sidestep-first-swing`, `opener:heavy` →
+`punish-heavy-windup`, `opener:guard` and `reaction:guard` → `dirt-on-guard`, `roll-side:*` →
+`circle-to-roll-side` (once the timing is known too), `reaction:roll` → `feint-bait` (the lunge
+once the side is known), `mash` → `stab-recovery`, or `wait-out-flurry` when its share is >= 0.5
+(`FLURRY`: a flurry), `guard:patient` → `lunge-impatient`, `spacing:close` → `keep-distance` and
+`spacing:far` → `close-in` (neither while a flurry or a beat is known: their own range may take
+its place), and what follows what: `after:light>light` → `slip-the-beat` (when the beat is known and no flurry is),
+`after:*>heavy` → `outstep-heavy`, `after:*>roll-<side>` → `meet-the-roll` (or
+`circle-to-roll-side` when that side is the one it knows), `after:*>guard` → `flank-guard`
+(`planFor` in `goblin_brain.js`; the brain uses exactly these). `ai:learned` fires when an
+observation is new or its count crosses 3, 5, 8, 12, 17, 23, 30, 40, 55, 75, 100. `counters`
+are true counts: `uses` every committed move made for the plan (follow-ups count), `landed` its
+hits, the dodges a hop was for and the dirt that found your eyes, `missed` its hesitations and
+whiffs rolled from the miss chance.
 
 ### 7.3 Brains
 
@@ -466,22 +484,54 @@ the end of the roll's untouchable moment), baits and sidesteps a habitual opener
 a guard that waits, and grows impatient against a patient player (a committed lunge that leaves
 it open: how a patient player wins). It flees below 30% health when you are healthier.
 
-Fair (`FAIR` in `goblin_brain.js`): reaction >= 0.22 s; a miss chance `max(0.15, 0.32 − 0.45 ×
-confidence)` on every committed counter or attack (a missed sidestep is a visible hesitation);
-every attack winds up for at least 0.3 s with a red glint and a drawn-back pose; a sidestep
-crouches for 0.15 s first; stamina limits it. The curs (`warmup_brain.js`) bite on a rhythm and
-never read a model. Tested over many seeds (`tests/proto_fight.test.mjs`): the fixed habit
-(opens with a light swing, rolls left) wins its first rounds and loses later ones, its opener is
-countered more over time; a varied bot and a patient bot win nearly every round; a masher is
-punished.
+**Predictions drive counters.** Every think it takes the n-gram's guess of your next move as it
+stood when it last saw you (`model.predictBefore(now − its delay)`) and, when that guess is sure
+enough (>= `PLAN_MIN`), prepares for it inside the fairness rules:
+
+| what it expects | plan | what it does |
+|---|---|---|
+| a steady beat of chained light swings (`beat()`) and a light swing next | `slip-the-beat` | from the last swing of the chain it saw, it counts on by your beat to the next blow and SLIPS it: a crouch (>= 0.15 s), then a hop aside timed so its untouchable moment covers that blow, its stab winding up through the hop (0.3 s, the glint), a dart into the swing's recovery. It trades no plain blow with a rhythm it knows and hovers at the edge of your reach (1.8–2.4 m) |
+| a flurry (most swings rushed) | `wait-out-flurry` | each rushed swing starts as the one before (or the reel its stab caused) ends: it slips them one by one, staying in your reach (1.2–1.9 m), and strikes the stumble after each |
+| a heavy next | `outstep-heavy` | it steps back out of the heavy's reach as it winds up, then stabs (or lunges) into the long recovery of the blow that found nothing |
+| a roll to one side next | `meet-the-roll` | its lunge goes where that roll ends, timed for the end of the roll's untouchable moment (the reaction model's `circle-to-roll-side` does the same once it knows both the side and the timing) |
+| a guard next | `flank-guard` (and `dirt-on-guard`) | dirt in your eyes when it is ready (a guard does not stop dirt); while you are blind, or its dirt is not ready, it rounds to the side your guard leaves open and stabs from there |
+
+Its opener counter is a slip too: it knows where you open from, so it times the hop to the moment
+your first swing (or heavy) will land and the stab lands in its recovery, just beyond the reach
+of the next swing of your combo (`SLIP.land` 2.4 m), and after a slip's dart it springs back out
+of the reach of the swing that follows (`SLIP.retreat`). A plain stab trades badly with a free hand
+(your light swing winds up in 0.13 s, its stab in 0.3 s and more): it stabs only a body that is
+busy (rolling, blocking, recovering), and only an opening that lasts until its stab lands (it
+knows how long a reel or a recovery lasts). Against a roller it does not know the side of, it
+feints again and again (`feint-bait`) and strikes for real once it has seen you roll three times
+in 3.2 s (`WINDED`: rolls cost stamina). It bets on a habit as far as it has seen it (`SURE`,
+§7.2): its counters come late against a habit seen a handful of times, surely against one seen
+dozens of times, so a fixed habit wins its first rounds and loses later ones.
+
+Fair (`FAIR` in `goblin_brain.js`): reaction >= 0.22 s (+0.15 s while staggered or hurt); a miss
+chance `max(0.15, 0.55 − 0.6 × sure)` on every committed move: an attack whiffs, a sidestep or a
+slip (one committed move: the hop and its stab) is a visible hesitation; every attack winds up
+for at least 0.3 s with a red glint and a drawn-back pose; a sidestep and a slip crouch for at
+least 0.15 s first; stamina limits it; predictions only from the model as it stood a reaction
+ago. The curs (`warmup_brain.js`) bite on a rhythm and never read a model. The bots that play the
+player (`ai/bots.js`) see what a person sees: no wind-up and no opening through thrown dirt.
+
+Measured at the build you meet it with (§7.6), 12 rounds against one goblin per bot, 8 seeds
+(`node tests/proto_duel_sim.mjs`; `tests/proto_fight.test.mjs` asserts these): a masher wins
+<= 30% (<= 20% from round 4), the fixed habit (light opener, roll left) >= 60% of rounds 1–3 and
+<= 30% of rounds 7–12, a steady clicker on the combo's beat <= 35% of rounds 7–12, a varied
+player >= 75%, a patient one >= 70%, a changer (it switches its habit whenever the goblin counters
+it twice in a row: what a player reading the Ledger does) >= 65%. The game's lesson: read what
+it learned, change, win.
 
 ### 7.4 Foresight (what FIGHT publishes for the Ledger's stage 3)
 
 When a brain commits to a move BECAUSE of a prediction with `confidence >= 0.6`, FIGHT emits
 `ai:intent { foeId, move, against (the predicted token), confidence, at, actsAt, to }` at the
 moment it commits, never earlier, with `actsAt - at >= 0.15 s`. `to { x, z }` is where the move
-takes it: a hop to the side it really chose, a lunge's or a stab's dash toward its real aim (a lunge
-for a habitual roll goes where the roll ends), its own spot for a feint or dirt. FIGHT does not draw it; the Ledger
+takes it: a hop to the side it really chose (a slip: where its hop lands; `actsAt` the hop), a
+lunge's or a stab's dash toward its real aim (a lunge for a habitual roll goes where the roll
+ends), its own spot for a feint or dirt. FIGHT does not draw it; the Ledger
 decides (§10.3). `ai:outadapted` fires when a prediction with `confidence >= 0.5` was wrong (the
 player did something else); `ai:habit` when a counted habit's share fell below half its peak.
 
@@ -496,6 +546,35 @@ from you, or reaches that edge more than 6 m ahead of you: `foe:escaped`, its mo
 learning foe gets away at most ONCE a run (`view.canFlee`): back again it fights to the end, so
 the chapter's note always comes. The story brings it back from `spawns.goblinReturn` after 45 s. Sparing a beaten goblin (E, `combat:spare`) also lets it go with its
 memory; finishing it (`combat:finish`) forgets it.
+
+### 7.6 It grows with you (a real duel at the build you meet it with)
+
+Measured with the chapter bot (`tests/proto_chapter_sim.mjs`, 10 first runs at a person's pace):
+the player meets the goblin at **level 3** (60 XP: three curs, the hunter's errand, the promise
+kept), with 4 stat points, 2 picked cards and 0 to 2 pieces of plain or fine gear. With a person's
+points spent and the strongest common picks (Strength 2, Vitality 2, Keen Edge, Thick Skin, a fine
+Wolftooth charm: `BUILDS.typical` in `tests/proto_duel_sim.mjs`) that is 56 health and 5.5 a light
+swing against 30 and 3 at level 1: nearly twice as strong both ways, so a 40-health goblin lost to
+any habit (measured before this rule: a masher and the fixed habit won 99–100% of 12 rounds).
+
+The rule (`GROWS` in `ai/foes.js`): a learning foe grows by PART of what the player's levels
+have given them, read as the fight feels it: its health follows how much harder your light swing
+hits than a new player's (3), its blows follow how much more health you have than a new player
+(30), each by `share` 0.7 of the gain (`1 + 0.7 × (yours / new − 1)`, at most 2.5), and never
+less than a small floor by level alone (`perLevel`: +0.15 health, +0.1 blows a level above 1).
+At the typical build (56 health, 5.5 a swing): ×1.58 health (63), ×1.61 blows (a stab of 6.4); at
+level 3 with nothing spent: the floor, ×1.3 health (52), ×1.2 blows. Why: the duel
+should take about as many of your blows, and you should stand about as many of its, as a new
+player's duel does, minus the part that is yours: growth still pays (the same bots at level 1
+with no gear do worse: fewer wins and less health left, `tests/proto_fight.test.mjs`) while what
+it learned decides the duel: a learned habit costs more than stats can pay. Why not the level
+alone: a level's points left unspent, or picks that are not blows or health, would make it
+stronger while you are not (with a level-only rule a level-4 player with nothing spent met a
+level-4 goblin and fell in the chapter's browser check); what it reads is what you carry. Why the
+floor: without it the chapter bot (it never spends its points) beat a 40-health goblin before the
+fourth minute, so its fight ended before the Ledger could wake (§10.1). It is set when it spawns and again
+whenever it stands at full health about to fight (it wakes, it went home and rested, you got up),
+never mid-fight. XP before it is unchanged (GROWTH's numbers).
 
 ## 8. Combat (FIGHT)
 
@@ -513,10 +592,14 @@ numbers live in `combat/kit.js`:
   recovery, the goblin's opening) and the next starts over at 1, sloppier (×0.6 damage, never a
   crit). The third swing staggers and pushes. Three pips under the bars show the chain; the next
   one glows while a press would chain.
-- Heavy (right click): a 0.5 s wind-up, breaks a guard, staggers. A blow that lands in the
-  target's own recovery is a counter (×1.5), both ways.
+- Heavy (right click): a 0.5 s wind-up, breaks a guard, staggers; one that finds nothing
+  overreaches (+0.3 s recovery: a stumble, like the goblin's lunge). A blow that lands in the
+  target's own recovery is a counter (×1.5, and the target reels 0.4 s), both ways.
 - Roll (Space): in the move direction (a back-step standing still), 0.4 s, untouchable for the
   first 0.26 s, 24 stamina.
+- The goblin's slip (`GOBLIN_KIT.slip`, after its 0.15 s crouch): a hop aside (0.28 s, untouchable
+  0.27 s) while its stab winds up (0.3 s, the glint), then a dart in (0.08 s); one that lands
+  springs back at once (0.1 s recovery), one that finds nothing recovers in full (0.42 s).
 - Guard (Shift held): frontal (1.35 rad), drinks stamina per point blocked, slows you; a heavy
   or an empty bar breaks it. A guard pressed within `parryWindow` (0.15 s) before a hit parries:
   no damage, the attacker staggers 0.85 s.

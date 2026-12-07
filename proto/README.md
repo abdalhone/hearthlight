@@ -21,6 +21,15 @@ claude.ai, or your own Anthropic key on the chat's **Claude…** button) they an
 voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
 game decides it from what happens and what you say, never from a clever reply.
 
+### The goblin in the clearing
+
+The Thornwood Goblin watches how you fight: how you open, which way you roll, the rhythm of your
+swings, whether you rush them. A habit it has seen a few times is only a hunch; one it has seen
+many times it answers: it slips the swing your rhythm promises and cuts in after it, lets a flurry
+pass and strikes the stumble, steps out of a heavy blow, waits where your roll ends, throws dirt
+at a guard. It grows with you, so a level alone does not settle the fight. Change what it has
+learned of you, and you win.
+
 ## Play
 
 - **Windows**: double-click `play-thornwood.bat`. The first time it installs the build tools

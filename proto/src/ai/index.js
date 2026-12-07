@@ -27,7 +27,7 @@ import { createOpponentModel } from './opponent_model.js';
 import { createGoblinBrain, FAIR, INTENT_MIN, PLANS, planFor } from './goblin_brain.js';
 import { createWarmupBrain } from './warmup_brain.js';
 import { createPerception } from './perception.js';
-import { FOES, kindOf } from './foes.js';
+import { FOES, kindOf, growthOf } from './foes.js';
 import { loadMemory, saveMemory, forgetMemory } from './memory.js';
 
 export { FOES, PLANS, planFor, FAIR };
@@ -44,6 +44,10 @@ const AGAINST = {
   'feint-bait': 'roll',
   'keep-distance': 'step-in',
   'close-in': 'step-out',
+  'slip-the-beat': 'light',
+  'wait-out-flurry': 'light',
+  'outstep-heavy': 'heavy',
+  'flank-guard': 'guard',
 };
 
 export function install(game) {
@@ -58,6 +62,29 @@ export function install(game) {
   const fair = { minSeenAge: Infinity, thinks: 0, attacks: 0, windups: [] };
   const now = () => game.loop.time;
   const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+
+  // What the player's levels have given them, as a foe feels it: their health and their light
+  // swing (combat's numbers through game.mods), against a new player's. A learning foe grows by
+  // part of it (ai/foes.js GROWS; DESIGN §7.6): set when it spawns and again whenever it stands at
+  // full health about to fight (it wakes, it went home and rested, you got up), never mid-fight.
+  const playerPower = () => {
+    const p = game.player;
+    if (!p) return {};
+    return { hpMax: p.hpMax || 30, damage: game.mods ? game.mods.value(p.id, 'damage', 3) : 3, level: Math.max(1, Math.floor(game.growth?.level || 1)) };
+  };
+  function grow(e) {
+    const a = e.data.ai;
+    const def = FOES[a.kind];
+    if (!def?.learns) return;
+    const g = growthOf(playerPower());
+    if (a.scale && a.scale.key === g.key) return;
+    const full = e.hp >= e.hpMax;
+    const hpMax = Math.round(def.hp * g.hp);
+    e.hpMax = hpMax;
+    e.hp = full ? hpMax : Math.min(hpMax, e.hp);
+    e.data.fight.might = g.damage;
+    a.scale = g;
+  }
 
   function spawn(kind = 'bramble', at = null, opts = {}) {
     const k = kindOf(kind);
@@ -94,6 +121,7 @@ export function install(game) {
       const brain = createGoblinBrain({ model, rng, kit: def.kit });
       e.brain = brain;
       learners.set(e.id, { e, model, brain, lastPred: null, gone: false });
+      grow(e);
       if (mem) bus.emit('foe:return', { foe: e, remembers: true });
     } else {
       e.brain = createWarmupBrain({ rng, kit: def.kit });
@@ -121,6 +149,7 @@ export function install(game) {
   function wake(e) {
     const a = e.data.ai;
     a.mode = 'fight';
+    if (e.hp >= e.hpMax) grow(e);
     const first = !seenKinds.has(a.kind);
     seenKinds.add(a.kind);
     bus.emit('foe:seen', { foe: e, first });
@@ -166,7 +195,7 @@ export function install(game) {
       case 'approach':
       case 'circle':
       case 'back-off': {
-        const k = dec.action === 'approach' && !dec.bait ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
+        const k = dec.hurry || (dec.action === 'approach' && !dec.bait) ? 1 : dec.action === 'circle' ? 0.7 : dec.bait ? 1 : 0.85;
         const mx = dec.move?.x || 0;
         const mz = dec.move?.z || 0;
         const ml = Math.hypot(mx, mz);
@@ -203,6 +232,18 @@ export function install(game) {
         e.fx.squash = 0.86;
         a.pendingStep = { at: t + tell, dir: dec.dir, plan: dec.plan };
         const hop = (kitOf.roll?.speed || 0) * (kitOf.roll?.time || 0);
+        const sx = e.pos.x + (dec.drift?.x || 0) * tell;
+        const sz = e.pos.z + (dec.drift?.z || 0) * tell;
+        intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
+        break;
+      }
+      case 'slip': {
+        // the crouch (its tell, >= 0.15 s), then the hop with the stab winding up (combat's 'slip')
+        const tell = Math.max(0.15, dec.tell ?? FAIR.tell);
+        e.busy = { kind: 'tell', until: t + tell, lockMove: true, lockFace: true, vel: dec.drift ? { x: dec.drift.x, z: dec.drift.z } : null };
+        e.fx.squash = 0.86;
+        a.pendingSlip = { at: t + tell, dir: dec.dir, plan: dec.plan, against: dec.against, confidence: dec.confidence, windup: dec.windup };
+        const hop = (kitOf.slip?.hop?.speed || 0) * Math.min(kitOf.slip?.hop?.time || 0, kitOf.slip?.windup || 0);
         const sx = e.pos.x + (dec.drift?.x || 0) * tell;
         const sz = e.pos.z + (dec.drift?.z || 0) * tell;
         intent(t + tell, dec.dir ? { x: sx + dec.dir.x * hop, z: sz + dec.dir.z * hop } : { x: sx, z: sz });
@@ -341,6 +382,23 @@ export function install(game) {
       e.fx.squash = 1;
       if (game.combat?.roll(e, ps.dir) && e.busy) e.busy.plan = ps.plan || null;
     }
+    // a slip's crouch is over: the hop, its stab winding up (aimed where it sees you)
+    if (a.pendingSlip && t >= a.pendingSlip.at) {
+      if (e.busy?.kind === 'tell') e.busy = null;
+      const ps = a.pendingSlip;
+      a.pendingSlip = null;
+      e.fx.squash = 1;
+      const seen = per.seen(t, FAIR.reaction);
+      if (e.alive && seen && game.combat) {
+        const b = game.combat.attack(e, 'slip', { aim: { x: seen.x, z: seen.z }, dir: ps.dir, miss: 0, plan: ps.plan, against: ps.against, confidence: ps.confidence, windup: ps.windup });
+        if (b && typeof b === 'object') fair.attacks++;
+      }
+    }
+    // while a slip winds up it keeps its eyes on you (as seen, 0.22 s late): the dart goes there
+    if (e.busy && e.busy.k === 'slip' && t < e.busy.dashAt) {
+      const seen = per.seen(t, FAIR.reaction);
+      if (seen) e.busy.aim = { x: seen.x, z: seen.z };
+    }
     if (!e.alive) {
       e.intent.move.x = e.intent.move.z = 0;
       return;
@@ -372,6 +430,7 @@ export function install(game) {
         const dh = dist(e.pos, post);
         if (dh < 0.6) {
           a.mode = 'idle';
+          grow(e);
           e.hp = e.hpMax;
           e.stamina = e.staminaMax;
           e.intent.face = post.facing;
@@ -460,6 +519,12 @@ export function install(game) {
       const plan = L && attacker.busy?.plan;
       if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
     }),
+    // thrown dirt that found your eyes: the counter it was for landed
+    bus.on('combat:blind', ({ by }) => {
+      const L = by ? learners.get(by.id) : null;
+      const plan = L && by.busy?.plan;
+      if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
+    }),
     bus.on('combat:miss', ({ attacker, dodgedBy }) => {
       if (!attacker || attacker.kind !== 'player' || dodgedBy !== 'sidestep') return;
       for (const L of learners.values()) {
@@ -493,11 +558,13 @@ export function install(game) {
       per.clear();
       for (const e of entities.ofKind('foe')) {
         if (!e.alive) continue;
+        grow(e);
         e.hp = e.hpMax;
         e.stamina = e.staminaMax;
         e.busy = null;
         e.data.ai.mode = 'home';
         e.data.ai.pendingStep = null;
+        e.data.ai.pendingSlip = null;
         e.brain?.reset?.();
       }
     }),
@@ -570,6 +637,8 @@ export function install(game) {
     // hooks for tests and checks (never shown to a player)
     test: {
       bot: null, // fn(game, dt, t): runs at the start of every AI step, before combat reads input
+      // a learner grown again for the player as they stand now (checks and tests)
+      grow: (e) => e && learners.has(e.id) && grow(e),
       fair,
       perception: per,
       sys,

@@ -23,7 +23,8 @@ export const COMBO = Object.freeze({
   mashStamina: 1.5, // …and more tiring
 });
 // Right click: slow and readable, breaks a guard, staggers.
-export const HEAVY = Object.freeze({ windup: 0.5, active: 0.1, recover: 0.45, reach: 2.0, arc: 1.25, damage: 7, push: 4.2, stamina: 18, breaksGuard: true, staggers: 0.55 });
+// A heavy that finds nothing overreaches (missRecover: a stumble), like the goblin's lunge.
+export const HEAVY = Object.freeze({ windup: 0.5, active: 0.1, recover: 0.45, missRecover: 0.3, reach: 2.0, arc: 1.25, damage: 7, push: 4.2, stamina: 18, breaksGuard: true, staggers: 0.55 });
 // Space: a roll in the move direction (a back-step when standing still).
 export const ROLL = Object.freeze({ time: 0.4, speed: 8.2, cost: 24, iframes: 0.26 });
 // Shift: guard (frontal), parry (a press within parryWindow before a hit).
@@ -41,8 +42,9 @@ export const HURT = Object.freeze({ stun: 0.24, pushDecay: 9 });
 export const STAMINA = Object.freeze({ regen: 34, delay: 0.55 });
 export const CRIT = Object.freeze({ base: 0.05, mult: 2 });
 // A blow that lands while the target recovers from its own attack (a fumbled swing, a lunge that
-// overreached) is a counter: it hits harder. Both ways: punish its openings, never offer yours.
-export const COUNTER = Object.freeze({ mult: 1.5 });
+// overreached, a heavy that found nothing) is a counter: it hits harder and the target reels for a
+// moment. Both ways: punish its openings, never offer yours.
+export const COUNTER = Object.freeze({ mult: 1.5, stagger: 0.4 });
 export const BLIND = Object.freeze({ seconds: 1.6 });
 export const SECOND_WIND = Object.freeze({ below: 0.25, heal: 0.35, quiet: 5 }); // quiet: seconds out of a fight resets it
 export const RIPOSTE = Object.freeze({ mult: 2.4, reach: 2.4 });
