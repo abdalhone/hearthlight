@@ -27,7 +27,7 @@ import { createOpponentModel } from './opponent_model.js';
 import { createGoblinBrain, FAIR, INTENT_MIN, PLANS, planFor } from './goblin_brain.js';
 import { createWarmupBrain } from './warmup_brain.js';
 import { createPerception } from './perception.js';
-import { FOES, kindOf } from './foes.js';
+import { FOES, kindOf, growthOf } from './foes.js';
 import { loadMemory, saveMemory, forgetMemory } from './memory.js';
 
 export { FOES, PLANS, planFor, FAIR };
@@ -58,6 +58,25 @@ export function install(game) {
   const fair = { minSeenAge: Infinity, thinks: 0, attacks: 0, windups: [] };
   const now = () => game.loop.time;
   const dist = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
+
+  // The player's level as growth reports it (1 without growth). A learning foe grows with it.
+  const playerLevel = () => Math.max(1, Math.floor(game.growth?.level || 1));
+  // A learner's toughness follows the level you meet it at (ai/foes.js GROWS; DESIGN §7.6): set
+  // when it spawns and again whenever it stands at full health about to fight (it wakes, it went
+  // home and rested, you got up), never in the middle of a fight.
+  function grow(e) {
+    const a = e.data.ai;
+    const def = FOES[a.kind];
+    if (!def?.learns) return;
+    const g = growthOf(playerLevel());
+    if (a.scale && a.scale.level === g.level) return;
+    const full = e.hp >= e.hpMax;
+    const hpMax = Math.round(def.hp * g.hp);
+    e.hpMax = hpMax;
+    e.hp = full ? hpMax : Math.min(hpMax, e.hp);
+    e.data.fight.might = g.damage;
+    a.scale = g;
+  }
 
   function spawn(kind = 'bramble', at = null, opts = {}) {
     const k = kindOf(kind);
@@ -94,6 +113,7 @@ export function install(game) {
       const brain = createGoblinBrain({ model, rng, kit: def.kit });
       e.brain = brain;
       learners.set(e.id, { e, model, brain, lastPred: null, gone: false });
+      grow(e);
       if (mem) bus.emit('foe:return', { foe: e, remembers: true });
     } else {
       e.brain = createWarmupBrain({ rng, kit: def.kit });
@@ -121,6 +141,7 @@ export function install(game) {
   function wake(e) {
     const a = e.data.ai;
     a.mode = 'fight';
+    if (e.hp >= e.hpMax) grow(e);
     const first = !seenKinds.has(a.kind);
     seenKinds.add(a.kind);
     bus.emit('foe:seen', { foe: e, first });
@@ -372,6 +393,7 @@ export function install(game) {
         const dh = dist(e.pos, post);
         if (dh < 0.6) {
           a.mode = 'idle';
+          grow(e);
           e.hp = e.hpMax;
           e.stamina = e.staminaMax;
           e.intent.face = post.facing;
@@ -493,6 +515,7 @@ export function install(game) {
       per.clear();
       for (const e of entities.ofKind('foe')) {
         if (!e.alive) continue;
+        grow(e);
         e.hp = e.hpMax;
         e.stamina = e.staminaMax;
         e.busy = null;

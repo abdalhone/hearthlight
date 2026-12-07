@@ -41,6 +41,16 @@ export const CUR_KIT = Object.freeze({
   roll: { time: 0.3, speed: 5, cost: 0, iframes: 0 },
 });
 
+// How a learning foe grows with the player (proto/DESIGN.md §7.6): its health and its blows follow
+// the level you meet it at, by part of what a level gives you, so a build is still worth having
+// while the duel stays a duel. `from`: the level it is made for (a new player's). Per level above
+// it: health × (1 + hp), damage × (1 + damage).
+export const GROWS = Object.freeze({ from: 1, hp: 0.3, damage: 0.25, maxLevel: 8 });
+export function growthOf(level = 1) {
+  const n = Math.max(0, Math.min(GROWS.maxLevel, level || 1) - GROWS.from);
+  return { level: Math.max(1, level || 1), hp: 1 + GROWS.hp * n, damage: 1 + GROWS.damage * n };
+}
+
 export const FOES = Object.freeze({
   goblin: {
     name: 'Thornwood Goblin',

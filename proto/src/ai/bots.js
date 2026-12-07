@@ -3,7 +3,7 @@
 // through player.intent (where a person's WASD and mouse would point). It sees only what is on
 // screen (where the foe is, whether it winds up) and reacts after a human-like delay.
 //
-//   const bot = createBot('habit' | 'varied' | 'patient' | 'masher', { seed, targets? });
+//   const bot = createBot('habit' | 'varied' | 'patient' | 'masher' | 'clicker' | 'changer', { seed, targets? });
 //   game.ai.test.bot = bot.step;          // runs at the start of every AI step
 //   bot.stats                             // what happened: openers, countered openers, rolls, hits…
 //
@@ -12,12 +12,28 @@
 //            and punishes openings with a timed combo.
 // 'patient': waits just outside reach, guard up, until the foe commits; rolls aside; punishes.
 // 'masher':  walks in and clicks as fast as it can.
+// 'clicker': walks in and clicks on the combo's beat (every ~0.45 s: each press chains), never
+//            rolls or guards: a steady rhythm, the easiest thing to read.
+// 'changer': plays one fixed habit (an opener and an answer to the wind-up) and switches to the
+//            next whenever the foe counters it twice in a row: what a player reading the Ledger
+//            does. Its habits, in turn: light opener + roll left, heavy opener + roll right,
+//            patience + roll back, light opener + parry (HABITS below).
 
 import { createRng } from '../core/rng.js';
 import { facingOf } from '../core/math.js';
 import { sideDir } from '../combat/kit.js';
 
 export const BOT_REACTION = 0.2;
+// The changer's habits, in the order it tries them. opener: what it opens an exchange with
+// ('light' | 'heavy' | 'wait': hold back just outside reach and punish what it commits);
+// answer: what it does when the foe winds up (a roll to a side, or 'parry').
+export const HABITS = Object.freeze([
+  Object.freeze({ opener: 'light', answer: 'left' }),
+  Object.freeze({ opener: 'heavy', answer: 'right' }),
+  Object.freeze({ opener: 'wait', answer: 'back' }),
+  Object.freeze({ opener: 'light', answer: 'parry' }),
+]);
+export const BEAT = Object.freeze({ every: 0.45, jitter: 0.03 }); // the clicker's rhythm (seconds)
 
 export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, targets = null } = {}) {
   const rng = createRng(seed);
@@ -32,6 +48,11 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
     comboPresses: 0,
     lastMash: 0,
     side: 'left',
+    habit: type === 'habit' || type === 'changer' ? HABITS[0] : null,
+    habitIndex: 0,
+    streak: 0,
+    lastClick: -9,
+    beat: BEAT.every,
   };
   const stats = {
     type,
@@ -46,7 +67,8 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
     hitsTaken: 0,
     hitsDealt: 0,
     windows: [], // [{ at, countered }] per opener, in order
-    rollLog: [],
+    rollLog: [], // [{ at, side, punished }] per answer to a wind-up (a roll, or 'parry')
+    switches: [], // the changer: [{ at, to }] each time it changed its habit
   };
   let wired = null;
 
@@ -191,48 +213,63 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
   const steps = {
     habit(game, p, tg, t) {
       const { e, d } = tg;
-      // the habit: roll left whenever it winds up
+      const H = st.habit || HABITS[0];
+      if (st.parryAt != null && t >= st.parryAt) {
+        press(game, 'guard', t, Math.max(0.05, st.parryUntil - t));
+        st.parryAt = null;
+      }
+      // the habit's answer to a wind-up: always the same roll (or always a parry)
       const w = windupSeen(e, t);
-      if (w && !p.busy && p.stamina >= 24) {
+      if (w && (!p.busy || p.busy.kind === 'block') && p.stamina >= (H.answer === 'parry' ? 10 : 24)) {
         st.reacted = w.start;
-        rollTo(game, p, e, 'left', t);
+        if (H.answer === 'parry') {
+          st.parryAt = Math.max(t, w.hitAt - 0.1);
+          st.parryUntil = w.hitAt + 0.15;
+          stats.rollLog.push({ at: t, side: 'parry', punished: false });
+        } else rollTo(game, p, e, H.answer, t);
         st.phase = 'reset';
         st.backed = false;
-        st.until = t + 1.9;
+        st.until = t + (H.opener === 'wait' ? 1.2 : 1.9);
+        return;
+      }
+      const reach = H.opener === 'heavy' ? 1.85 : 1.65;
+      const open = (kind) => {
+        p.intent.move.x = p.intent.move.z = 0;
+        opener(game, p, kind, t);
+        st.phase = 'opened';
+        st.until = t + (kind === 'heavy' ? 1.3 : 1.1);
+        st.comboPresses = 1;
+      };
+      if (H.opener === 'wait' && st.phase !== 'opened') {
+        // patience: hold just outside its reach; strike only what it leaves open
+        if (vulnerable(e, t) && !p.busy) {
+          if (d <= 1.85) return open('light');
+          if (d <= 4) return steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+        }
+        if (d > 2.7) steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z, 0.8);
+        else if (d < 2.0) steer(p, p.pos.x - e.pos.x, p.pos.z - e.pos.z, 0.6);
+        else p.intent.move.x = p.intent.move.z = 0;
         return;
       }
       if (st.phase === 'approach') {
         steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-        if (d <= 1.65 && !p.busy) {
-          p.intent.move.x = p.intent.move.z = 0;
-          opener(game, p, 'light', t);
-          st.phase = 'opened';
-          st.until = t + 1.1;
-          st.comboPresses = 1;
-        }
+        if (d <= reach && !p.busy) open(H.opener);
       } else if (st.phase === 'opened') {
         p.intent.move.x = p.intent.move.z = 0;
-        if (comboOpen(game) && st.comboPresses < 3 && d < 2.2) {
+        if (H.opener !== 'heavy' && comboOpen(game) && st.comboPresses < 3 && d < 2.2) {
           press(game, 'light', t);
           st.comboPresses++;
         }
         if (t >= st.until) {
           st.phase = 'reset';
           st.backed = false;
-          st.until = t + 1.6;
+          st.until = t + (H.opener === 'wait' ? 0.6 : 1.6);
         }
       } else {
         // back off a step and let the exchange end; if it comes into reach once the lull is
-        // long enough, the habit opens again (a light swing)
+        // long enough, the habit opens again (the same way)
         const lull = t >= st.until - 0.2;
-        if (lull && d <= 1.65 && !p.busy) {
-          p.intent.move.x = p.intent.move.z = 0;
-          opener(game, p, 'light', t);
-          st.phase = 'opened';
-          st.until = t + 1.1;
-          st.comboPresses = 1;
-          return;
-        }
+        if (lull && d <= reach && !p.busy) return open(H.opener);
         if (d < 3.0 && !st.backed) steer(p, p.pos.x - e.pos.x, p.pos.z - e.pos.z);
         else {
           st.backed = true;
@@ -243,6 +280,44 @@ export function createBot(type = 'habit', { seed = 1, reaction = BOT_REACTION, t
           st.backed = false;
         }
       }
+    },
+
+    // the combo's beat: a press every ~0.45 s while in reach (each one chains), nothing else
+    clicker(game, p, tg, t) {
+      const { e, d } = tg;
+      if (d > 1.5) steer(p, e.pos.x - p.pos.x, e.pos.z - p.pos.z);
+      else p.intent.move.x = p.intent.move.z = 0;
+      if (d <= 1.9 && t - st.lastClick >= st.beat) {
+        st.lastClick = t;
+        st.beat = BEAT.every + (rng.next() * 2 - 1) * BEAT.jitter;
+        if (!st.openerAt || t - st.openerAt > 2) opener(game, p, 'light', t);
+        else press(game, 'light', t, 0.04);
+      }
+    },
+
+    // one habit at a time; two counters in a row and it changes (the next of HABITS)
+    changer(game, p, tg, t) {
+      st.habit ||= HABITS[0];
+      // what came of each exchange, in order: an opener countered (sidestepped, or a hit back
+      // within 1.2 s), an answer to a wind-up punished (a hit within 0.9 s)
+      const done = [];
+      for (const w of stats.windows) if (!w.judged && (w.countered || t - w.at > 1.2)) done.push(w);
+      for (const r of stats.rollLog) if (!r.judged && (r.punished || t - r.at > 0.9)) done.push(r);
+      done.sort((a, b) => a.at - b.at);
+      for (const x of done) {
+        x.judged = true;
+        const hit = !!(x.countered || x.punished);
+        st.streak = hit ? (st.streak || 0) + 1 : 0;
+        if (st.streak >= 2) {
+          st.streak = 0;
+          st.habitIndex = ((st.habitIndex || 0) + 1) % HABITS.length;
+          st.habit = HABITS[st.habitIndex];
+          st.phase = 'reset';
+          st.until = t + 0.8;
+          stats.switches.push({ at: t, to: st.habit });
+        }
+      }
+      steps.habit(game, p, tg, t);
     },
 
     varied(game, p, tg, t) {

@@ -448,7 +448,7 @@ export function install(game) {
       }
       const ls = flag(e, 'lastStand');
       if (ls && e.hp < e.hpMax * LAST_STAND.below) dmg *= LAST_STAND.mult + LAST_STAND.perLevel * (ls - 1);
-    } else dmg = spec.damage || 0;
+    } else dmg = (spec.damage || 0) * (F(e).might || 1); // a foe that grows with you (ai/foes.js GROWS)
     if (b.riposte) dmg *= RIPOSTE.mult;
     return dmg;
   }
