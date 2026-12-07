@@ -358,7 +358,8 @@ async function checkFight(page, size, shot) {
       const b = p?.busy;
       const act = g.view.of(p);
       if (b && b.kind.startsWith('attack:') && act?.lastLayers) {
-        const t = g.loop.time;
+        // the body's own clock (the view draws one step behind, interpolated like positions)
+        const t = act._time ?? g.loop.time;
         if (!b.__sampled && t >= b.hitAt - 1e-6) {
           b.__sampled = true;
           const l = act.lastLayers.filter((x) => /Attack/.test(x.clip)).sort((x, y) => y.weight - x.weight)[0];
@@ -409,6 +410,12 @@ async function checkFight(page, size, shot) {
     const g = window.__thornwood;
     g.input.look.wanted = false; // the mouse stays free here: every click is a swing
     g.player.stamina = g.player.staminaMax;
+    // the goblin a step in front, locked: the combo's blows land
+    const p = g.player;
+    const gob = window.__gob;
+    gob.pos.x = gob.prev.x = p.pos.x + Math.sin(p.facing) * 1.4;
+    gob.pos.z = gob.prev.z = p.pos.z + Math.cos(p.facing) * 1.4;
+    g.rig.lockOn(gob);
   });
   await page.mouse.move(box.x, box.y);
   const combo = [];
@@ -422,8 +429,9 @@ async function checkFight(page, size, shot) {
     await until(page, (n) => window.__thornwood.player.busy?.kind === 'attack:light' && window.__thornwood.player.busy.combo === n, i + 1, 8000);
     combo.push(await page.evaluate(() => window.__thornwood.player.busy?.combo ?? null));
     if (i === 1) {
-      await until(page, () => { const b = window.__thornwood.player.busy; return b && window.__thornwood.loop.time >= b.hitAt; }, null, 6000);
+      await until(page, () => { const b = window.__thornwood.player.busy; if (b && window.__thornwood.loop.time >= b.hitAt) { window.__thornwood.loop.pause('check'); return true; } return false; }, null, 6000);
       await shot(page, `combo2${tag}`);
+      await page.evaluate(() => window.__thornwood.loop.resume('check'));
     }
   }
   await until(page, () => !window.__thornwood.player.busy, null, 8000);
@@ -434,9 +442,11 @@ async function checkFight(page, size, shot) {
   await frames(page, 1);
   await page.mouse.up({ button: 'right' });
   await until(page, () => window.__thornwood.player.busy?.kind === 'attack:heavy', null, 6000);
-  await until(page, () => { const b = window.__thornwood.player.busy; return b && window.__thornwood.loop.time >= b.start + (b.hitAt - b.start) * 0.7; }, null, 6000);
+  await until(page, () => { const g = window.__thornwood; const b = g.player.busy; if (b && g.loop.time >= b.start + (b.hitAt - b.start) * 0.7) { g.loop.pause('check'); return true; } return false; }, null, 6000);
+  await frames(page, 2);
   const heavyWind = await actorOf(page);
   await shot(page, `heavy${tag}`);
+  await page.evaluate(() => window.__thornwood.loop.resume('check'));
   await until(page, () => !window.__thornwood.player.busy, null, 8000);
   const samples = await page.evaluate(() => window.__hitSamples);
   const META = Object.fromEntries(Object.entries(CLIPS).map(([k, v]) => [k, v.hit]));
@@ -460,11 +470,12 @@ async function checkFight(page, size, shot) {
   await page.keyboard.down('KeyA');
   await until(page, () => Math.hypot(window.__thornwood.player.vel.x, window.__thornwood.player.vel.z) > 1, null, 4000);
   await page.keyboard.press('Space');
-  await until(page, () => window.__thornwood.player.busy?.kind === 'roll', null, 4000);
-  await waitGame(page, 0.15);
+  await until(page, () => { const g = window.__thornwood; const b = g.player.busy; if (b?.kind === 'roll' && g.loop.time >= b.start + 0.12) { g.loop.pause('check'); return true; } return false; }, null, 4000);
+  await frames(page, 2);
   const roll = await actorOf(page);
   const fov = await page.evaluate(() => window.__fovMax);
   await shot(page, `roll${tag}`);
+  await page.evaluate(() => window.__thornwood.loop.resume('check'));
   await page.keyboard.up('KeyA');
   check(`fight${tag}: Space rolls the way you move (a Dodge clip to the side), the FOV kicks`, top(roll.layers, /^Dodge_(Left|Right)$/) > 0.8 && fov > 46, `${roll.layers.filter((l) => /Dodge/.test(l.clip)).map((l) => l.clip).join(',')} fov ${fov.toFixed(1)}`);
   await until(page, () => !window.__thornwood.player.busy, null, 6000);
@@ -482,10 +493,12 @@ async function checkFight(page, size, shot) {
     gob.busy = null;
     g.combat.attack(gob, 'stab', { aim: g.player.pos });
   });
-  await until(page, () => { const b = window.__gob.busy; return b && window.__thornwood.loop.time >= b.start + (b.hitAt - b.start) * 0.6; }, null, 6000);
+  await until(page, () => { const g = window.__thornwood; const b = window.__gob.busy; if (b && g.loop.time >= b.start + (b.hitAt - b.start) * 0.6) { g.loop.pause('check'); return true; } return false; }, null, 6000);
+  await frames(page, 2);
   const gw = await actorOf(page, await page.evaluate(() => window.__gob.id));
   const gb = await page.evaluate(() => { const b = window.__gob.busy; return b ? { w: b.hitAt - b.start, k: b.k } : null; });
   await shot(page, `goblin-windup${tag}`);
+  await page.evaluate(() => window.__thornwood.loop.resume('check'));
   check(`fight${tag}: the goblin's wind-up is readable (>= 0.3 s, its clip raised, a red glint)`, gb && gb.w >= 0.3 - 1e-9 && gw.state === 'attack' && gw.glint > 0.4, `${gb?.k} ${gb?.w?.toFixed(2)} s, state ${gw.state}, glint ${gw.glint.toFixed(2)}`);
   await waitGame(page, 1.0);
   const fx = await page.evaluate(() => window.__thornwood.fx3d.stats());
@@ -494,6 +507,10 @@ async function checkFight(page, size, shot) {
   await page.evaluate(() => {
     const g = window.__thornwood;
     const p = g.player;
+    const gob = window.__gob;
+    // the goblin a step in front of the player, within its stab's reach
+    gob.pos.x = gob.prev.x = p.pos.x + Math.sin(p.facing) * 1.2;
+    gob.pos.z = gob.prev.z = p.pos.z + Math.cos(p.facing) * 1.2;
     g.combat.guard(p, true);
     p.data.fight.guardAt = -1e9;
     p.stamina = p.staminaMax;
