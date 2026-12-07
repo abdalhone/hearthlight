@@ -1,7 +1,8 @@
 # Thornwood Edge
 
-A short test game made from Hearthlight's own pixel characters, standing as flat cut-outs in a
-low-poly 3D forest at dusk. Travellers have stopped coming back from the forest path. A goblin
+A short test game in a low-poly 3D forest at dusk, with low-poly 3D characters that move and
+fight like an action game (Kay Lousberg's KayKit adventurers, dressed as our own cast: see
+`CREDITS.md`). Travellers have stopped coming back from the forest path. A goblin
 out there learns how you fight. Three people at the village edge choose for themselves what you
 are to them.
 
@@ -32,13 +33,17 @@ game decides it from what happens and what you say, never from a clever reply.
 
 ## Controls
 
+Click the game once to take the mouse for looking around (Esc gives it back and pauses).
+
 | | |
 |---|---|
-| W A S D | walk |
-| mouse | aim |
-| left click | light swing (three in rhythm) |
+| W A S D | walk; keep going to run (out of a fight) |
+| mouse | look around (after a click on the game); the wheel zooms |
+| Q or middle click | lock on a foe (you face it and strafe round it); again to let go |
+| Tab | the next foe while locked on |
+| left click | light swing (three in rhythm), toward the locked foe or the one in front |
 | right click | heavy swing (slow, breaks a guard) |
-| Space | roll (costs stamina) |
+| Space | roll the way you move (costs stamina) |
 | Shift (hold) | guard; a press just before a hit parries |
 | E | talk, pick up, read; spare a beaten foe |
 | Enter | chat with whoever is near |
@@ -46,6 +51,10 @@ game decides it from what happens and what you say, never from a clever reply.
 | 1 2 3, R | pick a card on a level-up, reroll once |
 | Esc | close a panel, or pause |
 | F3 | frame cost (for testing) |
+
+Mouse sensitivity and invert-Y are kept per browser (the camera's settings: `rig.setSensitivity`,
+`rig.setInvertY`). `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
+version, and the camera follows behind you by itself.
 
 ## For builders
 
@@ -56,5 +65,10 @@ time: `node scripts/proto_check.mjs` (the base), `proto_world_check.mjs` (the pl
 the camera), `proto_fight_check.mjs`, `proto_growth_check.mjs`, `proto_people_check.mjs` and
 `proto_chapter_check.mjs` (the whole chapter, title card to Play again), and
 `proto_verify_b_check.mjs` (the people and the story played against: a misled Claude's leaks, the
-endings in any order). On a slow machine,
-`?quality=low` turns off the shadows and thins the forest.
+endings in any order), and `proto_3d_check.mjs` (the 3D characters, their movement and the
+camera). On a slow machine, `?quality=low` turns off the shadows, thins the forest and draws the
+characters as the flat pixel sprites of the first version.
+
+The 3D models are made by `node scripts/proto_assets.mjs` (it downloads the exact source files,
+checks their sha256 and writes `proto/assets/`); they are committed, so a build never downloads
+anything. Credits and licences: `proto/CREDITS.md`.

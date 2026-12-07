@@ -625,7 +625,9 @@ export function createCameraRig(camera, opts = {}) {
           const dz = lock.pos.z - who.pos.z;
           const sep = Math.hypot(dx, dz);
           if (sep > 0.3) {
-            const toFoe = facingOf(dx, dz);
+            // look past the player's shoulder at the foe: turned a little left of the line to it,
+            // so the foe stands to the right of the player on screen (never hidden behind them)
+            const toFoe = facingOf(dx, dz) + clamp(Math.atan2(1.25, sep), 0.12, 0.55);
             free.yaw = wrapAngle(free.yaw + angleDiff(toFoe, free.yaw) * damp(cfg.lockRate, dt));
           }
           const k = clamp(sep / 10, 0, 1) * 0.35;

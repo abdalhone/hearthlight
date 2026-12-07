@@ -236,8 +236,8 @@ export class Actor3D {
     } else {
       const flash = Math.max(0, Math.min(1, f.flash || 0));
       _c.set(f.flashColor || '#ffffff');
-      m.emissive.copy(_c).multiplyScalar(flash * 0.85);
-      if (this.glintK > 0.01) m.emissive.add(_c.copy(GLINT).multiplyScalar(this.glintK * 0.16 * pulse));
+      m.emissive.copy(_c).multiplyScalar(flash * 0.42);
+      if (this.glintK > 0.01) m.emissive.add(_c.copy(GLINT).multiplyScalar(this.glintK * 0.07 * pulse));
     }
     const alpha = f.alpha ?? 1;
     const transparent = this.ghost || alpha < 0.999;

@@ -97,9 +97,9 @@ export function createFx3d(game) {
       head = (head + 1) % MAXP;
     }
   }
-  function flash(at, { color = '#fff3d6', sizeM = 0.9, life = 0.09 } = {}) {
+  function flash(at, { color = '#fff3d6', sizeM = 0.5, life = 0.09, a0 = 0.8 } = {}) {
     _c.set(color);
-    emit(parts, head, { max: life, x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, s0: sizeM, s1: sizeM * 1.5, a0: 1, r: _c.r, gg: _c.g, b: _c.b });
+    emit(parts, head, { max: life, x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, g: 0, drag: 0, s0: sizeM, s1: sizeM * 1.5, a0, r: _c.r, gg: _c.g, b: _c.b });
     head = (head + 1) % MAXP;
   }
   function puff(at, { n = 5, color = '#8a7a66', spread = 0.5, life = 0.7, sizeM = 0.35, up = 0.5, a0 = 0.35 } = {}) {
@@ -160,7 +160,7 @@ export function createFx3d(game) {
     bus.on('combat:hit', ({ target, attacker, guarded, kind, crit }) => {
       if (!target || guarded) return;
       const c = chest(target);
-      flash(c, { color: isPlayer(target) ? '#ff8a70' : '#fff1d0', sizeM: crit || kind === 'heavy' ? 1.3 : 0.85 });
+      flash(c, { color: isPlayer(target) ? '#ff8a70' : '#fff1d0', sizeM: crit || kind === 'heavy' ? 0.62 : 0.42, a0: 0.75 });
       spark(c, { n: kind === 'heavy' || crit ? 14 : 8, color: isPlayer(target) ? '#ff7a5a' : '#ffd9a0', speed: 3.2, up: 1, life: 0.28 });
       counts.flashes++;
       // the camera: a heavy blow landed, or a hit taken (FIGHT shakes for that itself)
@@ -182,7 +182,7 @@ export function createFx3d(game) {
       if (!entity) return;
       const at = handOf(entity);
       spark(at, { n: 26, color: '#fff6d8', speed: 6.5, up: 1.8, life: 0.45, size: 0.11 });
-      flash(at, { color: '#ffffff', sizeM: 1.6, life: 0.12 });
+      flash(at, { color: '#ffffff', sizeM: 0.9, life: 0.12, a0: 0.9 });
       counts.sparks++;
       counts.flashes++;
       game.rig?.addTrauma?.(0.38);

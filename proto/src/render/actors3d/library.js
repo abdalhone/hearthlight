@@ -105,11 +105,13 @@ export function createLibrary(buffers) {
         if (!o.isMesh) return;
         o.castShadow = false;
         o.receiveShadow = false;
+        if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); // the sample fox has none
         if (!map && o.material?.map) map = o.material.map;
         if (o.isSkinnedMesh) {
-          // the body's height: its skinned pieces in the bind pose
-          o.geometry.computeBoundingBox();
-          box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+          // the body's height: its skinned pieces as the bones place them (quantised geometry keeps
+          // its scale in the bind matrices, so the raw positions say nothing of size)
+          o.computeBoundingBox();
+          box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
         }
       });
       if (key === 'cur') for (const c of g.animations) clips.set(`cur:${c.name}`, c);
