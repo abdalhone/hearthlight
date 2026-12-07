@@ -144,6 +144,16 @@ export function createAmbience(engine) {
     state.pops++;
   }
 
+  // A new target only when it changes by more than `step` (no pile of automation events, one
+  // a frame, on the audio thread).
+  const aims = new Map();
+  function aim(param, v, tc, step) {
+    const was = aims.get(param);
+    if (was != null && Math.abs(was - v) <= step) return;
+    aims.set(param, v);
+    param.setTargetAtTime(v, engine.ctx.currentTime, tc);
+  }
+
   const amb = {
     state,
     tick({ area, listener, fire } = {}) {
@@ -155,7 +165,7 @@ export function createAmbience(engine) {
       const place = PLACES[area] || PLACES.edge;
       state.area = area || state.area;
       for (const k of ['wind', 'leaves', 'hum']) {
-        beds[k].gain.setTargetAtTime(place[k], t, 1.5);
+        aim(beds[k].gain, place[k], 1.5, 0);
         state.levels[k] = place[k];
       }
       state.levels.crickets = place.crickets;
@@ -164,8 +174,8 @@ export function createAmbience(engine) {
       const sp = fire && listener ? spatialize(fire, listener) : null;
       const fl = sp ? fireLevel(sp.dist) : 0;
       state.fire = fl;
-      beds.fire.gain.setTargetAtTime(fl, t, 0.4);
-      if (beds.firePan && sp) beds.firePan.pan.setTargetAtTime(sp.pan, t, 0.3);
+      aim(beds.fire.gain, fl, 0.4, 0.02);
+      if (beds.firePan && sp) aim(beds.firePan.pan, sp.pan, 0.3, 0.03);
       if (nextChirp < t - 1) nextChirp = t;
       while (nextChirp < t + LOOKAHEAD) {
         if (place.crickets > 0.01) chirp(nextChirp, (Math.random() * 2 - 1) * 0.7, 0.012 * place.crickets * (0.5 + Math.random()));

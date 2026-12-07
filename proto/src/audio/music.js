@@ -61,7 +61,7 @@ export function createMusic(engine, { seed = 7 } = {}) {
       layers[k].connect(out);
     }
     // the dusk layer comes up slowly at the start
-    layers.dusk.gain.setTargetAtTime(1, ctx.currentTime, 1.5);
+    // (the first tick fades it in over a few seconds)
     // the tense drone: two low sines that breathe (always running, heard only with its layer)
     const dg = ctx.createGain();
     dg.gain.value = 0.05;
@@ -89,9 +89,12 @@ export function createMusic(engine, { seed = 7 } = {}) {
     state.started = true;
   }
 
+  const aims = new Map(); // node -> the level it is fading to (a new fade only on a change)
   function fade(node, on, up, down) {
-    const { ctx } = engine;
-    node.gain.setTargetAtTime(on, ctx.currentTime, on > node.gain.value ? up : down);
+    const was = aims.get(node) ?? 0;
+    if (was === on) return;
+    aims.set(node, on);
+    node.gain.setTargetAtTime(on, engine.ctx.currentTime, on > was ? up : down);
   }
 
   function schedule(t) {
@@ -160,7 +163,7 @@ export function createMusic(engine, { seed = 7 } = {}) {
       const tenseOn = want.tense && !want.fight ? 1 : want.fight ? 0.35 : 0;
       fade(layers.tense, tenseOn, 2 / 3, 1);
       fade(layers.fight, want.fight ? 1 : 0, 0.2, 1.3);
-      fade(layers.dusk, want.fight ? 0.55 : 1, 1, 1.2);
+      fade(layers.dusk, want.fight ? 0.55 : 1, 1.5, 1.2);
       state.tense = layers.tense.gain.value;
       state.fight = layers.fight.gain.value;
       if (nextAt < ctx.currentTime - 0.5) nextAt = ctx.currentTime + 0.05; // after a long stall: no burst of catch-up notes
