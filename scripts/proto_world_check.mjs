@@ -317,6 +317,10 @@ async function checkCuts(page, size, shot) {
   await place(page, 0, 33);
   await page.evaluate(() => {
     const g = window.__thornwood;
+    // the merged game: the story's real curs and goblin would fight (and down) the player while
+    // the cut-ins are framed: they hold still here (FIGHT's 'hold' mode, for scenes and checks)
+    for (const f of g.ai?.foes?.() || []) if (f.data?.ai) f.data.ai.mode = 'hold';
+    g.player.hp = g.player.hpMax;
     const f = g.entities.ofKind('foe')[0];
     f.pos.x = f.prev.x = 1.5;
     f.pos.z = f.prev.z = 41;
@@ -327,6 +331,7 @@ async function checkCuts(page, size, shot) {
   // threat: a learning foe first seen
   await page.evaluate(() => {
     const g = window.__thornwood;
+    for (const f of g.ai?.foes?.() || []) if (f.data?.ai && f.alive) f.data.ai.mode = 'hold';
     g.bus.emit('foe:seen', { foe: g.entities.ofKind('foe')[0], first: true });
   });
   await waitGame(page, 0.5);
@@ -374,6 +379,8 @@ async function checkCuts(page, size, shot) {
       g.growth.pick(o.cards[0].id);
     }
     g.hud.closePanel('levelup');
+    for (const f of g.ai?.foes?.() || []) if (f.data?.ai && f.alive) f.data.ai.mode = 'hold';
+    if (g.hud.isOpen('fallen')) g.hud.closePanel('fallen'); // (Get up)
   });
   await waitGame(page, 0.3);
   // the hook: the sealed note at the player's feet
