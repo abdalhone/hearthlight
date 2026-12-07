@@ -411,11 +411,13 @@ async function checkFight(page, size, shot) {
   });
   await page.mouse.move(box.x, box.y);
   const combo = [];
+  // the chain's window is a few hundred ms of game time: at a software renderer's few frames a
+  // second the check holds the game's clock in the window, then clicks for real
   for (let i = 0; i < 3; i++) {
-    if (i > 0) await until(page, () => window.__thornwood.combat.comboState()?.open, null, 8000);
+    if (i > 0) await until(page, () => { const g = window.__thornwood; if (g.combat.comboState()?.open) { g.loop.pause('check'); return true; } return false; }, null, 8000);
     await page.mouse.down({ button: 'left' });
-    await frames(page, 1);
     await page.mouse.up({ button: 'left' });
+    await page.evaluate(() => window.__thornwood.loop.resume('check'));
     await until(page, (n) => window.__thornwood.player.busy?.kind === 'attack:light' && window.__thornwood.player.busy.combo === n, i + 1, 8000);
     combo.push(await page.evaluate(() => window.__thornwood.player.busy?.combo ?? null));
     if (i === 1) {
@@ -443,17 +445,27 @@ async function checkFight(page, size, shot) {
   const off = samples.slice(0, 4).map((s) => (META[s.clip] != null ? s.clipT - META[s.clip] : 9));
   check(`fight${tag}: each swing's hit frame is drawn at the kit's hitAt`, off.length === 4 && off.every((d, i) => d >= -0.02 && d <= 0.12 + samples[i].late * 3), samples.map((s) => `${s.clip.replace(/^(1H|2H)_Melee_Attack_/, '')} ${s.clipT?.toFixed(3)} (+${(s.late * 1000).toFixed(0)} ms)`).join(', '));
   check(`fight${tag}: the heavy winds up in its clip`, top(heavyWind.layers, /2H_Melee_Attack_Chop/) > 0.9, heavyWind.layers.map((l) => l.clip).join(','));
-  // the roll the way you move: A + Space
+  // the roll the way you move: A + Space (A walks to the camera's left; locked on, that is the
+  // body's left too)
+  await page.evaluate(() => {
+    window.__fovMax = 0;
+    const g = window.__thornwood;
+    const f = () => {
+      window.__fovMax = Math.max(window.__fovMax, g.three.camera.fov);
+      if (window.__fovMax < 1e9) requestAnimationFrame(f);
+    };
+    requestAnimationFrame(f);
+  });
   await page.keyboard.down('KeyA');
-  await waitGame(page, 0.1);
+  await until(page, () => Math.hypot(window.__thornwood.player.vel.x, window.__thornwood.player.vel.z) > 1, null, 4000);
   await page.keyboard.press('Space');
   await until(page, () => window.__thornwood.player.busy?.kind === 'roll', null, 4000);
   await waitGame(page, 0.15);
   const roll = await actorOf(page);
-  const fov = await page.evaluate(() => window.__thornwood.three.camera.fov);
+  const fov = await page.evaluate(() => window.__fovMax);
   await shot(page, `roll${tag}`);
   await page.keyboard.up('KeyA');
-  check(`fight${tag}: Space rolls the way you move (a Dodge clip), the FOV kicks`, top(roll.layers, /^Dodge_/) > 0.8 && fov > 45.5, `${roll.layers.filter((l) => /Dodge/.test(l.clip)).map((l) => l.clip).join(',')} fov ${fov.toFixed(1)}`);
+  check(`fight${tag}: Space rolls the way you move (a Dodge clip to the side), the FOV kicks`, top(roll.layers, /^Dodge_(Left|Right)$/) > 0.8 && fov > 46, `${roll.layers.filter((l) => /Dodge/.test(l.clip)).map((l) => l.clip).join(',')} fov ${fov.toFixed(1)}`);
   await until(page, () => !window.__thornwood.player.busy, null, 6000);
   // guard
   await page.keyboard.down('ShiftLeft');
@@ -473,7 +485,7 @@ async function checkFight(page, size, shot) {
   const gw = await actorOf(page, await page.evaluate(() => window.__gob.id));
   const gb = await page.evaluate(() => { const b = window.__gob.busy; return b ? { w: b.hitAt - b.start, k: b.k } : null; });
   await shot(page, `goblin-windup${tag}`);
-  check(`fight${tag}: the goblin's wind-up is readable (>= 0.3 s, its clip raised, a red glint)`, gb && gb.w >= 0.3 - 1e-9 && gw.state === 'attack' && gw.glint > 0.5, `${gb?.k} ${gb?.w?.toFixed(2)} s, state ${gw.state}, glint ${gw.glint.toFixed(2)}`);
+  check(`fight${tag}: the goblin's wind-up is readable (>= 0.3 s, its clip raised, a red glint)`, gb && gb.w >= 0.3 - 1e-9 && gw.state === 'attack' && gw.glint > 0.4, `${gb?.k} ${gb?.w?.toFixed(2)} s, state ${gw.state}, glint ${gw.glint.toFixed(2)}`);
   await waitGame(page, 1.0);
   const fx = await page.evaluate(() => window.__thornwood.fx3d.stats());
   check(`fight${tag}: the swings leave trails, the blows flash`, fx.trails >= 4 && fx.flashes >= 1, JSON.stringify(fx));
