@@ -6,12 +6,13 @@
 //   2. a later run with stage IV kept: the peddler's first reply flickers (before any hook);
 //   3. speech: at most two over the scene, the newest first; nothing over a card (the pause card,
 //      the end card) or the chat; the E prompt and the person card out of sight under a card;
-//   4. a person between the lens and the player thins (the follow camera, a cut-in from above);
+//   4. a person between the lens and the player thins (the follow camera, a cut-in from above, the
+//      hook's own cut-in with the hunter at your side);
 //   5. two level-ups at once: "1 more waiting", then a short beat before the second card;
 //   6. a foe out of sight winding up at you: a small red mark at the screen's edge.
 //
 //   node scripts/proto_polish_check.mjs [--no-build] [--dist proto] [--out DIR] [--sizes 720,1080]
-//        [--only ledger,truth,speech,see,picks,mark] [--tag after]
+//        [--only ledger,truth,speech,see,hook,picks,mark] [--tag after]
 //
 // `--dist proto-before` runs the same scenes on another built copy (dist/<name>/index.html), for
 // before-and-after screenshots: there the new checks are expected to fail. Every wait is on the
@@ -30,7 +31,7 @@ const OUT = opt('--out') || process.env.OUT || path.join(os.tmpdir(), 'thornwood
 const DIST = opt('--dist') || 'proto';
 const TAG = opt('--tag') || (DIST === 'proto' ? 'after' : 'before');
 const SIZES_WANT = (opt('--sizes') || '720,1080').split(',');
-const ONLY = (opt('--only') || 'ledger,truth,speech,see,picks,mark').split(',');
+const ONLY = (opt('--only') || 'ledger,truth,speech,see,hook,picks,mark').split(',');
 await mkdir(OUT, { recursive: true });
 
 if (!argv.includes('--no-build') && DIST === 'proto') {
@@ -417,6 +418,58 @@ for (const size of SIZES) {
     await G(page, () => window.__thornwood.resume('check'));
     check(`see@${tag}: no page errors`, errors.length === 0 && !(await G(page, () => window.__thornwood.errors.length)), errors.join(' | ').slice(0, 200));
     await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 4b. the hook, with the hunter at your side
+  // Round 1's hook shot: the hunter, walking with you, filled the bottom of the screen and hid the
+  // player in WORLD's hook cut-in. Here she earns her place by deeds (her snare line cleared, a
+  // beaten goblin spared where she sees it), then the note is read with E.
+  if (ONLY.includes('hook')) {
+    const { ctx, page, errors } = await open(size, '?skipintro&seed=11');
+    const gid = await G(page, () => {
+      const g = window.__thornwood;
+      const h = g.people.get('hunter');
+      window.__twp.place(h.pos.x + 1.5, h.pos.z + 2.5, 0);
+      const gob = g.ai.spawn('goblin', { x: h.pos.x + 1.5, z: h.pos.z + 4.6 });
+      gob.data.ai.mode = 'hold';
+      g.people.notice('rats-cleared');
+      return gob.id;
+    });
+    await gameWait(page, 300);
+    await G(page, (id) => {
+      const g = window.__thornwood;
+      g.combat.damage(g.entities.get(id), 999, { source: g.player, kind: 'light' });
+    }, gid);
+    await gameWait(page, 900);
+    await G(page, (id) => window.__thornwood.combat.spare(window.__thornwood.entities.get(id)), gid);
+    const joined = await until(page, () => window.__thornwood.people.get('hunter')?.kind === 'ally' && !window.__thornwood.hud.panels().length && !window.__thornwood.rig.cutting, null, 25);
+    const note = await G(page, () => window.__thornwood.story.note());
+    if (joined && note) {
+      await G(page, (n) => window.__twp.place(n.x, n.z - 1.4, 0), note);
+      await gameWait(page, 1800);
+      await settle();
+      await page.keyboard.press('KeyE');
+      const samples = [];
+      for (let i = 0; i < 8; i++) {
+        await gameWait(page, 160);
+        samples.push(await G(page, () => ({ cut: window.__thornwood.rig.cutting, a: +(window.__thornwood.people.get('hunter').fx.alpha ?? 1).toFixed(2), thin: window.__thornwood.world.debug().seeThrough?.thin ?? null, top: window.__thornwood.hud.top()?.id || null })));
+        if (i === 3) await shot(page, `hook-cutin-${tag}`);
+      }
+      const during = samples.filter((x) => x.cut && !x.top);
+      check(`hook@${tag}: in the hook's cut-in the hunter at your side never hides you (thinned while she covers you)`, during.length > 0 && (during.every((x) => !x.thin) || during.some((x) => x.thin && x.a < 0.8)), samples.map((x) => `${x.cut ? 'cut' : '-'}:${x.a}${x.thin ? '*' : ''}`).join(' '));
+      S.hook = samples;
+      await until(page, () => window.__thornwood.hud.isOpen('hook'), null, 10, { picks: true });
+      await wall(500);
+      await shot(page, `hook-card-${tag}`);
+    } else check(`hook@${tag}: the hunter joined and the note dropped`, false, `joined ${joined}, note ${JSON.stringify(note)}`);
+    check(`hook@${tag}: no page errors`, errors.length === 0 && !(await G(page, () => window.__thornwood.errors.length)), errors.join(' | ').slice(0, 200));
+    await ctx.close();
+    async function settle() {
+      for (let i = 0; i < 6; i++) {
+        if ((await G(page, () => window.__thornwood.hud.top()?.id || null)) === 'levelup') await page.keyboard.press('Digit1');
+        await gameWait(page, 250);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- 5. two level-ups
