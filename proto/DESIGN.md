@@ -846,7 +846,8 @@ their own lines only, your key, Save/Test/Forget; the key is never shown). Kept 
 ### 13.4 How they act their mood
 
 Friendly faces you (the peddler leans in); Wary faces you; Cold turns away and steps back when you
-crowd him; Hostile fights with FIGHT's kit for people (`game.combat.arm(e, role)`, §8: readable
+crowd him (closer than `CROWD_RANGE`, 2.2 m: he stays within talking reach, so you can stop and
+press E); Hostile fights with FIGHT's kit for people (`game.combat.arm(e, role)`, §8: readable
 wind-ups, a blow every 1-1.6 s within 1.5 m, the peddler every 1.3-2 s). People walk by WORLD's
 `route` (through the gate). The
 person card (slot `person`, within 5.5 m, or whoever you talk to): name, role line, mood word and
@@ -886,7 +887,8 @@ means to break (0.6). The Ledger decides when it may flicker (not before the cha
 
 The chat never holds the fight's keys: typed keys are the text box's (BASE's input), a click on
 the canvas gives them back, and when a foe or a hostile person engages you within 6 m, or you walk
-off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
+off from the one you talk to, the talk closes ("A fight! The talk breaks off."). Words that turn someone on you (the game's
+`attack`) close the talk too, and are said aloud over them.
 
 ## 14. Checks and tests
 

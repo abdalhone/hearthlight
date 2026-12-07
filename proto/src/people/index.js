@@ -37,6 +37,9 @@ import { createPeopleUi } from './ui.js';
 
 export const TALK_RANGE = 2.6;
 export const CARD_RANGE = 5.5;
+// How close is crowding a Cold person: he steps back to about here, still within talking reach
+// (so you can stop and press E), never out of it.
+export const CROWD_RANGE = TALK_RANGE - 0.4;
 const WITNESS_RANGE = 16;
 const BESIDE_RANGE = 9;
 
@@ -302,7 +305,9 @@ export function install(game) {
     const strengthNow = h.discord();
     if (strengthNow > 0) bus.emit('person:discord', { personId: e.id, strength: strengthNow, at: now() });
     emitMood(e);
-    ui.replied(e, reply.text, { source: reply.source });
+    // the words that turned them on you broke the talk off: they are said aloud over them instead
+    if (decision === 'attack' && ui.talking() !== e) sayAloud(e, reply.text, { tone: 'threat', ms: 2800 });
+    else ui.replied(e, reply.text, { source: reply.source });
     return { text: reply.text, source: reply.source };
   }
 
@@ -612,8 +617,8 @@ export function install(game) {
       if (mood === 'Friendly' && role === 'peddler' && dp > 2.0) {
         tx = a.x + ax * 0.9; // the peddler leans in, eager
         tz = a.z + az * 0.9;
-      } else if ((mood === 'Cold' || mood === 'Hostile') && dp < 3.2) {
-        tx = e.pos.x - ax * 1.2; // keeps his distance
+      } else if ((mood === 'Cold' || mood === 'Hostile') && dp < CROWD_RANGE) {
+        tx = e.pos.x - ax * 1.2; // keeps his distance (within talking reach)
         tz = e.pos.z - az * 1.2;
       }
     }

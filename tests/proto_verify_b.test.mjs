@@ -358,3 +358,38 @@ test('person card: the E / Enter keys show only for someone you can talk to (not
   assert.match(html, /Hostile/);
   game.dispose();
 });
+
+test('people: words that make someone attack are still heard (said aloud over them as the chat breaks off)', async () => {
+  const game = await makeGame();
+  const pops = [];
+  const popup = game.hud.popup;
+  game.hud.popup = (t, o) => (pops.push(t), popup(t, o));
+  game.people.open('bandit');
+  let last = null;
+  for (let i = 0; i < 4 && game.people.settled().bandit !== 'fighting'; i++) last = await game.people.talk('bandit', 'You stinking coward, you worthless fool.');
+  assert.equal(game.people.settled().bandit, 'fighting', 'insulted, he attacks');
+  assert.ok(!game.hud.isOpen('talk'), 'the chat broke off');
+  assert.ok(last?.text && pops.includes(last.text), `his last words are said aloud: ${last?.text} / ${pops.join(' | ')}`);
+  game.dispose();
+});
+
+test('people: a Cold person keeps you at arm’s length, but within talking reach (you can stop and press E)', async () => {
+  for (const [dx, dz] of [[0, -1], [-1, 0], [1, 0], [-0.7, -0.7]]) {
+    const game = await makeGame();
+    const b = game.people.get('bandit');
+    assert.equal(game.people.mood('bandit'), 'Cold');
+    const x = b.pos.x + dx * 1.2;
+    const z = b.pos.z + dz * 1.2;
+    let far = 0;
+    let talkable = 0;
+    for (let i = 0; i < 8; i++) {
+      game.put(x, z); // you walk up close and stand there
+      game.step(15);
+      far = Math.max(far, Math.hypot(b.pos.x - x, b.pos.z - z));
+      if (game.people.nearest(game.player.pos)?.id === 'bandit') talkable++;
+    }
+    assert.ok(far > 1.5, `he steps back when crowded (${far.toFixed(2)} m)`);
+    assert.equal(talkable, 8, `he stays within talking reach from (${dx}, ${dz}): talkable ${talkable}/8, at ${far.toFixed(2)} m`);
+    game.dispose();
+  }
+});
