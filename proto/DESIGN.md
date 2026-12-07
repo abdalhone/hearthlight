@@ -585,7 +585,8 @@ promise-broken 0). `mods 'xpGain'` multiplies. It emits `xp:gain` (a report, for
 
 On a level-up GROWTH opens the pick at once when calm, else at the next LULL of the fight (no
 blow winding up or landing within 8 m of you in the last 0.9 s, you not mid-swing or mid-roll, no
-cut-in running; the corner's Level up chip opens it any time), so it never freezes a fight
+cut-in running nor ended in the last 0.6 s, so the card a cut-in leads to (the hook's) comes
+first; the corner's Level up chip opens it any time), so it never freezes a fight
 mid-wind-up. It opens `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
 (reason `panel:levelup`), three distinct cards, keys 1/2/3 pick, R rerolls once per level (three
 other cards when the pool allows), a click picks. Closing it without a pick (Esc, ×) is allowed:

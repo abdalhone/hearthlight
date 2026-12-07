@@ -69,12 +69,14 @@ export function install(game) {
   // A lull: nothing is mid-blow near the player, nothing struck in the last moment.
   let pickWaits = false;
   let lastBlowAt = -1e9;
-  const LULL = { near: 8, after: 0.9 };
+  const LULL = { near: 8, after: 0.9, afterCut: 0.6 };
+  let lastCutAt = -1e9;
   function calm() {
     const p = game.player;
     if (!p) return true;
     const t = game.time ?? 0;
-    if (game.rig?.cutting) return false;
+    // a cut-in, and the moment after it: what the cut-in led to (the hook's card) comes first
+    if (game.rig?.cutting || t - lastCutAt < LULL.afterCut) return false;
     if (p.alive && p.busy && p.busy.kind !== 'block') return false;
     if (t - lastBlowAt < LULL.after) return false;
     for (const e of game.entities?.all?.() || []) {
@@ -84,6 +86,7 @@ export function install(game) {
     }
     return true;
   }
+  on('camera:cutout', () => (lastCutAt = game.time ?? 0));
   on('combat:windup', ({ attacker } = {}) => {
     const p = game.player;
     if (attacker && p && (attacker === p || Math.hypot(attacker.pos.x - p.pos.x, attacker.pos.z - p.pos.z) < LULL.near)) lastBlowAt = game.time ?? 0;
