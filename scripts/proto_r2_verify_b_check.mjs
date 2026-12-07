@@ -248,8 +248,14 @@ for (const size of SIZES) {
     const { ctx, page, errors } = await open(size, '?skipintro&seed=43&chat=offline');
     await G(page, () => {
       const g = window.__thornwood;
-      window.__twc.place(0, 36, 0);
-      const gob = g.ai.spawn('goblin', { x: 7.8, z: 36.6, facing: Math.atan2(-7.8, -0.6) }); // past the screen's left edge (+x is on the left)
+      window.__twc.place(-1, -5, 0);
+      g.rig.snap();
+      // behind you, toward the lens (under the bottom of the view): 0.3 m right, 2.4 m back
+      const p = g.player;
+      const yaw = g.rig.yaw;
+      const x = p.pos.x - 2.4 * Math.sin(yaw) - 0.3 * Math.cos(yaw);
+      const z = p.pos.z - 2.4 * Math.cos(yaw) + 0.3 * Math.sin(yaw);
+      const gob = g.ai.spawn('goblin', { x, z, facing: Math.atan2(p.pos.x - x, p.pos.z - z) });
       gob.data.ai.mode = 'hold';
       window.__gob = gob;
     });
@@ -329,9 +335,9 @@ for (const size of SIZES) {
       const g = window.__thornwood;
       window.__twc.stop();
       const gob = g.ai.foes().find((f) => f.data.ai.kind === 'goblin');
-      if (gob && gob.alive) g.combat.damage(gob, gob.hp - 2, { source: g.player });
+      if (gob && gob.alive) g.combat.damage(gob, gob.hp - 2, { source: g.player, ignoreInvuln: true });
     });
-    await gameWait(page, 300);
+    await until(page, () => window.__thornwood.ai.foes().some((f) => f.data.ai.kind === 'goblin' && f.data.ai.mode === 'flee'), null, 12);
     await G(page, () => window.__twc.place(0.5, 4, Math.PI));
     const esc = await until(page, () => window.__twc.log.some((x) => x.n === 'foe:escaped'), null, 40);
     await gameWait(page, 400);
