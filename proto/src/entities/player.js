@@ -70,7 +70,14 @@ export function controlPlayer(game, p) {
   const { input, rig } = game;
   const dt = 1 / 60;
   const a = input.enabled ? input.axis() : { forward: 0, right: 0 };
-  const mv = cameraRelative(a.forward, a.right, rig.yaw);
+  // locked on, the keys go by the line to the foe (W toward it, A and D round it, S straight
+  // back), not by the camera, which looks past the shoulder at an angle to that line (round 3's
+  // verifier A: by the camera, D spiralled in toward the goblin and A out away from it)
+  const locked = rig.locked;
+  const ldx = locked ? locked.pos.x - p.pos.x : 0;
+  const ldz = locked ? locked.pos.z - p.pos.z : 0;
+  const basis = locked && ldx * ldx + ldz * ldz > 0.09 ? facingOf(ldx, ldz) : rig.yaw;
+  const mv = cameraRelative(a.forward, a.right, basis);
   p.intent.move.x = mv.x;
   p.intent.move.z = mv.z;
   const walking = Math.abs(mv.x) + Math.abs(mv.z) > 0.01;

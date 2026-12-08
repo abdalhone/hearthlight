@@ -315,7 +315,8 @@ the AI, the people, growth, the Ledger and the story did not change to get it.
 
 ### 5a.3 Movement (`entities/player.js`)
 
-- WASD relative to the camera's view; quick starts and stops (BASE's acceleration); the body turns
+- WASD relative to the camera's view (locked on: relative to the line to the foe, W toward it, A
+  and D round it, S straight back; round 3's verifier A); quick starts and stops (BASE's acceleration); the body turns
   fast (22 rad/s) and the 3D body eases the last degrees. Out of a fight (no engaged foe, no
   lock, no awake foe within 9 m), a walk that keeps going for 0.45 s becomes a run (5.2 m/s); in a
   fight the pace is the kit's 3.6 m/s. A hard turn while running sheds speed.
@@ -345,7 +346,11 @@ the AI, the people, growth, the Ledger and the story did not change to get it.
   (`castCamera`, `cameraShapes`, pure, tested). WORLD's dissolve still thins what stands between.
 - Lock-on (Q or the middle button; Tab the next, left to right on screen): an awake foe or a
   person against you within 16 m; the view turns to frame the player and the foe, pulls back with
-  their distance, and a small diamond marks the foe. It drops when the foe falls or is 22 m away.
+  their distance, and a small diamond marks the foe. The view looks past the player's shoulder,
+  turned `atan2(1.25 m, distance)` left of the line to the foe, within 0.12..0.95 rad: at the
+  duel's range (about a metre) the goblin stands clear of the player's body on screen (round 3's
+  verifier A: capped at 0.55 rad, the player hid a third to a half of a goblin a metre or less
+  away, its wind-up behind their head). The keys go by the line to the foe, not this angle. It drops when the foe falls or is 22 m away.
 - Shake is trauma (hits taken via FIGHT's `rig.shake`, heavy blows landed, guards, parries): the
   offset grows with trauma², smooth noise, decays in real time. A roll kicks the FOV by 5°.
 - Cut-ins and establishing shots are WORLD's as before (§6.4): a cut frames the player and its
