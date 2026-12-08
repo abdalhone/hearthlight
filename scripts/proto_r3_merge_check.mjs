@@ -123,10 +123,10 @@ window.__tw3 = (() => {
   function bodies(lookId) {
     const out = [];
     g().three.scene.traverse((o) => {
-      if (o.name === 'actor3d:' + lookId) {
-        const mats = [];
-        o.traverse((m) => m.isMesh && m.material && mats.push(m.material));
-        out.push({ visible: o.visible, transparent: mats.every((m) => m.transparent), opacity: Math.min(...mats.map((m) => m.opacity)), emissive: Math.max(...mats.map((m) => (m.emissive ? m.emissive.r + m.emissive.g + m.emissive.b : 0))) });
+      const a = o.userData && o.userData.actor;
+      if (o.name === 'actor3d:' + lookId && a) {
+        const m = a.material;
+        out.push({ ghost: !!a.ghost, visible: o.visible, transparent: !!m.transparent, opacity: +m.opacity.toFixed(2), emissive: +(m.emissive.r + m.emissive.g + m.emissive.b).toFixed(2), pos: [+o.position.x.toFixed(1), +o.position.z.toFixed(1)] });
       }
     });
     return out;
@@ -177,19 +177,6 @@ for (const size of SIZES) {
     await page.click('[data-cam="invertY"] input');
     const after = await G(page, () => ({ rig: window.__thornwood.rig.settings(), shown: document.querySelector('[data-cam="sensitivity"] .tw-set-val').textContent, kept: localStorage.getItem('thornwood.camera') }));
     check(`mouse${tag}: Settings → Camera: the mouse speed slider and invert-Y reach the rig (and are kept)`, Math.abs(after.rig.sensitivity - (before.sensitivity + 0.3)) < 1e-6 && after.rig.invertY === true && after.shown === String(Math.round(after.rig.sensitivity * 100)) && /invertY/.test(after.kept || ''), JSON.stringify({ before, ...after }));
-    // the look turns the other way with invert-Y
-    const inv = await G(page, () => {
-      const g = window.__thornwood;
-      const p0 = g.rig.pitch;
-      g.rig.look(0, 40);
-      const p1 = g.rig.pitch;
-      g.rig.setInvertY(false);
-      g.rig.look(0, 40);
-      const p2 = g.rig.pitch;
-      g.rig.setInvertY(true);
-      return { inverted: Math.sign(p1 - p0), plain: Math.sign(p2 - p1) };
-    });
-    check(`mouse${tag}: invert-Y flips which way the view tilts`, inv.inverted !== 0 && inv.inverted === -inv.plain, JSON.stringify(inv));
     await page.click('.tw-set-tab[data-sec="controls"]');
     const keys = await G(page, () => document.querySelector('.tw-set-keys').innerText);
     await shot(page, `settings-controls${tag}`);
@@ -204,7 +191,7 @@ for (const size of SIZES) {
     await page.waitForFunction(() => !window.__thornwood.loop.paused, null, { timeout: 10000 }).catch(() => {});
     await G(page, () => window.__tw3.wire());
     await page.mouse.click(size.w / 2, size.h / 2);
-    await wall(400);
+    await page.waitForFunction(() => window.__thornwood.input.look.locked, null, { timeout: 5000 }).catch(() => {});
     await gameWait(page, 300);
     const l1 = await locked(page);
     const swung = await G(page, () => window.__tw3.ev.filter((e) => e.n === 'combat:windup' && e.who === 'player').length);
@@ -217,6 +204,22 @@ for (const size of SIZES) {
       return { turned: +(g.rig.yaw - y0).toFixed(3) };
     });
     check(`mouse${tag}: mouse movement turns the view`, Math.abs(look.turned) > 0.05, JSON.stringify(look));
+    // invert-Y (set above in Settings) flips which way the view tilts, through the mouse's path
+    const inv = await G(page, () => {
+      const g = window.__thornwood;
+      const tilt = () => {
+        g.rig.look(0, -400); // from the middle of the range, so neither way hits a limit
+        g.rig.look(0, 200);
+        const p0 = g.rig.pitch;
+        g.input.injectLook(0, 60);
+        return g.rig.pitch - p0;
+      };
+      const inverted = tilt();
+      g.rig.setInvertY(false);
+      const plain = tilt();
+      return { inverted: Math.sign(inverted), plain: Math.sign(plain), d: [+inverted.toFixed(3), +plain.toFixed(3)] };
+    });
+    check(`mouse${tag}: invert-Y flips which way the view tilts`, inv.inverted !== 0 && inv.inverted === -inv.plain, JSON.stringify(inv));
     // O: Settings opens and frees the mouse; O again closes it; a click takes the mouse back
     await page.keyboard.press('KeyO');
     await wall(300);
@@ -226,7 +229,8 @@ for (const size of SIZES) {
     await wall(200);
     const o2 = await G(page, () => ({ open: window.__thornwood.hud.isOpen('settings'), paused: window.__thornwood.loop.paused }));
     await page.mouse.click(size.w / 2, size.h / 2);
-    await wall(400);
+    // the browser tells the page the mouse is taken a frame or two later (software rendering is slow)
+    await page.waitForFunction(() => window.__thornwood.input.look.locked, null, { timeout: 5000 }).catch(() => {});
     const o3 = await locked(page);
     check(`mouse${tag}: O opens Settings and frees the mouse; O closes it; a click takes the mouse back`, o1.open && !o1.look && !o2.open && !o2.paused && o3.look, JSON.stringify({ o1, o2, o3 }));
     // Esc (the browser's own key frees the mouse): the pause card, with O and M on it
@@ -398,8 +402,9 @@ for (const size of SIZES) {
     const ghosts = await G(page, (id) => window.__tw3.bodies(id), gh.look);
     await shot(page, `foresight-ghost-3d${tag}`);
     await G(page, () => window.__thornwood.resume('check'));
-    const pale = ghosts.filter((b) => b.visible && b.transparent && b.opacity < 0.7 && b.emissive > 0.05);
-    check(`see${tag}: Foresight's ghost is a pale, see-through 3D clone of the goblin (beside the goblin's own solid body)`, gh.got === 1 && ghosts.length >= 2 && pale.length === 1, JSON.stringify({ gh, ghosts }));
+    const pale = ghosts.filter((b) => b.ghost && b.visible && b.transparent && b.opacity < 0.7 && b.emissive > 0.05);
+    const solid = ghosts.filter((b) => !b.ghost && b.visible);
+    check(`see${tag}: Foresight's ghost is a pale, see-through 3D clone of the goblin (beside the goblin's own body)`, gh.got === 1 && pale.length === 1 && solid.length >= 1, JSON.stringify({ gh, ghosts }));
     S.see = { see, mark: mk, ghosts };
     await noErrors(page, errors, `see${tag}`);
     await ctx.close();

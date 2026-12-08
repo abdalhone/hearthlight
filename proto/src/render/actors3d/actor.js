@@ -78,6 +78,7 @@ export class Actor3D {
     this.heightM = spec.height;
     this.root = new THREE.Group();
     this.root.name = `actor3d:${look?.id || spec.body}`;
+    this.root.userData.actor = this; // checks find a body (and whether it is a ghost) in the scene
     this.holder = new THREE.Group(); // turns to face; leans into turns
     this.holder.rotation.order = 'YXZ';
     this.body = new THREE.Group(); // procedural offsets (the cur's lunge)
