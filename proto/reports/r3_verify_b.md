@@ -31,10 +31,10 @@ styles `spare` (720) and `kill` (1080), `file`). Node half: `tests/proto_r3_veri
 
 ## What I found (numbers; screenshots I looked at)
 
-Screenshots: `/tmp/claude-0/s/695321987052/scratchpad/testers/b/` (and `after/` for the fixed build).
+Screenshots: the session scratchpad (`testers/b/`) (and `after/` for the fixed build).
 
 - Settings: 18/18 at 720 and 1080 after one wording bug (below). Key never shown back; 0 network
-  requests. `settings-claude-refused@720.png` showed the bug.
+  requests. `settings-key-refused@720.png` showed the bug.
 - People stand on the ground: feet (lowest foot/toe bone) 0.02 m above `groundAt` for you and all
   three people at both sizes. In lantern light they read well (`spare-hunter@720.png`,
   `spare-peddler@720.png`, `spare-bandit@720.png`, `file-artifact@720.png`): warm pools, faces
@@ -63,12 +63,12 @@ Screenshots: `/tmp/claude-0/s/695321987052/scratchpad/testers/b/` (and `after/` 
 
 | commit | what | test |
 |---|---|---|
-| 1f65760 | Test key with a refused key said "…wasn't accepted, so their own lines answered. Check the key in Settings (O), under Claude." under the Test key button, already in Settings. Now `testWords(code)`: "Your Claude API key wasn't accepted. The API said: …" (before `settings-claude-refused@720.png`, after `after/settings-claude-refused@720.png`) | `settings: a refused key under Test key says the key was not accepted…` (+ `tests/proto_settings.test.mjs` updated to the new contract) |
+| 1f65760 | Test key with a refused key said "…wasn't accepted, so their own lines answered. Check the key in Settings (O), under Claude." under the Test key button, already in Settings. Now `testWords(code)`: "Your Claude API key wasn't accepted. The API said: …" (before `settings-key-refused@720.png`, after `after/settings-key-refused@720.png`) | `settings: a refused key under Test key says the key was not accepted…` (+ `tests/proto_settings.test.mjs` updated to the new contract) |
 | ed297e9 | The how-to's key map (the text lines under it are hidden by CSS) had no O or M: no way to Settings or mute named on the first card a player reads. A row "O M: Settings; sound on or off" (before `fix-howto-before@720.png`, after `after/howto@720.png`) | `how-to: the key map the player sees names every key the hidden text lines name, O and M among them` |
 | 797e7da | The peddler's hail ("Friend! A moment, a moment!"), a step behind you, was drawn right over "Click the game to look around with the mouse" (`spare-bandit@720.png`). Pop-ups now keep clear of the E prompt, the person card and anything marked `data-pop-clear` (the look hint), moving up from lines low in the view | `speech: a person's words never sit on the E prompt, the person card or the look hint at the bottom` |
 | 797e7da | With a misled Claude the hunter said "Fine words. All right, I will come with you now." three times and stood still (`spare-talk-hunter@720.png`). Her plain "I come with you" is never shown unless the game decided the join; her own line answers (a condition still passes; the sell-sword's pretence is his) | `chat: the hunter never says she comes with you unless she does` |
 
-DESIGN: §11 (bottom keep-clear), §13.3 (Test key words), §17.5 (this round). No file under `src/`
+DESIGN: §11 (bottom keep-clear), §13.3 (Test key words), §17.6 (this round). No file under `src/`
 changed.
 
 ## Still weak
