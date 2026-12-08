@@ -165,3 +165,19 @@
 .tw-panels:has(> .tw-panel-wrap > .tw-settings) > .tw-panel-wrap:not(:has(> .tw-settings)) {
   visibility: hidden;
 }
+
+/* the Camera section's invert-Y box */
+.tw-set-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0.7em 0 0.4em;
+  cursor: pointer;
+  font: 400 var(--fs-m) var(--font-body);
+  color: var(--parch-2);
+}
+.tw-set-check input[type='checkbox'] {
+  width: 1.1em;
+  height: 1.1em;
+  accent-color: var(--ember-hot);
+}

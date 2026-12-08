@@ -95,6 +95,42 @@ export function attackKnots(busy, meta, { player = false, feint = false } = {}) 
   return k;
 }
 
+// When the blade starts to fall (kit time): the knot the clip leaves its raised pose from toward
+// the hit frame. A swing's whoosh starts here, so it peaks with the blow at `hitAt` (SOUND).
+export function swingAt(busy, meta, opts = {}) {
+  if (!busy || !meta || busy.hitAt == null) return busy?.hitAt ?? 0;
+  const k = attackKnots({ start: busy.start ?? busy.hitAt - 0.3, ...busy }, meta, opts);
+  const i = k.findIndex(([, c]) => c === meta.hit);
+  return i > 0 ? k[i - 1][0] : busy.hitAt;
+}
+
+// Where each gait's feet touch down, as a share of the clip's loop: [left, right] (measured on the
+// toes in Node: tests/proto_r3_merge.test.mjs checks these against assets/anims.glb). A footfall
+// sounds as the playing clip passes one of them (SOUND hears the body's own gait).
+export const PLANTS = Object.freeze({
+  Walking_A: [0.125, 0.625],
+  Walking_B: [0.096, 0.6],
+  Walking_C: [0.121, 0.771],
+  Walking_Backwards: [0.542, 0.067],
+  Running_A: [0.183, 0.683],
+  Running_B: [0.125, 0.625],
+  Running_Strafe_Left: [0.175, 0.683],
+  Running_Strafe_Right: [0.179, 0.671],
+});
+
+// The feet that touched down between two phases of a loop (0..1, a wrap allowed): [0 | 1, ...].
+export function plantsBetween(plants, p0, p1) {
+  if (!plants || !(p1 !== p0)) return [];
+  const out = [];
+  const span = (((p1 - p0) % 1) + 1) % 1; // forward distance (a loop goes one way)
+  if (span > 0.5) return out; // a jump (a new clip, a time set by hand) is not a step
+  for (let f = 0; f < plants.length; f++) {
+    const d = (((plants[f] - p0) % 1) + 1) % 1;
+    if (d > 0 && d <= span) out.push(f);
+  }
+  return out;
+}
+
 // ---- locomotion ----
 
 // How fast each gait's feet carry the body at scale 1 (measured: clips.json `speed`).

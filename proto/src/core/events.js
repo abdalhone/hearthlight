@@ -80,6 +80,8 @@ export const EVENTS = Object.freeze([
   'person:attack',
   'person:truce',
   'person:discord',
+  'camera:lock', // BASE: the view locked on a foe (Q, middle click, Tab) or let go { target | null } (SOUND)
+  'body:step', // RENDER: a 3D body's foot touched down (its own gait) { entity, foot } (SOUND footfalls)
   'person:speak', // PEOPLE: words said aloud over someone (a speech pop-up) { person, text } (SOUND murmurs)
   // story (PEOPLE)
   'story:beat',

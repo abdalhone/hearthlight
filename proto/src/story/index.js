@@ -33,7 +33,7 @@ export const HOWTO = [
     html: '<b>E</b> talk or pick up &nbsp;·&nbsp; <b>Enter</b> chat (type anything) &nbsp;·&nbsp; <b>Esc</b> close or pause',
   },
   {
-    html: '<b>I</b> gear &nbsp;·&nbsp; <b>C</b> character',
+    html: '<b>I</b> gear &nbsp;·&nbsp; <b>C</b> character &nbsp;·&nbsp; <b>O</b> settings &nbsp;·&nbsp; <b>M</b> sound on or off',
   },
 ];
 

@@ -359,12 +359,16 @@ export function boot(mount = document.getElementById('thornwood')) {
   });
   game.input.on('lockon', () => {
     if (game.loop.paused || !game.player) return;
+    const was = rig.locked;
     if (rig.locked) rig.lockOn(null);
     else rig.lockOn(pickLockTarget(game.player, game.entities.all(), rig.yaw));
+    if ((rig.locked || null) !== (was || null)) bus.emit('camera:lock', { target: rig.locked || null });
   });
   game.input.on('target', () => {
     if (game.loop.paused || !game.player || !rig.locked) return;
+    const was = rig.locked;
     rig.lockOn(nextLockTarget(game.player, rig.locked, game.entities.all(), rig.yaw) || rig.locked);
+    if (rig.locked !== was) bus.emit('camera:lock', { target: rig.locked });
   });
   game.input.on('debug', () => {
     debugEl.hidden = !debugEl.hidden;

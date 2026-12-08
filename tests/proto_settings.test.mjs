@@ -56,10 +56,10 @@ function fakeHud() {
   };
 }
 
-test('sections: Sound, Claude, Controls; five sliders', () => {
+test('sections: Sound, Camera, Claude, Controls; five sliders', () => {
   assert.deepEqual(
     SECTIONS.map(([id]) => id),
-    ['sound', 'claude', 'controls'],
+    ['sound', 'camera', 'claude', 'controls'],
   );
   assert.deepEqual(
     SLIDERS.map(([k]) => k),

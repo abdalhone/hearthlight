@@ -72,6 +72,11 @@ export function createActorsView({ scene, entities, bus = null, clock = null, is
         }
         if (!b) {
           b = { bb: new Billboard(e.look), look: e.look };
+          // a 3D body's feet: each one that lands is heard (SOUND), as the eye sees it land
+          if (b.bb.is3d && bus) {
+            const ent = e;
+            b.bb.onStep = (foot) => bus.emit('body:step', { entity: ent, foot });
+          }
           scene.add(b.bb.root);
           boards.set(e.id, b);
         }

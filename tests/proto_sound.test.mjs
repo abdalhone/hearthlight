@@ -227,16 +227,26 @@ const goblin = (extra = {}) => ({ id: 'g', kind: 'foe', alive: true, pos: { x: 1
 const cur = () => ({ id: 'c', kind: 'foe', alive: true, pos: { x: -1, z: 20 }, data: { ai: { kind: 'bramble', mode: 'fight' } } });
 
 test('events: the fight, the goblin, the curs, people and the interface each start their sound', () => {
-  const { game, plays, player } = fakeGame();
+  const { game, sys, plays, player } = fakeGame();
   const { bus } = game;
+  // a swing waits for its clip's swing (game time): the body busy with it, the clock run to its blow
+  const swingOf = (e, kind, at, hitAt, extra = {}) => {
+    e.busy = { kind: `attack:${kind}`, k: kind, start: at, hitAt, activeEnd: hitAt + 0.1, until: hitAt + 0.4, ...extra };
+    game.time = at;
+    bus.emit('combat:windup', { attacker: e, kind, at, hitAt });
+    if (e === player && kind === 'light') bus.emit('player:token', { token: 'light', combo: extra.combo });
+    game.time = hitAt;
+    sys.update();
+    game.time = 10;
+  };
   const person = { id: 'peddler', kind: 'person', pos: { x: 3, z: 2 }, data: { people: { role: 'peddler' } } };
   const g = goblin({ remembers: true });
   const c = cur();
   const cases = [
-    ['player:token light combo 2', () => (bus.emit('combat:windup', { attacker: player, kind: 'light', at: 10, hitAt: 10.2 }), bus.emit('player:token', { token: 'light', combo: 2 })), 'swing', (p) => p.variant === 2],
-    ['player:token light combo 3', () => (bus.emit('combat:windup', { attacker: player, kind: 'light', at: 11, hitAt: 11.2 }), bus.emit('player:token', { token: 'light', combo: 3 })), 'swing', (p) => p.variant === 3],
+    ['player:token light combo 2', () => swingOf(player, 'light', 10, 10.2, { combo: 2 }), 'swing', (p) => p.variant === 2],
+    ['player:token light combo 3', () => swingOf(player, 'light', 11, 11.2, { combo: 3 }), 'swing', (p) => p.variant === 3],
     ['combat:windup heavy', () => bus.emit('combat:windup', { attacker: player, kind: 'heavy', at: 10, hitAt: 10.5 }), 'heavy-windup'],
-    ['combat:windup heavy (the swing)', () => bus.emit('combat:windup', { attacker: player, kind: 'heavy', at: 10, hitAt: 10.5 }), 'heavy-swing', (p) => p.delay > 0.3],
+    ['combat:windup heavy (the swing, at the clip\'s swing)', () => swingOf(player, 'heavy', 10, 10.5), 'heavy-swing'],
     ['combat:hit flesh', () => bus.emit('combat:hit', { attacker: player, target: g, amount: 3, kind: 'light', guarded: false }), 'hit-flesh'],
     ['combat:guard', () => bus.emit('combat:guard', { entity: g, attacker: player, perfect: false }), 'hit-guard'],
     ['combat:parry', () => bus.emit('combat:parry', { entity: player, attacker: g, perfect: true }), 'parry'],

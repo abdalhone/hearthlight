@@ -17,7 +17,11 @@
 // (a real body has real clips for those).
 
 import * as THREE from 'three';
-import { createAnimState } from './clips.js';
+import { createAnimState, PLANTS, CLIP_META, plantsBetween, attackClip, swingAt as swingStart } from './clips.js';
+
+// the cur's four feet land twice a loop of the fox's walk or run (pairs; not measured: the sample
+// rig's toes are unnamed)
+const CUR_PLANTS = Object.freeze([0, 0.5]);
 
 const _c = new THREE.Color();
 const _l = new THREE.Color();
@@ -205,6 +209,7 @@ export class Actor3D {
         deathSeed: this.deathSeed,
       });
       this.lastLayers = layers;
+      if (!this.ghost) this.hearFeet(layers, speed, alive);
       this.applyLayers(layers);
       this.postPose(dt);
     }
@@ -254,6 +259,33 @@ export class Actor3D {
       this.shadow.position.y = 0.015 - (f.lift || 0) * 0.6;
       this.shadow.visible = (f.shadow ?? 1) > 0.02 && alpha > 0.1;
       this.shadow.material.opacity = 0.5;
+    }
+  }
+
+  // When this body's blade starts to fall in an attack (kit time): its own clip, time-warped to
+  // the kit (clips.js swingAt). SOUND starts a swing's whoosh here.
+  swingAt(busy) {
+    if (this.quadruped || !busy || busy.hitAt == null) return busy?.hitAt ?? null;
+    const meta = CLIP_META[attackClip(busy, this.spec.attacks || null)];
+    return meta ? swingStart(busy, meta) : busy.hitAt;
+  }
+
+  // A footfall each time the leading gait clip passes a planted foot (clips.js PLANTS): the feet
+  // the eye sees land are the ones the ear hears. `onStep(foot, clip)` is set by the actors view.
+  hearFeet(layers, speed, alive) {
+    let lead = null;
+    for (const L of layers) if (PLANTS[L.clip] && !L.mask && (!lead || L.weight > lead.weight)) lead = L;
+    const prev = this._feet;
+    if (!lead || !alive || speed < 0.3 || lead.weight < 0.35) {
+      this._feet = null;
+      return;
+    }
+    const phase = lead.time / (CLIP_META[lead.clip]?.duration || 1);
+    this._feet = { clip: lead.clip, phase };
+    if (!prev || prev.clip !== lead.clip) return;
+    for (const foot of plantsBetween(PLANTS[lead.clip], prev.phase, phase)) {
+      this.steps = (this.steps || 0) + 1;
+      this.onStep?.(foot, lead.clip);
     }
   }
 
@@ -315,6 +347,18 @@ export class Actor3D {
     }
     this.inst.mixer.update(0);
     void lib;
+    // its feet: the leading gait clip passing a footfall
+    const leadA = !alive || mk < 0.5 ? null : rk > 0.5 ? run : walk;
+    const prevF = this._feet;
+    if (leadA) {
+      const ph = leadA.time / leadA.getClip().duration;
+      this._feet = { clip: leadA === run ? 'cur:Run' : 'cur:Walk', phase: ph };
+      if (prevF && prevF.clip === this._feet.clip)
+        for (const foot of plantsBetween(CUR_PLANTS, prevF.phase, ph)) {
+          this.steps = (this.steps || 0) + 1;
+          this.onStep?.(foot, this._feet.clip);
+        }
+    } else this._feet = null;
     // the procedural layer
     let lunge = 0;
     let pitch = 0;

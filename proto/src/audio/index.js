@@ -20,6 +20,9 @@ import { pathDist, PATH_HALF } from '../world/layout.js';
 export const STRIDE = 1.25; // metres between two footfalls
 export const FIGHT_TAIL = 5; // s of game time the fight music lasts after the last blow
 export const THREAT_RANGE = 22; // m: an awake foe this near keeps the tense layer
+export const SWING_LEAD = 0.07; // s before hitAt a swing starts when no 3D body says (a billboard)
+// how loud other bodies' footfalls are (positional besides): quieter than your own
+export const STEP_GAIN = Object.freeze({ bramble: 0.3, goblin: 0.4, person: 0.5 });
 
 // The ground under a foot (pure): the dirt path, else grass.
 export const groundAt = (x, z) => (pathDist(x, z) <= PATH_HALF + 0.25 ? 'dirt' : 'grass');
@@ -88,11 +91,25 @@ export function install(game) {
     last: null,
     acted: false, // the player's action started this step (else a press may have been refused)
     windup: null, // the player's last wind-up { at, hitAt }
+    pending: [], // swings waiting for their clip's swing { e, b, at, opts }
+    bodySteps: 0, // footfalls heard from the 3D bodies' own feet
     fightAt: -1e9,
     steps: 0,
   };
 
   // ---- the player's body and the fight ----
+  // A swing's whoosh starts where the body's clip starts its swing (the 3D body's own time-warp,
+  // render/actors3d/clips.js swingAt), so it peaks with the blow at hitAt; it waits on the game's
+  // clock (slow motion, hit-stop) and is dropped if the swing is cut short (a stagger, a fall).
+  const swingAt = (e, b) => {
+    const s = game.view?.of?.(e)?.swingAt?.(b);
+    return Number.isFinite(s) ? s : Math.max(b.start ?? 0, (b.hitAt ?? 0) - SWING_LEAD);
+  };
+  const later = (e, opts) => {
+    const b = e?.busy;
+    if (!b || b.hitAt == null) return void play(opts.name, opts);
+    st.pending.push({ e, b, at: swingAt(e, b), opts });
+  };
   on('combat:windup', ({ attacker, kind, at: t0, hitAt }) => {
     const lead = Math.max(0, (hitAt ?? t0) - (t0 ?? 0));
     if (isPlayer(attacker)) {
@@ -100,7 +117,7 @@ export function install(game) {
       st.windup = { at: t0, hitAt };
       if (kind === 'heavy') {
         play('heavy-windup', { windup: lead });
-        play('heavy-swing', { delay: Math.max(0, lead - 0.08) });
+        later(attacker, { name: 'heavy-swing' });
       }
       return;
     }
@@ -110,11 +127,12 @@ export function install(game) {
       play('gob-windup', { at: at(attacker), windup: lead });
       if (kind === 'dirt') play('gob-dirt', { at: at(attacker), delay: lead });
     }
+    if (k === 'bramble' || kind === 'dirt' || attacker.busy?.spec?.feint) return;
+    later(attacker, { name: 'swing', variant: k === 'goblin' ? 2 : 1, pitch: k === 'goblin' ? 1.2 : 0.9, gain: 0.7, at: () => at(attacker) });
   });
   on('player:token', ({ token, combo }) => {
     if (token !== 'light' || !st.windup) return;
-    const lead = Math.max(0, (st.windup.hitAt ?? 0) - (st.windup.at ?? 0));
-    play('swing', { variant: combo || 1, delay: Math.max(0, lead - 0.06) });
+    later(game.player, { name: 'swing', variant: combo || 1 });
   });
   on('combat:attack', ({ attacker, kind, hit, feint, plan }) => {
     if (!attacker) return;
@@ -125,7 +143,6 @@ export function install(game) {
     const k = foeKind(attacker);
     if (k === 'bramble') return void play('cur-bite', { at: at(attacker) });
     if (feint) return;
-    if (kind !== 'dirt') play('swing', { variant: k === 'goblin' ? 2 : 1, pitch: k === 'goblin' ? 1.2 : 0.9, gain: 0.7, at: at(attacker) });
     // a counter that lands (its plan against how you fight): the goblin laughs at you
     if (k === 'goblin' && hit && plan) play('gob-laugh', { at: at(attacker), delay: 0.15 });
   });
@@ -149,6 +166,22 @@ export function install(game) {
     if (isPlayer(entity)) play('fall');
     else if (foeKind(entity) === 'bramble') play('cur-yelp', { at: at(entity), pitch: 0.8 });
   });
+
+  // ---- feet: each 3D body's own footfalls (render/actors_view.js: a foot that lands) ----
+  on('body:step', ({ entity, foot }) => {
+    if (!entity?.pos || !entity.alive) return;
+    const ground = groundAt(entity.pos.x, entity.pos.z);
+    st.bodySteps++;
+    if (isPlayer(entity)) {
+      st.steps++;
+      st.foot = foot;
+      return void play('step', { ground, foot });
+    }
+    const gain = STEP_GAIN[foeKind(entity)] ?? STEP_GAIN.person;
+    play('step', { ground, foot, at: at(entity), gain, gapKey: entity.id });
+  });
+  // the view locks on a foe, or lets go
+  on('camera:lock', ({ target }) => play('lock-on', { off: !target }));
 
   // ---- the foes ----
   on('foe:seen', ({ foe }) => {
@@ -215,8 +248,22 @@ export function install(game) {
       const inp = game.input;
       if (p?.alive && !st.acted && (inp.pressed('light') || inp.pressed('heavy') || inp.pressed('roll')) && p.staminaMax > 0 && p.stamina < p.staminaMax * 0.2 && !(p.busy && p.busy.until > now())) play('tired');
       st.acted = false;
-      // footfalls by the ground under them
-      if (p) {
+      // the swings whose clip has reached its swing
+      for (let i = st.pending.length - 1; i >= 0; i--) {
+        const w = st.pending[i];
+        if (w.e.busy !== w.b || !w.e.alive) st.pending.splice(i, 1);
+        else if (now() >= w.at - 1e-6) {
+          st.pending.splice(i, 1);
+          const o = { ...w.opts };
+          if (typeof o.at === 'function') o.at = o.at();
+          play(o.name, o);
+        }
+      }
+      // footfalls by the ground under them: a 3D body's own feet say when (body:step); a flat
+      // billboard (?quality=low, the models still loading) steps by the distance walked
+      const bodyFeet = !!(p && game.view?.of?.(p)?.is3d);
+      if (p && bodyFeet) st.last = null;
+      if (p && !bodyFeet) {
         const pos = p.pos;
         if (st.last && p.alive && !(p.busy?.kind === 'roll')) {
           const d = Math.hypot(pos.x - st.last.x, pos.z - st.last.z);

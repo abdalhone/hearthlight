@@ -310,6 +310,16 @@ export const SOUNDS = {
       return 0.08;
     },
   },
+  // the view locks on a foe (Q, the middle button, Tab): a small rising click; letting go falls
+  'lock-on': {
+    gap: 0.05,
+    fn(ctx, out, t, o) {
+      const [a, b] = o.off ? [880, 560] : [620, 990];
+      tone(ctx, out, t, { type: 'triangle', freq: a, to: b, dur: 0.06, gain: 0.05 });
+      noise(ctx, out, t, N(o), { dur: 0.02, gain: 0.025, filter: { type: 'highpass', freq: 3500 }, offset: off() });
+      return 0.07;
+    },
+  },
   'ui-tick': {
     gap: 0.05,
     fn(ctx, out, t) {

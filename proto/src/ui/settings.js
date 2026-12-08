@@ -1,23 +1,28 @@
 // The Settings screen (proto/DESIGN.md §18): one panel people can find. Opened by the "Settings"
 // button on the title card and on the pause card (Esc), by the O key, and at its Claude section by
-// the chat's "Claude…" button and offline mark (people/ui.js). Three sections:
+// the chat's "Claude…" button and offline mark (people/ui.js). Four sections:
 //   Sound     master, music, effects, ambience and voices; mute (M mutes anywhere, with a toast)
+//   Camera    mouse sensitivity and invert-Y (the camera rig's own: game.rig.settings())
 //   Claude    who answers, the player's own API key (the chat's own section: renderClaudeSettings)
 //   Controls  the key map (never a word of the Ledger before it has woken)
 // It pauses the game while open, closes with × / Esc / O, and keeps the sound mix in
 // localStorage under thornwood:sound (the key is the chat's: thornwood:chat-settings).
 //
 //   const settings = createSettings(game, engine);
-//   settings.open('sound' | 'claude' | 'controls', { onStatus }) -> the panel handle
+//   settings.open('sound' | 'camera' | 'claude' | 'controls', { onStatus }) -> the panel handle
 //   settings.toggle() / settings.close() / settings.isOpen() / settings.section
 //   settings.decorate(cardId)   puts a Settings button on an open card (title, pause)
 //   settings.mute()             M: flips the mute and says so in a toast
 
 import { escapeHtml } from './hud.js';
 import { renderClaudeSettings } from '../people/ui.js';
+import { SENS_MIN, SENS_MAX } from '../render/camera.js';
+
+const SENS_RANGE = [SENS_MIN, SENS_MAX];
 
 export const SECTIONS = Object.freeze([
   ['sound', 'Sound'],
+  ['camera', 'Camera'],
   ['claude', 'Claude'],
   ['controls', 'Controls'],
 ]);
@@ -33,8 +38,11 @@ export const SLIDERS = Object.freeze([
 // The key map (pure, for tests). The Ledger's key shows only once it has woken.
 export function keyMap({ ledgerAwake = false } = {}) {
   const rows = [
-    ['W A S D', 'walk'],
-    ['Mouse', 'aim'],
+    ['W A S D', 'walk; keep going to run'],
+    ['Mouse', 'look around (click the game to take the mouse; Esc gives it back)'],
+    ['Q or middle click', 'lock the view on a foe; again to let go'],
+    ['Tab', 'the next foe, while locked on'],
+    ['Mouse wheel', 'zoom'],
     ['Left click', 'light swing (three in rhythm)'],
     ['Right click', 'heavy swing (slow, breaks a guard)'],
     ['Space', 'roll (costs stamina)'],
@@ -45,7 +53,7 @@ export function keyMap({ ledgerAwake = false } = {}) {
     ['1 2 3, R', 'pick a card on a level-up, reroll once'],
   ];
   if (ledgerAwake) rows.push(['L', 'the Ledger']);
-  rows.push(['O', 'settings'], ['M', 'sound on or off'], ['Esc', 'close a panel, or pause'], ['Mouse wheel', 'zoom']);
+  rows.push(['O', 'settings'], ['M', 'sound on or off'], ['Esc', 'close a panel, or pause']);
   return rows;
 }
 
@@ -95,6 +103,38 @@ export function createSettings(game, engine) {
     });
   }
 
+  // The camera rig's own settings (render/camera.js: kept under thornwood.camera by the rig).
+  function renderCamera(el) {
+    const rig = game.rig;
+    if (!rig?.settings) {
+      el.innerHTML = '<p class="tw-muted">The camera is not here yet.</p>';
+      return;
+    }
+    const c = rig.settings();
+    const pct = Math.round(c.sensitivity * 100);
+    el.innerHTML = `<label class="tw-set-slider" data-cam="sensitivity">
+        <span class="tw-set-name">Mouse speed</span>
+        <input type="range" min="${Math.round(SENS_RANGE[0] * 100)}" max="${Math.round(SENS_RANGE[1] * 100)}" step="5" value="${pct}" aria-label="Mouse sensitivity">
+        <span class="tw-set-val">${pct}</span>
+      </label>
+      <label class="tw-set-check" data-cam="invertY">
+        <input type="checkbox" ${c.invertY ? 'checked' : ''}>
+        <span>Invert up and down (push the mouse forward to look down)</span>
+      </label>
+      <p class="tw-muted">${game.input?.look?.wanted === false ? 'The mouse is free in this mode (?mouselock=0): it aims, the view follows.' : 'Click the game to take the mouse for looking around; Esc gives it back. The wheel zooms.'}</p>`;
+    const input = el.querySelector('[data-cam="sensitivity"] input');
+    const val = el.querySelector('[data-cam="sensitivity"] .tw-set-val');
+    input.addEventListener('input', () => {
+      const v = rig.setSensitivity(input.value / 100);
+      val.textContent = String(Math.round(v * 100));
+    });
+    const box = el.querySelector('[data-cam="invertY"] input');
+    box.addEventListener('change', () => {
+      box.checked = rig.setInvertY(box.checked);
+      engine.play('ui-tick');
+    });
+  }
+
   function renderClaude(el) {
     const chat = game.people?.chatApi?.();
     if (!chat) {
@@ -119,6 +159,7 @@ export function createSettings(game, engine) {
     body.dataset.secBody = section;
     for (const b of handle.body.querySelectorAll('.tw-set-tab')) b.setAttribute('aria-selected', String(b.dataset.sec === section));
     if (section === 'sound') renderSound(body);
+    else if (section === 'camera') renderCamera(body);
     else if (section === 'claude') renderClaude(body);
     else renderControls(body);
   }
@@ -181,7 +222,7 @@ export function createSettings(game, engine) {
       b.type = 'button';
       b.className = 'tw-btn tw-set-open';
       b.textContent = 'Settings';
-      b.title = 'Sound, Claude and the keys (O)';
+      b.title = 'Sound, camera, Claude and the keys (O)';
       b.addEventListener('click', () => settings.open('sound'));
       row.appendChild(b);
       return true;
