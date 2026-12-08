@@ -29,3 +29,26 @@ test('settings: a refused key under Test key says the key was not accepted, not 
   chat.providers.api.probe = async () => ({ ok: false, code: 'auth', reason: 'invalid x-api-key' });
   assert.match((await chat.testKey()).reason, /key wasn.t accepted/i);
 });
+
+// ---------------------------------------------------------------- the how-to names O and M
+
+// The how-to card's text lines (story HOWTO) name O (settings) and M (sound on or off), but once
+// WORLD's key map is in, CSS hides those lines and the map alone is shown: it had no O and no M,
+// so a first-time player was never told how to reach Settings or mute in game (only the title
+// card's button, then the pause card). The key map carries every key the text lines name.
+test('how-to: the key map the player sees names every key the hidden text lines name, O and M among them', async () => {
+  const OV = await import(P('world/overlay.js'));
+  const { HOWTO } = await import(P('story/index.js'));
+  const shown = OV.KEYMAP.flatMap((r) => r.keys);
+  const html = OV.keymapHtml();
+  for (const k of ['O', 'M']) {
+    assert.ok(shown.includes(k), `${k} on the key map`);
+    assert.match(html, new RegExp(`<kbd[^>]*>${k}</kbd>`));
+  }
+  assert.match(html, /[Ss]ettings/);
+  assert.match(html, /sound on or off/i);
+  // every bold key of the text lines is on the map (single letters and named keys)
+  const said = HOWTO.flatMap((l) => [...l.html.matchAll(/<b>([^<]+)<\/b>/g)].map((m) => m[1]));
+  for (const k of said.filter((k) => /^[A-Z]$|^(Space|Shift|Enter|Esc|Tab)$/.test(k))) assert.ok(shown.includes(k) || (k === 'Tab' && /Tab/.test(html)), `${k} on the key map`);
+  assert.ok(!/ledger/i.test(html), 'still no Ledger');
+});

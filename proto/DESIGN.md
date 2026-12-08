@@ -1209,7 +1209,9 @@ in this game's words. The chat header shows an amber `offline` mark while no Cla
 the first reply of each run of offline answers carries one; both, and the chat's **Claude…** button,
 open the game's one Settings screen at its Claude section (§18: Automatic or their own lines only,
 your key, Save/Test/Forget; the key is never shown back, never judged by how it starts; Test key
-shows our words, then the API's own reason, `testKey() → { ok, reason, apiReason }`). The section
+shows our words, then the API's own reason, `testKey() → { ok, reason, apiReason }`; its words are
+the test's (`testWords(code)`: "Your Claude API key wasn't accepted."), never the chat's "so their own
+lines answered" or "check the key in Settings", since the player is there and nothing answered). The section
 is `renderClaudeSettings(body, chat, { onStatus })` in `people/ui.js`, shared by the Settings
 screen and, in a game without it, a `talk-claude` panel of its own. Kept in `KEYS.chatSettings`
 (`{ brain, apiKey }`), a setting, not a save.

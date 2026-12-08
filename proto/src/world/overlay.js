@@ -22,6 +22,7 @@ export const KEYMAP = Object.freeze([
   { keys: ['Enter'], label: 'Chat with whoever is near', wide: true },
   { keys: ['I', 'C'], label: 'Gear and character' },
   { keys: ['Esc'], label: 'Close a panel, or pause' },
+  { keys: ['O', 'M'], label: 'Settings; sound on or off' },
 ]);
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

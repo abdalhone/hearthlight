@@ -132,7 +132,7 @@ window.__twv = (() => {
   // what is on screen: visible pop-ups (speech), cards
   function screen() {
     const vis = (n) => n && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden' && getComputedStyle(n).display !== 'none' && +getComputedStyle(n).opacity > 0.05;
-    const says = [...document.querySelectorAll('.tw-pop-say')].filter(vis);
+    const says = [...document.querySelectorAll('.tw-pop-say')].filter(vis).filter((n) => +getComputedStyle(n).opacity > 0.5); // a fading ghost of one too many is not a line to read
     const cards = [...document.querySelectorAll('.tw-panel[data-panel]')].filter((p) => /tw-card/.test(p.className) || p.dataset.panel === 'levelup').filter(vis);
     return { says: says.length, sayTexts: says.map((n) => n.innerText.slice(0, 40)), cards: cards.map((c) => c.dataset.panel) };
   }
