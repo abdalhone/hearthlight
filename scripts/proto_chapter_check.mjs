@@ -370,7 +370,19 @@ for (const size of SIZES) {
   ev = await since(page, tf);
   const wake = ev.find((x) => x.n === 'ledger:stage' && x.stage === 1);
   s = await st(page);
-  check(`ledger${tag}: it wakes in the goblin's fight, once the model has learned (Whispers)`, woke && wake && s.foes.some((f) => f.kind === 'goblin'), wake ? `at ${(wake.t / 60).toFixed(2)} min of game time` : 'did not wake');
+  // why not, when it does not: the goblin, what its model has, the lull
+  const why = woke
+    ? ''
+    : JSON.stringify(
+        await G(page, () => {
+          const g = window.__thornwood;
+          const gob = g.ai.foes().find((f) => f.data.ai.kind === 'goblin');
+          const snap = gob ? g.ai.snapshot(gob.id) : null;
+          const f = gob ? g.ledger.test.core.foes.get(gob.id) : null;
+          return { t: +g.loop.time.toFixed(1), play: +g.ledger.test.core.playTime.toFixed(1), gob: gob ? { alive: gob.alive, removed: !!gob.removed, mode: gob.data.ai.mode, hp: Math.round(gob.hp), d: +Math.hypot(gob.pos.x - g.player.pos.x, gob.pos.z - g.player.pos.z).toFixed(1) } : null, samples: snap?.samples, core: f ? { ...f } : null, lull: g.ledger.test.lull(), scale: g.loop.timeScale, cutting: !!g.rig.cutting, panels: g.hud.panels() };
+        }),
+      );
+  check(`ledger${tag}: it wakes in the goblin's fight, once the model has learned (Whispers)`, woke && wake && s.foes.some((f) => f.kind === 'goblin'), wake ? `at ${(wake.t / 60).toFixed(2)} min of game time` : `did not wake ${why}`);
   if (woke) {
     await gameWait(page, 1200);
     await shot(page, `c-awaken${tag}`);
@@ -475,9 +487,9 @@ for (const size of SIZES) {
   if ((await G(page, () => window.__thornwood.hud.isOpen('levelup')))) await settlePicks(page);
   const endCard = await G(page, () => {
     const b = document.querySelector('.tw-panel[data-panel="end"]');
-    return b ? { cls: b.className, text: b.innerText, count: document.querySelectorAll('.tw-panel[data-panel]').length } : null;
+    return b ? { cls: b.className, text: b.innerText, count: document.querySelectorAll('.tw-panel[data-panel]').length, ids: [...document.querySelectorAll('.tw-panel[data-panel]')].map((x) => x.dataset.panel) } : null;
   });
-  check(`end${tag}: one end card (tw-card-end) with the open question`, endCard && /tw-card-end/.test(endCard.cls) && /Who is the thorn\?/.test(endCard.text) && endCard.count === 1, endCard ? endCard.text.split('\n').slice(0, 2).join(' / ') : 'no end card');
+  check(`end${tag}: one end card (tw-card-end) with the open question`, endCard && /tw-card-end/.test(endCard.cls) && /Who is the thorn\?/.test(endCard.text) && endCard.count === 1, endCard ? `${endCard.text.split('\n').slice(0, 2).join(' / ')} [${endCard.ids.join(',')}]` : 'no end card');
   await shot(page, `c-end${tag}`);
   const before = await st(page);
   S.chapterMinutes = +(before.t / 60).toFixed(2);
