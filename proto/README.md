@@ -43,8 +43,7 @@ learned of you, and you win.
 ## Controls
 
 Click the game once to take the mouse for looking around (Esc gives it back and pauses). Mouse
-sensitivity and invert-Y are kept per browser (the camera's settings: `rig.setSensitivity`,
-`rig.setInvertY`). `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
+speed and invert-Y are in **Settings** (O), under Camera, and kept per browser. `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
 version, and the camera follows behind you by itself.
 
 | | |
@@ -62,7 +61,7 @@ version, and the camera follows behind you by itself.
 | I / C | gear / character |
 | 1 2 3, R | pick a card on a level-up, reroll once |
 | Esc | close a panel, or pause |
-| O | Settings (sound, Claude, the keys) |
+| O | Settings (sound, camera, Claude, the keys) |
 | M | sound on or off, anywhere |
 | F3 | frame cost (for testing) |
 
@@ -74,6 +73,7 @@ opens the Settings screen:
 - **Sound**: master, music, effects, ambience and voices, and a mute. **M** turns all sound off or
   on anywhere. Every sound is made by the game as it plays (no sound files): the music, the forest
   at dusk, every swing. Sound starts with your first click.
+- **Camera**: mouse speed and invert up and down (kept in this browser).
 - **Claude**: who answers (Automatic, or their own lines only), and your Anthropic API key (Save
   key, Test key, Forget key). On claude.ai no key is needed: the people talk through claude.ai.
   The key is for playing on your own computer with `play-thornwood.bat`; it stays in this browser
@@ -99,7 +99,10 @@ one rhythm, one roll side, a turtle, a roll back on every wind-up; the duels per
 Ledger's page against what the goblin holds now), and `proto_r2_verify_b_check.mjs` (round 2
 played against: a fast player's Ledger, Truth-sense at the peddler's first words, the edge mark
 under thrown dirt, the Ledger's moment in a fight, its window after the goblin's escape), and
-`proto_sound_check.mjs` (the sound, spied on, and the Settings screen). On a slow machine,
+`proto_sound_check.mjs` (the sound, spied on, and the Settings screen), and
+`proto_r3_merge_check.mjs` (round 3's joins with the captured mouse: the Camera settings, your
+feet and the goblin's heard as they land, a swing's whoosh at its clip's swing, the lock-on's
+click, the see-through, edge mark and Foresight ghost on the 3D bodies). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.
 
 The 3D characters: `proto_3d_check.mjs` checks them in the browser (their movement, the fight's

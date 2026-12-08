@@ -180,6 +180,8 @@ names). Payloads always include the entities themselves (not ids) unless said; `
 | `person:mood` | PEOPLE | `{ person, mood }` (the SHOWN word only) |
 | `person:join` / `person:leave` / `person:attack` / `person:truce` | PEOPLE | `{ person, target? }` |
 | `person:discord` | PEOPLE | `{ personId, strength, at }` (§10.4: never the intent) |
+| `body:step` | BASE (the actors view) | `{ entity, foot }` a 3D body's foot touched down in its gait (SOUND's footfalls, §18) |
+| `camera:lock` | BASE (main.js) | `{ target \| null }` the view locked on a foe (Q, middle, Tab) or let go (SOUND's click) |
 | `person:speak` | PEOPLE | `{ person, text }` words said aloud over someone (a speech pop-up); SOUND murmurs in their voice (§18) |
 | `story:beat` | PEOPLE | `{ beat, from }` |
 | `story:deed` | PEOPLE | `{ kind: 'help'|'spare'|'promise-kept'|'promise-broken'|'hook', personId?, at }` |
@@ -282,6 +284,12 @@ the AI, the people, growth, the Ledger and the story did not change to get it.
   attack, 0.06 a roll, 0.05 a hit, 0.16 back to moving.
 - No foot sliding: a gait's clip rate is ground speed / (the clip's measured speed × the body's
   scale), within 0.55..2.4.
+- **Feet you hear** (round 3's join): `PLANTS` holds where each gait's toes touch down (a share of
+  its loop, [left, right], measured on `assets/anims.glb`); as the leading gait clip (weight >=
+  0.35, moving >= 0.3 m/s) passes one, the actor calls `onStep(foot, clip)` and counts `steps`;
+  the actors view turns that into `body:step` (§3, §18). The cur's fox clips put a pair down twice
+  a loop. **`actor.swingAt(busy)`**: the kit time its clip leaves the raised pose for the hit frame
+  (`swingAt(busy, meta)`), where a swing's whoosh starts.
 - **The combat kit decides timing; animation follows.** An attack's clip is time-warped
   (`attackKnots`, piecewise linear) so that: the wind-up lasts exactly the kit's (`start` to
   `hitAt`), reaching the raised pose early and holding it (readable); the measured hit frame lands
@@ -1269,6 +1277,9 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   scenes on an older build) with `tests/proto_r2_verify_b.test.mjs`. Heavy: run one at a time.
 - the sound (an AudioContext spied on) and the Settings screen: `scripts/proto_sound_check.mjs`
   (§18). Heavy: run one at a time.
+- round 3's joins (§17.4: feet, swings, lock-on, the Camera settings, the captured mouse, the 3D
+  see-through, mark and ghost): `scripts/proto_r3_merge_check.mjs` with
+  `tests/proto_r3_merge.test.mjs`. Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1365,6 +1376,20 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 `tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
 `scripts/proto_r2_verify_b_check.mjs` (both sizes).
 
+### 17.4 Round 3's joins (`proto/r3-merge`: the 3D round, the sound round and round 2)
+
+| seam | the join |
+|---|---|
+| footfalls and the 3D gait | each 3D body hears its own feet: the leading gait clip passing a planted foot (`clips.js` `PLANTS`, measured on the toes of `assets/anims.glb`, checked by a test) calls `actor.onStep`; the actors view emits `body:step`; SOUND plays yours, and the goblin's, curs' and people's quieter and placed (§18). A billboard still steps by distance |
+| swings and hits | a whoosh starts at the clip's swing (`clips.js` `swingAt`: where the time-warp leaves the raised pose for the hit frame), on the game's clock; the hit is FIGHT's `combat:hit` at `hitAt` (§18) |
+| the lock-on | `camera:lock` and a small click |
+| Settings and the camera | a Camera section (`game.rig` sensitivity and invert-Y); the Controls and the pause card list the 3D keys, O and M; Settings frees the mouse, a click takes it back (§18) |
+| round 2's see-through, edge mark, Foresight ghost | unchanged code: the 3D bodies honour `fx.alpha`, the mark projects through `rig.toScreen`, the ghost is a pale 3D clone (`new Billboard(look, { shadow: false })`, §5a). Checked in the browser with the captured mouse |
+| the mouse in the checks | players get the captured mouse (no `?mouselock`). Round 1's checks open with `&mouselock=0` (the free mouse, still supported); round 2's (polish, r2-merge, both verifiers), the sound check, the 3D check and this round's check use the default |
+
+`tests/proto_r3_merge.test.mjs` (each fails on the plain merge) and `scripts/proto_r3_merge_check.mjs`
+(both sizes, the captured mouse).
+
 ## 18. Sound and the Settings screen (SOUND)
 
 Files: `audio/engine.js` (the engine), `audio/sounds.js` (every effect's recipe), `audio/music.js`,
@@ -1397,8 +1422,9 @@ music.
 
 | sound | from |
 |---|---|
-| footfalls on dirt or grass | the player moving, one every 1.25 m (`groundAt`: the path's dirt, `layout.pathDist`, else grass) |
-| light swing (3 variants), heavy wind-up and swing | `combat:windup` + `player:token` (`combo`), timed to `hitAt` |
+| footfalls on dirt or grass | `body:step`: a 3D body's foot touching down in its own gait (§5a.2 `PLANTS`); yours always heard, the goblin's (0.4), the curs' (0.3) and the people's (0.5) quieter and placed where they walk. A flat billboard (`?quality=low`, the models still loading) steps every 1.25 m walked (`groundAt`: the path's dirt, `layout.pathDist`, else grass) |
+| light swing (3 variants), heavy wind-up and swing; every foe's and hostile person's swing | `combat:windup` + `player:token` (`combo`); the whoosh waits on the game's clock for the body's clip to start its swing (`actor.swingAt(busy)`, §5a.2), so it peaks with the blow at `hitAt`; a swing cut short (a stagger, a fall) or a feint is never heard |
+| the lock-on's click (rising; falling as it lets go) | `camera:lock` (Q, the middle button, Tab) |
 | hit on flesh / on a guard / parry / roll / hurt / fall | `combat:hit` (unguarded), `combat:guard`, `combat:parry`, `combat:roll`, `combat:hit` on the player, `combat:down` |
 | out of stamina | a swing or roll pressed and not started, below 20% stamina |
 | the goblin's wind-up (with its red glint), sidestep scuff, dirt throw, laugh, squeal | `combat:windup` (as long as the wind-up), `combat:roll`, `combat:windup` `dirt`, `combat:attack` that lands with a `plan` (a counter), `foe:flee` |
@@ -1429,8 +1455,13 @@ SOUND on `hud:open`), by **O** anywhere (not while typing), and at its Claude se
 { onStatus })`). Sections: **Sound** (master, music, effects, ambience, voices, 0–100; Mute; a
 little sound on release to hear the level), **Claude** (PEOPLE's `renderClaudeSettings`; on
 claude.ai it says plainly that no key is needed there, and elsewhere that the key is for playing
-on your own computer with `play-thornwood.bat`), **Controls** (the key map: `keyMap({ ledgerAwake
-})`, no word of the Ledger before it wakes). **M** mutes or unmutes anywhere, with a toast.
+on your own computer with `play-thornwood.bat`), **Camera** (mouse speed and invert-Y, through the
+rig's own `game.rig.settings()` / `setSensitivity(v)` / `setInvertY(on)`, kept by the rig under
+`thornwood.camera`), **Controls** (the key map: `keyMap({ ledgerAwake })`: mouse look, Q or the
+middle button, Tab, the wheel, O and M among the rest; no word of the Ledger before it wakes).
+Opening it frees the captured mouse (every panel does, §4); after it closes a click on the game
+takes the mouse again (that click is not a swing). The pause card's key lines (story `HOWTO`)
+name O and M too. **M** mutes or unmutes anywhere, with a toast.
 While Settings is up the panels under it step out of sight. Kept: `thornwood:sound` (`{ master,
 music, effects, ambience, voices, muted }`), a setting, not a save (§12).
 
