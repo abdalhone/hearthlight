@@ -151,7 +151,9 @@ test('the key: kept in this browser, any shape, never in the status; its test sh
   assert.equal(r.ok, false);
   assert.equal(r.apiReason, 'invalid x-api-key');
   assert.ok(r.reason && r.reason !== r.apiReason, 'our own words first');
-  assert.match(r.reason, /Settings \(O\), under Claude/);
+  // the test's own words for where the player stands (round 3's verifier B): already in Settings
+  assert.match(r.reason, /key wasn.t accepted/);
+  assert.doesNotMatch(r.reason, /own lines answered|in Settings/);
   chat.forget();
   assert.equal(store.get(KEYS.chatSettings).apiKey, '');
   assert.equal((await chat.testKey()).code, 'no_key');

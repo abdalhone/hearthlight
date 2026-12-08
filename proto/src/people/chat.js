@@ -29,6 +29,21 @@ export function reasonWords(code) {
     .replace(/in Settings/g, 'in Settings (O), under Claude');
 }
 
+// The same reason as the result of Settings → Claude → Test key (round 3's verifier B): what the
+// test found, for a player who is already in Settings under Claude and whose test answered nothing
+// (not "so their own lines answered", not "check the key in Settings").
+export function testWords(code) {
+  if (code === 'model_denied') return 'Your key may not use the model the game asks for.';
+  const w = reasonWords(code)
+    .replace(/^Offline lines(?: for now)?: /, '')
+    .replace(/,? so their own lines answered\./g, '.')
+    .replace(/;? their own lines answer until then\./g, '.')
+    .replace(/\s*Check the key in Settings \(O\), under Claude\./g, '')
+    .replace(/ in Settings \(O\), under Claude/g, '')
+    .trim();
+  return w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+}
+
 let runtime = null;
 // One runtime for the page (claude.ai answers once whether this page may use Claude).
 export function sharedRuntime() {
@@ -132,10 +147,10 @@ export function createChat({ store = null, mode = 'auto', rt = null, standIn = n
     // Hearthlight's "Test key": one tiny call down the same path; the key is never in the answer.
     async testKey() {
       if (!host.apiKey) return { ok: false, code: 'no_key', reason: 'No key is set.' };
-      if (host.runtime?.hostPresent) return { ok: false, code: 'key_in_host', reason: reasonWords('key_in_host') };
+      if (host.runtime?.hostPresent) return { ok: false, code: 'key_in_host', reason: testWords('key_in_host') };
       const r = await providers.api.probe();
       if (r.ok) lastFailure = null;
-      return { ok: r.ok, ms: r.ms, code: r.code || null, reason: r.ok ? 'The key answered.' : reasonWords(r.code) || r.reason, apiReason: r.ok ? null : r.reason || null };
+      return { ok: r.ok, ms: r.ms, code: r.code || null, reason: r.ok ? 'The key answered.' : testWords(r.code) || r.reason, apiReason: r.ok ? null : r.reason || null };
     },
   };
   return chat;
