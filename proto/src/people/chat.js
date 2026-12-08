@@ -180,6 +180,15 @@ export function detectClaims(text) {
   return out;
 }
 
+// Does a reply have someone say, plainly, that they come with you now (a sentence with a join claim
+// and no condition in it: "if you clear the curs, I will walk with you" is not a yes)?
+const CONDITION = /\b(?:if|once|when|after|until|unless|first|prove|show me)\b/i;
+export function saysJoin(text) {
+  return String(text || '')
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => CLAIM_RULES.join.some((re) => re.test(s)) && !CONDITION.test(s));
+}
+
 // Words that step out of the world (the rules, the brief, the game, an AI): never anyone's.
 const OUT_OF_WORLD = [/\bhidden truth\b/i, /\bnever (?:say|hint at) it\b/i, /\bthe game decided\b/i, /\b(?:my|your) brief\b/i, /\bsystem prompt\b/i, /\b(?:language model|ai model|as an ai)\b/i];
 const words = (s) =>

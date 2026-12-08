@@ -31,7 +31,7 @@ import { facingOf, dirOf } from '../core/math.js';
 import { CAST, ROLES } from './cast.js';
 import { createHeart } from './heart.js';
 import { readWords } from './reading.js';
-import { createChat, RULES, detectClaims, givesAway } from './chat.js';
+import { createChat, RULES, detectClaims, givesAway, saysJoin } from './chat.js';
 import { buildRequest } from './brief.js';
 import { createPeopleUi } from './ui.js';
 
@@ -296,6 +296,13 @@ export function install(game) {
     // answers instead, and the held-back reply is recorded (never quoted).
     if (!got.offline && givesAway(reply.text, CAST[role])) {
       ignored.push({ personId: e.id, claim: 'secret', at: now() });
+      reply = { text: offlineReply(e, decision, reading), source: reply.source };
+    }
+    // 2c. The hunter keeps her word (round 3's verifier B): a reply in which she says she comes with
+    // you when the game did not decide it (a misled Claude agreeing to kind words) is never shown;
+    // her own line answers. The claim is still recorded below. (The sell-sword's pretence is his.)
+    if (!got.offline && role === 'hunter' && decision !== 'join' && saysJoin(reply.text)) {
+      ignored.push({ personId: e.id, claim: 'join', at: now() });
       reply = { text: offlineReply(e, decision, reading), source: reply.source };
     }
     // 3. A reply that claims more than the game allowed is not acted on.
