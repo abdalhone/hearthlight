@@ -312,13 +312,28 @@ export class Actor3D {
   }
 
   // after the clips: the goblin's hunch (its head stays level, looking at you)
+  // The mixer writes a bone only when its clip's value changed since it last wrote it, so a bone the
+  // playing clip leaves still (the idle, a frame where the clock stands: a pause, hit-stop) still
+  // holds last frame's bend: take that off first, or the bend piles up frame on frame and the back
+  // spins (round 3's verifier A).
   postPose() {
     const h = this.spec.hunch || 0;
     if (!h) return;
     const { spine, head, chest } = this.inst.bones;
-    if (spine) spine.rotation.x += h * 0.55;
-    if (chest) chest.rotation.x += h * 0.45;
-    if (head) head.rotation.x -= h * 0.8;
+    const bent = this._bent || (this._bent = new Map());
+    for (const [bone, amount] of [
+      [spine, h * 0.55],
+      [chest, h * 0.45],
+      [head, -h * 0.8],
+    ]) {
+      if (!bone) continue;
+      let s = bent.get(bone);
+      if (!s) bent.set(bone, (s = { before: bone.quaternion.clone(), after: bone.quaternion.clone() }));
+      else if (bone.quaternion.equals(s.after)) bone.quaternion.copy(s.before); // the mixer left it
+      s.before.copy(bone.quaternion);
+      bone.rotation.x += amount;
+      s.after.copy(bone.quaternion);
+    }
   }
 
   // The cur: walk, run and stand from the fox's own clips; the bite, the flinch and the fall

@@ -116,3 +116,53 @@ test('locked on, A and D strafe round the foe and S backs straight away, whateve
     }
   }
 });
+
+test('the goblin\'s hunch is a pose, not a spin: standing, paused or in hit-stop its back keeps one bend', async () => {
+  // round 3's verifier A: the hunch was added to the spine, chest and head every frame; the mixer
+  // writes a bone only when its clip's value changes, so where the playing clip does not move
+  // those bones (the goblin's idle, any frame the clock stands still: a pause, hit-stop) the bend
+  // piled up, 0.18 rad a frame: a goblin waiting in the clearing spun its back round and round
+  globalThis.self ??= globalThis; // GLTFLoader looks for it; textures stay unloaded in Node
+  const { readFileSync } = await import('node:fs');
+  const { createLibrary } = await import(P('render/actors3d/library.js'));
+  const X = await import(P('render/actors3d/index.js'));
+  const FOES = await import(P('ai/foes.js'));
+  const buffers = {};
+  for (const k of ['knight', 'barbarian', 'mage', 'rogue', 'rogue_hooded', 'anims', 'cur']) buffers[k] = new Uint8Array(readFileSync(new URL(`../proto/assets/${k}.glb`, import.meta.url)));
+  const err = console.error;
+  console.error = () => {};
+  let lib;
+  try {
+    lib = createLibrary(buffers);
+    await lib.ready;
+  } finally {
+    console.error = err;
+  }
+  X._setLibrary(lib);
+  try {
+    const a = X.make(FOES.GOBLIN_LOOK);
+    const { spine, chest, head } = a.inst.bones;
+    const e = { kind: 'foe', alive: true, busy: null, vel: { x: 0, z: 0 }, animT: 0, fx: {} };
+    const pose = () => [spine, chest, head].map((b) => b.quaternion.clone());
+    const angle = (q0, q1) => q0.angleTo(q1);
+    const frame = (t, dt) => a.update({ x: 0, y: 0, z: 0, facing: 0, fx: e.fx, entity: e, time: t, dt });
+    // standing: a second of idle, then the clock stands still for half a second (drawn frames, no time)
+    let t = 0;
+    for (; t < 1; t += 1 / 60) frame(t, 1 / 60);
+    const settled = pose();
+    for (let i = 0; i < 30; i++) frame(t, 0);
+    const still = pose();
+    still.forEach((q, i) => assert.ok(angle(q, settled[i]) < 0.02, `clock still: bone ${i} turned ${angle(q, settled[i]).toFixed(2)} rad`));
+    // and walking on, then standing again: the same bend as before
+    e.vel.z = 2;
+    for (let k = 0; k < 60; k++, t += 1 / 60) frame(t, 1 / 60);
+    e.vel.z = 0;
+    for (let k = 0; k < 90; k++, t += 1 / 60) frame(t, 1 / 60);
+    const again = pose();
+    // (the idle's own breathing moves these bones a little; a spin is radians)
+    again.forEach((q, i) => assert.ok(angle(q, settled[i]) < 0.15, `standing again: bone ${i} ${angle(q, settled[i]).toFixed(2)} rad from before`));
+    a.dispose();
+  } finally {
+    X._setLibrary(null);
+  }
+});
