@@ -605,7 +605,9 @@ scenes.chapter = async (size, S) => {
         Z.spareHint = hint;
       }
       const sp = await G(page, () => window.__twv.log.filter((x) => x.n === 'combat:spare').length);
-      check(`chapter ${tag}: the beaten goblin spared with E`, sp >= 1, `hint "${Z.spareHint}", ${sp} spares`);
+      // when it is not: how the goblin's fight ended (down, finished, away), for the report
+      const how = sp >= 1 ? '' : JSON.stringify(await G(page, (tf) => window.__twv.log.filter((x) => x.t >= tf && (['combat:down', 'combat:spare', 'foe:escaped', 'foe:return', 'item:pickup'].includes(x.n))).map((x) => `${x.n}:${x.who || x.item || ''}@${x.t.toFixed(1)}`), tf));
+      check(`chapter ${tag}: the beaten goblin spared with E`, sp >= 1, `hint "${Z.spareHint}", ${sp} spares ${how}`);
     } else {
       done = await playUntil(page, Z, () => !!window.__thornwood.story.note(), null, 200);
       await G(page, () => window.__twv.stop());
