@@ -132,7 +132,9 @@ window.__twv = (() => {
   // what is on screen: visible pop-ups (speech), cards
   function screen() {
     const vis = (n) => n && n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden' && getComputedStyle(n).display !== 'none' && +getComputedStyle(n).opacity > 0.05;
-    const says = [...document.querySelectorAll('.tw-pop-say')].filter(vis).filter((n) => +getComputedStyle(n).opacity > 0.5); // a fading ghost of one too many is not a line to read
+    const layer = document.querySelector('.tw-popups');
+    const layerShown = !layer || +getComputedStyle(layer).opacity > 0.05; // a card hides the whole layer (hud.css)
+    const says = [...document.querySelectorAll('.tw-pop-say')].filter(() => layerShown).filter(vis).filter((n) => +getComputedStyle(n).opacity > 0.5); // a fading ghost of one too many is not a line to read
     const cards = [...document.querySelectorAll('.tw-panel[data-panel]')].filter((p) => /tw-card/.test(p.className) || p.dataset.panel === 'levelup').filter(vis);
     return { says: says.length, sayTexts: says.map((n) => n.innerText.slice(0, 40)), cards: cards.map((c) => c.dataset.panel) };
   }
@@ -379,9 +381,14 @@ async function playUntil(page, S, fn, arg, capSec) {
     const t = await T(page);
     if (t - t0 >= capSec || Date.now() - w0 >= capSec * 8000) return false;
     await gameWait(page, 300);
-    if ((await G(page, () => window.__thornwood.hud.top()?.id || null)) === 'levelup') {
+    const top = await G(page, () => window.__thornwood.hud.top()?.id || null);
+    if (top === 'levelup') {
       await sample(page, S);
       await page.keyboard.press('Digit1');
+    } else if (top === 'fallen') {
+      // you fell: "Get up" (a click), and the fight goes on
+      S.falls = (S.falls || 0) + 1;
+      await page.click('.tw-panel[data-panel="fallen"] .tw-btn-primary').catch(() => {});
     }
   }
 }
@@ -570,6 +577,8 @@ scenes.chapter = async (size, S) => {
     await G(page, (style) => window.__twv.fight(style === 'kill' ? 'masher' : 'habit', 5), style);
     let done;
     if (style === 'spare') {
+      // the hand stops the moment it falls (the bot's next swing would finish it)
+      await G(page, () => window.__thornwood.bus.on('combat:down', ({ entity }) => entity?.data?.ai?.kind === 'goblin' && window.__twv.stop()));
       // fight until it is beaten and lies there to be spared (or it gets away and comes back)
       done = await playUntil(page, Z, () => window.__thornwood.ai.foes().some((f) => f.data.ai.kind === 'goblin' && !f.alive && !f.removed) || !!window.__thornwood.story.note(), null, 180);
       await G(page, () => window.__twv.stop());
@@ -651,10 +660,10 @@ scenes.chapter = async (size, S) => {
     await gameWait(page, 1500);
     if (await G(page, () => window.__thornwood.hud.isOpen('levelup'))) await settlePicks(page);
     await sample(page, Z);
-    const end = await G(page, () => ({ text: document.querySelector('.tw-panel[data-panel="end"]')?.innerText || '', panels: window.__thornwood.hud.panels(), settled: window.__thornwood.people.settled(), ending: window.__twv.log.find((x) => x.n === 'chapter:end')?.ending, swell: window.__thornwood.audio.played.some((p) => p.name === 'end-swell'), play: window.__thornwood.ledger.test.core.playTime }));
+    const end = await G(page, () => ({ text: document.querySelector('.tw-panel[data-panel="end"]')?.innerText || '', panels: window.__thornwood.hud.panels(), cards: document.querySelectorAll('.tw-panel-wrap.tw-modal > .tw-card').length, settled: window.__thornwood.people.settled(), ending: window.__twv.log.find((x) => x.n === 'chapter:end')?.ending, swell: window.__thornwood.audio.played.some((p) => p.name === 'end-swell'), play: window.__thornwood.ledger.test.core.playTime }));
     await shot(page, `${style}-end@${size.name}`);
     Z.end = { ...end, text: end.text.slice(0, 400) };
-    check(`chapter ${tag}: one end card with the open question, the swell heard (${(end.play / 60).toFixed(2)} min of play, ${end.ending})`, /Who is the thorn\?/.test(end.text) && end.panels.length === 1 && end.swell, JSON.stringify({ ...end, text: end.text.replace(/\n+/g, ' / ').slice(0, 300) }));
+    check(`chapter ${tag}: one end card with the open question, the swell heard (${(end.play / 60).toFixed(2)} min of play, ${end.ending})`, /Who is the thorn\?/.test(end.text) && end.cards === 1 && end.swell, JSON.stringify({ ...end, text: end.text.replace(/\n+/g, ' / ').slice(0, 300) }));
     if (style === 'spare') check(`chapter ${tag}: the truce bought was broken or kept, and the end card says what the sell-sword did`, /Corvin/.test(end.text), end.text.replace(/\n+/g, ' / ').slice(0, 300));
     // ---- Play again
     const stage = await G(page, () => window.__thornwood.ledger.stage);
