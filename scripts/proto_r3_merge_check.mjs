@@ -278,8 +278,13 @@ for (const size of SIZES) {
       window.__tw3Gob = gob;
       return { id: gob.id, t: g.loop.time };
     });
-    await gameWait(page, 2500);
-    await G(page, () => window.__tw3.settle());
+    // it comes for you (or circles): wait until its feet have landed a few times
+    for (let i = 0; i < 12; i++) {
+      await gameWait(page, 500);
+      await G(page, () => window.__tw3.settle());
+      const n = await G(page, (id) => window.__tw3.ev.filter((e) => e.n === 'body:step' && e.who === id).length, g1.id);
+      if (n >= 3) break;
+    }
     const gf = await G(page, (g1) => {
       const s = window.__tw3.log.filter((e) => e.t >= g1.t && e.name === 'step' && e.gapKey === g1.id);
       const ev = window.__tw3.ev.filter((e) => e.t >= g1.t && e.n === 'body:step' && e.who === g1.id);

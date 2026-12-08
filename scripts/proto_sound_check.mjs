@@ -161,6 +161,8 @@ const put = (page, x, z, facing = 0) =>
       g.player.pos.z = g.player.prev.z = z;
       g.player.facing = facing;
       g.rig.snap();
+      // the 3D round's camera: W walks where the camera looks, so look where the walk should go
+      g.rig.yaw = facing;
     },
     [x, z, facing],
   );
