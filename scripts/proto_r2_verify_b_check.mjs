@@ -324,7 +324,9 @@ for (const size of SIZES) {
     await G(page, () => window.__twc.stop());
     const m = await G(page, () => window.__mom);
     if (woke && m) {
-      const held = m.frames.filter((f) => f.w <= 1900);
+      // the hold is 2 s of real time from the moment's start; the watch starts at the stage event,
+      // up to one slow software frame (100-300 ms) later, so judge the first 1.7 s of it
+      const held = m.frames.filter((f) => f.w <= 1700);
       const last = m.frames.at(-1);
       check(`moment${tag}: the Ledger wakes in the goblin's fight at a lull (no blow winding up near)`, m.near === 0, `${m.near} blows mid-wind-up within 8 m`);
       check(`moment${tag}: the fight holds its breath while the moment holds your view`, held.length > 2 && held.every((f) => f.scale <= 0.061) && held.at(-1).dt < 0.2, `scale ${[...new Set(held.map((f) => f.scale))].join('/')}, ${held.at(-1)?.dt} s of game time in ${held.at(-1)?.w} ms`);
