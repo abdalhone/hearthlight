@@ -14,6 +14,7 @@ export function createAimView(game, mount) {
   hint.className = 'tw-look-hint';
   hint.textContent = 'Click the game to look around with the mouse';
   hint.hidden = true;
+  hint.dataset.popClear = ''; // a person's words keep clear of it (ui/hud.js)
   mount.append(marker, hint);
   let shown = 0;
   return {

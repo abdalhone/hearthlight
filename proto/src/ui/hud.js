@@ -78,13 +78,22 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
   // panels that never pause (the chat, the Ledger window): words never sit under them. The toasts
   // and the banner too: a person's words under a toast's box left neither readable (round 2's
   // verifier B: the peddler's hail under "Ambrose gives you a healing draught…").
-  const KEEP_CLEAR = ['quest', 'fight', 'corner', 'toasts', 'banner'];
+  // And the lines at the bottom (round 3's verifier B): the E prompt, the person card, and any
+  // element over the canvas marked `data-pop-clear` (the look hint, render/aimview.js): the
+  // peddler's hail a step behind you was drawn right over "Click the game to look around". Words
+  // move up from what sits in the lower half of the view, down from what sits in the upper half.
+  const KEEP_CLEAR = ['quest', 'fight', 'corner', 'toasts', 'banner', 'prompt', 'person'];
   function keepClear() {
     const out = [];
     for (const name of KEEP_CLEAR) {
       const sl = slots[name];
-      if (!sl || !sl.firstElementChild) continue;
+      if (!sl || !(sl.firstElementChild || sl.classList?.contains?.('tw-on'))) continue;
       const r = sl.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) out.push(r);
+    }
+    for (const n of root.ownerDocument?.querySelectorAll?.('[data-pop-clear]') || []) {
+      if (n.hidden) continue;
+      const r = n.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) out.push(r);
     }
     for (const h of stack) {
@@ -363,7 +372,8 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
               if (!hits(r)) continue;
               moved = true;
               if (!r.panel) {
-                y = r.bottom + 6 + p.h;
+                // from a line in the upper half: below it; in the lower half: above it
+                y = (r.top + r.bottom) / 2 > h / 2 ? r.top - 6 : r.bottom + 6 + p.h;
                 continue;
               }
               // a side panel: the shortest way out from under it that stays on the screen

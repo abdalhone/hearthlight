@@ -170,7 +170,18 @@ async function ready(page) {
   await page.addScriptTag({ content: HELPERS });
   await page.evaluate(() => window.__twv.wire());
 }
-const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`), timeout: 120000 }).catch((e) => console.log(`(no screenshot ${name}: ${String(e.message).split('\n')[0]})`));
+// A screenshot straight from the browser (CDP): Playwright's own waits for every web font to settle,
+// and a page that keeps asking for glyphs (the pop-ups' words) can keep it waiting for minutes.
+async function shot(page, name) {
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    await cdp.detach().catch(() => {});
+    await writeFile(path.join(OUT, `${name}.png`), Buffer.from(data, 'base64'));
+  } catch (e) {
+    console.log(`(no screenshot ${name}: ${String(e.message).split('\n')[0]})`);
+  }
+}
 const G = (page, fn, arg) => page.evaluate(fn, arg);
 const T = (page) => G(page, () => window.__thornwood.loop.time);
 const wall = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -436,6 +447,16 @@ scenes.chapter = async (size, S) => {
     await page.waitForFunction(() => !window.__thornwood.loop.paused, null, { timeout: 10000 }).catch(() => {});
     await page.mouse.click(size.w / 2, size.h / 2);
     await page.waitForFunction(() => window.__thornwood.input.look.locked, null, { timeout: 5000 }).catch(() => {});
+    const took = await G(page, () => window.__thornwood.input.look.locked);
+    // Headless Chromium draws 5 frames a second at most while the mouse is held (an empty page: 60
+    // free, 5 held), and this world far fewer: the mouse is given back (Esc: the pause card,
+    // Resume), and the look is driven through the rig, as the merge check does.
+    await G(page, () => document.exitPointerLock());
+    await page.waitForFunction(() => window.__thornwood.hud.isOpen('pause'), null, { timeout: 15000 }).catch(() => {});
+    const paused = await G(page, () => window.__thornwood.hud.isOpen('pause'));
+    if (paused) await page.click('.tw-panel[data-panel="pause"] .tw-btn-primary');
+    await page.waitForFunction(() => !window.__thornwood.loop.paused, null, { timeout: 15000 }).catch(() => {});
+    check(`chapter ${tag}: the first click takes the mouse; Esc gives it back with the pause card; Resume plays on`, took && paused && !(await G(page, () => window.__thornwood.loop.paused)), JSON.stringify({ took, paused }));
     await G(page, () => window.__twv.wire());
     await gameWait(page, 1500);
     const amb0 = await G(page, () => ({ area: window.__twv.sound().ambience.state.area, levels: window.__twv.sound().ambience.state.levels, music: window.__twv.sound().music.state }));

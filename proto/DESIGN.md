@@ -1098,6 +1098,8 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
   the banner since round 2's verifier B), and of the side panels that never pause (the chat, the
   Ledger window: the shortest way out that stays on the screen).
 - `hud.prompt(text | null, key)` (BASE calls it from `game.interact`).
+  Pop-ups keep clear of the lines at the bottom too (round 3's verifier B): the E prompt, the person
+  card and any element marked `data-pop-clear` (the look hint), moving up out of the way.
 - `hud.letterbox(on)` (cut-ins).
 - `hud.panel({ id, title, className, pauses, closable, onClose(reason), render(body, handle) })`
   → `{ id, el, body, close(reason), setTitle }`. Every panel closes (× and Esc). `pauses: true`
@@ -1391,6 +1393,20 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 
 `tests/proto_r3_merge.test.mjs` (each fails on the plain merge) and `scripts/proto_r3_merge_check.mjs`
 (both sizes, the captured mouse).
+
+### 17.5 Round 3's verifier B (`proto/r3-verify-b`: the whole chapter in 3D, played against)
+
+| found | the fix |
+|---|---|
+| Test key with a refused key said "…wasn't accepted, so their own lines answered. Check the key in Settings (O), under Claude." under the Test key button, in Settings, under Claude | the test's own words (`testWords`, §13.3): "Your Claude API key wasn't accepted." and the API's reason |
+| the how-to's key map (the text lines under it hidden by CSS) named neither O nor M: a first player was never told how to reach Settings or mute in play | the key map has a row for O and M (§6.5) |
+| the peddler's hail, a step behind you, drawn right over "Click the game to look around with the mouse" at the bottom centre | words keep clear of the E prompt, the person card and anything marked `data-pop-clear` (the look hint), moving up from what sits low in the view (§11) |
+| kind words and a misled Claude: the hunter said "All right, I will come with you now." three times and stood still (the game rightly did not let her join) | she keeps her word: a reply in which she plainly says she comes, when the game did not decide it, is never shown; her own line answers (a condition, "if you clear the curs…", still passes; the sell-sword's pretence is his) (§13.2) |
+
+`tests/proto_r3_verify_b.test.mjs` (each test failed on `proto/r3-merge` before its fix) and
+`scripts/proto_r3_verify_b_check.mjs` (both sizes). Headless Chromium draws about 5 frames a
+second at most while the mouse is held (an empty page: 60 free, 5 held; this world far fewer), so
+the chapter runs there take the mouse, check it, and give it back (Esc, Resume) before playing on.
 
 ## 18. Sound and the Settings screen (SOUND)
 
