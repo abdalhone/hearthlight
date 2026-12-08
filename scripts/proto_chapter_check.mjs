@@ -382,7 +382,11 @@ for (const size of SIZES) {
           return { t: +g.loop.time.toFixed(1), play: +g.ledger.test.core.playTime.toFixed(1), gob: gob ? { alive: gob.alive, removed: !!gob.removed, mode: gob.data.ai.mode, hp: Math.round(gob.hp), d: +Math.hypot(gob.pos.x - g.player.pos.x, gob.pos.z - g.player.pos.z).toFixed(1) } : null, samples: snap?.samples, core: f ? { ...f } : null, lull: g.ledger.test.lull(), scale: g.loop.timeScale, cutting: !!g.rig.cutting, panels: g.hud.panels() };
         }),
       );
-  check(`ledger${tag}: it wakes in the goblin's fight, once the model has learned (Whispers)`, woke && wake && s.foes.some((f) => f.kind === 'goblin'), wake ? `at ${(wake.t / 60).toFixed(2)} min of game time` : `did not wake ${why}`);
+  // a goblin that got away unbeaten before it woke: the Ledger waits for its return fight (§10.1,
+  // round 2's join: it is still to be met); that is checked once the chapter has gone on
+  const gotAway = !woke && (await since(page, tf)).some((x) => x.n === 'foe:escaped');
+  if (gotAway) console.log(`   ledger${tag}: the goblin got away before the Ledger woke; its return fight is checked below ${why}`);
+  else check(`ledger${tag}: it wakes in the goblin's fight, once the model has learned (Whispers)`, woke && wake && s.foes.some((f) => f.kind === 'goblin'), wake ? `at ${(wake.t / 60).toFixed(2)} min of game time` : `did not wake ${why}`);
   if (woke) {
     await gameWait(page, 1200);
     await shot(page, `c-awaken${tag}`);
@@ -489,7 +493,17 @@ for (const size of SIZES) {
     const b = document.querySelector('.tw-panel[data-panel="end"]');
     return b ? { cls: b.className, text: b.innerText, count: document.querySelectorAll('.tw-panel[data-panel]').length, ids: [...document.querySelectorAll('.tw-panel[data-panel]')].map((x) => x.dataset.panel) } : null;
   });
-  check(`end${tag}: one end card (tw-card-end) with the open question`, endCard && /tw-card-end/.test(endCard.cls) && /Who is the thorn\?/.test(endCard.text) && endCard.count === 1, endCard ? `${endCard.text.split('\n').slice(0, 2).join(' / ')} [${endCard.ids.join(',')}]` : 'no end card');
+  if (gotAway) {
+    const all = await since(page, 0);
+    const esc = all.find((x) => x.n === 'foe:escaped');
+    const ret = all.find((x) => x.n === 'foe:return' && esc && x.t > esc.t);
+    const wk = all.find((x) => x.n === 'ledger:stage' && x.stage === 1);
+    check(`ledger${tag}: the goblin got away before it woke; it wakes in the goblin's return fight`, esc && ret && wk && wk.t >= ret.t, JSON.stringify({ escaped: esc?.t, returned: ret?.t, woke: wk?.t }));
+  }
+  // the end card is drawn over the Ledger's window when that is open (round 1's verifier B): count
+  // the cards and panels besides it
+  const others = endCard ? endCard.ids.filter((id) => id !== 'ledger').length : 0;
+  check(`end${tag}: one end card (tw-card-end) with the open question`, endCard && /tw-card-end/.test(endCard.cls) && /Who is the thorn\?/.test(endCard.text) && others === 1, endCard ? `${endCard.text.split('\n').slice(0, 2).join(' / ')} [${endCard.ids.join(',')}]` : 'no end card');
   await shot(page, `c-end${tag}`);
   const before = await st(page);
   S.chapterMinutes = +(before.t / 60).toFixed(2);
