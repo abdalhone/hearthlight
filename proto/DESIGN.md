@@ -269,7 +269,10 @@ the AI, the people, growth, the Ledger and the story did not change to get it.
   per person (`recolour`: swatch cells of the 8x4 gradient atlas, shading kept; a cloned texture
   per look), extras built in code and parented to bones (the goblin's ears, nose, eyes and crude
   blade; the peddler's satchel; the hunter's crossbow moved to her back; the curs' thorns), gait
-  and attack clip overrides, the goblin's hunch. Faces are the pack's.
+  and attack clip overrides, the goblin's hunch (a bend of the spine, chest and head after the
+  clips, taken off again before the next frame's where the mixer left those bones as they were: a
+  clip that does not move them, the idle, or a clock that stands still in a pause or hit-stop;
+  round 3's verifier A found it piling up 0.18 rad a frame, a waiting goblin's back spinning). Faces are the pack's.
 
 ### 5a.2 Animation (`render/actors3d/clips.js`, pure; `actor.js`)
 
