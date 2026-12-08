@@ -10,3 +10,10 @@ Status (kept current as the work goes; the final report replaces this):
 - STEP 2 in progress: Settings → Camera (sensitivity, invert-Y), Controls rows for the 3D keys,
   O and M on the pause card; footfalls from the 3D bodies' planted feet (player and others),
   swings at the clip's swing, a lock-on click (`tests/proto_r3_merge.test.mjs`).
+- STEP 2: joins coded with `tests/proto_r3_merge.test.mjs` (12 tests) and
+  `scripts/proto_r3_merge_check.mjs`; DESIGN §5a.2, §17.4, §18, README updated. Duel targets in
+  Node on the merged build (`tests/proto_duel_sim.mjs`, typical build seeds 1–8): masher 0.08 /
+  0.00 from round 4; habit 0.83 rounds 1–3, 0.21 rounds 7–12; clicker 0.13 rounds 7–12; varied
+  1.00; patient 1.00; changer 0.91. All targets hold (also seeds 9–16, level 1, chapter build).
+- `npm run build` + `node scripts/smoke.mjs`: SMOKE PASSED; nothing under `src/` changed since b840b2ac.
+- Browser: `proto_check` 58/58 (free mouse). Others running one at a time.
