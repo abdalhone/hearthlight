@@ -17,7 +17,7 @@ import { ClaudeRuntime } from '../../../src/platform/claude_runtime.js';
 import { KEYS } from '../core/store.js';
 
 // Hearthlight's one sentence per reason, in this game's words (its people have offline lines,
-// and the key lives in the chat's own Claude settings).
+// and the key lives in the Settings screen's Claude section: O, or the chat's Claude… button).
 export function reasonWords(code) {
   const w = offlineWords(code);
   if (!w) return '';
@@ -26,9 +26,7 @@ export function reasonWords(code) {
     .replace(/Offline mind/g, 'Offline lines')
     .replace(/the offline mind answers until then/g, 'their own lines answer until then')
     .replace(/the offline mind answered/g, 'their own lines answered')
-    .replace(/in Settings/g, 'in the chat\'s Claude settings')
-    .replace(/Check the key in Settings/g, 'Check the key in the chat\'s Claude settings')
-    .replace(/Choose Automatic in Settings/g, 'Choose Automatic in the chat\'s Claude settings');
+    .replace(/in Settings/g, 'in Settings (O), under Claude');
 }
 
 let runtime = null;
@@ -137,7 +135,7 @@ export function createChat({ store = null, mode = 'auto', rt = null, standIn = n
       if (host.runtime?.hostPresent) return { ok: false, code: 'key_in_host', reason: reasonWords('key_in_host') };
       const r = await providers.api.probe();
       if (r.ok) lastFailure = null;
-      return { ok: r.ok, ms: r.ms, code: r.code || null, reason: r.ok ? 'The key answered.' : reasonWords(r.code) || r.reason };
+      return { ok: r.ok, ms: r.ms, code: r.code || null, reason: r.ok ? 'The key answered.' : reasonWords(r.code) || r.reason, apiReason: r.ok ? null : r.reason || null };
     },
   };
   return chat;

@@ -110,17 +110,32 @@ export function renderSigil(slot, { stage, flicker = false, onClick }) {
 }
 
 // A soft quill scratch and a heartbeat, made with WebAudio (no files). Silent when audio is off.
+// The game's audio engine routes it (routeInkSound, proto/src/audio): through its effects group,
+// so the volume, mute and the pause apply; silent before the player's first click.
 let ctx = null;
+let route = null;
+export function routeInkSound(fn) {
+  route = typeof fn === 'function' ? fn : null;
+}
 export function inkSound(kind = 'quill') {
   try {
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) return;
-    ctx ||= new AC();
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    let dest = null;
+    if (route) {
+      const r = route();
+      if (!r) return;
+      ctx = r.ctx;
+      dest = r.out;
+    } else {
+      const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AC) return;
+      ctx ||= new AC();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      dest = ctx.destination;
+    }
     const t = ctx.currentTime;
     const out = ctx.createGain();
     out.gain.value = 0.0001;
-    out.connect(ctx.destination);
+    out.connect(dest);
     if (kind === 'heart') {
       for (const [dt, f] of [
         [0, 58],
@@ -133,7 +148,7 @@ export function inkSound(kind = 'quill') {
         g.gain.setValueAtTime(0.0001, t + dt);
         g.gain.exponentialRampToValueAtTime(0.22, t + dt + 0.03);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.2);
-        o.connect(g).connect(ctx.destination);
+        o.connect(g).connect(dest);
         o.start(t + dt);
         o.stop(t + dt + 0.25);
       }
@@ -154,7 +169,7 @@ export function inkSound(kind = 'quill') {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(0.05, t + 0.04);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
-    src.connect(bp).connect(g).connect(ctx.destination);
+    src.connect(bp).connect(g).connect(dest);
     src.start(t);
     src.stop(t + 0.5);
   } catch {

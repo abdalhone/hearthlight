@@ -27,7 +27,8 @@ One fixed step, in this order (`main.js`):
 1. `controlPlayer` (BASE): WASD → `player.intent.move` (camera-relative), the pointer →
    `game.aim` and `player.intent.face`.
 2. `world.update` (WORLD).
-3. Every system in `SYSTEMS` order: `ai` → `combat` → `people` → `story` → `growth` → `ledger`.
+3. Every system in `SYSTEMS` order: `ai` → `combat` → `people` → `story` → `growth` → `ledger` →
+   `sound` (it only listens and plays, §18).
 4. `game.interact.resolve(player)` (BASE): the one thing E would use; the hint; E runs it.
 5. `entities.integrate` (BASE): movement, separation, world collision, ground height, anim clocks.
 6. `rig.update` (camera), `hud.update` (pop-up lifetimes), `input.endStep()` (key edges cleared).
@@ -116,6 +117,7 @@ placeholder's API to answer with inert values (`[]`, `null`, `0`).
 | WORLD | `proto/src/world/**`, `proto/src/render/**` except the BASE files above (shaders, instancing, effects, sky), the camera's FEEL (`render/camera.js`: the numbers in `CAMERA`, base yaw per place, cut-in framing; keep `clampPose` and the API), `proto/styles/world.css`, §6 |
 | FIGHT | `proto/src/combat/**`, `proto/src/ai/**` (the opponent model, the goblin's brain, the warm-up foes, the goblin's memory), the HUD's fight parts (slots `fight`, `foe`, the THREAT banner through `hud.banner`), `proto/styles/fight.css`, §7, §8 |
 | GROWTH | `proto/src/growth/**`, `proto/src/ledger/**`, the level-up, character (C), inventory (I) and Ledger (L) panels, slots `corner` and `ledger`, `proto/styles/growth.css`, `proto/styles/ledger.css`, §9, §10 |
+| SOUND | `proto/src/audio/**` (the engine, the effects, the music, the ambience, the system that hears the bus), `proto/src/ui/settings.js` (the Settings screen), `proto/styles/settings.css`, §18 |
 | PEOPLE | `proto/src/people/**`, `proto/src/story/**`, the chat and the person card (slots `person`, `chat`, `quest`), the title, how-to, hook and end cards, `proto/styles/people.css`, §13, `proto/README.md`'s story lines |
 
 Shared: `main.js` (the `SYSTEMS` HOOK POINT), `core/events.js` (`EVENTS`: add your event names
@@ -178,6 +180,7 @@ names). Payloads always include the entities themselves (not ids) unless said; `
 | `person:mood` | PEOPLE | `{ person, mood }` (the SHOWN word only) |
 | `person:join` / `person:leave` / `person:attack` / `person:truce` | PEOPLE | `{ person, target? }` |
 | `person:discord` | PEOPLE | `{ personId, strength, at }` (§10.4: never the intent) |
+| `person:speak` | PEOPLE | `{ person, text }` words said aloud over someone (a speech pop-up); SOUND murmurs in their voice (§18) |
 | `story:beat` | PEOPLE | `{ beat, from }` |
 | `story:deed` | PEOPLE | `{ kind: 'help'|'spare'|'promise-kept'|'promise-broken'|'hook', personId?, at }` |
 | `item:pickup` | PEOPLE | `{ item: 'sealed-note' | … }` (story items, not gear) |
@@ -974,7 +977,7 @@ up (`hud.card`: the title, the how-to, the sealed note, the end, the pause card,
 level-up pick, the pop-ups (speech, damage, XP), the E prompt and the person card are out of sight
 too (`hud.css`); they come back with the game.
 Tones: `info threat reward xp loot dmg heal ledger warn`. No `alert()`, no `confirm()`. Esc:
-closes the top panel, else opens the pause card (Resume, Play again). A hidden tab pauses and
+closes the top panel, else opens the pause card (Resume, Play again, Settings: §18). A hidden tab pauses and
 shows the pause card. Each builder styles its parts in its own sheet, scoped `tw-<owner>-…`.
 
 ## 12. What is saved
@@ -987,7 +990,8 @@ model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a
 save: no level, gear, picks, people or story carry over; the how-to shows on every fresh page.
-Not a save: `KEYS.chatSettings` (PEOPLE: the player's own key and offline choice for the chat).
+Not a save: `KEYS.chatSettings` (PEOPLE: the player's own key and offline choice for the chat) and
+`thornwood:sound` (SOUND: the volumes and mute, §18): settings, kept on this address.
 
 ## 13. People and the story (PEOPLE)
 
@@ -1056,9 +1060,13 @@ tier, schema `{ say }`. `?chat=offline` forces their own lines; `?chat=standin` 
 `window.__thornwoodStandIn({ rules, task, schema })` (→ `{ say }` or a string). A failure (any code)
 gives the person's own offline line and the code; `reasonWords(code)` is Hearthlight's sentence
 in this game's words. The chat header shows an amber `offline` mark while no Claude answers, and
-the first reply of each run of offline answers carries one; both open `talk-claude` (Automatic or
-their own lines only, your key, Save/Test/Forget; the key is never shown). Kept in
-`KEYS.chatSettings` (`{ brain, apiKey }`), a setting, not a save.
+the first reply of each run of offline answers carries one; both, and the chat's **Claude…** button,
+open the game's one Settings screen at its Claude section (§18: Automatic or their own lines only,
+your key, Save/Test/Forget; the key is never shown back, never judged by how it starts; Test key
+shows our words, then the API's own reason, `testKey() → { ok, reason, apiReason }`). The section
+is `renderClaudeSettings(body, chat, { onStatus })` in `people/ui.js`, shared by the Settings
+screen and, in a game without it, a `talk-claude` panel of its own. Kept in `KEYS.chatSettings`
+(`{ brain, apiKey }`), a setting, not a save.
 
 ### 13.4 How they act their mood
 
@@ -1129,6 +1137,8 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   `tests/proto_r2_verify_a.test.mjs`. Heavy: run one at a time.
 - round 2's verifier B (§17.3): `scripts/proto_r2_verify_b_check.mjs` (`--dist proto-before` plays the same
   scenes on an older build) with `tests/proto_r2_verify_b.test.mjs`. Heavy: run one at a time.
+- the sound (an AudioContext spied on) and the Settings screen: `scripts/proto_sound_check.mjs`
+  (§18). Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1224,3 +1234,73 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 
 `tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
 `scripts/proto_r2_verify_b_check.mjs` (both sizes).
+
+## 18. Sound and the Settings screen (SOUND)
+
+Files: `audio/engine.js` (the engine), `audio/sounds.js` (every effect's recipe), `audio/music.js`,
+`audio/ambience.js`, `audio/index.js` (the system: listens to the bus, plays), `ui/settings.js`
+(the Settings screen), `styles/settings.css`. Tests: `tests/proto_sound.test.mjs`,
+`tests/proto_settings.test.mjs`; browser: `scripts/proto_sound_check.mjs`.
+
+**Everything is made in code** with WebAudio, from Hearthlight's own building blocks
+(`src/ui/synth.js`: `tone`, `noise`, `fm`, imported, never edited): no sound files.
+
+**The engine** (`game.audio`, lives for the page; Play again keeps it and the music):
+each voice → its gain and pan → a group (`music`, `effects`, `ambience`, `voices`) → master → the
+hush → a gentle limiter (a compressor at -10 dB, ratio 6) → the speakers. `play(name, { at, gain,
+pitch, variant, delay, gapKey, … })` → bool; `group(name)`, `setListener({ x, z, rx, rz })`,
+`setMix(patch)`, `toggleMute()`, `mix`, `levels()`, `silence(reason, on)`, `silenced`,
+`route(group)` → `{ ctx, out }` | null, `played` (the last 200 plays, for checks). Positional:
+the ears are at the camera's focus (the player) turned as the camera is (its right hand is
+`(-fz, fx)`, §2.1); full volume within 4 m, fading to nothing 30 m further; pan up to ±0.8.
+Each sound has a shortest gap between repeats; at most 32 effects at once (a quiet extra is
+dropped).
+
+**Nothing before the first click**: no AudioContext exists until the page's first click or key
+(the Start button, as a rule) calls `unlock()`; every call before it is a silent no-op. **The
+hush**: any held reason fades the hush to 0 and suspends the context: `pause` while the pause card
+is up (unless the Settings screen is open over it, so you hear what you set), `hidden` while the
+tab is hidden. Other pausing panels (the title card, a level-up pick, the hook card) keep the
+music.
+
+**What sounds** (every one from an event, §3, or a public API; no module calls into SOUND):
+
+| sound | from |
+|---|---|
+| footfalls on dirt or grass | the player moving, one every 1.25 m (`groundAt`: the path's dirt, `layout.pathDist`, else grass) |
+| light swing (3 variants), heavy wind-up and swing | `combat:windup` + `player:token` (`combo`), timed to `hitAt` |
+| hit on flesh / on a guard / parry / roll / hurt / fall | `combat:hit` (unguarded), `combat:guard`, `combat:parry`, `combat:roll`, `combat:hit` on the player, `combat:down` |
+| out of stamina | a swing or roll pressed and not started, below 20% stamina |
+| the goblin's wind-up (with its red glint), sidestep scuff, dirt throw, laugh, squeal | `combat:windup` (as long as the wind-up), `combat:roll`, `combat:windup` `dirt`, `combat:attack` that lands with a `plan` (a counter), `foe:flee` |
+| "It remembers you" sting | `foe:seen` of a goblin that remembers, `foe:return` |
+| the curs: growl, bite, yelp | `foe:seen`, `combat:attack`, `combat:hit` / `combat:down` |
+| a person's murmur (their own pitch and colour) | `person:speak` (PEOPLE emits it with each speech pop-up) |
+| chat send / receive | `talk:say` / `talk:reply` |
+| panel open / close | `hud:open` / `hud:close` (not the level-up, hook, end or fall cards: they have their own) |
+| level-up chord, card pick, reroll, loot (brighter for rarer), equip, chest | `growth:level`, `growth:pick`, `growth:offer` (`rerolled`), `loot:pickup` (`item.rarity`), `gear:equip`, `loot:drop` at a chest spot |
+| the sealed note (wax crack, paper), the hook sting, the end swell | `item:pickup` `sealed-note`, then the sting; `chapter:end` |
+| the Ledger's quill and heartbeat | its own (`ledger/window.js` `inkSound`), routed by `routeInkSound` through the effects group |
+
+**Ambience by place** (`world.areaAt` of the player): the edge (crickets, a soft wind, the
+lanterns' hum), the path (wind in the leaves, an owl now and then, fewer crickets), the clearing
+(wind, crickets; the campfire's crackle and rumble by distance from `spawns.fire`, full within
+2 m, nothing past 18 m, panned toward it). Beds crossfade over a few seconds.
+
+**Music** (original, generated; 84 bpm, D dorian; quiet): `dusk` always (a pad over a four-chord
+turn, a low root, a sparse music-box line that rests every fourth bar), `tense` while a foe is
+awake within 22 m (a breathing drone, a soft heartbeat, a far glassy note), `fight` while you
+fight and 5 s after the last blow (a frame drum, a rim tick, a low ostinato; the dusk layer steps
+back). Fades: tense in 2 s / out 3 s, fight in 0.6 s / out 4 s.
+
+**The Settings screen** (`game.settings`, a `hud.panel` id `settings`, pauses, closes with × / Esc
+/ O): opened by the **Settings** button on the title card and on the pause card (put there by
+SOUND on `hud:open`), by **O** anywhere (not while typing), and at its Claude section by the chat's
+**Claude…** button and offline mark (`people/ui.js` `openSettings` → `game.settings.open('claude',
+{ onStatus })`). Sections: **Sound** (master, music, effects, ambience, voices, 0–100; Mute; a
+little sound on release to hear the level), **Claude** (PEOPLE's `renderClaudeSettings`; on
+claude.ai it says plainly that no key is needed there, and elsewhere that the key is for playing
+on your own computer with `play-thornwood.bat`), **Controls** (the key map: `keyMap({ ledgerAwake
+})`, no word of the Ledger before it wakes). **M** mutes or unmutes anywhere, with a toast.
+While Settings is up the panels under it step out of sight. Kept: `thornwood:sound` (`{ master,
+music, effects, ambience, voices, muted }`), a setting, not a save (§12).
+

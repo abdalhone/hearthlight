@@ -80,6 +80,7 @@ export const EVENTS = Object.freeze([
   'person:attack',
   'person:truce',
   'person:discord',
+  'person:speak', // PEOPLE: words said aloud over someone (a speech pop-up) { person, text } (SOUND murmurs)
   // story (PEOPLE)
   'story:beat',
   'story:deed',

@@ -130,7 +130,7 @@ for (const size of SIZES) {
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   });
   const s0 = await snap(page);
-  check(`load${tag}: every system installed`, s0.systems.length === 6 && s0.systems.every((s) => !s.failed), s0.systems.map((s) => s.name).join(','));
+  check(`load${tag}: every system installed`, s0.systems.map((s) => s.name).join(',') === 'ai,combat,people,story,growth,ledger,sound' && s0.systems.every((s) => !s.failed), s0.systems.map((s) => s.name).join(','));
   check(`load${tag}: billboards for every look`, s0.billboards >= 3, `billboards ${s0.billboards}, entities ${s0.entities.length}`);
   check(`load${tag}: canvas fills the window`, Math.abs(box.w - size.w) < 2 && Math.abs(box.h - size.h) < 2, `${box.w}x${box.h}`);
   await waitGame(page, 0.6);

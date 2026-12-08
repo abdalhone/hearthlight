@@ -417,6 +417,7 @@ const API = {
   story: ['update', 'beat', 'go', 'dispose'],
   growth: ['update', 'level', 'xp', 'xpNext', 'points', 'stats', 'held', 'offer', 'inventory', 'equipped', 'open', 'dispose'],
   ledger: ['update', 'stage', 'meter', 'meterMax', 'lines', 'open', 'close', 'toggle', 'isOpen', 'dispose'],
+  sound: ['update', 'render', 'dispose', 'engine', 'music', 'ambience', 'settings'], // SOUND (DESIGN §18)
 };
 
 function fakeHud() {
@@ -494,7 +495,7 @@ test('systems: every module installs on a plain game and keeps the API of DESIGN
   const main = await import(P('main.js'));
   assert.deepEqual(
     main.SYSTEMS.map(([n]) => n),
-    ['ai', 'combat', 'people', 'story', 'growth', 'ledger'],
+    ['ai', 'combat', 'people', 'story', 'growth', 'ledger', 'sound'],
   );
   for (const [name, mod] of main.SYSTEMS) {
     const sys = mod.install(game);

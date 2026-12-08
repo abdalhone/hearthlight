@@ -17,7 +17,7 @@ For a computer with a keyboard and a mouse.
 - **Ambrose Tull**, a travelling peddler. The warmest face at the edge, and very generous.
 
 Walk up to anyone and press **E** (or **Enter**) and type whatever you like. With Claude (on
-claude.ai, or your own Anthropic key on the chat's **Claude…** button) they answer in their own
+claude.ai, or your own Anthropic key in **Settings**, under Claude) they answer in their own
 voices; without it, they answer in their own lines. Either way, what they *do* is theirs: the
 game decides it from what happens and what you say, never from a clever reply.
 
@@ -54,7 +54,23 @@ learned of you, and you win.
 | I / C | gear / character |
 | 1 2 3, R | pick a card on a level-up, reroll once |
 | Esc | close a panel, or pause |
+| O | Settings (sound, Claude, the keys) |
+| M | sound on or off, anywhere |
 | F3 | frame cost (for testing) |
+
+## Settings
+
+The **Settings** button on the title card and on the pause card (Esc), or **O** at any time,
+opens the Settings screen:
+
+- **Sound**: master, music, effects, ambience and voices, and a mute. **M** turns all sound off or
+  on anywhere. Every sound is made by the game as it plays (no sound files): the music, the forest
+  at dusk, every swing. Sound starts with your first click.
+- **Claude**: who answers (Automatic, or their own lines only), and your Anthropic API key (Save
+  key, Test key, Forget key). On claude.ai no key is needed: the people talk through claude.ai.
+  The key is for playing on your own computer with `play-thornwood.bat`; it stays in this browser
+  and is never shown again. The chat's **Claude…** button opens this same section.
+- **Controls**: the keys.
 
 ## For builders
 
@@ -74,6 +90,6 @@ see-through, the Ledger's past tense, a goblin that got away and comes back),
 one rhythm, one roll side, a turtle, a roll back on every wind-up; the duels per round window; the
 Ledger's page against what the goblin holds now), and `proto_r2_verify_b_check.mjs` (round 2
 played against: a fast player's Ledger, Truth-sense at the peddler's first words, the edge mark
-under thrown dirt, the Ledger's moment in a fight, its window after the goblin's escape). On a slow
-machine,
+under thrown dirt, the Ledger's moment in a fight, its window after the goblin's escape), and
+`proto_sound_check.mjs` (the sound, spied on, and the Settings screen). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.

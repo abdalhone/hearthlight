@@ -546,11 +546,11 @@ for (const size of SIZES) {
     check(`offline${tag}: without Claude the peddler answers in his own lines, marked offline`, got && off.mark && !off.online && off.last.length > 3, off.last.slice(0, 80));
     await p2.click('.tw-panel[data-panel="talk"] .tw-talk-claude');
     await gameWait(p2, 300);
-    const setOpen = await G(p2, () => window.__thornwood.hud.isOpen('talk-claude'));
+    const setOpen = await G(p2, () => window.__thornwood.hud.isOpen('settings'));
     await shot(p2, `c-offline${tag}`);
     await p2.keyboard.press('Escape');
     await gameWait(p2, 200);
-    check(`offline${tag}: the chat's Claude settings open and close (Esc)`, setOpen && !(await G(p2, () => window.__thornwood.hud.isOpen('talk-claude'))));
+    check(`offline${tag}: the chat's Claude… button opens Settings at Claude, and Esc closes it`, setOpen && !(await G(p2, () => window.__thornwood.hud.isOpen('settings'))));
     check(`offline${tag}: no page error`, e2.length === 0, e2.slice(0, 2).join(' | '));
     await ctx2.close();
   }
