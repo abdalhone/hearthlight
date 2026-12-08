@@ -645,7 +645,10 @@ export function createCameraRig(camera, opts = {}) {
           if (sep > 0.3) {
             // look past the player's shoulder at the foe: turned a little left of the line to it,
             // so the foe stands to the right of the player on screen (never hidden behind them)
-            const toFoe = facingOf(dx, dz) + clamp(Math.atan2(1.25, sep), 0.12, 0.55);
+            // (at the duel's range, about a metre, the angle grows to 0.95 rad so the foe stands
+            // clear of the player's body; locked on, the keys go by the line to the foe, not by
+            // this angle: entities/player.js)
+            const toFoe = facingOf(dx, dz) + clamp(Math.atan2(1.25, sep), 0.12, 0.95);
             free.yaw = wrapAngle(free.yaw + angleDiff(toFoe, free.yaw) * damp(cfg.lockRate, dt));
           }
           // the look point leans toward the foe, never so far the player leaves the frame
