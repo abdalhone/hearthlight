@@ -102,7 +102,10 @@ under thrown dirt, the Ledger's moment in a fight, its window after the goblin's
 `proto_sound_check.mjs` (the sound, spied on, and the Settings screen), and
 `proto_r3_merge_check.mjs` (round 3's joins with the captured mouse: the Camera settings, your
 feet and the goblin's heard as they land, a swing's whoosh at its clip's swing, the lock-on's
-click, the see-through, edge mark and Foresight ghost on the 3D bodies). On a slow machine,
+click, the see-through, edge mark and Foresight ghost on the 3D bodies). And `proto_r3_verify_a_check.mjs`
+(round 3's verifier A: the fight in 3D, stepped: the lock-on's framing at the duel's range, WASD
+round a locked foe, a roll each way, hit frames against the blows and their sounds, the goblin's
+red wind-ups, its back at rest, footfalls, frame cost). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.
 
 The 3D characters: `proto_3d_check.mjs` checks them in the browser (their movement, the fight's
