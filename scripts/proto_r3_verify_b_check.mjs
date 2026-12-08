@@ -589,10 +589,11 @@ scenes.chapter = async (size, S) => {
         }),
       );
       // fight until it is beaten and lies there to be spared (or it gets away and comes back)
-      done = await playUntil(page, Z, () => window.__thornwood.ai.foes().some((f) => f.data.ai.kind === 'goblin' && !f.alive && !f.removed) || !!window.__thornwood.story.note(), null, 180);
+      // (ai.foes() is the living ones: a beaten goblin is among the entities)
+      done = await playUntil(page, Z, () => window.__thornwood.entities.ofKind('foe').some((f) => f.data?.ai?.kind === 'goblin' && !f.alive && !f.removed) || !!window.__thornwood.story.note(), null, 180);
       await G(page, () => window.__twv.stop());
       const gob = await G(page, () => {
-        const f = window.__thornwood.ai.foes().find((x) => x.data.ai.kind === 'goblin' && !x.alive && !x.removed);
+        const f = window.__thornwood.entities.ofKind('foe').find((x) => x.data?.ai?.kind === 'goblin' && !x.alive && !x.removed);
         return f ? { pos: { x: f.pos.x, z: f.pos.z } } : null;
       });
       await G(page, () => window.__thornwood.resume('check-spare'));
