@@ -380,6 +380,10 @@ export function install(game) {
     }
     if (role === 'peddler' && !facts.draught && !reckoning && !facts.noteRead) giveGifts(e);
     m.history.push({ who: 'them', text: opener || '...' });
+    // their first words are words too: where words and heart differ (the peddler from the start),
+    // the Ledger's Truth-sense hears it as for any reply (it decides whether it may flicker)
+    const strengthNow = h.discord();
+    if (strengthNow > 0) bus.emit('person:discord', { personId: e.id, strength: strengthNow, at: now() });
   }
 
   function giveGifts(e) {

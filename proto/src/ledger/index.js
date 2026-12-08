@@ -56,7 +56,7 @@ export function install(game) {
   const { bus, hud, input, mods, store } = game;
   const saved = store?.get(LEDGER_KEY, null);
   const kept = saved && saved.v === 1 ? saved : null;
-  const core = createLedgerCore({ stage: kept?.stage ?? 0, meter: kept?.meter ?? 0, outadapts: kept?.outadapts ?? 0 });
+  const core = createLedgerCore({ stage: kept?.stage ?? 0, meter: kept?.meter ?? 0, outadapts: kept?.outadapts ?? 0, played: kept?.played ?? 0 });
   const P = () => game.player?.id || 'player';
   const written = []; // every line, oldest first
   const shown = new Map(); // `${foeId}|${obsKey}` -> the line now on the page for it
@@ -98,9 +98,15 @@ export function install(game) {
   const inReach = (id) => distTo(foeEntity(id)) <= reach();
 
   // The stage and its way toward the next one (the hidden meter, the out-adapts counted for it):
-  // the Ledger's own growth, kept by Play again and a reload. Its time gates start over each run.
+  // the Ledger's own growth, kept by Play again and a reload. Its time gates start over each run,
+  // except the first: asleep, the play it has seen is kept (`played`), so the awakening's four
+  // minutes are the player's own play, not one run's (a chapter can end before minute 4).
+  let savedPlay = core.playTime;
   function save() {
-    store?.set(LEDGER_KEY, { v: 1, stage: core.stage, meter: core.meter, outadapts: core.outadaptsInStage, savedAt: Date.now() });
+    const rec = { v: 1, stage: core.stage, meter: core.meter, outadapts: core.outadaptsInStage, savedAt: Date.now() };
+    if (core.stage === 0) rec.played = Math.round(core.playTime * 10) / 10;
+    savedPlay = core.playTime;
+    store?.set(LEDGER_KEY, rec);
   }
 
   // ---- writing lines: only from the snapshot, only true ----
@@ -112,7 +118,19 @@ export function install(game) {
     const out = [];
     // a foe that no longer fights you (beaten, or gone): its Whispers tell what it watched
     const past = s.alive === false;
-    for (const o of s.observations.slice(0, max)) {
+    const top = s.observations.slice(0, max);
+    // the window shows what it holds now: a line of an observation that has left its top goes
+    // (else a section mixes what it held with what it holds, and tenses with them)
+    const keep = new Set(top.map((o) => `${foeId}|${o.key}`));
+    let pruned = false;
+    for (const [k, l] of shown) {
+      if (l.foeId === foeId && !keep.has(k)) {
+        shown.delete(k);
+        fresh.delete(k);
+        pruned = true;
+      }
+    }
+    for (const o of top) {
       const text = lineFor(o, core.stage, clarity(), { past });
       if (!text) continue;
       const key = `${foeId}|${o.key}`;
@@ -127,8 +145,23 @@ export function install(game) {
       bus.emit('ledger:line', { text, obsKey: o.key, foeId, stage: core.stage });
     }
     if (out.length && !quiet) announce(out[0].text);
-    if (out.length) redraw();
+    if (out.length || pruned) redraw();
     return out;
+  }
+  // A foe the player no longer fights (beaten, or gone where the Ledger cannot reach): its lines in
+  // the past at once, wherever it is.
+  const tellPast = (id) => core.stage >= 1 && writeFor(id, { quiet: true });
+  // The goblin back, remembering you: the same creature in a new body. The one that got away gives
+  // its place in the window to it (its lines are written afresh as it is read).
+  function forget(id) {
+    let gone = false;
+    for (const [k, l] of shown) {
+      if (l.foeId !== id) continue;
+      shown.delete(k);
+      fresh.delete(k);
+      gone = true;
+    }
+    if (gone) redraw();
   }
 
   // Every line still on the page tells what the foe's model holds NOW (DESIGN §10.2), not only the
@@ -212,26 +245,29 @@ export function install(game) {
     else game.cutin?.({ target: game.player, duration, letterbox: true });
   }
   // `late`: the fight ended before minute 4 and it wakes in the quiet after (DESIGN §10.1), with
-  // what the foe watched while it fought you (its model, told in the past).
-  function doAwaken(foeId, { late = false } = {}) {
+  // what the foe watched while it fought you (its model, told in the past). `held`: in a fight, the
+  // fight holds its breath while the moment plays (below).
+  function doAwaken(foeId, { late = false, held = false } = {}) {
     if (!core.awaken()) return;
     save();
+    if (held) holdFight(); // first: the fight is held from the moment the Ledger opens
     bus.emit('ledger:stage', { stage: 1, name: STAGES[1] });
     cut(1.8); // one cut-in system: WORLD's 'ledger' shot (DESIGN §6.4)
-    if (DOM) showMoment(hud.root || document.body, { ...(late ? MOMENTS.awakenLate : MOMENTS.awaken), stage: 1 });
+    if (DOM) showMoment(hud.root || document.body, { ...(late ? MOMENTS.awakenLate : MOMENTS.awaken), stage: 1, ...(held ? { ms: LEDGER.moment.hold.ms } : {}) });
     inkSound('heart');
     writeFor(foeId, { quiet: true });
     note = late ? MOMENTS.firstLate : MOMENTS.first;
     setTimeout(() => !disposed && (wantOpen = true), 900);
     redraw();
   }
-  function doStageUp() {
+  function doStageUp({ held = false } = {}) {
     const st = core.stageUp();
     if (!st) return 0;
     save();
+    if (held) holdFight();
     bus.emit('ledger:stage', { stage: st, name: STAGES[st] });
     cut(1.4);
-    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st });
+    if (DOM) showMoment(hud.root || document.body, { ...MOMENTS.stage[st], stage: st, ...(held ? { ms: LEDGER.moment.hold.ms } : {}) });
     inkSound('heart');
     for (const id of learners()) if (inReach(id)) writeFor(id, { quiet: true });
     note = MOMENTS.stageLine[st];
@@ -293,9 +329,76 @@ export function install(game) {
     return true;
   }
 
+  // ---- a moment in a fight (DESIGN §10.1): it waits for a lull, and the fight holds its breath ----
+  // The awakening and a stage-up take your view (the cut-in hides the HUD and the edge marks, the
+  // ink covers the screen): in a fight they come only at a lull of it, and time all but stops while
+  // they play (written cooperatively, like WORLD's slow motion: only over a scale of 1 or its own,
+  // and given back only while it is still its own). The cut-in ends with the hold.
+  let lastBlowAt = -1e9;
+  const M = LEDGER.moment;
+  const near = (e, p, r) => Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < r;
+  function fightNear() {
+    const p = game.player;
+    if (!p) return false;
+    const fighting = game.people?.settled?.() || {};
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || e.removed || e.alive === false) continue;
+      if ((e.kind === 'foe' || (e.kind === 'person' && fighting[e.id] === 'fighting')) && near(e, p, M.fightNear)) return true;
+    }
+    return false;
+  }
+  function lull() {
+    const p = game.player;
+    if (!p || p.alive === false) return false;
+    if (game.rig?.cutting || (typeof game.loop?.timeScale === 'number' && game.loop.timeScale !== 1)) return false; // no cut-in, no slow motion
+    if (p.busy && p.busy.kind !== 'block') return false;
+    if ((game.time ?? 0) - lastBlowAt < M.lullAfter) return false;
+    for (const e of game.entities?.all?.() || []) {
+      if (e === p || e.removed || e.alive === false || e.team === p.team) continue;
+      if (e.busy?.kind?.startsWith?.('attack:') && near(e, p, M.lullNear)) return false;
+    }
+    return true;
+  }
+  let hold = null; // { t: real seconds, wrote: the scale it last wrote, cutDone }
+  function holdFight() {
+    const loop = game.loop;
+    if (!loop || typeof loop.timeScale !== 'number' || loop.timeScale !== 1) return false;
+    loop.timeScale = M.hold.scale;
+    hold = { t: 0, wrote: M.hold.scale, cutDone: false };
+    return true;
+  }
+  function holdTick(realDt) {
+    if (!hold) return;
+    const loop = game.loop;
+    if (!loop || loop.timeScale !== hold.wrote) {
+      hold = null; // someone else's scale now
+      return;
+    }
+    hold.t += Math.min(0.25, Math.max(0, +realDt || 0));
+    const on = M.hold.ms / 1000;
+    if (hold.t < on) return;
+    if (!hold.cutDone) {
+      hold.cutDone = true;
+      if (game.rig?.cut?.kind === 'ledger') game.rig.endCut?.();
+    }
+    const k = Math.min(1, (hold.t - on) / (M.hold.backMs / 1000));
+    const v = k >= 1 ? 1 : M.hold.scale + (1 - M.hold.scale) * k;
+    loop.timeScale = v;
+    hold.wrote = v;
+    if (k >= 1) hold = null;
+  }
+
   // ---- listeners ----
   const offs = [];
   const on = (n, fn) => offs.push(bus.on(n, fn));
+  on('combat:windup', ({ attacker } = {}) => {
+    const p = game.player;
+    if (attacker && p && (attacker === p || near(attacker, p, M.lullNear))) lastBlowAt = game.time ?? 0;
+  });
+  on('combat:hit', ({ attacker, target } = {}) => {
+    const p = game.player;
+    if (p && (attacker === p || target === p)) lastBlowAt = game.time ?? 0;
+  });
   let lastPredFoe = null;
   on('ai:predict', (p) => {
     if (!p) return;
@@ -328,16 +431,26 @@ export function install(game) {
     if (core.gain('habit')) meterEvent('habit');
   });
   on('combat:down', ({ entity, by } = {}) => {
+    if (entity && isLearner(entity)) tellPast(entity.id);
     if (!entity || !isLearner(entity) || hasBeaten.has(entity.id)) return;
     if (by && by.kind !== 'player' && by.id !== P() && by.team !== 'player') return; // you, or your ally beside you
     hasBeaten.add(entity.id);
     if (core.gain('beaten')) meterEvent('beaten');
   });
+  const gotAway = new Set(); // learners that got away (spared or not): a returning one takes their place
   on('foe:escaped', ({ foe } = {}) => {
     if (foe && isLearner(foe) && !hasBeaten.has(foe.id)) away.add(foe.id); // it will be back (a spared one will not)
+    if (foe && isLearner(foe)) {
+      gotAway.add(foe.id);
+      tellPast(foe.id);
+    }
     if (foe && isLearner(foe) && core.gain('escaped')) meterEvent('escaped');
   });
-  on('foe:return', () => away.clear());
+  on('foe:return', ({ foe } = {}) => {
+    away.clear();
+    for (const id of gotAway) if (id !== foe?.id) forget(id);
+    gotAway.clear();
+  });
   // the hook: the wax-sealed note (any of PEOPLE's facts for it)
   const hook = () => {
     core.hookSeen = true;
@@ -418,6 +531,7 @@ export function install(game) {
       checkT = 0.25;
       const ids = learners();
       if (core.stage === 0) {
+        if (core.playTime - savedPlay >= LEDGER.savePlayEvery) save(); // asleep: its clock is kept (a reload too)
         const ended = new Set(); // learners whose fight is over: beaten, or gone
         let standing = false; // a learner still on its feet here: met again, it wakes in that fight
         for (const id of ids) {
@@ -429,8 +543,9 @@ export function install(game) {
           const engaged = game.combat?.engaged?.();
           const inFight = s.alive !== false && inReach(id) && (engaged?.id === id || distTo(foeEntity(id)) <= 8);
           if (inFight) core.noteFight(id);
-          if (core.canAwaken(id, { inFight })) {
-            doAwaken(id);
+          // in the fight: at a lull of it, and the fight holds its breath while the moment plays
+          if (core.canAwaken(id, { inFight }) && lull()) {
+            doAwaken(id, { held: true });
             break;
           }
         }
@@ -450,7 +565,10 @@ export function install(game) {
         }
         return;
       }
-      if (core.ready()) doStageUp();
+      if (core.ready()) {
+        const fight = fightNear();
+        if (!fight || lull()) doStageUp({ held: fight });
+      }
       if (refreshT <= 0) {
         refreshT = 2;
         for (const id of ids) if (inReach(id)) writeFor(id, { quiet: true });
@@ -458,7 +576,8 @@ export function install(game) {
       // what is on the page stays true (a plan it dropped is never left claimed)
       for (const id of ids) revalidate(id);
     },
-    render() {
+    render(alpha, realDt = 1 / 60) {
+      holdTick(realDt);
       openIfClear();
       const now = game.time ?? 0;
       for (const g of ghosts.values()) {
@@ -482,8 +601,10 @@ export function install(game) {
       core,
       gates: LEDGER,
       source: () => src(),
-      // what the window shows now (its foes and their lines), with or without the DOM
+      // what the window shows now (its foes and their lines), with or without the DOM; `view` is the
+      // same (verifier B's name, kept for its tests)
       page: () => windowState(),
+      view: () => windowState(),
       check() {
         checkT = 0;
         api.update(0);
@@ -491,6 +612,9 @@ export function install(game) {
     },
     dispose() {
       disposed = true;
+      if (hold && game.loop?.timeScale === hold.wrote) game.loop.timeScale = 1; // a restart mid-moment
+      hold = null;
+      if (core.stage === 0 && core.playTime > savedPlay) save(); // Play again: the play it saw is kept
       offs.forEach((f) => f());
       standIn?.dispose();
       slip?.close?.();

@@ -21,6 +21,16 @@ export const LEDGER = Object.freeze({
     quietFoe: 12,
     quietFor: 1.2,
   }),
+  // A moment (the awakening, a stage-up) in a fight takes your view: a cut-in, ink over the screen.
+  // It waits for a lull of the fight (the level-up pick's: no blow winding up or landing within
+  // `lullNear` m for `lullAfter` s of play, you not mid-swing or mid-roll, no cut-in running) and the
+  // fight holds its breath while it plays: time at `hold.scale` for `hold.ms` of real time (the
+  // cut-in ends with it and the ink starts to fade), then back to full over `hold.backMs`. A fight
+  // is near when a foe, or someone fighting you, stands within `fightNear` m.
+  moment: Object.freeze({ fightNear: 12, lullNear: 8, lullAfter: 0.9, hold: Object.freeze({ scale: 0.06, ms: 2000, backMs: 400 }) }),
+  // Asleep, its clock is the player's own play across runs (Play again, a reload): saved this often
+  // (seconds of play) and when a run ends, so a chapter that ends before minute 4 is not lost.
+  savePlayEvery: 5,
   // Stage 2: the meter full (out-adapting several times) and 5 minutes after the awakening.
   toTallies: Object.freeze({ meter: 60, minAfter: 300 }),
   // Stage 3: rare in a first run: the meter full again by out-adapting after Tallies, enough

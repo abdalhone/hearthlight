@@ -2,7 +2,7 @@
 // the awakening test, Foresight's fairness and Truth-sense's threshold. No DOM, no game object:
 // index.js feeds it facts and play time; the tests drive it directly.
 //
-//   const L = createLedgerCore({ stage, meter, outadapts })   // kept from an earlier run (Play again)
+//   const L = createLedgerCore({ stage, meter, outadapts, played })   // kept from an earlier run (Play again)
 //   L.tick(dt)                                       // play time (only while the game runs)
 //   L.noteSamples(foeId, n) / L.notePrediction(foeId, p) / L.noteToken(foeId, token)
 //   L.canAwaken(foeId, { inFight }) -> bool          // stage 0 only
@@ -14,8 +14,10 @@
 import { LEDGER, gateFor } from './gates.js';
 
 // A kept stage brings its way toward the next stage with it (`meter`, `outadapts`): Play again keeps
-// the Ledger's growth; its time gates start over with the run.
-export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = LEDGER } = {}) {
+// the Ledger's growth; its time gates start over with the run. Asleep (stage 0), its way toward the
+// awakening is the player's own play (`played`, seconds): the four minutes are theirs, not one
+// run's, so a player whose chapters end before minute 4 still meets it in a later run.
+export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, played = 0, gates = LEDGER } = {}) {
   const G = gates;
   const L = {
     stage: Math.max(0, Math.min(4, stage | 0)),
@@ -166,5 +168,6 @@ export function createLedgerCore({ stage = 0, meter = 0, outadapts = 0, gates = 
     L.meter = Math.max(0, Math.min(L.meterMax, +meter || 0));
     L.outadaptsInStage = Math.max(0, outadapts | 0);
   }
+  if (L.stage === 0) L.playTime = Math.max(0, Number.isFinite(+played) ? +played : 0);
   return L;
 }

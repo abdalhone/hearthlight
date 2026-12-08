@@ -75,8 +75,10 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
   }
 
   // the HUD's own lines that pop-ups keep clear of (only those showing something), and the side
-  // panels that never pause (the chat, the Ledger window): words never sit under them
-  const KEEP_CLEAR = ['quest', 'fight', 'corner'];
+  // panels that never pause (the chat, the Ledger window): words never sit under them. The toasts
+  // and the banner too: a person's words under a toast's box left neither readable (round 2's
+  // verifier B: the peddler's hail under "Ambrose gives you a healing draught…").
+  const KEEP_CLEAR = ['quest', 'fight', 'corner', 'toasts', 'banner'];
   function keepClear() {
     const out = [];
     for (const name of KEEP_CLEAR) {
@@ -240,6 +242,12 @@ export function createHud(root, { pause = () => {}, resume = () => {}, project =
         x.addEventListener('click', () => handle.close('button'));
       }
       if (modal) wrap.addEventListener('pointerdown', (e) => e.stopPropagation());
+      // a panel that holds the game takes the keys from a text box behind it (the chat): its own
+      // keys (the pick's 1 2 3) must not type into the box
+      if (modal) {
+        const a = doc.activeElement;
+        if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName || '') && !wrap.contains?.(a)) a.blur?.();
+      }
       stack.push(handle);
       if (pauses) pause(`panel:${id}`);
       try {

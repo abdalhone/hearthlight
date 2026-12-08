@@ -7,7 +7,8 @@
 //                 AT YOU (whom it is for, or else where it aims) shows as a small red mark at the
 //                 screen's edge, pointing where it stands, for exactly its wind-up (from
 //                 `combat:windup` to the blow). Nothing more than the
-//                 red glint would show if it were on the screen: never what it plans, never early.
+//                 red glint would show if it were on the screen: never what it plans, never early,
+//                 and never through thrown dirt (it fades with the blind murk).
 // DOM only in the browser: in Node (tests) every call is a no-op. Touches the DOM only when a
 // value it shows changed (cheap per frame).
 
@@ -141,7 +142,10 @@ export function createFightHud(game, { engaged, comboState }) {
     winds.set(attacker.id, { e: attacker, at, hitAt, el });
   });
   const v = { x: 0, y: 0, z: 0 };
-  function renderMarks(p, t) {
+  // `murk`: how thick thrown dirt lies over your eyes (0..1, the murk's own opacity). The murk is
+  // near-black at the screen's edges, where a glint would be lost: the mark fades with it, so it
+  // never says more than the glint would.
+  function renderMarks(p, t, murk = 0) {
     if (!winds.size) return;
     const w = window.innerWidth || 1280;
     const hh = window.innerHeight || 720;
@@ -174,12 +178,12 @@ export function createFightHud(game, { engaged, comboState }) {
         const side = dx * Math.cos(yaw) - dz * Math.sin(yaw);
         spot = edgeSpot({ from: from?.visible ? from : null, dir: { x: -side, y: -along }, w, h: hh });
       }
-      if (!spot) {
-        m.el.hidden = true; // in sight: its own glint says it
+      const fade = (t > m.hitAt ? Math.max(0, 1 - (t - m.hitAt) / EDGE_MARK.after) : 1) * (1 - murk);
+      if (!spot || fade <= 0.01) {
+        m.el.hidden = true; // in sight: its own glint says it (blinded: the murk hides both)
         continue;
       }
       m.el.hidden = false;
-      const fade = t > m.hitAt ? Math.max(0, 1 - (t - m.hitAt) / EDGE_MARK.after) : 1;
       m.el.style.opacity = fade.toFixed(2);
       m.el.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) rotate(${spot.angle.toFixed(3)}rad)`;
     }
@@ -223,7 +227,7 @@ export function createFightHud(game, { engaged, comboState }) {
       lastHp = p.hp;
       edgeV = Math.max(0, edgeV - dt * 2.2);
       set('edge', edgeV.toFixed(2), (v) => (edge.style.opacity = v));
-      renderMarks(p, t);
+      renderMarks(p, t, blindK);
 
       // the foe bar: the engaged foe, held a moment after the fight leaves it
       const e = engaged();

@@ -660,7 +660,9 @@ numbers live in `combat/kit.js`:
   its aim within 2.5 m of you, or facing you within 0.8 rad; within 9 m) shows as a small red arrowhead at the screen's edge where it stands, from its
   `combat:windup` to the blow, then fades (`EDGE_MARK`, `windupAt`, `edgeSpot` in `combat/hud.js`).
   It says only what the red glint would say on screen: where, and that a blow comes; never the
-  move, a plan or anything early. Hidden while the game is paused and under a cut-in.
+  move, a plan or anything early. Hidden while the game is paused and under a cut-in, and it fades
+  with thrown dirt's murk (near-black at the screen's edges, where a glint is lost too: round 2's
+  verifier B found it glowing through the murk, pointing at the unseen foe).
 
 Events FIGHT adds to §3 (in its block of `core/events.js`): `combat:finish { entity, by,
 witnesses, at }` (a beaten foe struck down for good), `combat:retry { entity, at }` (the player
@@ -714,7 +716,9 @@ On a level-up GROWTH opens the pick at once when calm, else at the next LULL of 
 blow winding up or landing within 8 m of you in the last 0.9 s, you not mid-swing or mid-roll, no
 cut-in running nor ended in the last 0.6 s, so the card a cut-in leads to (the hook's) comes
 first; the corner's Level up chip opens it any time), so it never freezes a fight
-mid-wind-up; nor during the Ledger's moment (2.2 s after `ledger:stage`). Two level-ups at
+mid-wind-up; nor during the Ledger's moment (2.2 s after `ledger:stage`); nor while you are down
+(FIGHT's "You fell" card comes first; the pick once you are up: round 2's verifier B found it over
+your body, the fall's card waiting behind it). Two level-ups at
 once: the card says "1 more waiting" (`pickIntroHtml(waiting)`), and after a pick the next opens
 after a 0.8 s beat of play, at a lull (never right on top of the first). It opens
 `hud.panel({ id: 'levelup', pauses: true, … })`: the game is paused
@@ -794,7 +798,7 @@ never the series' wording. Files: `ledger/gates.js` (every gate and number, tune
 | stage | name | what it adds | its gate (all in `LEDGER`, `ledger/gates.js`) |
 |---|---|---|---|
 | 0 | (asleep) | nothing: no window, no sigil, no key (L does nothing) | — |
-| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of play, in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true; or, when that fight ended before minute 4, at the first quiet moment after it (below) |
+| 1 | Whispers | vague true lines ("It is watching your first swing.") | the awakening: ≥ 240 s of the player's play (across runs while it sleeps, below), in a learning foe's fight (alive, within reach and engaged or within 8 m), its model has ≥ 6 samples and one of its predictions (confidence ≥ 0.3) came true; or, when that fight ended before minute 4, at the first quiet moment after it (below) |
 | 2 | Tallies | counts and the plan ("It has seen you open with a light swing 4 times. It will sidestep your first swing.") | meter 60 and ≥ 300 s after the awakening |
 | 3 | Foresight | a ghost of a foe's committed move (§10.3) | meter 100, ≥ 240 s after Tallies and ≥ 8 out-adapts since Tallies (rare in a first run) |
 | 4 | Truth-sense | it flickers when a person's words and heart differ (§10.4) | the hook seen (`story:deed` hook, `item:pickup` sealed-note, or `story:beat` hook/reckoning/end), meter 60, ≥ 60 s after Foresight |
@@ -818,6 +822,19 @@ runs): it wakes in 12 of 12 first runs, 10 in the fight with the goblin that cam
 4.85 minutes) and 2 in the quiet after a goblin beaten before minute 4 (4.00 and 4.06). (Before
 the merge's join, the 10 woke at minute 4 in an empty clearing while the goblin was due back.)
 
+**A moment in a fight** (round 2's verifier B): the awakening and a stage-up take your view (the
+cut-in hides the HUD and the edge marks; the ink covers the screen). The fight used to run on under
+them and the wake came whenever its gates opened: measured with the chapter bot, 33 in-fight wakes
+(12 seeds × 3 styles), a blow winding up near you at 16 of them, and the goblin struck you, unseen,
+during the moment in 10 (up to 18 of 30 health). Now, with a foe or someone fighting you within 12 m
+(`moment.fightNear`), a moment waits for a LULL of the fight (the level-up pick's, §9.2: no blow
+winding up or landing within 8 m of you for 0.9 s, you not mid-swing or mid-roll, no cut-in), and
+the fight holds its breath while it plays: time at 0.06 for 2 s of real time (`moment.hold`; written
+cooperatively, as WORLD's slow motion is), the moment's ink starts to fade and its cut-in ends with
+the hold, then time comes back over 0.4 s. After: 0 blows near at the wake, no blow lands while the
+moment holds your view (`tests/proto_r2_verify_b.test.mjs`, on a real-time loop); every human-paced
+first run still wakes (12 of 12, 4.0 to 4.9 minutes).
+
 Play time is game time while the game runs (pauses and paused panels do not count). The hidden
 meter fills only while awake (stages 1–3): `ai:outadapted` 10 + 6 × its confidence, `ai:habit` 15,
 a learning foe beaten by the player 25 (once per foe), a learning foe escaped 8; Steady Quill +30% a
@@ -831,9 +848,16 @@ the window is closed, a small slip pops in slot `ledger` for ~5 s (closable). Th
 sigil and stage numeral (a click opens it).
 
 **Kept**: the stage and its way toward the next are saved (`store` key `thornwood:ledger`, `{ v: 1,
-stage, meter, outadapts, savedAt }`: the hidden meter and the out-adapts counted since the stage
-began) and survive Play again and a reload, with the goblin's memory (§12); every gate's clock starts
-over each run. Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
+stage, meter, outadapts, played?, savedAt }`: the hidden meter and the out-adapts counted since the
+stage began) and survive Play again and a reload, with the goblin's memory (§12); every stage-up's
+clock starts over each run. The awakening's is the exception: while it sleeps, its way toward
+waking is the player's own play (`played`, seconds, saved every 5 s of play and when a run ends),
+so its four minutes are the player's, not one run's. (Round 2's verifier B: a player who walks
+straight up the path, no talk, ends the chapter in 1.9 to 3.5 minutes of play with the goblin
+having truly learned them; with the clock started over every run such a player never met the
+Ledger, in any number of runs. Kept, it wakes in their second or third run, in that run's goblin
+fight or the quiet after it, never before 240 s of their play: `tests/proto_r2_verify_b.test.mjs`.)
+Nothing else of GROWTH is kept. (Measured with the chapter bot: a run gives the
 meter 25 to 55 of the 60 Tallies needs, and Foresight asks for 8 out-adapts; when both started over
 every run, no run ever reached Tallies. Kept, Whispers wakes in run 1 and Tallies comes in run 2, at
 about 6.6 to 6.8 minutes, after the goblin is beaten; Foresight only for a player who keeps
@@ -848,7 +872,14 @@ line is the observation's `plan` in words (`PLAN_WORDS`, one per PLAN code of §
 five new counters included). Of a foe that no longer fights you (its snapshot not alive: beaten,
 or gone) every stage speaks in the past: Whispers what it watched, Tallies what it saw and meant
 to do (`PLAN_WORDS_PAST`: "It saw you open with a light swing 4 times. It meant to sidestep your
-first swing."), the same count and the same plan. It writes on
+first swing."), the same count and the same plan. The window shows what a foe holds NOW: its top
+observations' lines only (a line of one that has left the top goes), and a foe beaten or gone is
+told in the past at once, wherever it is (`combat:down`, `foe:escaped`); the goblin that comes back
+remembering you (`foe:return`) takes the place of the one that got away, so the window tells one
+goblin. (Round 2's verifier B: a slower first run wakes the Ledger in the goblin's first fight; it
+then got away and came back, and the window showed it twice, the one gone still in the present, and
+the beaten one mixing "It is measuring the distance you like." with "It measured the distance you
+liked.".) It writes on
 `ai:learned` for a foe in reach, at the awakening and each stage-up, and every 2 s for foes in reach
 (changed counts). Lines per foe: the top `1 + floor(ledgerClarity)` observations (base clarity 1;
 Focus +0.5 a point; Clear Ink +1); clarity ≥ 2 also names sides and adds a share ("most times").
@@ -883,14 +914,16 @@ wrong side and the lunges a median 2 m off). Emits `ledger:foresight { foeId, mo
 ### 10.4 Truth-sense never tells the intent
 
 PEOPLE publishes, per person, only a strength: `game.people.discord(personId)` → 0..1 now, and
-`person:discord { personId, strength, at }` when a reply is spoken whose words and heart differ
-(true for the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
+`person:discord { personId, strength, at }` when words are spoken whose words and heart differ (a
+reply, and their first words when you open the talk: the peddler's opener and his gifts; true for
+the peddler, sometimes for the bandit's truce). Nothing about WHAT differs or why. At
 stage 4 the Ledger flickers (`ledger:flicker { personId, until }`, the sigil and window flicker
 for 1.6 s, the heartbeat, "The Ledger flickers.") when `strength >= mods.value('player',
 'truthSense', 0.5)` (Sharp Heart −0.15). In a FIRST run the first flicker can only come after
 the hook (stage IV waits for it): the peddler's last words. In a LATER run with stage IV kept
-(Play again, a reload), the Ledger remembers: the peddler's first reply at the edge already
-flickers (his words and heart differ from the start), long before any hook; that is the stage
+(Play again, a reload), the Ledger remembers: the peddler's first words at the edge already
+flicker as you open his talk (his opener and his gifts: his words and heart differ from the start;
+until round 2's verifier B only a reply to something typed did), long before any hook; that is the stage
 the player earned, not a leak (tested both ways in `tests/proto_polish.test.mjs` and in the
 browser, `scripts/proto_polish_check.mjs`). Tests check no Ledger text, event or line names an
 intent.
@@ -920,13 +953,15 @@ notched frames). Slots, each filled by its owner: `fight` (top-left), `quest` (l
   holds at most `max` at once, the newest first: it keeps its place, the one before it is dimmed
   (`tw-pop-older`, 0.55) and makes way, one too many fades out as a faint ghost and takes no room.
   PEOPLE's words said aloud are group `'say'`, max 2 (class `tw-pop-say`). Pop-ups keep clear of
-  the quest line, the health box and the corner (moved down), and of the side panels that never
-  pause (the chat, the Ledger window: the shortest way out that stays on the screen).
+  the quest line, the health box, the corner, the toasts and the banner (moved down; the toasts and
+  the banner since round 2's verifier B), and of the side panels that never pause (the chat, the
+  Ledger window: the shortest way out that stays on the screen).
 - `hud.prompt(text | null, key)` (BASE calls it from `game.interact`).
 - `hud.letterbox(on)` (cut-ins).
 - `hud.panel({ id, title, className, pauses, closable, onClose(reason), render(body, handle) })`
   → `{ id, el, body, close(reason), setTitle }`. Every panel closes (× and Esc). `pauses: true`
-  pauses the game while open. `onClose` reasons: `button`, `escape`, `reset` (a restart: clean up,
+  pauses the game while open, and takes the keys from a text box behind it (the chat's: the pick's
+  1 2 3 typed into the chat before round 2's verifier B). `onClose` reasons: `button`, `escape`, `reset` (a restart: clean up,
   open nothing), or the owner's own (`picked`).
 - `hud.card({ id, kicker, title, lines: [string | { html }], buttons: [{ label, primary,
   onClick }], className, pauses })`: title, how-to, chapter-end and pause cards.
@@ -946,7 +981,8 @@ shows the pause card. Each builder styles its parts in its own sheet, scoped `tw
 
 Two things, both kept by Play again and a reload (`KEYS.goblinMemory` and `KEYS.ledger` in
 `core/store.js`): the Ledger's stage (GROWTH: `thornwood:ledger`,
-`{ v: 1, stage, meter, outadapts, savedAt }`: the stage and its way toward the next, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
+`{ v: 1, stage, meter, outadapts, played?, savedAt }`: the stage and its way toward the next, and
+while it sleeps the play it has seen, §10.1) and the goblin's memory of the player: `store.set(KEYS.goblinMemory, { v: 1, savedAt, escapes,
 model })` (`core/store.js`, localStorage on this address, namespaced `thornwood:`, every access
 guarded: it plays the same without storage). FIGHT writes it when the goblin flees and escapes,
 reads it when the goblin spawns, and it survives "Play again" and a reload. Nothing else is a
@@ -1062,8 +1098,8 @@ without FIGHT: with FIGHT the fall is its "You fell" card, Get up or Play again)
 card with what each person did and the open question, **Play again** (`game.restart()`) and Stay a
 while. `?skipintro` and `session > 1` skip the title and the how-to.
 
-The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply whose words and heart
-differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
+The Ledger's Truth-sense (§10.4) gets `person:discord` on every reply, and on their first words
+when you open the talk, whose words and heart differ: the peddler (0.8, 0.9 once unmasked, 1 for his last words) and the bandit under a truce he
 means to break (0.6). The Ledger decides when it may flicker (not before the chapter's end).
 
 The chat never holds the fight's keys: typed keys are the text box's (BASE's input), a click on
@@ -1091,6 +1127,8 @@ off from the one you talk to, the talk closes ("A fight! The talk breaks off.").
   verifier A (the goblin played against with real keys and the mouse, the duels per round
   window, the Ledger's page against the model, §17.2): `scripts/proto_r2_verify_a_check.mjs` with
   `tests/proto_r2_verify_a.test.mjs`. Heavy: run one at a time.
+- round 2's verifier B (§17.3): `scripts/proto_r2_verify_b_check.mjs` (`--dist proto-before` plays the same
+  scenes on an older build) with `tests/proto_r2_verify_b.test.mjs`. Heavy: run one at a time.
 - Every browser wait is on the game's own clock (`scripts/proto_wait.mjs`: `gameWait(page, ms)`,
   `pageWait(() => page)`; time behind a pausing card counts as wall time), §6.6.
 - Never copy the Instagram series (title, characters, powers, wording, drawing style).
@@ -1170,3 +1208,19 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 
 `tests/proto_r2_verify_a.test.mjs` (each test failed on `proto/r2-merge`), and in the browser
 `scripts/proto_r2_verify_a_check.mjs` at both sizes.
+
+### 17.3 Round 2's verifier B (`proto/r2-verify-b`: the whole chapter and the polish, played against)
+
+| found | the fix |
+|---|---|
+| a fast player (straight up the path, no talk: 1.9 to 3.5 minutes a run) never met the Ledger, in any number of runs: minute 4 never came, and Play again started its clock over | asleep, its four minutes are the player's play across runs (`played`, kept with its stage) (§10.1, §12) |
+| the awakening in the goblin's fight came mid-exchange at half the in-fight wakes, and the goblin struck you, unseen, under its cut-in and ink at 10 of 33 | a moment in a fight waits for a lull of it and the fight holds its breath while it plays (§10.1) |
+| the Ledger's window told the goblin that got away and came back twice, the one gone still in the present, the beaten one in mixed tenses | a foe gone or beaten is told in the past at once; the window keeps only what a foe holds now; the one that comes back takes the place of the one that left (§10.2) |
+| a later run with Truth-sense kept: the peddler's first words (his opener, his gifts) flickered nothing until you typed | opening a talk publishes the discord like a reply (§10.4, §13.5) |
+| blinded by thrown dirt, the edge mark glowed through the murk at the screen's edge, pointing at the unseen foe | the mark fades with the murk (§8) |
+| the peddler's hail sat under the toast of his gifts, neither readable | pop-ups keep clear of the toasts and the banner too (§11) |
+| a level-up as you fell opened its pick over your body; the "You fell" card waited behind it | no pick while you are down (§9.2) |
+| a level-up while typing in the chat: 1, 2, 3 typed into the chat instead of picking | a pausing panel takes the keys from a text box (§11) |
+
+`tests/proto_r2_verify_b.test.mjs` (each test failed on `proto/r2-merge` before its fix) and
+`scripts/proto_r2_verify_b_check.mjs` (both sizes).
