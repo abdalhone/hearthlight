@@ -172,12 +172,27 @@ let localLight = null;
 export function setLocalLight(fn) {
   localLight = typeof fn === 'function' ? fn : null;
 }
+export const localLightFn = () => localLight;
+
+// The 3D characters (render/actors3d, DESIGN §5a) stand in for billboards once their models are
+// ready: `new Billboard(look)` then returns a 3D body with the same interface (root, update,
+// topOf, dispose, heightM), so callers that make their own (the Ledger's Foresight ghost) need
+// not know. { sprite: true } always gives the flat sprite; { shadow: false } (no ground shadow)
+// marks a ghost, drawn translucent and pale. None set, or `?quality=low`: billboards.
+let actorFactory = null;
+export function setActorFactory(fn) {
+  actorFactory = typeof fn === 'function' ? fn : null;
+}
 const _l = new THREE.Color();
 
 const _c = new THREE.Color();
 
 export class Billboard {
-  constructor(look, { shadow = true } = {}) {
+  constructor(look, { shadow = true, sprite = false } = {}) {
+    if (!sprite && actorFactory) {
+      const a = actorFactory(look, { shadow, ghost: shadow === false });
+      if (a) return a; // eslint-disable-line no-constructor-return
+    }
     this.look = look;
     const entry = sheetFor(look);
     this.sheet = entry.sheet;

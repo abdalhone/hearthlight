@@ -17,8 +17,13 @@ import { createMods } from './core/mods.js';
 import { createEntities } from './core/entities.js';
 import { createInteractions } from './core/interact.js';
 import { createRenderer, WebGLUnavailable } from './render/renderer.js';
-import { createCameraRig } from './render/camera.js';
+import { createCameraRig, pickLockTarget, nextLockTarget } from './render/camera.js';
 import { createActorsView } from './render/actors_view.js';
+import { setActorFactory } from './render/billboard.js';
+import { start3d, make as make3d, status as status3d } from './render/actors3d/index.js';
+import { createFx3d } from './render/actors3d/fx3d.js';
+import { createAimView } from './render/aimview.js';
+import { scatter, LAYOUT_SEED } from './world/layout.js';
 import { createHud, escapeHtml } from './ui/hud.js';
 import { spawnPlayer, controlPlayer } from './entities/player.js';
 import * as world from './world/index.js';
@@ -58,6 +63,7 @@ export function readOptions(search = typeof location !== 'undefined' ? location.
     debug: q.has('debug'),
     chat: q.get('chat') || 'auto', // PEOPLE: 'auto' | 'offline' | 'standin'
     quality: q.get('quality') || 'auto',
+    mouselock: q.get('mouselock') !== '0', // 0: the mouse stays free and aims (no looking around)
   };
 }
 
@@ -86,6 +92,11 @@ export function boot(mount = document.getElementById('thornwood')) {
     warn: options.debug ? (m) => console.warn(m) : null,
   });
   const rig = createCameraRig(r.camera);
+  // the 3D characters: parsed in the background; billboards until they are ready (or for good
+  // with ?quality=low or without the models on the page)
+  setActorFactory((look, o) => make3d(look, o));
+  start3d({ quality: options.quality });
+  let forest = null; // the forest's trees, for the camera's collision (the same seeded scatter)
 
   const game = {
     version: VERSION,
@@ -121,6 +132,7 @@ export function boot(mount = document.getElementById('thornwood')) {
       return game.loop.paused;
     },
     pause(reason = 'manual') {
+      game.input?.release?.();
       const first = game.loop.pause(reason);
       game.input.clear();
       if (first) bus.emit('game:pause', { reason });
@@ -144,12 +156,15 @@ export function boot(mount = document.getElementById('thornwood')) {
     render: (alpha, realDt) => render(alpha, realDt),
     onError: (where, err) => report(`loop:${where}`, err),
   });
-  game.input = createInput({ canvas: r.canvas, clock: () => game.loop.time });
+  game.input = createInput({ canvas: r.canvas, clock: () => game.loop.time, mouseLock: options.mouselock });
   game.hud = createHud(mount, {
     pause: (why) => game.pause(why),
     resume: (why) => game.resume(why),
     project: (p, w, h) => rig.toScreen(p, w, h),
-    onChange: (kind, id) => bus.emit(kind === 'open' ? 'hud:open' : 'hud:close', { id }),
+    onChange: (kind, id) => {
+      if (kind === 'open') game.input.release(); // a panel needs the cursor
+      bus.emit(kind === 'open' ? 'hud:open' : 'hud:close', { id });
+    },
   });
   const debugEl = document.createElement('pre');
   debugEl.className = 'tw-debug';
@@ -174,12 +189,23 @@ export function boot(mount = document.getElementById('thornwood')) {
     game.entities = createEntities({ bus, mods, world: game.world });
     game.player = spawnPlayer(game);
     rig.follow(game.player);
+    rig.lockOn(null);
+    if (!forest) forest = scatter(LAYOUT_SEED, { quality: options.quality === 'low' ? 'low' : 'high' }).trees;
+    rig.setWorld({ colliders: game.world.colliders, trees: forest, groundAt: game.world.groundAt });
     rig.snap();
     game.view = createActorsView({
       scene: r.scene,
       entities: game.entities,
       bus,
+      clock: () => game.loop.time,
+      isGuarding: (e) => !!game.combat?.isGuarding?.(e),
     });
+    game.fx3d = createFx3d(game);
+    // a talk turns the view to show the person over your shoulder
+    bus.on('talk:open', ({ person } = {}) => rig.setFocus(person || null));
+    bus.on('talk:close', () => rig.setFocus(null));
+    rig.setFocus(null);
+    game.aimView = createAimView(game, mount);
     game.systems = [];
     for (const [name, mod] of SYSTEMS) {
       let sys;
@@ -206,6 +232,8 @@ export function boot(mount = document.getElementById('thornwood')) {
       }
     }
     game.systems = [];
+    game.fx3d?.dispose();
+    game.aimView?.dispose();
     game.view?.dispose();
     game.entities?.clear();
     try {
@@ -249,9 +277,9 @@ export function boot(mount = document.getElementById('thornwood')) {
       }
     }
     game.entities.integrate(dt, t);
-    rig.update(dt, {
-      pointerX: game.input.mouse.inside ? game.input.mouse.ndcX : null,
-    });
+    // the free mouse (?mouselock=0) swings the view toward the pointer, as in the first version
+    const m = game.input.mouse;
+    rig.update(dt, { pointerX: !options.mouselock && m.inside ? m.ndcX : null });
     game.hud.update(dt);
     game.input.endStep();
   }
@@ -259,13 +287,15 @@ export function boot(mount = document.getElementById('thornwood')) {
   // ---- one drawn frame ----
   let dbgTick = 0;
   function render(alpha, realDt) {
-    rig.apply(alpha);
+    rig.apply(alpha, realDt);
     try {
       game.world?.render?.(alpha, realDt);
     } catch (err) {
       report('render:world', err);
     }
     game.view.render(alpha, rig);
+    game.fx3d?.render(alpha, realDt);
+    game.aimView?.render(realDt);
     for (const s of game.systems) {
       if (!s.render) continue;
       try {
@@ -287,6 +317,7 @@ export function boot(mount = document.getElementById('thornwood')) {
       `cpu ${s.cpuMs.toFixed(2)} ms (max ${s.cpuMaxMs.toFixed(1)})  upd ${s.updateMs.toFixed(2)}  ren ${s.renderMs.toFixed(2)}`,
       `draws ${i.calls}  tris ${i.triangles}  tex ${i.textures}`,
       `${i.w}x${i.h} @${i.pixelRatio}  ents ${game.entities.count()}  t ${game.loop.time.toFixed(1)}`,
+      `3d ${status3d()} (${game.view?.count3d?.() ?? 0})  cam ${rig.distance.toFixed(1)} m${rig.locked ? '  locked' : ''}${game.input.look.locked ? '  mouse' : ''}`,
       game.loop.paused ? `paused: ${game.loop.pauseReasons.join(', ')}` : '',
       game.errors.length ? `errors ${game.errors.length}: ${game.errors[game.errors.length - 1].where}` : '',
     ]
@@ -316,6 +347,24 @@ export function boot(mount = document.getElementById('thornwood')) {
   game.input.on('escape', () => {
     if (game.hud.closeTop()) return;
     openPause();
+  });
+  // ---- mouse look, lock-on ----
+  game.input.on('look', (dx, dy) => {
+    if (game.loop.paused) return;
+    rig.look(dx, dy);
+  });
+  game.input.on('lockchange', (locked, byUs) => {
+    // Esc frees the mouse (the browser keeps that key): that is a pause
+    if (!locked && !byUs && !game.loop.paused && !game.hud.panels().length) openPause();
+  });
+  game.input.on('lockon', () => {
+    if (game.loop.paused || !game.player) return;
+    if (rig.locked) rig.lockOn(null);
+    else rig.lockOn(pickLockTarget(game.player, game.entities.all(), rig.yaw));
+  });
+  game.input.on('target', () => {
+    if (game.loop.paused || !game.player || !rig.locked) return;
+    rig.lockOn(nextLockTarget(game.player, rig.locked, game.entities.all(), rig.yaw) || rig.locked);
   });
   game.input.on('debug', () => {
     debugEl.hidden = !debugEl.hidden;
@@ -365,6 +414,8 @@ export function boot(mount = document.getElementById('thornwood')) {
         alive: e.alive,
       })),
       billboards: game.view.count(),
+      actors3d: { status: status3d(), count: game.view.count3d?.() ?? 0 },
+      camera: { yaw: +rig.yaw.toFixed(3), pitch: +rig.pitch.toFixed(3), distance: +rig.distance.toFixed(2), locked: rig.locked?.id || null, mouse: !!game.input.look.locked, collision: rig.collisionDistance },
       panels: game.hud.panels(),
       systems: game.systems.map((s) => ({
         name: s.name,

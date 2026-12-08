@@ -11,8 +11,9 @@
 // The Ledger's key is not on it: the Ledger does not exist for the player until it wakes.
 
 export const KEYMAP = Object.freeze([
-  { keys: ['W', 'A', 'S', 'D'], cluster: 'wasd', label: 'Walk' },
-  { keys: ['Mouse'], label: 'Aim', mouse: 'move' },
+  { keys: ['W', 'A', 'S', 'D'], cluster: 'wasd', label: 'Walk; keep going to run' },
+  { keys: ['Mouse'], label: 'Look around (click the game first)', mouse: 'move' },
+  { keys: ['Q'], label: 'Lock on a foe (or the middle button); Tab: the next', wide: false },
   { keys: ['Left click'], label: 'Light swing: three in rhythm', mouse: 'left' },
   { keys: ['Right click'], label: 'Heavy swing: slow, breaks a guard', mouse: 'right' },
   { keys: ['Space'], label: 'Roll (costs stamina)', wide: true },

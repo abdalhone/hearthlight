@@ -1,7 +1,8 @@
 # Thornwood Edge
 
-A short test game made from Hearthlight's own pixel characters, standing as flat cut-outs in a
-low-poly 3D forest at dusk. Travellers have stopped coming back from the forest path. A goblin
+A short test game in a low-poly 3D forest at dusk, with low-poly 3D characters that move and
+fight like an action game (Kay Lousberg's KayKit adventurers, dressed as our own cast: see
+`CREDITS.md`). Travellers have stopped coming back from the forest path. A goblin
 out there learns how you fight. Three people at the village edge choose for themselves what you
 are to them.
 
@@ -41,13 +42,20 @@ learned of you, and you win.
 
 ## Controls
 
+Click the game once to take the mouse for looking around (Esc gives it back and pauses). Mouse
+sensitivity and invert-Y are kept per browser (the camera's settings: `rig.setSensitivity`,
+`rig.setInvertY`). `?mouselock=0` keeps the mouse free: it aims at the ground as in the first
+version, and the camera follows behind you by itself.
+
 | | |
 |---|---|
-| W A S D | walk |
-| mouse | aim |
-| left click | light swing (three in rhythm) |
+| W A S D | walk; keep going to run (out of a fight) |
+| mouse | look around (after a click on the game); the wheel zooms |
+| Q or middle click | lock on a foe (you face it and strafe round it); again to let go |
+| Tab | the next foe while locked on |
+| left click | light swing (three in rhythm), toward the locked foe or the one in front |
 | right click | heavy swing (slow, breaks a guard) |
-| Space | roll (costs stamina) |
+| Space | roll the way you move (costs stamina) |
 | Shift (hold) | guard; a press just before a hit parries |
 | E | talk, pick up, read; spare a beaten foe |
 | Enter | chat with whoever is near |
@@ -93,3 +101,10 @@ played against: a fast player's Ledger, Truth-sense at the peddler's first words
 under thrown dirt, the Ledger's moment in a fight, its window after the goblin's escape), and
 `proto_sound_check.mjs` (the sound, spied on, and the Settings screen). On a slow machine,
 `?quality=low` turns off the shadows and thins the forest.
+
+The 3D characters: `proto_3d_check.mjs` checks them in the browser (their movement, the fight's
+animation and effects, the camera and its collision). The models are made by
+`node scripts/proto_assets.mjs` (it downloads the exact source files, checks their sha256 and
+writes `proto/assets/`); they are committed, so a build never downloads anything. Credits and
+licences: `proto/CREDITS.md`. With `?quality=low` the characters are the flat pixel sprites of the
+first version.

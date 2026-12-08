@@ -1,0 +1,150 @@
+{
+ "1H_Melee_Attack_Chop": {
+  "duration": 1.0667,
+  "hit": 0.5708,
+  "top": 0.5333,
+  "swingEnd": 0.6167,
+  "handSpeed": 7.23
+ },
+ "1H_Melee_Attack_Slice_Diagonal": {
+  "duration": 1,
+  "hit": 0.3708,
+  "top": 0.3333,
+  "swingEnd": 0.45,
+  "handSpeed": 9.74
+ },
+ "1H_Melee_Attack_Slice_Horizontal": {
+  "duration": 1.0667,
+  "hit": 0.2375,
+  "top": 0.2,
+  "swingEnd": 0.3042,
+  "handSpeed": 12.56
+ },
+ "1H_Melee_Attack_Stab": {
+  "duration": 1.6,
+  "hit": 0.3708,
+  "top": 0.3333,
+  "swingEnd": 0.4375,
+  "handSpeed": 15.93
+ },
+ "2H_Melee_Attack_Chop": {
+  "duration": 1.6333,
+  "hit": 0.7042,
+  "top": 0.6,
+  "swingEnd": 0.8708,
+  "handSpeed": 5.25
+ },
+ "2H_Melee_Attack_Slice": {
+  "duration": 1.1,
+  "hit": 0.3708,
+  "top": 0.3333,
+  "swingEnd": 0.4375,
+  "handSpeed": 6.8
+ },
+ "2H_Melee_Idle": {
+  "duration": 1.0667
+ },
+ "Block": {
+  "duration": 1.0667
+ },
+ "Block_Hit": {
+  "duration": 1.0667
+ },
+ "Blocking": {
+  "duration": 1.0667
+ },
+ "Cheer": {
+  "duration": 1.6667
+ },
+ "Death_A": {
+  "duration": 0.8
+ },
+ "Death_B": {
+  "duration": 2.6333
+ },
+ "Dodge_Backward": {
+  "duration": 0.4
+ },
+ "Dodge_Forward": {
+  "duration": 0.4
+ },
+ "Dodge_Left": {
+  "duration": 0.4
+ },
+ "Dodge_Right": {
+  "duration": 0.4
+ },
+ "Hit_A": {
+  "duration": 0.6667
+ },
+ "Hit_B": {
+  "duration": 0.8667
+ },
+ "Idle": {
+  "duration": 1.0667
+ },
+ "Interact": {
+  "duration": 1.3
+ },
+ "Jump_Land": {
+  "duration": 0.6667
+ },
+ "PickUp": {
+  "duration": 1.3
+ },
+ "Running_A": {
+  "duration": 0.8,
+  "speed": 4.582
+ },
+ "Running_B": {
+  "duration": 1.0667,
+  "speed": 2.332
+ },
+ "Running_Strafe_Left": {
+  "duration": 0.8,
+  "speed": 4.576
+ },
+ "Running_Strafe_Right": {
+  "duration": 0.8,
+  "speed": 4.558
+ },
+ "Sit_Floor_Idle": {
+  "duration": 4
+ },
+ "Spellcast_Shoot": {
+  "duration": 0.9333,
+  "hit": 0.0708,
+  "top": 0,
+  "swingEnd": 0.2708,
+  "handSpeed": 3.97
+ },
+ "Throw": {
+  "duration": 1.3667,
+  "hit": 0.7042,
+  "top": 0.5667,
+  "swingEnd": 0.7708,
+  "handSpeed": 11.2
+ },
+ "Unarmed_Idle": {
+  "duration": 1.0667
+ },
+ "Use_Item": {
+  "duration": 1.6
+ },
+ "Walking_A": {
+  "duration": 1.0667,
+  "speed": 0.804
+ },
+ "Walking_B": {
+  "duration": 1.0667,
+  "speed": 0.854
+ },
+ "Walking_Backwards": {
+  "duration": 1.0667,
+  "speed": 0.81
+ },
+ "Walking_C": {
+  "duration": 1.6,
+  "speed": 0.571
+ }
+}

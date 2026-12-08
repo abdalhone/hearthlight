@@ -34,6 +34,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the dirt path's centre line (pure layout data: the walk steers along it like a player would)
 const { pathX } = await import(pathToFileURL(path.join(HERE, 'proto/src/world/layout.js')).href);
+// the camera's own limits (the 3D round's action camera zooms closer than the first one)
+const CAM = await import(pathToFileURL(path.join(HERE, 'proto/src/render/camera.js')).href);
 const argv = process.argv.slice(2);
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
 const OUT = opt('--out') || process.env.OUT || path.join(os.tmpdir(), 'thornwood-world-check');
@@ -62,7 +64,8 @@ async function open(browser, size, query) {
   page.on('console', (m) => {
     if (m.type() === 'error' && !/fonts\.(googleapis|gstatic)|ERR_|net::/i.test(m.text())) errors.push(`console: ${m.text()}`);
   });
-  await page.goto(`${open.base}${query}`, { waitUntil: 'load' });
+  // the free mouse (the first version's aim): the captured mouse's path is proto_3d_check.mjs's
+  await page.goto(`${open.base}${query}&mouselock=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__thornwood?.loop?.stats.frames > 5 && window.__thornwood.world, null, { timeout: 60000 });
   // a log of the places entered, kept on the page (the bus is per session)
   await page.evaluate(() => {
@@ -276,7 +279,7 @@ async function checkAim(page, size, shot) {
   check(`aim${tag}: the camera swings toward the pointer`, sr < -0.05 && sl > 0.05, `right ${sr.toFixed(3)}, left ${sl.toFixed(3)}`);
   check(`aim${tag}: never past its limit`, Math.abs(sr) <= 0.4201 && Math.abs(sl) <= 0.4201);
   check(`aim${tag}: the pitch stays within its limits`, [r, l].every((s) => s.rig.pitch >= 0.3 - 1e-6 && s.rig.pitch <= 0.78 + 1e-6), `${r.rig.pitch.toFixed(2)}, ${l.rig.pitch.toFixed(2)}`);
-  // the wheel: out, then in, within 6..14 m
+  // the wheel: out, then in, within the camera's zoom range
   await page.mouse.move(box.x + box.w / 2, box.y + box.h * 0.4);
   for (let i = 0; i < 8; i++) {
     await page.mouse.wheel(0, 240);
@@ -290,7 +293,7 @@ async function checkAim(page, size, shot) {
   }
   await waitGame(page, 1.2);
   const inn = await state(page);
-  check(`aim${tag}: the wheel zooms within its range`, out.rig.distance > inn.rig.distance + 1 && out.rig.distance <= 14.01 && inn.rig.distance >= 4.49, `out ${out.rig.distance.toFixed(1)}, in ${inn.rig.distance.toFixed(1)}`);
+  check(`aim${tag}: the wheel zooms within its range`, out.rig.distance > inn.rig.distance + 1 && out.rig.distance <= CAM.ZOOM_MAX + 0.01 && inn.rig.distance >= CAM.ZOOM_MIN - 0.01, `out ${out.rig.distance.toFixed(1)}, in ${inn.rig.distance.toFixed(1)}`);
   // back to the place's own distance
   for (let i = 0; i < 4; i++) {
     await page.mouse.wheel(0, 240);
@@ -306,8 +309,10 @@ async function checkFade(page, size, shot) {
   await place(page, 10.2, -4.3);
   await waitGame(page, 1.0);
   const s = await state(page);
-  const between = s.eye.z < -9.6 && s.eye.y < 6.5;
-  check(`fade${tag}: the cottage's walls dissolve around the line of sight`, s.world.fade > 1 && between, `fade r ${s.world.fade}, eye z ${s.eye.z.toFixed(1)}`);
+  // the 3D round's camera never goes behind the cottage (its collision brings the lens in front
+  // of the wall, north of z -5.2); the dissolve stays on for whatever still stands between
+  const inFront = s.eye.z > -5.2 && s.eye.y < 6.5;
+  check(`fade${tag}: the lens comes in front of the cottage, never into it; the dissolve stays on`, s.world.fade > 1 && inFront, `fade r ${s.world.fade}, eye z ${s.eye.z.toFixed(1)}`);
   await shot(page, `fade-cottage${tag}`);
 }
 

@@ -317,15 +317,16 @@ test('interact: one thing to use, in range, by priority, then the nearest; offer
 
 // ---------------------------------------------------------------- camera and math
 
-test('camera: never past its swing, never too flat or too steep (no edge-on billboards)', () => {
+test('camera: a cut-in or a shot stays within its swing; the view never looks straight down or up', () => {
+  // (the 3D round: the follow view turns freely with the mouse; cut-ins and shots keep their limits)
   const pose = { yaw: 3, pitch: 1.4, distance: 40 };
   CAM.clampPose(pose, 0.2);
   assert.ok(Math.abs(pose.yaw - 0.2) <= CAM.SWING_MAX + 1e-9);
   assert.equal(pose.pitch, CAM.PITCH_MAX);
   assert.equal(pose.distance, CAM.DIST_MAX);
-  assert.ok(CAM.PITCH_MAX < Math.PI / 4 + 0.01 && CAM.PITCH_MIN > 0.2);
+  assert.ok(CAM.PITCH_MAX < 1.2 && CAM.PITCH_MIN > -0.5, 'never straight down, never straight up');
   assert.ok(CAM.SWING_MAX < Math.PI / 6);
-  // the pointer on the right turns the view right (yaw down: +x is the camera's left)
+  // the free mouse (?mouselock=0): the pointer on the right turns the view right (yaw down)
   assert.ok(CAM.swingFor(1) < 0 && CAM.swingFor(-1) > 0);
   assert.equal(Math.abs(CAM.swingFor(1)), CAM.SWING_MAX);
   assert.equal(CAM.swingFor(0.1), 0, 'dead zone');
@@ -335,20 +336,22 @@ test('camera: never past its swing, never too flat or too steep (no edge-on bill
   assert.ok(eye.z < -8 && eye.y > 5 && Math.abs(eye.x) < 1e-9);
 });
 
-test('camera rig: follows, swings with the pointer within its limit, cut-ins resolve', async () => {
+test('camera rig: follows, the mouse turns the view (right is right), cut-ins resolve', async () => {
   const THREE = await import('three');
   const cam = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 400);
-  const rig = CAM.createCameraRig(cam);
+  const rig = CAM.createCameraRig(cam, { noStore: true });
   const who = { pos: { x: 3, y: 0, z: 5 } };
   rig.follow(who);
   rig.snap();
-  for (let i = 0; i < 600; i++) rig.update(1 / 60, { pointerX: 1 });
-  assert.ok(Math.abs(wrapAngle(rig.yaw - rig.baseYaw)) <= CAM.SWING_MAX + 1e-9);
-  assert.ok(rig.yaw < rig.baseYaw - 0.3, 'swung right');
-  rig.apply(1);
+  const y0 = rig.yaw;
+  rig.look(200, 0); // the mouse moves right: the view turns right (yaw down: +x is the camera's left)
+  assert.ok(rig.yaw < y0 - 0.3, 'turned right at once');
+  rig.look(-200, 0);
+  for (let i = 0; i < 120; i++) rig.update(1 / 60);
+  rig.apply(1, 1 / 60);
   assert.ok(cam.position.z < who.pos.z && cam.position.y > 2, 'behind and above');
   const g = rig.groundAt(0, 0);
-  assert.ok(g && Math.hypot(g.x - who.pos.x, g.z - who.pos.z) < 3, 'the screen centre looks near the player');
+  assert.ok(g && Math.hypot(g.x - who.pos.x, g.z - who.pos.z) < 6.5, 'the screen centre looks just past the player');
   const s = rig.toScreen({ x: who.pos.x, y: 1, z: who.pos.z }, 1280, 720);
   assert.ok(s.visible && s.x > 300 && s.x < 980);
   let ended = false;
@@ -553,8 +556,9 @@ test('systems: a level-up pauses for the pick (the GROWTH seam)', async () => {
 
 test('main: address options', async () => {
   const main = await import(P('main.js'));
-  assert.deepEqual(main.readOptions('?skipintro&seed=12&debug&chat=standin'), { skipIntro: true, seed: 12, debug: true, chat: 'standin', quality: 'auto' });
-  assert.deepEqual(main.readOptions(''), { skipIntro: false, seed: null, debug: false, chat: 'auto', quality: 'auto' });
+  assert.deepEqual(main.readOptions('?skipintro&seed=12&debug&chat=standin'), { skipIntro: true, seed: 12, debug: true, chat: 'standin', quality: 'auto', mouselock: true });
+  assert.deepEqual(main.readOptions(''), { skipIntro: false, seed: null, debug: false, chat: 'auto', quality: 'auto', mouselock: true });
+  assert.equal(main.readOptions('?mouselock=0').mouselock, false);
 });
 
 // ---------------------------------------------------------------- the build, the scripts, Hearthlight untouched
