@@ -111,5 +111,5 @@ I did not rely on the earlier reports.
   back-roll) on this build. I ran only the stepped duels and the Ledger-change part.
 - Phones: never checked, as asked.
 
-Screenshots are in `/tmp/claude-0/s/695321987052/scratchpad/testers/a/` (`check/` holds the
-check's own).
+Screenshots are in the session's scratchpad under `testers/a/` (`check/` holds the check's own);
+rerun `scripts/proto_r3_verify_a_check.mjs --out DIR` to make the check's set again.
