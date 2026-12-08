@@ -400,3 +400,33 @@ test('feet: a real 3D body running puts its feet down in turn, at its clip\'s ra
     X._setLibrary(null);
   }
 });
+
+test('ledger: the hunter swinging beside you does not keep a fight from its lull (a foe\'s blow near you does)', async () => {
+  const { chapterGame } = await import('./proto_chapter_sim.mjs');
+  const S = await chapterGame({ seed: 3 });
+  try {
+    const g = S.game;
+    const p = g.player;
+    const ally = { id: 'ally-t', kind: 'person', team: p.team, alive: true, pos: { x: p.pos.x + 1.2, z: p.pos.z } };
+    const foe = { id: 'foe-t', kind: 'foe', team: 'wild', alive: true, pos: { x: p.pos.x - 2, z: p.pos.z + 1 } };
+    const wait = (s) => {
+      for (let i = 0; i < Math.round(s * 60); i++) S.step();
+    };
+    wait(1.5);
+    assert.equal(g.ledger.test.lull(), true, 'a quiet edge is a lull');
+    // the hunter winds up every half second, beside you, at a foe
+    for (let i = 0; i < 4; i++) {
+      g.bus.emit('combat:windup', { attacker: ally, kind: 'slash', at: g.time, hitAt: g.time + 0.4 });
+      wait(0.5);
+    }
+    assert.equal(g.ledger.test.lull(), true, 'her blows are no threat to you: still a lull');
+    // a foe winds up near you: no lull for a moment
+    g.bus.emit('combat:windup', { attacker: foe, kind: 'stab', at: g.time, hitAt: g.time + 0.4 });
+    wait(0.3);
+    assert.equal(g.ledger.test.lull(), false, 'a foe\'s blow near you: no lull');
+    wait(1.0);
+    assert.equal(g.ledger.test.lull(), true, 'and the lull comes back');
+  } finally {
+    S.dispose();
+  }
+});

@@ -977,7 +977,9 @@ them and the wake came whenever its gates opened: measured with the chapter bot,
 (12 seeds × 3 styles), a blow winding up near you at 16 of them, and the goblin struck you, unseen,
 during the moment in 10 (up to 18 of 30 health). Now, with a foe or someone fighting you within 12 m
 (`moment.fightNear`), a moment waits for a LULL of the fight (the level-up pick's, §9.2: no blow
-winding up or landing within 8 m of you for 0.9 s, you not mid-swing or mid-roll, no cut-in), and
+winding up or landing within 8 m of you for 0.9 s, you not mid-swing or mid-roll, no cut-in; an
+ally's blows at a foe do not count, round 3: with the hunter swinging beside you the fight had no
+lull at all and the wake slipped out of it), and
 the fight holds its breath while it plays: time at 0.06 for 2 s of real time (`moment.hold`; written
 cooperatively, as WORLD's slow motion is), the moment's ink starts to fade and its cut-in ends with
 the hold, then time comes back over 0.4 s. After: 0 blows near at the wake, no blow lands while the
@@ -1394,7 +1396,8 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 |---|---|
 | footfalls and the 3D gait | each 3D body hears its own feet: the leading gait clip passing a planted foot (`clips.js` `PLANTS`, measured on the toes of `assets/anims.glb`, checked by a test) calls `actor.onStep`; the actors view emits `body:step`; SOUND plays yours, and the goblin's, curs' and people's quieter and placed (§18). A billboard still steps by distance |
 | swings and hits | a whoosh starts at the clip's swing (`clips.js` `swingAt`: where the time-warp leaves the raised pose for the hit frame), on the game's clock; the hit is FIGHT's `combat:hit` at `hitAt` (§18) |
-| the lock-on | `camera:lock` and a small click |
+| the lock-on | `camera:lock` and a small click (also when the lock ends by itself: the foe falls or runs out of range) |
+| the Ledger's lull and the ally | the lull (§10.1) no longer counts the hunter's blows at a foe; with her beside you the chapter's goblin fight never reached a lull, so the awakening slipped out of it (the chapter check, both sizes) |
 | Settings and the camera | a Camera section (`game.rig` sensitivity and invert-Y); the Controls and the pause card list the 3D keys, O and M; Settings frees the mouse, a click takes it back (§18) |
 | round 2's see-through, edge mark, Foresight ghost | unchanged code: the 3D bodies honour `fx.alpha`, the mark projects through `rig.toScreen`, the ghost is a pale 3D clone (`new Billboard(look, { shadow: false })`, §5a). Checked in the browser with the captured mouse |
 | the mouse in the checks | players get the captured mouse (no `?mouselock`). Round 1's checks open with `&mouselock=0` (the free mouse, still supported); round 2's (polish, r2-merge, both verifiers), the sound check, the 3D check and this round's check use the default |

@@ -393,7 +393,9 @@ export function install(game) {
   const on = (n, fn) => offs.push(bus.on(n, fn));
   on('combat:windup', ({ attacker } = {}) => {
     const p = game.player;
-    if (attacker && p && (attacker === p || near(attacker, p, M.lullNear))) lastBlowAt = game.time ?? 0;
+    // your own swing, or a foe's near you; an ally's blows at a foe (the hunter beside you) are no
+    // threat to you, and counting them left a fight with her in it no lull at all
+    if (attacker && p && (attacker === p || (attacker.team !== p.team && near(attacker, p, M.lullNear)))) lastBlowAt = game.time ?? 0;
   });
   on('combat:hit', ({ attacker, target } = {}) => {
     const p = game.player;
@@ -600,6 +602,7 @@ export function install(game) {
       },
       core,
       gates: LEDGER,
+      lull: () => lull(), // is the fight at a lull now (a moment may come)
       source: () => src(),
       // what the window shows now (its foes and their lines), with or without the DOM; `view` is the
       // same (verifier B's name, kept for its tests)
