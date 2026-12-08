@@ -343,6 +343,17 @@ for (const size of SIZES) {
     const { ctx, page, errors } = await open(size, '?skipintro&seed=45&chat=offline');
     await G(page, () => window.__thornwood.ledger.test.fastForward(245));
     await goblinFight(page, 'habit');
+    // the scene is "it wakes, then it gets away": keep the goblin on its feet until the Ledger has
+    // woken (on a slow software frame rate a run can hurt it into fleeing first, and a goblin that
+    // got away unbeaten rightly waits for its return fight to wake it)
+    await G(page, () => {
+      const g = window.__thornwood;
+      const keep = setInterval(() => {
+        const gob = g.ai.foes().find((f) => f.data.ai.kind === 'goblin' && f.alive);
+        if (g.ledger.stage >= 1 || !gob) return clearInterval(keep);
+        gob.hp = Math.max(gob.hp, gob.hpMax * 0.9);
+      }, 50);
+    });
     const woke = await until(page, () => window.__thornwood.ledger.stage >= 1, null, 90);
     await gameWait(page, 3000);
     // it breaks and runs (badly hurt), you stay back: it gets away
