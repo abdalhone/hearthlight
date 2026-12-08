@@ -574,15 +574,28 @@ scenes.chapter = async (size, S) => {
     // ---- the fight
     const tf = await T(page);
     if (style === 'spare') await G(page, () => window.__thornwood.ledger.test.fastForward(Math.max(0, 230 - window.__thornwood.ledger.test.core.playTime)));
-    await G(page, (style) => window.__twv.fight(style === 'kill' ? 'masher' : 'habit', 5), style);
+    // a killing player who fights well (a masher, by design, loses to the goblin: DESIGN §7)
+    await G(page, (style) => window.__twv.fight(style === 'kill' ? 'varied' : 'habit', 5), style);
     let done;
     if (style === 'spare') {
       // the hand stops the moment it falls (the bot's next swing would finish it)
-      await G(page, () => window.__thornwood.bus.on('combat:down', ({ entity }) => entity?.data?.ai?.kind === 'goblin' && window.__twv.stop()));
+      // and the game holds still until the check walks up (on a slow machine the body would fade
+      // before the check's next look)
+      await G(page, () =>
+        window.__thornwood.bus.on('combat:down', ({ entity }) => {
+          if (entity?.data?.ai?.kind !== 'goblin') return;
+          window.__twv.stop();
+          window.__thornwood.pause('check-spare');
+        }),
+      );
       // fight until it is beaten and lies there to be spared (or it gets away and comes back)
       done = await playUntil(page, Z, () => window.__thornwood.ai.foes().some((f) => f.data.ai.kind === 'goblin' && !f.alive && !f.removed) || !!window.__thornwood.story.note(), null, 180);
       await G(page, () => window.__twv.stop());
-      const gob = await G(page, () => window.__thornwood.ai.foes().find((f) => f.data.ai.kind === 'goblin' && !f.alive && !f.removed));
+      const gob = await G(page, () => {
+        const f = window.__thornwood.ai.foes().find((x) => x.data.ai.kind === 'goblin' && !x.alive && !x.removed);
+        return f ? { pos: { x: f.pos.x, z: f.pos.z } } : null;
+      });
+      await G(page, () => window.__thornwood.resume('check-spare'));
       if (gob) {
         await G(page, (g) => window.__twv.place(g.pos.x, g.pos.z - 1.1, 0), gob);
         await gameWait(page, 300);
