@@ -149,7 +149,7 @@ async function open(size, query) {
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const G = (page, fn, arg) => page.evaluate(fn, arg);
 const spyOf = (page) => G(page, () => ({ ...window.__spy, made: undefined }));
-const playedSince = (page, i0) => G(page, (i0) => window.__thornwood.audio.played.slice(i0).map((p) => ({ name: p.name, v: p.v, group: p.group })), i0);
+const playedSince = (page, i0) => G(page, (i0) => window.__thornwood.audio.played.slice(i0).map((p) => ({ name: p.name, v: p.v, group: p.group, key: p.key })), i0);
 const playedCount = (page) => G(page, () => window.__thornwood.audio.played.length);
 const names = (list) => [...new Set(list.map((p) => p.name))];
 const put = (page, x, z, facing = 0) =>
