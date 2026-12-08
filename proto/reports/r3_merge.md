@@ -105,11 +105,11 @@ Each tester's fixes have a test that fails before and passes after, and before/a
 | `proto_r3_verify_a_check` | captured, stepped | 24/24 |
 | `proto_fight_check` (with the in-page duels) | free | 58/58 |
 | `proto_r2_verify_a_check` | free | 18/18 |
-| `proto_chapter_check` @1080 | free | CHAPTER |
-| `proto_r2_verify_b_check` @1080 | captured | R2VB |
-| `proto_r3_verify_b_check` @1080 | captured | R3VB |
-| `proto_growth_check` @1080 | free | GROWTH |
-| `proto_verify_b_check` @1080 | free | VB |
+| `proto_chapter_check` @1080 | free | 36/36 (the goblin got away at 0:53; the Ledger woke in its return fight at 1:55) |
+| `proto_r2_verify_b_check` @1080 | captured | 24/24 |
+| `proto_r3_verify_b_check` @1080 | captured | 34/34 (its sparing run plays only at 720 and was not rerun after its check fix) |
+| `proto_growth_check` @1080 | free | 24/24 |
+| `proto_verify_b_check` @1080 | free | 12/12 |
 | `proto_3d_check` | captured | 80/80 (before the testers' fixes) |
 | `proto_check` | free | 58/58 (before the testers' fixes) |
 | `proto_world_check` | free | 66/66 (before verifier B's fixes and the lull fix) |
@@ -177,7 +177,7 @@ testers' and the lull fixes, none of which they exercise directly.
 
 ## Final head
 
-FINALSHA
+The code and checks are at `062a665f1e49941c1b2591d9bad1b3832667155b`; the one commit after it adds only this report's final numbers (its sha is in the final message and `git log`).
 
 ## Still weak
 
@@ -191,7 +191,9 @@ FINALSHA
   and once crashed its renderer, so long real-click duels run with the free mouse. The captured
   mouse's feel on a real mouse is unproven by a machine: please try it.
 - **The mix was set by reasoning** (headless cannot hear). Levels want a listen on a real computer.
-- **Six browser checks were not rerun on the final build** (see the table).
+- **Six browser checks were not rerun on the final build** (see the table), and tester B's
+  sparing scene (spare the beaten goblin with E) was not rerun in the browser after its check
+  fix; sparing itself is covered by the Node tests and the polish check.
 - **Frame cost was measured only in software rendering**: the game's own time is well inside the
   budget, but a real-GPU frame rate was never measured.
 
