@@ -374,7 +374,10 @@ async function playKeys(page, box, kind, secs) {
 
 for (const size of SIZES) {
   const tag = `@${size.name}`;
-  const { ctx, page, errors } = await open(size, '?skipintro&seed=7');
+  // the free mouse (round 2's aim, still supported): its real clicks and key rhythms are what it
+  // measures; with the captured mouse headless Chromium crawls and its renderer can crash once a
+  // click takes the pointer lock (the 3D round's own checks cover the captured mouse)
+  const { ctx, page, errors } = await open(size, '?skipintro&seed=7&mouselock=0');
   const box = await page.evaluate(() => {
     const r = document.querySelector('canvas').getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
