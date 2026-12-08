@@ -1398,6 +1398,26 @@ health before its wake regrew it for the player's staged 9999 (§7.6); it now gr
 `tests/proto_r3_merge.test.mjs` (each fails on the plain merge) and `scripts/proto_r3_merge_check.mjs`
 (both sizes, the captured mouse).
 
+### 17.5 Round 3's verifier A (`proto/r3-verify-a`: the fight in 3D, played against)
+
+Played with the captured mouse and keys at 1280x720 and 1920x1080 (`scripts/proto_r3_verify_a_check.mjs`,
+stepped: the game paused for the check and stepped by hand, each step drawn into the 3D bodies and
+the camera). Found and fixed (`tests/proto_r3_verify_a.test.mjs`, each fails on `proto/r3-merge`):
+
+| what | the fix |
+|---|---|
+| locked on a goblin a metre away (the duel's range) the player's body hid a third of it, half closer in; its wind-up behind your head | the framing angle grows to 0.95 rad at close range (§5a.4) |
+| locked on, WASD went by the camera's angle: D spiralled in toward the goblin, A out away from it, S backed off at a slant | locked on, the keys go by the line to the foe (§5a.3) |
+| the goblin's hunch piled up 0.18 rad a frame wherever the mixer left the bones (its idle, a pause, hit-stop): a waiting goblin's back spun | the last frame's bend is taken off first (§5a.1) |
+
+Measured and sound: each swing's clip passes its hit frame at the kit's `hitAt` and the blow
+(`combat:hit`, guard, parry) lands in that step; the whoosh 0.03–0.07 s before it; the goblin's
+every wind-up red with its sound from its start; no blow without a 0.3 s wind-up; each footfall
+sound a planted 3D foot; a roll each way plays its own Dodge clip. Still weak: a locked backpedal
+at the kit's 3.6 m/s is `Walking_Backwards` at its rate limit (the feet carry about 40% of the
+ground: the rest slides; the pack has no backward run); a goblin pressed in under a metre still
+stands partly behind the player (the player's 3D body thins only to 0.78).
+
 ## 18. Sound and the Settings screen (SOUND)
 
 Files: `audio/engine.js` (the engine), `audio/sounds.js` (every effect's recipe), `audio/music.js`,
