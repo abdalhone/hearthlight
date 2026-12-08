@@ -217,7 +217,8 @@ for (const size of SIZES) {
     await wait(1800);
     await page.keyboard.up('KeyW');
   });
-  const dirtSteps = dirt.played.filter((p) => p.name === 'step');
+  // your own footfalls (others' carry their body's key: the people walk at the edge too)
+  const dirtSteps = dirt.played.filter((p) => p.name === 'step' && !p.key);
   const pathGround = await G(page, () => window.__thornwood.sound.groundAt(window.__thornwood.player.pos.x, window.__thornwood.player.pos.z));
   check(`body${tag}: walking the forest path: footfalls on dirt`, dirtSteps.length >= 2 && dirtSteps.slice(0, 2).every((p) => p.v === 'dirt') && dirt.starts > 0, `${dirtSteps.length} steps (${dirtSteps.map((p) => p.v).join(',')}), now on ${pathGround}`);
   await put(page, -9, 2, Math.PI / 2); // the village green, off the path
@@ -227,7 +228,7 @@ for (const size of SIZES) {
     await wait(1600);
     await page.keyboard.up('KeyD');
   });
-  const grassSteps = grass.played.filter((p) => p.name === 'step');
+  const grassSteps = grass.played.filter((p) => p.name === 'step' && !p.key);
   check(`body${tag}: walking the green: footfalls on grass`, grassSteps.length >= 2 && grassSteps.every((p) => p.v === 'grass'), `${grassSteps.length} steps (${grassSteps.map((p) => p.v).join(',')})`);
 
   // ---- body: three light swings in rhythm, a heavy one, a roll, out of breath ----
@@ -423,6 +424,18 @@ for (const size of SIZES) {
   check(`mix${tag}: M again (in play, no panel) unmutes, with a toast`, !unmuted.mix.muted && Math.abs(unmuted.levels.master - unmuted.mix.master) < 0.02 && !unmuted.panels.includes('settings') && /Sound on/.test(unmuted.toast), `${unmuted.levels.master.toFixed(3)} "${unmuted.toast.replace(/\n/g, ' ')}"`);
 
   // ---- pause: the card hushes; its Settings button; a hidden tab ----
+  // the fights above left level-ups waiting: their pick would open at this lull and take the Esc
+  // (closing it, not pausing), so take them first, as a player would
+  await G(page, () => {
+    const g = window.__thornwood;
+    for (let i = 0; i < 8 && g.growth && g.growth.pending > 0; i++) {
+      const o = g.growth.test.core.offer();
+      if (!o || !o.cards.length) break;
+      g.growth.pick(o.cards[0].id);
+    }
+    g.hud.closePanel('levelup');
+  });
+  await wallWait(300);
   await page.keyboard.press('Escape');
   await wallWait(600);
   const ps = await G(page, () => ({ open: window.__thornwood.hud.isOpen('pause'), state: window.__thornwood.audio.ctx.state, levels: window.__thornwood.audio.levels(), btn: [...document.querySelectorAll('.tw-panel[data-panel="pause"] .tw-card-buttons button')].map((b) => b.textContent) }));

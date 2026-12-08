@@ -229,7 +229,7 @@ export function createAudioEngine({ store = null, AC = null, onPlay = null } = {
       }, (dur + 0.4) * 1000);
       lastAt.set(gapKey, t);
       voices.push(t + dur);
-      played.push({ name, group, at: t, gain: +gain.toFixed(3), pan: +sp.pan.toFixed(2), v: opts.ground ?? opts.variant ?? opts.rarity ?? opts.who ?? null });
+      played.push({ name, group, at: t, gain: +gain.toFixed(3), pan: +sp.pan.toFixed(2), v: opts.ground ?? opts.variant ?? opts.rarity ?? opts.who ?? null, key: opts.gapKey ?? null });
       if (played.length > 200) played.splice(0, played.length - 200);
       try {
         onPlay?.(name, opts);
