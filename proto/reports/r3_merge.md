@@ -16,4 +16,14 @@ Status (kept current as the work goes; the final report replaces this):
   0.00 from round 4; habit 0.83 rounds 1–3, 0.21 rounds 7–12; clicker 0.13 rounds 7–12; varied
   1.00; patient 1.00; changer 0.91. All targets hold (also seeds 9–16, level 1, chapter build).
 - `npm run build` + `node scripts/smoke.mjs`: SMOKE PASSED; nothing under `src/` changed since b840b2ac.
-- Browser: `proto_check` 58/58 (free mouse). Others running one at a time.
+- Browser so far: `proto_check` 58/58 (free mouse), `proto_3d_check` 80/80 (captured mouse).
+  `proto_sound_check` (captured) needed two check fixes on the merged build (it counted the
+  villagers' new footfalls as yours; it walked where the old camera looked; a waiting level-up
+  pick took its Esc). `proto_r3_merge_check`: the mouse scene passes at 720; runs were cut by the
+  machine running out of memory while the two testers' browsers ran, so the rest waits for them.
+- Repo hygiene: this branch descends from origin/main (b840b2ac). No sk-ant string with key
+  characters in the tree, the history since b840b2ac or dist/proto (only test stand-ins and the
+  bare prefix). No model identifier added since b840b2ac (the one in the bundle is Hearthlight's
+  own default in src/core/settings.js, unchanged).
+- STEP 3: two independent testers running (A the fight, B the chapter) on proto/r3-verify-a and
+  proto/r3-verify-b.

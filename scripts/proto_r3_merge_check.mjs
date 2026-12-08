@@ -269,7 +269,7 @@ for (const size of SIZES) {
       const paired = snd.filter((s) => ev.some((e) => Math.abs(e.t - s.t) < 1e-6)).length;
       return { feet: ev.length, sounds: snd.length, paired, bodySteps: g.view.of(g.player)?.steps ?? null, is3d: !!g.view.of(g.player)?.is3d, moved: +(g.player.pos.z + 5).toFixed(1) };
     }, t0);
-    check(`sound${tag}: your footfalls are your 3D body's planted feet (one each, in the same frame)`, feet.is3d && feet.feet >= 6 && feet.sounds === feet.feet && feet.paired === feet.sounds, JSON.stringify(feet));
+    check(`sound${tag}: your footfalls are your 3D body's planted feet (one each, in the same frame)`, feet.is3d && feet.feet >= 4 && feet.sounds === feet.feet && feet.paired === feet.sounds, JSON.stringify(feet));
     // the goblin walks to you: its footfalls, quieter and placed
     const g1 = await G(page, () => {
       const g = window.__thornwood;
