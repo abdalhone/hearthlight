@@ -111,16 +111,22 @@ export function install(game) {
       },
     });
     if (def.learns) {
+      // two copies of what it learned: `model`, everything it has seen (the Ledger, the snapshot,
+      // its memory), and `seen`, the same fed only as its eyes allow: each of your actions (and its
+      // own wind-ups, to keep their order) once it is at least its reaction delay old (feed(), at
+      // each think). Its brain reads `seen`: it never acts on a press it has not seen yet.
       const model = createOpponentModel();
+      const seen = createOpponentModel();
       const mem = loadMemory(game.store);
       if (mem) {
         model.fromJSON(mem.model);
+        seen.fromJSON(mem.model);
         e.data.ai.remembers = true;
         e.data.ai.escapes = mem.escapes || 1;
       }
-      const brain = createGoblinBrain({ model, rng, kit: def.kit });
+      const brain = createGoblinBrain({ model: seen, rng, kit: def.kit });
       e.brain = brain;
-      learners.set(e.id, { e, model, brain, lastPred: null, gone: false });
+      learners.set(e.id, { e, model, seen, q: [], brain, lastPred: null, gone: false });
       grow(e);
       if (mem) bus.emit('foe:return', { foe: e, remembers: true });
     } else {
@@ -134,6 +140,8 @@ export function install(game) {
     const L = tk.foeId ? learners.get(tk.foeId) : null;
     if (!L || L.gone || !L.e.alive) return;
     const r = L.model.observe(tk.token, tk);
+    L.q.push({ at: Number.isFinite(tk.at) ? tk.at : now(), tk });
+    if (L.q.length > 400) feed(L, L.q[L.q.length - 400].at); // never more than its memory of a fight
     const foeId = L.e.id;
     for (const o of r.learned) bus.emit('ai:learned', { foeId, obs: { ...o, plan: planFor(o, L.model) } });
     if (r.outadapted) bus.emit('ai:outadapted', { foeId, predicted: r.outadapted.predicted, actual: r.outadapted.actual, confidence: r.outadapted.confidence, at: tk.at });
@@ -143,6 +151,17 @@ export function install(game) {
       L.lastPred = p;
       bus.emit('ai:predict', { foeId, next: p.next, confidence: p.confidence, given: p.given });
     }
+  }
+
+  // What its eyes have brought it by `cut` (now − its reaction delay): your actions and its own
+  // wind-ups, in the order they came, into the model its brain reads.
+  function feed(L, cut) {
+    while (L.q.length && L.q[0].at <= cut + 1e-9) {
+      const x = L.q.shift();
+      if (x.windup) L.seen.noteWindup(x.at);
+      else L.seen.observe(x.tk.token, x.tk);
+    }
+    L.seen.tick(cut);
   }
 
   // ---- sight, the THREAT banner ----
@@ -501,7 +520,8 @@ export function install(game) {
     fair.thinks++;
     fair.minSeenAge = Math.min(fair.minSeenAge, t - seen.t);
     const L = learners.get(e.id);
-    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.model || null, room: roomFor(e), canFlee: sys.escapes < MAX_ESCAPES });
+    if (L) feed(L, t - delay);
+    const dec = e.brain.think({ self: e, t, seen, delay, model: L?.seen || null, room: roomFor(e), canFlee: sys.escapes < MAX_ESCAPES });
     if (dec) apply(e, dec, t);
   }
 
@@ -512,7 +532,10 @@ export function install(game) {
       if (!attacker || attacker.kind === 'player') return;
       if (fair.windups.length < 400) fair.windups.push({ id: attacker.id, at, hitAt });
       const L = learners.get(attacker.id);
-      if (L) L.model.noteWindup(at);
+      if (L) {
+        L.model.noteWindup(at);
+        L.q.push({ at, windup: true });
+      }
     }),
     bus.on('combat:hit', ({ attacker }) => {
       const L = attacker ? learners.get(attacker.id) : null;
@@ -525,7 +548,11 @@ export function install(game) {
       const plan = L && by.busy?.plan;
       if (plan && L.brain.counters[plan]) L.brain.counters[plan].landed++;
     }),
-    bus.on('combat:miss', ({ attacker, dodgedBy }) => {
+    bus.on('combat:miss', ({ attacker, dodgedBy, whiff }) => {
+      // its own blow whiffed from the miss chance (DESIGN §7.2: `missed` counts these too)
+      const W = whiff && attacker ? learners.get(attacker.id) : null;
+      const wp = W && attacker.busy?.plan;
+      if (wp && W.brain.counters[wp]) W.brain.counters[wp].missed++;
       if (!attacker || attacker.kind !== 'player' || dodgedBy !== 'sidestep') return;
       for (const L of learners.values()) {
         const plan = L.e.busy?.kind === 'roll' ? L.e.busy.plan : null;
@@ -639,6 +666,8 @@ export function install(game) {
       bot: null, // fn(game, dt, t): runs at the start of every AI step, before combat reads input
       // a learner grown again for the player as they stand now (checks and tests)
       grow: (e) => e && learners.has(e.id) && grow(e),
+      // the model its brain reads: what it has seen, a reaction delay late (tests)
+      seenModel: (foeId) => learners.get(foeId)?.seen || null,
       fair,
       perception: per,
       sys,

@@ -118,7 +118,7 @@ export function install(game) {
       const key = `${foeId}|${o.key}`;
       const prev = shown.get(key);
       if (prev && prev.text === text && prev.stage === core.stage) continue;
-      const line = { text, obsKey: o.key, foeId, stage: core.stage, at: game.time ?? 0, ...factsOf(o, core.stage) };
+      const line = { text, obsKey: o.key, foeId, stage: core.stage, at: game.time ?? 0, past, ...factsOf(o, core.stage) };
       written.push(line);
       if (written.length > LEDGER.keepLines) written.shift();
       shown.set(key, line);
@@ -129,6 +129,41 @@ export function install(game) {
     if (out.length && !quiet) announce(out[0].text);
     if (out.length) redraw();
     return out;
+  }
+
+  // Every line still on the page tells what the foe's model holds NOW (DESIGN §10.2), not only the
+  // top lines writeFor rewrites: a line whose plan the foe no longer holds (or holds anew), or
+  // whose foe has stopped fighting you (its words turn to the past), is written again from the
+  // snapshot; a line whose observation is gone (what follows what changed) leaves the page. Counts
+  // in a line stay what it saw then (still true: it has seen at least that many).
+  function revalidate(foeId) {
+    if (core.stage < 1) return 0;
+    let s = null;
+    let changed = 0;
+    for (const [key, l] of [...shown]) {
+      if (l.foeId !== foeId || l.stage !== core.stage) continue;
+      s ??= snap(foeId);
+      if (!s || !Array.isArray(s.observations)) return changed;
+      const past = s.alive === false;
+      const o = s.observations.find((x) => x.key === l.obsKey);
+      const facts = o ? factsOf(o, core.stage) : null;
+      if (o && facts.plan === l.plan && !!l.past === past) continue;
+      changed++;
+      const text = o ? lineFor(o, core.stage, clarity(), { past }) : null;
+      if (!text) {
+        shown.delete(key);
+        fresh.delete(key);
+        continue;
+      }
+      const line = { text, obsKey: o.key, foeId, stage: core.stage, at: game.time ?? 0, past, ...facts };
+      written.push(line);
+      if (written.length > LEDGER.keepLines) written.shift();
+      shown.set(key, line);
+      fresh.add(key);
+      bus.emit('ledger:line', { text, obsKey: o.key, foeId, stage: core.stage });
+    }
+    if (changed) redraw();
+    return changed;
   }
 
   function announce(text) {
@@ -276,6 +311,9 @@ export function install(game) {
     const foe = foeEntity(id);
     if (foe && foe.alive === false) return;
     core.noteToken(id, token, Number.isFinite(tk.at) ? tk.at : (game.time ?? 0));
+    // what it just saw may have changed a plan a line on the page names (FIGHT's AI hears the
+    // token first: it is installed before the Ledger)
+    if (core.stage >= 1 && isLearner({ id })) revalidate(id);
   });
   on('ai:learned', ({ foeId } = {}) => {
     if (core.stage >= 1 && foeId && inReach(foeId)) writeFor(foeId);
@@ -417,6 +455,8 @@ export function install(game) {
         refreshT = 2;
         for (const id of ids) if (inReach(id)) writeFor(id, { quiet: true });
       }
+      // what is on the page stays true (a plan it dropped is never left claimed)
+      for (const id of ids) revalidate(id);
     },
     render() {
       openIfClear();
@@ -442,6 +482,8 @@ export function install(game) {
       core,
       gates: LEDGER,
       source: () => src(),
+      // what the window shows now (its foes and their lines), with or without the DOM
+      page: () => windowState(),
       check() {
         checkT = 0;
         api.update(0);

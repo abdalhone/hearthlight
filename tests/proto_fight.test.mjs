@@ -368,8 +368,9 @@ test('fair: a slip crouches first, winds up readably, hesitates at least 15%; it
   const bot = bots.createBot('clicker', { seed: 40 });
   const tells = [];
   let tellAt = null;
-  // it never reads the model's newest guess: only predictBefore(now - its delay)
-  const L = g.ai.model(gob.id);
+  // it never reads the model's newest guess: only predictBefore(now - its delay) (the model its
+  // brain reads: what it has seen, a reaction delay late; verifier A, round 2)
+  const L = g.ai.test.seenModel?.(gob.id) || g.ai.model(gob.id);
   let thinking = false;
   const think = gob.brain.think;
   gob.brain.think = (v) => {
