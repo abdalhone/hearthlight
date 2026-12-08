@@ -190,6 +190,7 @@ export function boot(mount = document.getElementById('thornwood')) {
     game.player = spawnPlayer(game);
     rig.follow(game.player);
     rig.lockOn(null);
+    heardLock = null;
     if (!forest) forest = scatter(LAYOUT_SEED, { quality: options.quality === 'low' ? 'low' : 'high' }).trees;
     rig.setWorld({ colliders: game.world.colliders, trees: forest, groundAt: game.world.groundAt });
     rig.snap();
@@ -250,6 +251,7 @@ export function boot(mount = document.getElementById('thornwood')) {
     game.player = null;
   }
 
+  let heardLock = null; // the lock the player last heard taken (Q, middle, Tab)
   // ---- one fixed step ----
   function update(dt, t) {
     if (game.player) controlPlayer(game, game.player);
@@ -280,6 +282,11 @@ export function boot(mount = document.getElementById('thornwood')) {
     // the free mouse (?mouselock=0) swings the view toward the pointer, as in the first version
     const m = game.input.mouse;
     rig.update(dt, { pointerX: !options.mouselock && m.inside ? m.ndcX : null });
+    // the lock ends on its own (the foe falls, runs out of range): heard like Q letting go
+    if (heardLock && !rig.locked) {
+      heardLock = null;
+      bus.emit('camera:lock', { target: null });
+    }
     game.hud.update(dt);
     game.input.endStep();
   }
@@ -363,12 +370,14 @@ export function boot(mount = document.getElementById('thornwood')) {
     if (rig.locked) rig.lockOn(null);
     else rig.lockOn(pickLockTarget(game.player, game.entities.all(), rig.yaw));
     if ((rig.locked || null) !== (was || null)) bus.emit('camera:lock', { target: rig.locked || null });
+    heardLock = rig.locked || null;
   });
   game.input.on('target', () => {
     if (game.loop.paused || !game.player || !rig.locked) return;
     const was = rig.locked;
     rig.lockOn(nextLockTarget(game.player, rig.locked, game.entities.all(), rig.yaw) || rig.locked);
     if (rig.locked !== was) bus.emit('camera:lock', { target: rig.locked });
+    heardLock = rig.locked || null;
   });
   game.input.on('debug', () => {
     debugEl.hidden = !debugEl.hidden;

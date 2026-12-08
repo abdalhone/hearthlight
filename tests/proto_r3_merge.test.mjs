@@ -252,7 +252,9 @@ test('lock-on: a small click when the view locks on, another (falling) when it l
   assert.equal(l[1].off, true);
   assert.ok(known('camera:lock') && known('body:step'));
   const main = readFileSync(new URL('../proto/src/main.js', import.meta.url), 'utf8');
-  assert.ok((main.match(/bus\.emit\('camera:lock'/g) || []).length >= 2, 'Q / middle and Tab both tell the bus');
+  assert.ok((main.match(/bus\.emit\('camera:lock'/g) || []).length >= 3, 'Q / middle, Tab, and a lock that ends on its own all tell the bus');
+  // a lock that ends by itself (the foe falls, out of range) is heard letting go, once
+  assert.match(main, /if \(heardLock && !rig\.locked\) \{\s*heardLock = null;\s*bus\.emit\('camera:lock', \{ target: null \}\);/);
 });
 
 // ---------------------------------------------------------------- the Settings screen

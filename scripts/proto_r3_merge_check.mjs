@@ -330,6 +330,18 @@ for (const size of SIZES) {
     const STEP = 1 / 60 + 1e-6;
     check(`sound${tag}: a light swing's whoosh starts at its clip's swing (just before the blow), the hit sounds at hitAt`, swing.windup != null && swing.swing > swing.windup && swing.swing < swing.hitAt && swing.hitAt - swing.swing <= 0.1 + STEP && swing.hit != null && Math.abs(swing.hit - swing.hitAt) <= STEP && Math.abs(swing.hitSound - swing.hit) < 1e-6, JSON.stringify(swing));
     await shot(page, `sound-swing${tag}`);
+    // locked on the goblin, it falls: the lock lets go by itself, and you hear it let go
+    const td = await G(page, () => window.__thornwood.loop.time);
+    await page.keyboard.press('KeyQ');
+    await gameWait(page, 200);
+    await G(page, () => {
+      const g = window.__thornwood;
+      g.combat.damage(window.__tw3Gob, 1e6, { source: g.player, kind: 'light' });
+    });
+    await gameWait(page, 1500);
+    await G(page, () => window.__tw3.settle());
+    const drop = await G(page, (td) => ({ locked: !!window.__thornwood.rig.locked, clicks: window.__tw3.log.filter((e) => e.t >= td && e.name === 'lock-on').map((e) => e.off) }), td);
+    check(`sound${tag}: a lock that ends by itself (the goblin falls) is heard letting go`, !drop.locked && drop.clicks.length === 2 && drop.clicks[0] === false && drop.clicks[1] === true, JSON.stringify(drop));
     S.sound = { feet, goblinFeet: gf, lock: lk, swing };
     await noErrors(page, errors, `sound${tag}`);
     await ctx.close();
