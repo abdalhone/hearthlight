@@ -430,6 +430,9 @@ async function realFight(page, tag, shot) {
       game.ai.test.bot = window.__twBots.createBot(type, { seed: 3 }).step;
       for (let i = 0; i < seconds * 60 && !until(); i++) {
         game.loop.stepOnce(1);
+        // a frame's worth of the Ledger's own clock: its moment in a fight holds the fight for 2 s
+        // of real time (DESIGN §10.1), and stepping without frames would hold it for ever
+        game.ledger.render?.(1, 1 / 60);
         game.player.hp = Math.max(game.player.hp, 100);
         while (game.hud.isOpen('levelup')) game.hud.closePanel('levelup');
       }
@@ -452,6 +455,7 @@ async function realFight(page, tag, shot) {
     game.ledger.applyCard({ id: 'turnedPage' });
     game.ledger.test.fastForward(240);
     run('habit', 5, () => game.ledger.stage >= 3);
+    out.fsStage = { stage: game.ledger.stage, t: game.time, gobHp: gob.hp, gobAlive: gob.alive, mode: gob.data?.ai?.mode, scale: game.loop.timeScale };
     const i0 = out.intents;
     run('habit', 90);
     out.fsIntents = out.intents - i0;
@@ -466,7 +470,7 @@ async function realFight(page, tag, shot) {
   check(`real${tag}: Tallies against the real model: counts and plans`, r.tallies.stage === 2 && r.tallies.lines.some((l) => /once|twice|\d+ times/.test(l)), r.tallies.lines.slice(0, 3).join(' / '));
   check(`real${tag}: every line matched the real snapshot when written`, r.lines >= 3 && r.wrong.length === 0, `${r.lines} lines; ${r.wrong.slice(0, 2).join(' | ')}; meter after the varied bot ${r.meter.toFixed(1)}`);
   const gaps = r.ghosts.slice(1).map((g, i) => g.at - r.ghosts[i].at);
-  check(`real${tag}: Foresight on the real ai:intent, short, with a cooldown`, r.ghosts.length >= 1 && r.ghosts.every((g) => g.until - g.at <= 0.9 + 1e-6) && gaps.every((d) => d >= 3 - 1e-6), `${r.ghosts.length} ghosts of ${r.fsIntents} confident intents; gaps ${gaps.map((d) => d.toFixed(1)).join(',')}`);
+  check(`real${tag}: Foresight on the real ai:intent, short, with a cooldown`, r.ghosts.length >= 1 && r.ghosts.every((g) => g.until - g.at <= 0.9 + 1e-6) && gaps.every((d) => d >= 3 - 1e-6), `${JSON.stringify(r.fsStage)} ${r.ghosts.length} ghosts of ${r.fsIntents} confident intents; gaps ${gaps.map((d) => d.toFixed(1)).join(',')}`);
   // a live ghost for the eye
   const seen = await page.evaluate(
     () =>
