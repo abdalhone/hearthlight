@@ -239,17 +239,17 @@ export class CardsView {
       if (!def) return;
       const now = cards.rank(id);
       const next = Math.min(def.max, now + 1);
-      const art = h('canvas', { class: 'card-art', width: 48, height: 48 });
+      const art = h('canvas', { class: 'lvcard-art', width: 48, height: 48 });
       paintCardArt(art, def);
       const rar = RARITY[def.rarity] || RARITY.common;
       const btn = h(
         'button',
-        { type: 'button', class: `card card-${def.rarity} card-kind-${def.kind}`, style: `--card:${def.color};--rar:${rar.color}`, 'data-card': id, 'aria-label': `${i + 1}: ${def.name}` },
-        h('span', { class: 'card-key', text: String(i + 1) }),
+        { type: 'button', class: `lvcard lvcard-${def.rarity} lvcard-kind-${def.kind}`, style: `--card:${def.color};--rar:${rar.color}`, 'data-card': id, 'aria-label': `${i + 1}: ${def.name}` },
+        h('span', { class: 'lvcard-key', text: String(i + 1) }),
         art,
-        h('span', { class: 'card-name', text: `${def.name}${next > 1 ? ` ${rankWord(next)}` : ''}` }),
-        h('span', { class: 'card-meta', text: `${rar.label} · ${KIND_LABEL[def.kind] || def.kind}${now > 0 ? ` · rank ${now} → ${next}` : ''}` }),
-        h('span', { class: 'card-text', text: def.text(next) }),
+        h('span', { class: 'lvcard-name', text: `${def.name}${next > 1 ? ` ${rankWord(next)}` : ''}` }),
+        h('span', { class: 'lvcard-meta', text: `${rar.label} · ${KIND_LABEL[def.kind] || def.kind}${now > 0 ? ` · rank ${now} → ${next}` : ''}` }),
+        h('span', { class: 'lvcard-text', text: def.text(next) }),
       );
       btn.addEventListener('click', () => this.choose(i));
       row.append(btn);
@@ -325,9 +325,9 @@ export class CardsView {
     for (const { id, rank } of held) {
       const def = cardDef(id);
       if (!def) continue;
-      const art = h('canvas', { class: 'card-art card-art-small', width: 48, height: 48 });
+      const art = h('canvas', { class: 'lvcard-art lvcard-art-small', width: 48, height: 48 });
       paintCardArt(art, def);
-      list.append(h('li', { class: `chs-card card-${def.rarity}`, style: `--card:${def.color}`, title: def.text(rank) }, art, h('span', { class: 'chs-card-name', text: `${def.name}${rank > 1 ? ` ${rankWord(rank)}` : ''}` }), h('span', { class: 'chs-card-text', text: def.text(rank) })));
+      list.append(h('li', { class: `chs-card lvcard-${def.rarity}`, style: `--card:${def.color}`, title: def.text(rank) }, art, h('span', { class: 'chs-card-name', text: `${def.name}${rank > 1 ? ` ${rankWord(rank)}` : ''}` }), h('span', { class: 'chs-card-text', text: def.text(rank) })));
     }
     box.append(list);
     safe(() => this.game.soulTake?.renderSheet?.(box));

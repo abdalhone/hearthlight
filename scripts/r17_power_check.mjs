@@ -135,7 +135,7 @@ async function pick(size) {
   check(`${size.name} pick: opens by itself after a level`, open1);
   const paused = await page.evaluate(() => window.__game.paused);
   check(`${size.name} pick: the game is paused`, paused);
-  const ids0 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .card')].map((e) => e.dataset.card));
+  const ids0 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .lvcard')].map((e) => e.dataset.card));
   check(`${size.name} pick: three different cards`, ids0.length === 3 && new Set(ids0).size === 3, ids0.join(', '));
   const fits = await page.evaluate(() => {
     const r = document.querySelector('.panel-cards')?.getBoundingClientRect();
@@ -145,11 +145,11 @@ async function pick(size) {
   await shot(page, size, 'pick_open');
   await page.keyboard.press('r');
   await wait(400);
-  const ids1 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .card')].map((e) => e.dataset.card));
+  const ids1 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .lvcard')].map((e) => e.dataset.card));
   check(`${size.name} pick: R draws three new ones`, ids1.join() !== ids0.join(), ids1.join(', '));
   await page.keyboard.press('r');
   await wait(300);
-  const ids2 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .card')].map((e) => e.dataset.card));
+  const ids2 = await page.evaluate(() => [...document.querySelectorAll('.panel-cards .lvcard')].map((e) => e.dataset.card));
   check(`${size.name} pick: only once a level`, ids2.join() === ids1.join());
   await shot(page, size, 'pick_rerolled');
   await page.keyboard.press('2');
@@ -181,7 +181,7 @@ async function chip(size) {
   await wait(500);
   check(`${size.name} chip: a click opens it again`, await visible(page, '.panel-cards'));
   // The mouse picks too.
-  const c1 = await center(page, '.panel-cards .card:nth-child(1)');
+  const c1 = await center(page, '.panel-cards .lvcard:nth-child(1)');
   if (c1) await page.mouse.click(c1.x, c1.y);
   await wait(500);
   const n = await page.evaluate(() => window.__game.cards.owned().length);
@@ -293,7 +293,7 @@ async function soul(size, id = 'hollow_stag') {
   await wait(400);
   await shot(page, size, 'soul_taken');
   await page.waitForSelector('.panel-cards', { timeout: 8000 }).catch(() => null);
-  const soulPanel = await page.evaluate(() => document.querySelectorAll('.panel-cards .card-soul').length);
+  const soulPanel = await page.evaluate(() => document.querySelectorAll('.panel-cards .lvcard-soul').length);
   check(`${size.name} soul: the soul card pick opens with its three`, soulPanel === 3, `${soulPanel}`);
   await shot(page, size, 'soul_cards');
   await page.keyboard.press('3');
