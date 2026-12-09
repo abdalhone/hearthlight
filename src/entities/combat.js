@@ -7,6 +7,7 @@ import { playHit, playPoof, playHeal, playLevelUp } from '../render/pixel_fx_pla
 import { canReach } from '../world/walls.js';
 import { swingAtProps } from '../world/breakables.js';
 import { holderOf, isParty as isPartyOf } from '../core/party.js';
+import { foeDamageMul, foeTypeResist } from '../core/foe_power.js';
 
 // Combat rules for every actor: melee arcs, projectiles, damage, healing, death,
 // knock-outs, crimes, items that heal, experience. Contract in DESIGN.md ("Combat", §16.7).
@@ -544,6 +545,8 @@ export class Combat {
       const sf = hitter ? hitter.statusFlags : null;
       if (sf && sf.count) mul *= sf.dmgDealt;
     }
+    // Round 17: a foe's blow lands twice as hard (src/core/foe_power.js), whatever carries it.
+    if (hitter) mul *= foeDamageMul(hitter);
     const raw = Math.max(0, Number(amount) || 0) * variance * (crit ? critMul : 1) * mul;
     const def = Math.max(0, (target.def || 0) - (opts.penetration || 0));
     const floor = S && Number.isFinite(S.armorFloor) ? raw * S.armorFloor : 0;
@@ -797,10 +800,10 @@ export class Combat {
     if (!res) return 1;
     if (Array.isArray(types) && types.length) {
       let m = 0;
-      for (const t of types) m += (t.share ?? 1 / types.length) * (Number.isFinite(res[t.type]) ? res[t.type] : 1);
+      for (const t of types) m += (t.share ?? 1 / types.length) * foeTypeResist(target, Number.isFinite(res[t.type]) ? res[t.type] : 1);
       return m;
     }
-    return Number.isFinite(res[type]) ? res[type] : 1;
+    return foeTypeResist(target, Number.isFinite(res[type]) ? res[type] : 1);
   }
 
   _hitFx(target, dealt, crit, kind, dx, dy, isFriend, isPlayer, heavy, silent = false, o = null) {

@@ -1,5 +1,6 @@
 import { defineRegistry } from './registry.js';
 import { isParty } from '../core/party.js';
+import { foeStatusMul } from '../core/foe_power.js';
 
 // Statuses and reactions (DESIGN §22.1). Any actor can carry statuses: the player, Lyra,
 // villagers, creatures, bosses. A status is data plus optional hooks; a reaction fires
@@ -616,6 +617,8 @@ export class StatusSystem {
     // Status resistance from the stat pipeline (Resolve, charms; DESIGN §26).
     const res = opts.src !== a && this.game?.stats?.get ? this.game.stats.get(a, 'resist') : 0;
     if (res > 0) dur *= 1 - Math.min(0.75, res);
+    // Round 17: a foe shrugs statuses off twice as fast (src/core/foe_power.js).
+    if (opts.src !== a) dur *= foeStatusMul(a);
     if (!(dur > 0.02)) return null;
 
     if (!a.magicStatus) a.magicStatus = [];

@@ -62,6 +62,12 @@ const BAL_CHARGE_MANA = () => BAL.CHARGE_MANA;
 
 const argv = process.argv.slice(2);
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
+// Round 17: --foe-power 1 measures the game before foes and bosses were made twice as strong.
+if (opt('--foe-power')) {
+  const { tuneFoePower } = await import('../src/core/foe_power.js');
+  const k = Number(opt('--foe-power'));
+  tuneFoePower({ health: k, damage: k, armor: k, resist: k });
+}
 const ONLY = opt('--only')?.split(',') || null;
 const VARIANTS = opt('--variants')?.split(',') || ['old', 'first', 'new'];
 const JSON_OUT = opt('--json');

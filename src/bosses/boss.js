@@ -20,6 +20,7 @@ import { alive, speak, pickLine } from '../entities/creature_util.js';
 import { drawBossSprite, bossAnimInfo } from '../art/bosses_art.js';
 import { updateMarkers, drawMarkers, clearMarkers, pickFoe, stop, particles, flashLight, sound } from './kit.js';
 import { clearHazards } from './hazards.js';
+import { empower } from '../core/foe_power.js';
 
 const TAU = Math.PI * 2;
 
@@ -62,6 +63,10 @@ export class Boss extends Creature {
     this.atk = info.atk;
     this.def = info.def;
     this.resist = info.resist ? { ...info.resist } : null;
+    // Round 17: twice the health and armour of defs.js (src/core/foe_power.js; the damage and
+    // the resistances are asked of foe_power where they land).
+    this.foePowered = false;
+    empower(this);
     this.guardT = 0; // the guard (round 15): seconds it still holds
     this.guardUp = false;
     this.guardEnd = -99; // the fight clock when the last guard fell

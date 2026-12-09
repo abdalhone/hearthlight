@@ -4,6 +4,7 @@ import { drawCharacter } from '../art/characters_art.js';
 import { Walker } from './npc_walker.js';
 import { runCreatureAI } from './creature_ai.js';
 import { inVillage, villageRect, hostileTo } from './creature_util.js';
+import { empower, isFoe } from '../core/foe_power.js';
 
 export { inVillage, villageRect, hostileTo };
 
@@ -355,6 +356,8 @@ export class Creature extends Actor {
       this.maxHp = Math.round(this.maxHp * o.hpMul);
       this.hp = this.maxHp;
     }
+    // Round 17: every creature that fights is twice as strong (src/core/foe_power.js).
+    if (isFoe(this)) empower(this);
   }
 
   get aiState() {

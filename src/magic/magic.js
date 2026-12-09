@@ -2106,7 +2106,7 @@ export class Magic {
     this._pay(caster, r, plan.cost, opts);
     const cast = this._newCast(caster, plan, aim, { chargeK: opts.chargeK, slot: r.slot, held: false, steady: opts.steady || null });
     this._emit(cast, plan, 1);
-    this.game.bus?.emit('spell_cast', { caster, weave: plan.weave, plan, slot: r.slot, chargeK: cast.chargeK, target: cast.target });
+    this.game.bus?.emit('spell_cast', { caster, weave: plan.weave, plan, slot: r.slot, chargeK: cast.chargeK, target: cast.target, cast });
     return { ok: true, plan, cast };
   }
 
@@ -2142,7 +2142,7 @@ export class Magic {
       hold.cast = this._newCast(caster, plan, aim, { slot: r.slot, held: true });
       hold.cast.holding = true;
       this._emit(hold.cast, plan, 1);
-      this.game.bus?.emit('spell_cast', { caster, weave: plan.weave, plan, slot: r.slot, held: true, target: hold.cast.target });
+      this.game.bus?.emit('spell_cast', { caster, weave: plan.weave, plan, slot: r.slot, held: true, target: hold.cast.target, cast: hold.cast });
       this.fx('beam_start', { cast: hold.cast, caster });
       this._holdStill(caster);
     }
