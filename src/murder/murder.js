@@ -305,6 +305,9 @@ export class Murder {
   isPerson(e) {
     if (!e || this.isPlayer(e)) return false;
     if (this.isVillager(e)) return true;
+    // Round 17: Varek One-Eye is a man (Varek Coll, Sabeth's brother). He is beaten, never killed,
+    // unless his soul is taken (src/bosses/soul_take.js): then he dies as a person dies.
+    if (e.boss && e.bossId === 'varek' && e.soulTaken) return true;
     if (e === lyraOf(this.game)) return true;
     const h = safe(() => this.game?.party?.holder, null);
     return !!h && h === e && PEOPLE.includes(e.id);

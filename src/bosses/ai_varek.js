@@ -284,7 +284,8 @@ export const varekBrain = {
     b.mem.fire = false;
     b.variant = null;
     b.glow = 0;
-    b.bark(b.info.barks.yield, 'say', 0);
+    // Round 17: a man whose soul is being torn out says nothing more.
+    if (!b.soulTaken) b.bark(b.info.barks.yield, 'say', 0);
   },
 
   // Down on one knee; the fire on the axe dies; the camp fire flares and gives up its

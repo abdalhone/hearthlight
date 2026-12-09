@@ -1,0 +1,296 @@
+/* Round 17 (power): the level-up card pick, its "Level up" chip, the Character panel's Cards
+   box, the boss soul's prompt and the power slot (src/ui/cards_view.js, src/ui/soul_take_view.js).
+   Built for a computer (1280x720 and up, keys and mouse). */
+
+.panel-cards {
+  width: min(980px, calc(100vw - 32px));
+}
+.panel-cards .panel-body {
+  padding-top: 10px;
+}
+.cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.cards-flip .card {
+  animation: card-in 0.28s ease-out both;
+}
+.cards-flip .card:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.cards-flip .card:nth-child(3) {
+  animation-delay: 0.1s;
+}
+@keyframes card-in {
+  from {
+    transform: rotateY(70deg) translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 250px;
+  padding: 14px 14px 16px;
+  text-align: center;
+  color: var(--parch);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card) 18%, var(--ink-2)) 0%, var(--ink-1) 70%);
+  border: 2px solid color-mix(in srgb, var(--rar) 70%, var(--ink-0));
+  box-shadow: 0 0 0 2px var(--outline), inset 0 0 18px color-mix(in srgb, var(--card) 22%, transparent);
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.card:hover,
+.card:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 2px var(--outline), 0 0 0 4px var(--rar), inset 0 0 24px color-mix(in srgb, var(--card) 34%, transparent);
+  outline: none;
+}
+.card-epic {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card) 26%, #2a1a48) 0%, var(--ink-1) 72%);
+}
+.card-soul {
+  border-color: #8fe8ff;
+  background: linear-gradient(180deg, #17324a 0%, #0e1630 70%);
+  box-shadow: 0 0 0 2px var(--outline), 0 0 18px rgba(143, 232, 255, 0.35), inset 0 0 22px rgba(143, 232, 255, 0.2);
+}
+.card-key {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  min-width: 20px;
+  padding: 1px 5px;
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 14px;
+  color: var(--ink-0);
+  background: var(--parch-2);
+}
+.card-art {
+  width: 72px;
+  height: 72px;
+  image-rendering: pixelated;
+}
+.card-name {
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 19px;
+  color: var(--card);
+  text-shadow: 0 2px 0 var(--outline);
+}
+.card-meta {
+  font-size: 13px;
+  color: var(--rar);
+  letter-spacing: 0.02em;
+}
+.card-text {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--parch-2);
+}
+.panel-cards .panel-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cards-hint {
+  flex: 1;
+  text-align: right;
+  font-size: 13px;
+  color: var(--parch-dim);
+}
+
+/* The chip: a pick waiting, at the top middle of the screen. */
+.card-chip {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  font-family: 'Pixelify Sans', monospace;
+  font-size: 16px;
+  color: var(--ink-0);
+  background: var(--ember-hot);
+  border: 0;
+  box-shadow: 0 0 0 2px var(--outline), 0 0 14px rgba(255, 224, 138, 0.55);
+  cursor: pointer;
+  pointer-events: auto;
+  animation: card-chip 1.6s ease-in-out infinite;
+}
+.card-chip-soul {
+  background: #8fe8ff;
+  box-shadow: 0 0 0 2px var(--outline), 0 0 14px rgba(143, 232, 255, 0.6);
+}
+.card-chip[hidden] {
+  display: none;
+}
+@keyframes card-chip {
+  50% {
+    transform: translateX(-50%) translateY(2px);
+  }
+}
+.modal-open .card-chip {
+  display: none;
+}
+
+/* The Character panel's Cards box. */
+.chs-cards-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+}
+.chs-card {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  padding: 5px 6px;
+  background: rgba(10, 9, 25, 0.45);
+  border-left: 3px solid var(--card);
+}
+.card-art-small {
+  grid-row: span 2;
+  width: 36px;
+  height: 36px;
+}
+.chs-card-name {
+  color: var(--card);
+  font-weight: 700;
+}
+.chs-card-text {
+  font-size: 12.5px;
+  color: var(--parch-dim);
+  line-height: 1.3;
+}
+.chs-cards-none {
+  color: var(--parch-dim);
+  font-size: 13px;
+}
+.chs-souls h3 {
+  margin-top: 10px;
+}
+.chs-soul {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 5px 6px;
+  margin-top: 4px;
+  background: rgba(23, 50, 74, 0.5);
+  border-left: 3px solid #8fe8ff;
+}
+.chs-soul-name {
+  color: #8fe8ff;
+  font-weight: 700;
+}
+.chs-soul-text {
+  grid-column: 1;
+  font-size: 12.5px;
+  color: var(--parch-dim);
+}
+.chs-soul .btn,
+.chs-soul-on {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.chs-soul-on {
+  color: #8fe8ff;
+  font-family: 'Pixelify Sans', monospace;
+}
+
+/* The soul's prompt and pull, above the hotbar. */
+.soul-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 178px;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 12px 8px;
+  color: #dff8ff;
+  background: rgba(10, 20, 36, 0.82);
+  box-shadow: 0 0 0 2px #2c5f7c, 0 0 16px rgba(143, 232, 255, 0.35);
+  pointer-events: none;
+  font-size: 15px;
+}
+.soul-prompt[hidden] {
+  display: none;
+}
+.soul-prompt.flare {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 22px rgba(255, 255, 255, 0.6);
+}
+.soul-key {
+  padding: 1px 6px;
+  font-family: 'Pixelify Sans', monospace;
+  color: var(--ink-0);
+  background: #8fe8ff;
+}
+.soul-bar {
+  grid-column: 1 / span 2;
+  display: block;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.soul-bar b {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #4fb6f0, #dff8ff);
+}
+.soul-prompt:not(.pulling) .soul-bar {
+  display: none;
+}
+
+/* The power taken: its slot on Z, left of the hotbar. */
+.soul-slot {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 25;
+  transform: translateX(calc(-50% - 330px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--parch);
+  background: rgba(13, 12, 34, 0.82);
+  border: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--soul, #8fe8ff) 60%, var(--outline));
+  cursor: pointer;
+  pointer-events: auto;
+}
+.soul-slot[hidden] {
+  display: none;
+}
+.soul-slot.ready {
+  box-shadow: 0 0 0 2px var(--soul, #8fe8ff), 0 0 12px color-mix(in srgb, var(--soul, #8fe8ff) 50%, transparent);
+}
+.soul-slot .soul-key {
+  background: var(--soul, #8fe8ff);
+}
+.soul-cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}

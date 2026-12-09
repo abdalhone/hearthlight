@@ -528,7 +528,8 @@ export class BossManager {
     rec.day = g.clock?.day ?? 1;
     for (const [kind, gid] of b.info.rewards || []) if (!rec.shards[`${kind}:${gid}`]) rec.shards[`${kind}:${gid}`] = 'owed';
     if (b.info.yields) g.flags.varek_beaten = rec.day;
-    g.bus?.emit?.('boss_defeated', { id, boss: b, name: b.info.name, yielded: !!b.info.yields });
+    if (b.soulTaken) rec.soul = true; // round 17: its soul was taken (src/bosses/soul_take.js)
+    g.bus?.emit?.('boss_defeated', { id, boss: b, name: b.info.name, yielded: !!b.info.yields && !b.soulTaken, soul: !!b.soulTaken });
     this.sfx.sting('defeat', id);
     this.ui?.defeat?.(b);
     try {

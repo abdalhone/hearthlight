@@ -225,9 +225,60 @@ export const SFX = {
     }
     S.noise(t, { dur: 0.05, gain: 0.12, filter: { type: 'bandpass', freq: 2400 * p, q: 2 } });
   },
+  // Round 17: the level-up cards and the boss souls (src/cards/*, src/bosses/soul_take.js).
+  card_flip(S, t, p) {
+    S.noise(t, { dur: 0.08, gain: 0.18, filter: { type: 'bandpass', freq: 3800 * p, q: 1.2 } });
+    S.tone(t + 0.02, { type: 'triangle', freq: 660 * p, to: 990 * p, dur: 0.12, gain: 0.07 });
+  },
+
+  card_pick(S, t, p) {
+    [523.25, 783.99, 1046.5, 1567.98].forEach((f, i) => S.tone(t + i * 0.06, { type: 'triangle', freq: f * p, dur: 0.4, gain: 0.11 }));
+    S.fm(t + 0.2, { freq: 2093 * p, ratio: 2, index: 1, dur: 0.7, gain: 0.05, out: S.wet });
+  },
+
+  card_riposte(S, t, p) {
+    S.tone(t, { type: 'square', freq: 1400 * p, to: 2200 * p, dur: 0.07, gain: 0.08, filter: { type: 'lowpass', freq: 5000 } });
+    S.fm(t + 0.03, { freq: 1760 * p, ratio: 3.5, index: 2.5, dur: 0.5, gain: 0.09, out: S.wet });
+  },
+
+  card_shield(S, t, p) {
+    S.tone(t, { type: 'sine', freq: 300 * p, to: 600 * p, dur: 0.3, a: 0.04, gain: 0.12 });
+    S.tone(t + 0.05, { type: 'sine', freq: 900 * p, dur: 0.4, gain: 0.05, out: S.wet });
+  },
+
+  card_burst(S, t, p) {
+    S.noise(t, { dur: 0.35, gain: 0.4, filter: { type: 'lowpass', freq: 2200 * p, to: 300 } });
+    S.tone(t, { type: 'sine', freq: 140 * p, to: 50 * p, dur: 0.35, gain: 0.45 });
+  },
+
+  card_blink(S, t, p) {
+    S.tone(t, { type: 'sine', freq: 2400 * p, to: 300 * p, dur: 0.18, gain: 0.1 });
+    S.tone(t + 0.1, { type: 'sine', freq: 300 * p, to: 2400 * p, dur: 0.14, gain: 0.08, out: S.wet });
+  },
+
+  card_crack(S, t, p) {
+    S.noise(t, { dur: 0.25, gain: 0.35, filter: { type: 'bandpass', freq: 900 * p, q: 0.9 } });
+    S.tone(t, { type: 'square', freq: 90 * p, to: 45 * p, dur: 0.25, gain: 0.15, filter: { type: 'lowpass', freq: 700 } });
+  },
+
+  soul_pull(S, t, p) {
+    S.tone(t, { type: 'sawtooth', freq: 70 * p, to: 140 * p, dur: 1.2, a: 0.2, gain: 0.08, filter: { type: 'lowpass', freq: 600 } });
+    S.tone(t, { type: 'sine', freq: 1975 * p, to: 1318 * p, dur: 1.2, a: 0.3, gain: 0.03, out: S.wet });
+    S.noise(t, { dur: 1.2, a: 0.4, gain: 0.05, filter: { type: 'bandpass', freq: 500 * p, q: 3 }, out: S.wet });
+  },
+
+  soul_rip(S, t, p) {
+    S.noise(t, { dur: 0.3, gain: 0.35, filter: { type: 'highpass', freq: 2500 * p } });
+    S.tone(t, { type: 'sine', freq: 1200 * p, to: 180 * p, dur: 0.4, gain: 0.15 });
+  },
+
+  soul_taken(S, t, p) {
+    [196, 233.08, 293.66, 392].forEach((f, i) => S.tone(t + i * 0.12, { type: 'sine', freq: f * p, dur: 1.4, a: 0.05, gain: 0.1, out: i % 2 ? S.wet : undefined }));
+    S.fm(t + 0.3, { freq: 784 * p, ratio: 1.41, index: 2, dur: 1.6, gain: 0.04, out: S.wet });
+  },
 };
 
 export const SFX_NAMES = Object.keys(SFX);
 
 // Minimum seconds between two plays of the same effect (stops stacking into a roar).
-export const SFX_GAP = { step: 0.07, step_dirt: 0.06, step_grass: 0.06, step_stone: 0.06, step_wood: 0.06, step_water: 0.06, step_sand: 0.06, step_snow: 0.06, talk_blip: 0.045, ui_click: 0.03, hit: 0.03, coin: 0.05, pickup: 0.04 };
+export const SFX_GAP = { soul_pull: 0.9, card_flip: 0.05, step: 0.07, step_dirt: 0.06, step_grass: 0.06, step_stone: 0.06, step_wood: 0.06, step_water: 0.06, step_sand: 0.06, step_snow: 0.06, talk_blip: 0.045, ui_click: 0.03, hit: 0.03, coin: 0.05, pickup: 0.04 };

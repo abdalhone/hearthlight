@@ -182,6 +182,12 @@ export class Boss extends Creature {
       return;
     }
     this.t += dt;
+    // Round 17: its soul is being pulled out (src/bosses/soul_take.js): held, no move.
+    if (this.soulHeld) {
+      stop(this);
+      if (this.anim !== 'idle') this.setAnim('idle');
+      return;
+    }
     pickFoe(this);
     // Held by a bind, frozen, stunned (weaves, DESIGN §22.1/§22.5; bosses resist and it
     // never lasts): nothing moves, and a blow being wound up waits where it was.
@@ -478,6 +484,13 @@ export class Boss extends Creature {
     this.defeatT += dt;
     stop(this);
     let done = false;
+    // Round 17: a soul taken: it sags where it stood and does not get up (no walking off).
+    if (this.soulTaken) {
+      if (this.anim !== 'defeat') this.setAnim('defeat', true);
+      this.alpha = Math.max(0.35, 1 - this.defeatT * 0.25);
+      if (this.defeatT >= 1.8 && this.mode === 'defeat') this.finishDefeat();
+      return;
+    }
     try {
       done = this.brain?.defeat ? !!this.brain.defeat(this, dt) : this.defeatT >= 2.2;
     } catch (err) {
@@ -491,13 +504,24 @@ export class Boss extends Creature {
     const g = this.game;
     this.mode = 'gone';
     g.bosses?.onDefeated?.(this);
-    if (this.info.yields) {
+    if (this.info.yields && !this.soulTaken) {
       // People are beaten, not killed: they leave on their own feet (the brain walked them off).
       g.entities?.remove?.(this);
       return;
     }
     this.invuln = 0;
     this.hp = 1;
+    // Round 17: a person whose soul was taken (Varek) dies as a person dies: the murder system's
+    // killing, with every consequence (src/bosses/soul_take.js killPerson).
+    if (this.info.yields && this.soulTaken) {
+      let ok = false;
+      try {
+        ok = !!g.soulTake?.killPerson?.(this, this.killer);
+      } catch (err) {
+        console.error('[boss] the soul\'s death failed', err);
+      }
+      if (ok) return;
+    }
     try {
       g.combat?.kill?.(this, this.killer);
     } catch (err) {

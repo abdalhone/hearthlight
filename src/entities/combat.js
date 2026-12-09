@@ -389,6 +389,7 @@ export class Combat {
         knockback: opts.knockback ?? 90,
         launch: opts.launch || 0,
         heavy: !!opts.heavy,
+        crit: opts.crit,
         habit: !!opts.habit,
         dirX: d > 0.001 ? dx * inv : fx,
         dirY: d > 0.001 ? dy * inv : fy,
@@ -512,7 +513,11 @@ export class Combat {
     if (!target || target.type !== 'actor' || target.removed || !target.isAlive?.()) return 0;
     if (source && source.type === 'projectile') source = source.owner || null;
     if (source && source !== target && source.type === 'actor' && !this.canHarm(source, target, true)) return 0;
-    if (target.invuln > 0 && !opts.dot) return 0;
+    if (target.invuln > 0 && !opts.dot) {
+      // Round 17: a blow that met the player's roll (the Riposte card listens).
+      if (target.rolling && source && this.isPlayer(target)) g.bus?.emit('blow_evaded', { target, source, kind: opts.kind || 'melee' });
+      return 0;
+    }
 
     const kind = opts.kind || 'melee';
     // The stat pipeline (DESIGN §26, game.stats) when present: crit, dodge, damage dealt
@@ -548,7 +553,10 @@ export class Combat {
     // Round 17: a foe's blow lands twice as hard (src/core/foe_power.js), whatever carries it.
     if (hitter) mul *= foeDamageMul(hitter);
     const raw = Math.max(0, Number(amount) || 0) * variance * (crit ? critMul : 1) * mul;
-    const def = Math.max(0, (target.def || 0) - (opts.penetration || 0));
+    // Round 17, the cards: a sundered foe has no armour; the Warden's gravelight ignores it.
+    const out = hitter && g.cardFx && this.isPlayer(hitter) ? g.cardFx.outgoing?.(hitter, target, opts) : null;
+    const sundered = target._sunderUntil > this.t;
+    const def = sundered || out?.ignoreArmor ? 0 : Math.max(0, (target.def || 0) - (opts.penetration || 0));
     const floor = S && Number.isFinite(S.armorFloor) ? raw * S.armorFloor : 0;
     let dealt = Math.max(1, Math.round(Math.max(raw - def, floor)));
     // A boss takes no more than its share from one blow (round 15, src/bosses/boss.js capBlow).
@@ -556,6 +564,14 @@ export class Combat {
     // A ward (a weave, DESIGN §22.5) takes what it can of the blow first.
     const warded = g.magic?.absorb ? Math.round(g.magic.absorb(target, dealt, source, opts) || 0) : 0;
     if (warded > 0) dealt = Math.max(0, dealt - warded);
+    // Round 17: the cards' shields, rings and second wind (src/cards/effects.js absorb).
+    if (dealt > 0 && g.cardFx && this.isPlayer(target)) {
+      try {
+        dealt = Math.max(0, Math.round(g.cardFx.absorb(target, dealt, source, opts)));
+      } catch (err) {
+        this._warn('cards', err);
+      }
+    }
     const attacker = source && source.type === 'actor' ? source : null;
     // The old habit forgiven (D3) is read while they still stand, and it never takes the last
     // of them, as a text act never does: they yelp and stand, whatever the sword (Version 12:

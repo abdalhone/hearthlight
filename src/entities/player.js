@@ -504,7 +504,9 @@ export class Player extends Actor {
       if (lk.type !== 'actor') return this._swordSwing(null);
       if (this.game.combat?.canHarm?.(this, lk, true)) return this._swordSwing(lk);
     }
-    const foe = this._findFoe(reach, true);
+    let foe = this._findFoe(reach, true);
+    // Round 17: the Lunging Opener card reaches a foe farther out (before a tree or a rock).
+    if (!foe && this.combo === 0) foe = this.game.cardFx?.lungeTarget?.(this) || null;
     if (!foe) {
       const obj = this._findWorkTarget();
       if (obj) return this._workSwing(obj);
@@ -525,7 +527,14 @@ export class Player extends Actor {
     const c0 = COMBO[step];
     const rate = this.swingRate;
     const c = rate === 1 ? c0 : { ...c0, lock: c0.lock / rate };
-    let lunge = this.rootTime > 0 ? 0 : c.lunge;
+    // Round 17: the level-up cards may change this blow (src/cards/effects.js swingBoost).
+    let cb = null;
+    try {
+      cb = g.cardFx?.swingBoost?.(this, step, target) || null;
+    } catch (err) {
+      console.warn('[player] card boost failed', err);
+    }
+    let lunge = this.rootTime > 0 ? 0 : c.lunge + (cb?.lunge || 0);
     if (target) {
       this.faceToward(target.x, target.y);
       // Do not shove into an enemy that is already in your face.
@@ -537,12 +546,13 @@ export class Player extends Actor {
     try {
       ok = !!g.combat?.melee?.(this, {
         target,
-        arc: c.arc,
-        range: c.range,
-        damageMul: c.mul,
+        arc: cb?.arc ?? c.arc,
+        range: c.range * (cb?.rangeMul || 1),
+        damageMul: c.mul * (cb?.mul || 1),
         knockback: c.knock,
         launch: c.launch,
-        heavy: c.heavy,
+        heavy: c.heavy || !!cb?.heavy,
+        crit: cb?.crit,
         lock: c.lock,
         cooldown: 0.08,
         silent: true,
@@ -569,6 +579,11 @@ export class Player extends Actor {
     this.swing = { step, t: 0, lock: c.lock, frame: c.frame, angle: Math.atan2(this.facing.y, this.facing.x), ccw: step === 1, kind: 'sword' };
     this._swingLock = c.lock;
     this.stateTime = 0;
+    try {
+      g.cardFx?.onSwing?.(this, step, target);
+    } catch (err) {
+      console.warn('[player] card swing failed', err);
+    }
     if (step === COMBO.length - 1) {
       this.combo = 0;
       this.comboTimer = 0;
@@ -837,14 +852,24 @@ export class Player extends Actor {
     } catch {
       /* effects are optional */
     }
+    try {
+      g.cardFx?.onRoll?.(this, dx, dy);
+    } catch (err) {
+      console.warn('[player] card roll failed', err);
+    }
     return true;
   }
 
   _rollStep(dt) {
     this.rollT += dt;
     const k = Math.min(1, this.rollT / ROLL.time);
-    const sp = ROLL.speed * (1 - k * k) + 24; // burst, then ease out
+    const sp = (ROLL.speed * (1 - k * k) + 24) * (this.game.cardFx?.rollMul || 1); // burst, then ease out
     this.game.entities?.moveActor?.(this, this.rollDirX * sp * dt, this.rollDirY * sp * dt);
+    try {
+      this.game.cardFx?.onRollStep?.(this, dt);
+    } catch (err) {
+      console.warn('[player] card roll step failed', err);
+    }
     this.z = Math.sin(k * Math.PI) * 3;
     this.ghostT -= dt;
     if (this.ghostT <= 0) {
@@ -864,6 +889,11 @@ export class Player extends Actor {
     this.rolling = false;
     this.z = 0;
     this.lockTime = 0;
+    try {
+      this.game.cardFx?.onRollEnd?.(this);
+    } catch (err) {
+      console.warn('[player] card roll end failed', err);
+    }
     try {
       this.game.particles?.emit?.('dust', this.x, this.y, { count: 3, speed: 14, life: 0.35 });
     } catch {

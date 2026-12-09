@@ -69,8 +69,10 @@ import BLOOD from './plugins/blood.js';
 import SOCIETY from './plugins/society.js';
 import SOUL from './plugins/soul.js';
 import POLISH from './plugins/polish.js';
+import POWER from './plugins/power.js';
 
-export const SAVE_VERSION = 1;
+// Round 17: 2 (the level-up cards and the boss souls; a version-1 save owes its missed picks).
+export const SAVE_VERSION = 2;
 
 // The game: owns every system and runs them in a fixed order each step.
 // Everything receives `game` and reaches other systems through it (see DESIGN.md).
@@ -128,7 +130,7 @@ export class Game {
     // The round 14b workstreams register here, never by editing this file (DESIGN §33):
     // plugin objects now; installer functions at the end of buildWorld.
     this.slotInstallers = [];
-    for (const p of [...TALK, ...PARTY, ...BLOOD, ...SOCIETY, ...SOUL, ...POLISH]) {
+    for (const p of [...TALK, ...PARTY, ...BLOOD, ...SOCIETY, ...SOUL, ...POLISH, ...POWER]) {
       if (typeof p === 'function') this.slotInstallers.push(p);
       else if (p) this.plugins.register(p);
     }
@@ -454,6 +456,14 @@ export class Game {
     for (const [id, nd] of Object.entries(d.npcs || {})) this.entities.get(id)?.deserialize?.(nd);
     this.spawner?.deserialize(d.spawner);
     this.plugins.deserialize(d.plugins);
+    // Round 17: a save from before the cards owes one pick for each level past the first.
+    if (this.cards && (!d.plugins || d.plugins.cards === undefined || d.plugins.cards === null)) {
+      try {
+        this.cards.deserialize(null, { level: this.player?.level || 1 });
+      } catch (err) {
+        console.error('[game] the card picks could not be given', err);
+      }
+    }
     this.brain.deserialize?.(d.brain);
     this.survival?.deserialize?.(d.survival);
     try {
