@@ -156,6 +156,10 @@ async function run(S) {
   await wait(600);
   await ev(() => {
     const g = window.__game;
+    // Round 17: the prey's XP brings levels, and the level-up card pick would pause the village's
+    // day mid-scene (Aveline's asking runs on the clock); here it waits behind its chip, as Esc
+    // leaves it (scripts/r17_power_check.mjs plays the pick itself).
+    if (g.cardsView) g.cardsView.soon = () => g.cardsView.syncChip();
     try {
       g.story?.skip?.();
     } catch {
@@ -553,6 +557,10 @@ async function run(S) {
         const g = window.__game;
         g.unkindle.cooldownUntil = -Infinity;
         if (window.__prey && !window.__prey.dead && !window.__prey.removed) window.__prey.x += 600;
+        // Round 17: foes bite twice as hard, and a level-1 stranger bitten while it holds would
+        // break the hold or fall; this check is about the taken flame, not the fight.
+        g.player.hp = g.player.maxHp;
+        g.player.invuln = 4;
         window.__prey = window.__spawn(sp, 101, 61);
         window.__prey.x = g.player.x + 14;
         window.__prey.y = g.player.y;
