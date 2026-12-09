@@ -2,8 +2,10 @@
    box, the boss soul's prompt and the power slot (src/ui/cards_view.js, src/ui/soul_take_view.js).
    Built for a computer (1280x720 and up, keys and mouse). */
 
-.panel-cards {
+.panel.panel-cards {
   width: min(980px, calc(100vw - 32px));
+  height: auto;
+  max-height: 100%;
 }
 .panel-cards .panel-body {
   padding-top: 10px;
@@ -38,7 +40,7 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  min-height: 250px;
+  min-height: 270px;
   padding: 14px 14px 16px;
   text-align: center;
   color: var(--parch);
@@ -75,8 +77,8 @@
   background: var(--parch-2);
 }
 .card-art {
-  width: 72px;
-  height: 72px;
+  width: 96px;
+  height: 96px;
   image-rendering: pixelated;
 }
 .card-name {
@@ -110,7 +112,7 @@
 /* The chip: a pick waiting, at the top middle of the screen. */
 .card-chip {
   position: absolute;
-  top: 10px;
+  top: 92px;
   left: 50%;
   z-index: 40;
   transform: translateX(-50%);
@@ -293,4 +295,10 @@
   height: 0;
   background: rgba(0, 0, 0, 0.55);
   pointer-events: none;
+}
+
+/* A panel open: the prompt and the slot step aside. */
+.modal-open .soul-slot,
+.modal-open .soul-prompt {
+  display: none;
 }

@@ -18,6 +18,8 @@ import { Entity } from '../entities/entity.js';
 import { P as N } from './data.js';
 import { canReach } from '../world/walls.js';
 import { COMBO, ROLL } from '../entities/player.js';
+import { isFoe } from '../core/foe_power.js';
+import { hostileTo } from '../entities/creature_util.js';
 
 const TAU = Math.PI * 2;
 const R = (rank, a) => a[Math.max(0, Math.min(a.length - 1, rank - 1))];
@@ -160,12 +162,18 @@ export class CardFx {
     return !!a && (a === this.P || (a.type === 'projectile' && a.owner === this.P));
   }
 
+  // A foe the cards and powers may strike: a boss, or a creature that fights (src/core/
+  // foe_power.js isFoe) and is hostile to you or was provoked by you. Never a person: Lyra,
+  // a villager, a guard or whoever walks with you can be harmed in this game, but a card
+  // never chooses them (combat.canHarm says yes to them, so it is not asked here).
   foe(e) {
     const g = this.game;
     const P = this.P;
     if (!e || e === P || e.type !== 'actor' || e.removed || !e.isAlive?.()) return false;
+    if (e.profile || e === g.companion || e.id === 'lyra' || !isFoe(e)) return false;
+    if (e.boss) return e.mode === 'fight'; // never wakes a waiting boss
     try {
-      return !!g.combat?.canHarm?.(P, e, false);
+      return hostileTo(g, e, P) || hostileTo(g, P, e) || e.provokedBy === P;
     } catch {
       return false;
     }
@@ -808,8 +816,8 @@ export class CardFx {
     const k = p.killer?.type === 'projectile' ? p.killer.owner : p.killer;
     const last = this.lastHarm.get(e);
     if (k !== P && !(last && this.t - last.t < 2)) return;
-    const hr = this.r('harvest');
-    if (hr) this.motes.push({ x: e.x, y: e.y - 10, heal: P.maxHp * R(hr, N.harvest.heal), t: 0 });
+    const hr = this.r('reaper');
+    if (hr) this.motes.push({ x: e.x, y: e.y - 10, heal: P.maxHp * R(hr, N.reaper.heal), t: 0 });
     if (last?.magic) {
       const ov = this.r('overflow');
       const plan = this._lastCastPlan;

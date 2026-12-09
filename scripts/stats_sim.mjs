@@ -68,6 +68,8 @@ if (opt('--foe-power')) {
   const k = Number(opt('--foe-power'));
   tuneFoePower({ health: k, damage: k, armor: k, resist: k });
 }
+import { installPower } from '../src/core/plugins/power.js';
+import { BOSS_IDS } from '../src/bosses/defs.js';
 const ONLY = opt('--only')?.split(',') || null;
 const VARIANTS = opt('--variants')?.split(',') || ['old', 'first', 'new'];
 const JSON_OUT = opt('--json');
@@ -465,9 +467,32 @@ export function buildPoints(build, level, main = 30) {
   return { weave: main, focus: spare };
 }
 
-export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30, seed = 1, limit = 240, trace = null, weave = null, potions = 0 } = {}) {
+// Round 17: a level's cards (src/cards/*), as a player at that level would hold them: one pick a
+// level past the first. `cards` [[id, rank]]; `soul` takes the boss's soul under 15% (hold X).
+export const DECKS = {
+  sword: [['whirl', 3], ['quake', 2], ['sunder', 1], ['secondwind', 2], ['burstshield', 2], ['spikes', 1], ['reaper', 2], ['momentum', 1]],
+  weave: [['echo', 3], ['fork', 2], ['second', 1], ['weaveward', 2], ['secondwind', 2], ['burstshield', 2], ['overflow', 1], ['linger', 1]],
+};
+export function deckFor(build, level) {
+  const deck = DECKS[build === 'sword' || build === 'might' ? 'sword' : 'weave'];
+  const out = [];
+  let left = Math.max(0, level - 1);
+  for (const [id, r] of deck) {
+    if (left <= 0) break;
+    const k = Math.min(r, left);
+    out.push([id, k]);
+    left -= k;
+  }
+  return out;
+}
+
+export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30, seed = 1, limit = 240, trace = null, weave = null, potions = 0, cards = null, soul = false } = {}) {
   const points = buildPoints(build, level, main);
   const g = makeGame({ rule, level, points, seed });
+  if (cards || soul) {
+    installPower(g, { view: false });
+    for (const [cid, r] of cards || []) g.cards.held.set(cid, r);
+  }
   const log = [];
   g.bus.on('boss_defeated', (e) => log.push(e));
   const p = enterArena(g, id);
@@ -518,7 +543,9 @@ export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30
     const c = COMBO[combo];
     const rate = g.stats.get(p, 'swing') || 1;
     p.faceToward?.(who.x, who.y);
-    g.combat.melee(p, { target: who, arc: c.arc, range: c.range, damageMul: c.mul, knockback: c.knock, launch: c.launch, heavy: c.heavy, lock: c.lock / rate, cooldown: 0.08, silent: true });
+    const cb = g.cardFx ? g.cardFx.swingBoost(p, combo, who) : null;
+    g.combat.melee(p, { target: who, arc: cb?.arc ?? c.arc, range: c.range * (cb?.rangeMul || 1), damageMul: c.mul * (cb?.mul || 1), knockback: c.knock, launch: c.launch, heavy: c.heavy || !!cb?.heavy, crit: cb?.crit, lock: c.lock / rate, cooldown: 0.08, silent: true });
+    g.cardFx?.onSwing?.(p, combo, who);
     swings++;
     // A hand mashing the button: the next hit chains at 70% of a swing, the third rests.
     if (combo === COMBO.length - 1) {
@@ -594,10 +621,25 @@ export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30
         }
       }
     }
+    // Round 17: under 15% its soul can be taken: walk in and hold X.
+    if (soul && g.soulTake && b.mode === 'fight' && b.hp / b.maxHp < 0.15 && !hurt) {
+      const st = g.soulTake;
+      if (st.channel || st.candidateFor(p)) {
+        st.hold(true);
+        p.moveIntent = { x: 0, y: 0 };
+        step(g);
+        g.cardFx?.update?.(DT);
+        st.update(DT);
+        if (p.hp < hpLow) hpLow = p.hp;
+        continue;
+      }
+      st.hold(false);
+    } else g.soulTake?.hold?.(false);
     if (rollT > 0) {
       rollT -= DT;
       p.knock.x = rollDir.x * ROLL.speed;
       p.knock.y = rollDir.y * ROLL.speed;
+      if (rollT <= 0) g.cardFx?.onRollEnd?.(p);
     } else if (hurt) {
       // Out of the marker: away from its middle (or from the boss), a roll when it is about to land.
       let ax = p.x - (hurt.m.x ?? b.x);
@@ -622,6 +664,7 @@ export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30
         rollT = ROLL.time;
         rollDir = intent;
         p.invuln = Math.max(p.invuln || 0, ROLL.iframes);
+        g.cardFx?.onRoll?.(p, intent.x, intent.y);
       }
     } else if (b.veiled || b.mode !== 'fight') {
       intent = { x: 0, y: 0 };
@@ -697,6 +740,8 @@ export function fight(id, { rule = 'new', build = 'sword', level = 15, main = 30
     p.moveIntent = intent;
     if (trace && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) trace({ t: Math.round((t - start) * 10) / 10, p: [Math.round(p.x), Math.round(p.y)], b: [Math.round(b.x), Math.round(b.y)], d: Math.round(d), bhp: Math.round(b.hp), mode: b.mode, move: b.move?.name, veiled: b.veiled, shield: b.mem?.shield?.pips, hurt: !!hurt, mana: Math.round(m.mana.cur), php: Math.round(p.hp), cast: m.canCast?.(0)?.reason });
     step(g);
+    g.cardFx?.update?.(DT);
+    g.soulTake?.update?.(DT);
     if (p.hp < hpLow) hpLow = p.hp;
   }
   return {
@@ -952,6 +997,26 @@ function powerBossTable() {
   return out;
 }
 
+// Round 17: the doubled bosses against a good build that holds its level's cards and takes
+// the soul when it can (the build the author plays: a level's points, its cards, potions).
+function cardsBossTable() {
+  const out = [];
+  const ids = opt('--bosses')?.split(',') || BOSS_IDS;
+  const levels = (opt('--levels') || '15').split(',').map(Number);
+  for (const id of ids) {
+    for (const level of levels) {
+      const all = 3 * (level - 1);
+      const main = Math.round((2 * all) / 3);
+      const row = { id, level };
+      for (const build of ['sword', 'weave']) row[build] = fights(id, { build, level, main, limit: LIMIT, potions: 3, cards: deckFor(build, level), soul: true });
+      out.push(row);
+      const f = (x) => `${fmtFight(x)} (boss down to ${x.left}/${x.boss0}, you ${x.lowest}/${x.hp}, ${x.drunk} potions)`;
+      console.log(`  ${id} L${level}: sword+cards ${f(row.sword)} | weave+cards ${f(row.weave)}`);
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- 9. the Unkindling's odds
 
 async function soulsTable() {
@@ -1068,6 +1133,10 @@ if (MAIN && ONLY && ONLY.includes('weaves')) {
 if (MAIN && ONLY && ONLY.includes('power-bosses')) {
   console.log(`\n== the five bosses at the level each is meant for and at 15: all Might / all Weave (Spark) / the strongest weave at full charge (limit ${LIMIT} s)`);
   report.powerBosses = powerBossTable();
+}
+if (MAIN && ONLY && ONLY.includes('cards-bosses')) {
+  console.log(`\n== round 17: the doubled bosses against a good build with its cards, taking the soul (limit ${LIMIT} s)`);
+  report.cardsBosses = cardsBossTable();
 }
 if (MAIN && ONLY && ONLY.includes('souls')) {
   console.log('\n== the Unkindling: verdict and ratio by target');

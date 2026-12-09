@@ -231,9 +231,9 @@ test('Sundering Blows: the ender leaves the foe without armour', () => {
   assert.ok(d >= 9, `armour ignored: ${d}`);
 });
 
-test("Reaper's Harvest: a kill sends a red spark home that heals", () => {
+test("Reaper's Spark: a kill sends a red spark home that heals", () => {
   const g = makeWorld();
-  give(g, 'harvest', 3);
+  give(g, 'reaper', 3);
   const P = g.player;
   P.hp = 10;
   const w = foe(g, 'slime', 14, 0);
@@ -758,4 +758,31 @@ test('every card works with every build: a sword build and a weaver both get the
     cast(g, undefined, w);
     assert.ok(g.magic.pending.length >= 1);
   }
+});
+
+test('a card or a power never strikes Lyra, a villager or a pet, only foes', async () => {
+  const { Actor } = await import('../src/entities/entity.js');
+  const g = makeWorld();
+  const P = g.player;
+  const lyra = g.entities.add(new Actor(g, { id: 'lyra', name: 'Lyra', faction: 'player', maxHp: 50, x: P.x + 12, y: P.y }));
+  g.companion = lyra;
+  const bram = g.entities.add(new Actor(g, { id: 'bram', name: 'Bram', faction: 'villager', maxHp: 50, x: P.x - 12, y: P.y }));
+  bram.profile = { id: 'bram' };
+  const cat = foe(g, 'cat', 0, 14);
+  const wolf = foe(g, 'wolf', 0, -14);
+  assert.ok(g.cardFx.foe(wolf));
+  for (const e of [lyra, bram, cat]) assert.ok(!g.cardFx.foe(e), e.id);
+  give(g, 'kindled', 3);
+  const hp = [lyra.hp, bram.hp, cat.hp];
+  g.bus.emit('item_used', { actor: P, itemId: 'potion' });
+  g.soulTake.taken.hollow_stag = 1;
+  g.soulTake.powers = ['stag_charge', 'shepherd_sweep'];
+  for (const id of ['stag_charge', 'shepherd_sweep']) {
+    g.soulTake.active = id;
+    g.soulTake.powerCd = {};
+    g.soulTake.usePower();
+    step(g, 0.6);
+  }
+  assert.deepEqual([lyra.hp, bram.hp, cat.hp], hp);
+  assert.ok(wolf.hp < wolf.maxHp);
 });

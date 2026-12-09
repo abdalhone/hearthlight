@@ -7,6 +7,7 @@
 //   what it saw properly (scan #5, #40).
 // - The magic tests skip no valid pair (scan #38).
 import { test } from 'node:test';
+import { FOE_POWER } from '../src/core/foe_power.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -302,7 +303,9 @@ test('Leech on an ordinary foe keeps a felt stun (about three quarters of a seco
   const wolf = g.entities.add(new Creature(g, 'wolf', { x: g.player.x + 40, y: g.player.y }));
   TWISTS.leech.onHit({ owner: g.player, dmg: 10 }, wolf, g.magic, { dealt: 10 });
   const inst = g.magic.status.get(wolf, 'staggered');
-  assert.ok(inst && inst.t >= 0.6, `a wolf reels ${inst?.t?.toFixed(2)} s`);
+  // Round 17: a foe has twice the resistance, so every status on it lasts half as long
+  // (src/core/foe_power.js): three quarters of a second becomes about four tenths, still felt.
+  assert.ok(inst && inst.t >= 0.6 / FOE_POWER.resist, `a wolf reels ${inst?.t?.toFixed(2)} s`);
   assert.ok(wolf.statusFlags?.disabled);
 });
 

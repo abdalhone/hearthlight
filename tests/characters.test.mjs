@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { FOE_POWER } from '../src/core/foe_power.js';
 import assert from 'node:assert/strict';
 import { EventBus } from '../src/core/events.js';
 import { RNG } from '../src/core/rng.js';
@@ -263,7 +264,8 @@ test('spawned creatures expose drops, xpValue, species, home, aggroRadius and th
   assert.deepEqual(w.home, { x: 100, y: 120 });
   assert.equal(w.aggroRadius, SPECIES.wolf.aggroRadius);
   assert.equal(w.threat, 2);
-  assert.equal(w.maxHp, SPECIES.wolf.hp);
+  // Round 17: every foe has twice its species' health (src/core/foe_power.js).
+  assert.equal(w.maxHp, SPECIES.wolf.hp * FOE_POWER.health);
   assert.equal(g.entities.get(w.id), w);
   const warn = console.warn;
   console.warn = () => {};

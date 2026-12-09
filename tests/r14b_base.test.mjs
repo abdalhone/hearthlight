@@ -11,6 +11,7 @@ import BLOOD from '../src/core/plugins/blood.js';
 import SOCIETY from '../src/core/plugins/society.js';
 import SOUL from '../src/core/plugins/soul.js';
 import POLISH from '../src/core/plugins/polish.js';
+import POWER from '../src/core/plugins/power.js';
 
 // Round 14b, Step 0 (the base): the hooks and slots every workstream codes against.
 // DESIGN §33 (slots, sheets), §34.1 (NPC duty hooks).
@@ -19,10 +20,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
 
 test('F10: one plugin slot per workstream, each an array, registered in one loop in game.js', () => {
-  for (const slot of [TALK, PARTY, BLOOD, SOCIETY, SOUL, POLISH]) assert.ok(Array.isArray(slot));
+  for (const slot of [TALK, PARTY, BLOOD, SOCIETY, SOUL, POLISH, POWER]) assert.ok(Array.isArray(slot));
   const src = read('src/core/game.js');
-  for (const k of ['talk', 'party', 'blood', 'society', 'soul', 'polish']) assert.match(src, new RegExp(`from './plugins/${k}\\.js'`));
-  assert.match(src, /for \(const p of \[\.\.\.TALK, \.\.\.PARTY, \.\.\.BLOOD, \.\.\.SOCIETY, \.\.\.SOUL, \.\.\.POLISH\]\)/);
+  // Round 17 adds the power builder's slot (the level-up cards and the boss souls).
+  for (const k of ['talk', 'party', 'blood', 'society', 'soul', 'polish', 'power']) assert.match(src, new RegExp(`from './plugins/${k}\\.js'`));
+  assert.match(src, /for \(const p of \[\.\.\.TALK, \.\.\.PARTY, \.\.\.BLOOD, \.\.\.SOCIETY, \.\.\.SOUL, \.\.\.POLISH, \.\.\.POWER\]\)/);
   // Only the base's own lines register plugins in game.js: the built-ins, missions, travel,
   // the calendar, provenance and the slot loop.
   const regs = src.split('\n').filter((l) => /plugins\.register\(/.test(l));

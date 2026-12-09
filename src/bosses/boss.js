@@ -343,6 +343,9 @@ export class Boss extends Creature {
       if (!source || source !== g?.player || opts?.dot) return 0;
       return amount;
     }
+    // Round 17: its soul half out of it (src/bosses/soul_take.js): no blow finds the body,
+    // so a companion's swing never steals the soul from the hand that pulls it.
+    if (this.soulHeld) return 0;
     const b = this.brain;
     let a = b?.hitMul ? b.hitMul(this, source, amount, opts || {}) : amount;
     // Guarded (round 15): a share of the blow gets through.

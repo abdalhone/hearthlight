@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { tuneFoePower } from '../src/core/foe_power.js';
 import assert from 'node:assert/strict';
 import { Stats, STATS, DEFAULTS } from '../src/core/stats.js';
 import { ATTRS, ATTR_IDS, CURVE_POWER, GENTLE, EFFECT_KIND, kindOf, capOf, curve, gentle, effectOf, pointsEffect, nextPoint, scaled } from '../src/progression/attributes.js';
@@ -446,6 +447,11 @@ test('a level-15 stranger with 30 points in Might or Weave beats a boss of a low
   // scripts/stats_sim.mjs: a bot that walks in, swings or casts Spark, steps or rolls out of
   // every telegraphed marker, fights the adds and drinks potions, against the bosses' own
   // brains in the real world. The rest of the points go to Vitality (sword) or Focus (weave).
+  // Round 17: foes and bosses are twice as strong (src/core/foe_power.js); this promise is about
+  // what points add, so it is measured on the bosses as round 15 left them. The doubled bosses
+  // against a level-15 build with its cards: tests/r17_balance.test.mjs.
+  tuneFoePower({ health: 1, damage: 1, armor: 1, resist: 1 });
+  try {
   for (const build of ['sword', 'weave']) {
     let none = 0;
     let thirty = 0;
@@ -459,6 +465,9 @@ test('a level-15 stranger with 30 points in Might or Weave beats a boss of a low
       none += f0.won ? f0.median : 600;
     }
     assert.ok(thirty < none, `${build}: ${thirty.toFixed(0)} s with 30 points, ${none.toFixed(0)} s with none`);
+  }
+  } finally {
+    tuneFoePower();
   }
 });
 

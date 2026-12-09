@@ -31,7 +31,7 @@ export const P = Object.freeze({
   crescent: { every: [3, 2, 2], mul: [0.7, 0.8, 1.0] },
   lunge: { dist: [46, 62, 78] },
   sunder: { secs: [3, 4, 5] },
-  harvest: { heal: [0.08, 0.12, 0.16] },
+  reaper: { heal: [0.08, 0.12, 0.16] },
   spellblade: { hits: [4, 3, 3], size: [1.4, 1.6, 1.8] },
   echo: { every: [3, 2, 2], mul: [0.6, 0.7, 0.9] },
   second: { mul: [0.6, 0.8, 1.0] },
@@ -65,7 +65,7 @@ export const CARDS = [
   { id: 'crescent', name: 'Crescent Cut', kind: 'sword', rarity: 'rare', max: 3, color: '#fff1a8', text: (r) => `Every ${R(r, P.crescent.every) === 2 ? 'second' : 'third'} swing throws a crescent of light that flies on and hits the first foe for ${R(r, P.crescent.mul)}x a swing.` },
   { id: 'lunge', name: 'Lunging Opener', kind: 'sword', rarity: 'common', max: 3, color: '#9fd0ff', text: (r) => `The first swing of a combo dashes you up to ${R(r, P.lunge.dist)} px onto the foe in front, leaving afterimages.` },
   { id: 'sunder', name: 'Sundering Blows', kind: 'sword', rarity: 'common', max: 3, color: '#c9b08a', text: (r) => `The third blow of your combo cracks armour: the foe it lands on has none for ${R(r, P.sunder.secs)} s ("sundered", a cracked shield over it).` },
-  { id: 'harvest', name: 'Reaper\'s Harvest', kind: 'sword', rarity: 'rare', max: 3, color: '#ff6b7a', text: (r) => `A foe you kill gives up a red spark that flies into you and heals ${pct(R(r, P.harvest.heal))} of your health.` },
+  { id: 'reaper', name: 'Reaper\'s Spark', kind: 'sword', rarity: 'rare', max: 3, color: '#ff6b7a', text: (r) => `A foe you kill gives up a red spark that flies into you and heals ${pct(R(r, P.reaper.heal))} of your health.` },
   { id: 'spellblade', name: 'Spellblade', kind: 'sword', rarity: 'epic', max: 3, color: '#b28cff', text: (r) => `Every ${R(r, P.spellblade.hits)} sword hits load your hands: the next weave costs no mana and comes out ${R(r, P.spellblade.size)}x as big and as strong. Runes circle your hands when it is loaded.` },
   { id: 'shatter', name: 'Shattering Ender', kind: 'sword', rarity: 'epic', max: 3, color: '#a8f0ff', text: (r) => `The third blow of your combo on a frozen, bound or reeling foe shatters the hold: ${R(r, P.shatter.mul)}x the blow and a burst of shards around it.` },
   // ------------------------------------------------------------ the Weave

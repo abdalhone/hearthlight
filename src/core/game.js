@@ -197,6 +197,8 @@ export class Game {
     this.ui.showTitle();
     this.loop.start();
     if (typeof window !== 'undefined') window.__game = this; // for debugging and automated tests
+    // Round 17: the browser checks put foes down through this (the built game has no modules to import).
+    this.debug = { spawn: (species, x, y, o = {}) => spawnCreature(this, species, x, y, o) };
     this.bus.emit('booted', {});
   }
 
