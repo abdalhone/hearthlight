@@ -80,16 +80,16 @@ stay out of a sword's reach (as round 16 found).
 
 ### The early game (`scripts/r17_early_sim.mjs`, a person's hand: sees a wind-up a quarter second late, reads 60% of them; 12 fights each)
 
-| Fight | Before | After (no cards) | After (with the cards of that level) |
+| Fight | Before | After, no cards | After, with that level's cards |
 |---|---|---|---|
- |  L1 vs slime                   |  12/12,  1.4 s, health left 100% | won 12/12  median 2.6 s, health left 100% | won 12/12  median 2.6 s, health left 100% |
- |  L1 vs wolf                    |  12/12,  3.8 s, health left 100% | won 12/12  median 6.8 s, health left 100% | won 12/12  median 6.8 s, health left 100% |
- |  L1 vs bandit                  |  12/12,  4.1 s, health left 88% | won 12/12  median 8.3 s, health left 55% | won 12/12  median 8.3 s, health left 55% |
- |  L3 vs wolf+wolf               |  12/12,  3.5 s, health left 100% | won 12/12  median 6.5 s, health left 100% | won 12/12  median 6.5 s, health left 100% |
- |  L3 vs bandit                  |  12/12,  2.1 s, health left 100% | won 12/12  median 3.9 s, health left 80% | won 12/12  median 3.9 s, health left 80% |
- |  L5 vs wolf+wolf+wolf          |  12/12,  5.4 s, health left 100% | won 12/12  median 5.4 s, health left 100% | won 11/12  median 4.6 s, health left 100% |
- |  L5 vs bandit+bandit_archer    |  12/12,  4.2 s, health left 94% | won 12/12  median 6.5 s, health left 72% | won 12/12  median 5.8 s, health left 84% |
- |  L5 vs skeleton                |  12/12,  1.0 s, health left 100% | won 12/12  median 2.6 s, health left 100% | won 12/12  median 2.4 s, health left 100% |
+| L1 vs slime | 12/12, 1.4 s, 100% health left | 12/12, 2.6 s, 100% health left | 12/12, 2.6 s, 100% health left |
+| L1 vs wolf | 12/12, 3.8 s, 100% health left | 12/12, 6.8 s, 100% health left | 12/12, 6.8 s, 100% health left |
+| L1 vs bandit | 12/12, 4.1 s, 88% health left | 12/12, 8.3 s, 55% health left | 12/12, 8.3 s, 55% health left |
+| L3 vs wolf+wolf | 12/12, 3.5 s, 100% health left | 12/12, 6.5 s, 100% health left | 12/12, 6.5 s, 100% health left |
+| L3 vs bandit | 12/12, 2.1 s, 100% health left | 12/12, 3.9 s, 80% health left | 12/12, 3.9 s, 80% health left |
+| L5 vs wolf+wolf+wolf | 12/12, 5.4 s, 100% health left | 12/12, 5.4 s, 100% health left | 11/12, 4.6 s, 100% health left |
+| L5 vs bandit+bandit_archer | 12/12, 4.2 s, 94% health left | 12/12, 6.5 s, 72% health left | 12/12, 5.8 s, 84% health left |
+| L5 vs skeleton | 12/12, 1.0 s, 100% health left | 12/12, 2.6 s, 100% health left | 12/12, 2.4 s, 100% health left |
 
 Blows to kill at level 1 (sword, no points): slime/wolf/bandit/skeleton 3/5/6/6 before, 5/10/15/19
 now. Bites that drop a level-1 stranger: Varek/Greyjaw/Lake/Warden/wolf 4/4/5/3/10 before,
