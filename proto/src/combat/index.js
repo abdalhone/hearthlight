@@ -54,6 +54,9 @@ import {
 } from './kit.js';
 import { createFightHud } from './hud.js';
 import { PERSON_KITS } from '../ai/foes.js';
+import { WEAPONS, weaponKindOf, lightSpec, heavySpec, swingDamage } from './weapons.js';
+import { createElements, elementsOf } from './elements.js';
+import { createPowers, armSlashes } from './powers.js';
 
 export { phaseOf, rollSide };
 
@@ -187,8 +190,14 @@ export function install(game) {
   }
 
   // ---- attacks ----
+  // the player's moves are the worn weapon's (weapons.js; the sword is round 3's kit exactly)
+  const weaponKind = (e) => (isPlayer(e) ? weaponKindOf(mods, e.id) : null);
   function specFor(e, kind, combo = 1) {
-    if (isPlayer(e) || !F(e).kit) {
+    if (isPlayer(e)) {
+      if (kind === 'heavy') return heavySpec(weaponKind(e));
+      if (kind === 'light') return lightSpec(weaponKind(e), combo);
+    }
+    if (!F(e).kit) {
       if (kind === 'heavy') return HEAVY;
       if (kind === 'light') return LIGHT[Math.max(0, Math.min(2, combo - 1))];
     }
@@ -208,7 +217,8 @@ export function install(game) {
     const spec = specFor(e, kind, combo);
     if (!spec) return false;
     if (e.staminaMax > 0 && spec.stamina && e.stamina < Math.min(spec.stamina, 4)) return false;
-    const speed = mods.value(e.id, 'attackSpeed', 1);
+    // the player: the weapon's own pace; a foe: chilled blows wind up slower (Frost, more readable)
+    const speed = mods.value(e.id, 'attackSpeed', 1) * (isPlayer(e) ? WEAPONS[weaponKind(e)]?.speed || 1 : elements.slow(e));
     // a foe may time its wind-up (the goblin's lunge into a roll), never under 0.3 s: readable
     const windup = (opts.windup != null && !isPlayer(e) ? Math.max(0.3, opts.windup) : spec.windup || 0) / speed;
     const dash = spec.dash ? spec.dash.time : 0;
@@ -241,7 +251,14 @@ export function install(game) {
       // where it aims (a lunge to where your roll will end aims a roll's length from you)
       target: opts.target ?? null,
       riposte: !!opts.riposte,
+      from: { x: e.pos.x, z: e.pos.z },
     });
+    // the player's dash (the daggers' Shadow Dash): untouchable for most of it
+    if (isPlayer(e) && spec.dash) {
+      b.hopUntil = b.hitAt;
+      b.invulnUntil = b.dashAt + (spec.dash.iframes ?? 0);
+    }
+    if (isPlayer(e) && kind === 'heavy') powers.heavyStart(e, b);
     // a slip: the body hops aside while the blow winds up (untouchable for most of the hop)
     if (spec.hop && !isPlayer(e) && opts.dir && (opts.dir.x || opts.dir.z)) {
       const l = Math.hypot(opts.dir.x, opts.dir.z) || 1;
@@ -376,6 +393,7 @@ export function install(game) {
     let n = amount * mods.value(target.id, 'damageTaken', 1);
     n = Math.max(0, Math.round(n * 10) / 10);
     if (n <= 0) return 0;
+    const before = target.hp;
     target.hp = Math.max(0, Math.round((target.hp - n) * 10) / 10);
     target.fx.flash = 1;
     target.fx.flashColor = isPlayer(target) ? '#ff6b5e' : '#fff2d0';
@@ -385,10 +403,13 @@ export function install(game) {
       if (isPlayer(target) || isPlayer(src)) state.engaged = isPlayer(target) ? src : target;
       if (isPlayer(src) || isPlayer(target)) state.engagedAt = t;
     }
+    // the number's colour says what dealt it: an element's own, the third arm's, an echo's
+    const elCls = info.element ? ` tw-pop-el tw-pop-${info.element}` : info.kind === 'arm' ? ' tw-pop-arm' : info.kind === 'echo' ? ' tw-pop-echo' : '';
     game.hud.popup(info.label || String(Math.max(1, Math.round(n))), {
       at: target,
       tone: isPlayer(target) ? 'dmg' : info.crit ? 'reward' : 'info',
       ms: info.crit ? 1100 : 900,
+      className: `${info.crit || info.kind === 'execute' ? 'tw-pop-big' : ''}${elCls}`.trim(),
     });
     if (isPlayer(target)) game.rig?.shake?.(info.kind === 'lunge' ? 0.35 : 0.22, 0.25);
     bus.emit('combat:hit', {
@@ -398,6 +419,7 @@ export function install(game) {
       kind: info.kind || 'light',
       guarded: !!info.guarded,
       crit: !!info.crit,
+      element: info.element || null,
       at: t,
     });
     // a second wind (once per fight) catches the player before the fall
@@ -409,14 +431,15 @@ export function install(game) {
         const heal = Math.round(target.hpMax * SECOND_WIND.heal * Math.min(2, sw) * 10) / 10;
         target.hp = Math.min(target.hpMax, target.hp + heal);
         target.stamina = target.staminaMax;
-        game.hud.popup('Second wind', { at: target, tone: 'heal', ms: 1400 });
+        game.hud.popup('Phoenix Heart', { at: target, tone: 'heal', ms: 1400 });
+        powers.phoenix(target);
       }
     }
-    if (target.hp <= 0) down(target, src);
+    if (target.hp <= 0) down(target, src, Math.max(0, n - before));
     return n;
   }
 
-  function down(e, by) {
+  function down(e, by, excess = 0) {
     const t = now();
     e.alive = false;
     e.busy = null;
@@ -433,6 +456,11 @@ export function install(game) {
       f.removeAt = t + 4; // a warm-up foe fades and is gone
     }
     if (state.engaged === e) state.engaged = null;
+    // a burning foe bursts; your kill feeds your powers (lifesteal, overkill)
+    if (!isPlayer(e)) {
+      elements.onDown(e);
+      if (isPlayer(by)) powers.onKill(by, e, excess);
+    }
   }
 
   // ---- one strike lands (or not) ----
@@ -450,7 +478,7 @@ export function install(game) {
     const spec = b.spec;
     let dmg;
     if (isPlayer(e)) {
-      if (b.k === 'heavy') dmg = mods.value(e.id, 'heavyDamage', spec.damage);
+      if (b.k === 'heavy') dmg = mods.value(e.id, 'heavyDamage', spec.damage) * (spec.mult || 1);
       else {
         dmg = mods.value(e.id, 'damage', spec.damage);
         let mult = spec.mult || 1;
@@ -462,6 +490,7 @@ export function install(game) {
       if (ls && e.hp < e.hpMax * LAST_STAND.below) dmg *= LAST_STAND.mult + LAST_STAND.perLevel * (ls - 1);
     } else dmg = (spec.damage || 0) * (F(e).might || 1); // a foe that grows with you (ai/foes.js GROWS)
     if (b.riposte) dmg *= RIPOSTE.mult;
+    if (b.passMult != null) dmg *= b.passMult;
     return dmg;
   }
 
@@ -493,6 +522,8 @@ export function install(game) {
     }
     if (isInvulnerable(o)) return isPlayer(o) ? 'roll' : 'sidestep';
     if (b.miss > 0 && rng.next() < b.miss) return 'whiff';
+    // the executioner: a heavy on a weakened foe ends it
+    if (isPlayer(e) && b.k === 'heavy' && !b.passKind && powers.execute(e, o)) return 'hit';
     if (spec.blind) {
       blind(o, e, spec.blind);
       return 'hit';
@@ -508,6 +539,7 @@ export function install(game) {
         game.hud.popup('Parry', { at: o, tone: 'reward', ms: 900 });
         stagger(e, GUARD.parryStagger, o);
         F(o).guardAt = -1e9; // one parry per press
+        if (isPlayer(o)) powers.onParry(o, e);
         const rp = flag(o, 'riposte');
         if (rp && e.alive && dist(o, e) <= RIPOSTE.reach + (e.radius || 0.3)) {
           const r = { k: 'light', spec: LIGHT[0], combo: 1, riposte: true };
@@ -544,6 +576,13 @@ export function install(game) {
       damage(o, dmg * 0.5, { source: e, kind: b.k, guarded: true });
       return 'hit';
     }
+    // the third arm, grown strong, turns a blow aside (every few seconds)
+    if (isPlayer(o) && powers.ward(o, e)) {
+      bus.emit('combat:guard', { entity: o, attacker: e, perfect: false, ward: true, at: t });
+      game.hud.popup('Warded', { at: o, tone: 'reward', ms: 900, className: 'tw-pop-arm' });
+      if (e.alive) knock(e, o, 3);
+      return 'guard';
+    }
     // a clean hit
     let crit = false;
     if (isPlayer(e) && !b.mash) {
@@ -556,8 +595,11 @@ export function install(game) {
     const ob = o.busy;
     const counter = !!(ob && ob.kind.startsWith('attack:') && t >= ob.activeEnd);
     if (counter) dmg *= COUNTER.mult;
-    const dealt = damage(o, dmg, { source: e, kind: b.k, crit, counter, dir: dirOf(e.facing) });
-    if (dealt > 0 && o.alive) {
+    const dealt = damage(o, dmg, { source: e, kind: b.passKind || b.k, crit, counter, dir: dirOf(e.facing) });
+    // magic on your damage, and the powers a landed blow feeds
+    if (isPlayer(e) && dealt > 0 && o.alive) elements.onHit(e, o, { heavy: b.k === 'heavy' });
+    if (isPlayer(e) && dealt > 0) powers.onLanded(e, o, dealt, { kind: b.passKind || b.k });
+    if (dealt > 0 && o.alive && !elements.frozen(o)) {
       const poise = F(o).poise || 0; // a foe mid-lunge shrugs off light blows
       const lungeing = o.busy && o.busy.k === 'lunge' && t < o.busy.activeEnd;
       const reel = Math.max(spec.staggers || 0, counter ? COUNTER.stagger : 0); // caught recovering: it reels
@@ -571,6 +613,33 @@ export function install(game) {
     return 'hit';
   }
 
+  // strikes that follow a swing (they outlive its busy state: a chained combo cuts the recovery)
+  const sched = [];
+  const later = (dt, fn) => sched.push({ at: now() + dt, fn });
+  function segDist(p, a, c) {
+    const vx = c.x - a.x;
+    const vz = c.z - a.z;
+    const l2 = vx * vx + vz * vz || 1e-6;
+    const k = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.z - a.z) * vz) / l2));
+    return Math.hypot(p.x - (a.x + vx * k), p.z - (a.z + vz * k));
+  }
+  // One more strike of a swing (powers.js and the weapons' multi): every foe in the arc, through
+  // strike()'s rules (a dodge, a guard, a parry); `beyond`: only those past the swing's own reach.
+  function pass(e, o) {
+    const t = now();
+    const b = { k: o.k || 'light', spec: o.spec, combo: o.combo || 1, mash: !!o.mash, miss: 0, passMult: o.mult ?? 1, passKind: o.kind || null, start: t, hitAt: t, activeEnd: t };
+    let hits = 0;
+    for (const x of entities.all()) {
+      if (!foesOf(e, x) || !x.alive) continue;
+      if (!inArc(e, x, o.reach, o.arc)) continue;
+      if (o.beyond && inArc(e, x, o.spec.reach, o.spec.arc)) continue;
+      const r = strike(e, x, b);
+      if (r === 'hit') hits++;
+      if (r === 'parry') break;
+    }
+    return { hits };
+  }
+
   function resolve(e) {
     const b = e.busy;
     if (!b || !b.kind.startsWith('attack:') || b.done) return;
@@ -579,6 +648,12 @@ export function install(game) {
     if (b.hopVel && b.vel === b.hopVel && t >= b.hopUntil) b.vel = null;
     // a dash (the lunge) carries the body between the wind-up and the hit
     if (b.spec.dash && t >= b.dashAt && t < b.hitAt) {
+      if (!b.vel && isPlayer(e)) {
+        // the player's dash: straight on the way it faces, its full length
+        const f = dirOf(e.facing);
+        const sp = b.spec.dash.dist / b.spec.dash.time;
+        b.vel = { x: f.x * sp, z: f.z * sp };
+      }
       if (!b.vel) {
         const aim = b.aim || { x: e.pos.x + Math.sin(e.facing), z: e.pos.z + Math.cos(e.facing) };
         const dx = aim.x - e.pos.x;
@@ -604,15 +679,43 @@ export function install(game) {
     let hit = false;
     let dodgedBy = null;
     let whiff = false;
-    for (const o of entities.all()) {
-      if (!foesOf(e, o)) continue;
-      if (!o.alive && !(isPlayer(e) && F(o).spareable)) continue;
-      if (!inArc(e, o, reach, arc)) continue;
+    const struck = new Set();
+    const one = (o) => {
+      struck.add(o.id);
       const r = strike(e, o, b);
       if (r === 'hit' || r === 'guard' || r === 'parry' || r === 'finish') hit = true;
       else if (r === 'roll' || r === 'sidestep') dodgedBy = r;
       else if (r === 'whiff') whiff = true;
-      if (r === 'parry') break;
+      return r;
+    };
+    for (const o of entities.all()) {
+      if (!foesOf(e, o)) continue;
+      if (!o.alive && !(isPlayer(e) && F(o).spareable)) continue;
+      if (!inArc(e, o, reach, arc)) continue;
+      if (one(o) === 'parry') break;
+    }
+    // a dash that cuts every foe it passed (the daggers' Shadow Dash)
+    if (b.spec.pathCut && b.from) {
+      for (const o of entities.all()) {
+        if (struck.has(o.id) || !foesOf(e, o) || !o.alive) continue;
+        if (segDist(o.pos, b.from, e.pos) > b.spec.pathCut + (o.radius || 0.3)) continue;
+        one(o);
+      }
+      bus.emit('power:dashcut', { entity: e, from: { ...b.from }, to: { x: e.pos.x, z: e.pos.z }, at: t });
+    }
+    if (isPlayer(e)) {
+      // the swing's further strikes (the daggers' second blade, the whirlwind's second turn, the
+      // crescent's flying edge), each through the same rules
+      for (const m of b.spec.multi || []) {
+        later(m.dt, () => {
+          if (!e.alive) return;
+          if (m.wave) bus.emit('power:wave', { entity: e, from: { x: e.pos.x, z: e.pos.z }, facing: e.facing, reach: m.reach, arc: m.arc, at: now() });
+          pass(e, { spec: b.spec, k: b.k, combo: b.combo, mult: m.mult ?? 1, reach: m.reach ?? reach, arc: m.arc ?? arc, beyond: !!m.beyond, kind: m.wave ? 'wave' : b.k, mash: b.mash });
+        });
+      }
+      if (b.spec.special) bus.emit('weapon:special', { entity: e, weapon: weaponKind(e), special: b.spec.special, at: t });
+      if (b.k === 'heavy') powers.onHeavy(e, b);
+      powers.onSwing(e, b);
     }
     if (hit && b.spec.hitRecover != null) b.until = Math.min(b.until, b.activeEnd + b.spec.hitRecover); // it landed: it springs back
     if (!hit && b.spec.missRecover) {
@@ -640,10 +743,12 @@ export function install(game) {
       const k = Math.max(0, Math.min(1, ((o.pos.x - a.x) * vx + (o.pos.z - a.z) * vz) / l2));
       const d = Math.hypot(o.pos.x - (a.x + vx * k), o.pos.z - (a.z + vz * k));
       if (d > ROLL_SLASH.width + (o.radius || 0.3)) continue;
-      const n = Math.round(mods.value(p.id, 'damage', LIGHT[0].damage) * ROLL_SLASH.mult * lv * 10) / 10;
-      damage(o, n, { source: p, kind: 'slash', label: `Slash ${Math.round(n)}` });
+      const n = Math.round(mods.value(p.id, 'damage', LIGHT[0].damage) * (ROLL_SLASH.mult + ROLL_SLASH.perLevel * (lv - 1)) * 10) / 10;
+      const dealt = damage(o, n, { source: p, kind: 'slash', label: `Slash ${Math.round(n)}` });
+      if (dealt > 0 && o.alive) elements.onHit(p, o, {});
       any = true;
     }
+    bus.emit('power:rollcut', { entity: p, from: { x: a.x, z: a.z }, to: { x: bx, z: bz }, hit: any, at: now() });
     if (any) bus.emit('combat:attack', { attacker: p, kind: 'slash', hit: true, at: now() });
   }
 
@@ -732,6 +837,7 @@ export function install(game) {
     if (isGuarding(p)) p.moveScale = GUARD.moveScale;
     // a roll that just ended
     if (f.rollPending && t >= f.rollPending.until && (!p.busy || p.busy.kind !== 'roll')) {
+      f.rollEndAt = t;
       rollEnded(p, f.rollPending);
       f.rollPending = null;
       state.tok.ref = null;
@@ -922,11 +1028,35 @@ export function install(game) {
     return { step: b && b.kind === 'attack:light' ? b.combo : f.comboUntil > t ? f.comboStep : 0, open, fumbled: !!(b && b.fumbled) };
   }
 
+  // ---- magic on your damage, and the powers (round 4) ----
+  const ctxFor = {
+    now,
+    entities,
+    bus,
+    hud: game.hud,
+    mods,
+    game,
+    foesOf,
+    damage: (o, n, info) => damage(o, n, info),
+    stagger: (o, s, by) => stagger(o, s, by),
+    isLearner: (o) => !!game.ai?.learners?.()?.includes?.(o.id),
+    player: () => game.player,
+  };
+  const elements = createElements(ctxFor);
+  const powers = createPowers({ ...ctxFor, elements, pass: (e, o) => pass(e, o) });
+
   const api = {
     name: 'combat',
     update(dt, t = now()) {
       const p = game.player;
       if (p) playerStep(p, t);
+      for (let i = 0; i < sched.length; i++) {
+        if (t < sched[i].at) continue;
+        const q = sched.splice(i--, 1)[0];
+        q.fn();
+      }
+      elements.update(dt, t);
+      powers.update(dt, t);
       for (const e of entities.all()) {
         const f = e.data.fight || null;
         if (e.busy) {
@@ -941,6 +1071,8 @@ export function install(game) {
           if (b && b.kind.startsWith('attack:') && isPlayer(e) && t >= b.hitAt) b.lockFace = true;
         }
         if (e.fx.flash > 0) e.fx.flash = Math.max(0, e.fx.flash - dt * 5);
+        // a chilled foe's feet slow too (Frost)
+        if (f?.el && !isPlayer(e)) e.moveScale = Math.min(e.moveScale ?? 1, elements.slow(e));
         pose(e, t);
         // the wind-up tint: a readable red glint while a foe winds up
         if (f && f.windupGlint) {
@@ -1023,11 +1155,38 @@ export function install(game) {
     },
     blindedUntil: (e) => e?.data?.fight?.blindUntil || 0,
     comboState,
+    // round 4: the worn weapon, the elements on a foe, the powers (the HUD, the 3D body, checks)
+    weapon: () => WEAPONS[weaponKind(game.player)] || WEAPONS.sword,
+    weaponKind: () => weaponKind(game.player),
+    elementsHeld: () => (game.player ? elementsOf(mods, game.player.id) : []),
+    status: (e) => elements.status(e),
+    frozen: (e) => elements.frozen(e),
+    elements: null,
+    powers: null,
+    // What the player's offence is worth as a foe feels it, in "light swings of a new player's
+    // sword" (3): the weapon's swing, the third arm's slashes, an element's share (ai/foes.js GROWS)
+    offense() {
+      const p = game.player;
+      if (!p) return 3;
+      const kind = weaponKind(p);
+      const sw = swingDamage(kind, { light: mods.value(p.id, 'damage', 3), heavy: mods.value(p.id, 'heavyDamage', 7) });
+      const sword = swingDamage('sword', { light: 3, heavy: 7 });
+      let v = 3 * (sw.dps / sword.dps);
+      const arm = flag(p, 'thirdArm');
+      if (arm) v *= 1 + 0.5 * armSlashes(arm, false);
+      const els = elementsOf(mods, p.id);
+      if (els.length) v *= 1 + 0.18 * els.reduce((a, x) => a + Math.min(3, x.level), 0);
+      if (flag(p, 'echo')) v *= 1.15 + 0.08 * flag(p, 'echo');
+      if (flag(p, 'orbit')) v *= 1.1 + 0.05 * flag(p, 'orbit');
+      return Math.round(v * 100) / 100;
+    },
     // hooks for tests and checks; a player never sees them
     test: {
       state,
       openFallen,
       witnesses,
+      pass: (e, o) => pass(e, o),
+      sched,
     },
     dispose() {
       guards.clear();
@@ -1041,6 +1200,8 @@ export function install(game) {
       if (isPlayer(entity) && by) F(entity).fellTo = { name: (by.name || 'foe').replace(/^The /, ''), person: by.kind === 'person', learns: !!game.ai?.learners?.()?.includes?.(by.id) };
     }),
   ];
+  api.elements = elements;
+  api.powers = powers;
   const disposeBase = api.dispose;
   api.dispose = () => {
     offs.forEach((f) => f());

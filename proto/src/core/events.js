@@ -96,6 +96,35 @@ export const EVENTS = Object.freeze([
   'hud:close',
   // the world (WORLD): the player walked into another place (DESIGN §6)
   'world:area',
+  // round 4 (FIGHT): weapons, magic on your damage, the powers, the pack and its tokens (DESIGN §8.2–8.5)
+  'weapon:special', // { entity, weapon, special, at } a weapon's special heavy lands its blow
+  'element:apply', // { target, element, by, at }
+  'element:reaction', // { reaction, name, target, by, at {x,z}, radius, pair, chained }
+  'element:burst', // { target, by, at {x,z}, radius } a burning foe fell and burst
+  'element:freeze', // { target, by, until }
+  'element:shatter', // { target, by }
+  'element:chain', // { by, path [{x,z,id}], targets } a storm bolt and where it leapt
+  'element:collapse-start', // { target, by, at } a void implosion is coming
+  'element:implode', // { target, by, at {x,z}, radius, pulled }
+  'element:heal', // { entity, amount }
+  'element:resist', // { target, kind } a hold denied by diminishing returns
+  'arm:slash', // { entity, index, of, heavy } the third arm slashes
+  'arm:ward', // { entity, attacker } the third arm turns a blow aside
+  'power:wave', // { entity, from, facing, reach, arc } the sword's crescent flies
+  'power:dashcut', // { entity, from, to } the daggers' dash
+  'power:rollcut', // { entity, from, to, hit } the Blade Roll
+  'power:echo', // { entity, target }
+  'power:frenzy', // { entity, stacks, max }
+  'power:slam', // { entity, at, radius }
+  'power:execute', // { entity, target }
+  'power:thunder', // { entity, target }
+  'power:lifesteal', // { entity, from, amount }
+  'power:overkill', // { entity, from, target }
+  'power:skybolt', // { entity, target }
+  'power:phoenix', // { entity, at, radius }
+  'ai:token', // { foe, granted, holders } the attack-token rule (FIGHT, §7.7)
+  'growth:rebirth', // { rebirths, boons } (GROWTH, §9.6)
+  'growth:boon', // { boon, rebirths }
 ]);
 
 const KNOWN = new Set(EVENTS);
