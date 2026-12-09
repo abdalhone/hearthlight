@@ -355,6 +355,11 @@ export class SoulTake {
   // Varek, a person (boss.finishDefeat asks): the killing goes through the murder system.
   killPerson(b, killer) {
     const g = this.game;
+    // He lies as a man lies (murder's body painter draws a character sprite: the chief's own),
+    // whole, not the boss's fading shape.
+    b.spriteKey = b.info?.bodySprite || 'bandit_chief';
+    b.alpha = 1;
+    b.veiled = false;
     const rec = safe(() => g.murder?.kill?.(b, killer || g.player, { cause: 'unkindled', silent: true, unmarked: true }), null);
     if (!rec) return false;
     g.flags.varek_killed = { day: g.clock?.day ?? 1, soul: true };
