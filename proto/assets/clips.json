@@ -41,11 +41,39 @@
   "swingEnd": 0.4375,
   "handSpeed": 6.8
  },
+ "2H_Melee_Attack_Spin": {
+  "duration": 2.4,
+  "hit": 1.1667,
+  "top": 0.6,
+  "swingEnd": 1.3375,
+  "handSpeed": 10.55
+ },
+ "2H_Melee_Attack_Spinning": {
+  "duration": 0.6667,
+  "hit": 0.2667,
+  "top": 0,
+  "swingEnd": 0.2667,
+  "handSpeed": 6.94
+ },
+ "2H_Melee_Attack_Stab": {
+  "duration": 1.6,
+  "hit": 0.3708,
+  "top": 0.3333,
+  "swingEnd": 0.4375,
+  "handSpeed": 11.75
+ },
  "2H_Melee_Idle": {
   "duration": 1.0667
  },
  "Block": {
   "duration": 1.0667
+ },
+ "Block_Attack": {
+  "duration": 1.0667,
+  "hit": 0.4333,
+  "top": 0.2667,
+  "swingEnd": 0.6042,
+  "handSpeed": 1.92
  },
  "Block_Hit": {
   "duration": 1.0667
@@ -73,6 +101,27 @@
  },
  "Dodge_Right": {
   "duration": 0.4
+ },
+ "Dualwield_Melee_Attack_Chop": {
+  "duration": 1.2667,
+  "hit": 0.5375,
+  "top": 0.4,
+  "swingEnd": 0.6042,
+  "handSpeed": 10.08
+ },
+ "Dualwield_Melee_Attack_Slice": {
+  "duration": 1.1667,
+  "hit": 0.5708,
+  "top": 0.5,
+  "swingEnd": 0.6375,
+  "handSpeed": 7.94
+ },
+ "Dualwield_Melee_Attack_Stab": {
+  "duration": 1.6,
+  "hit": 0.3708,
+  "top": 0.3333,
+  "swingEnd": 0.4375,
+  "handSpeed": 17.64
  },
  "Hit_A": {
   "duration": 0.6667
@@ -127,6 +176,13 @@
  },
  "Unarmed_Idle": {
   "duration": 1.0667
+ },
+ "Unarmed_Melee_Attack_Kick": {
+  "duration": 0.9333,
+  "hit": 0.3333,
+  "top": 0.0333,
+  "swingEnd": 0.3708,
+  "handSpeed": 4.74
  },
  "Use_Item": {
   "duration": 1.6
