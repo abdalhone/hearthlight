@@ -61,6 +61,7 @@
 // unkindle_attempt { id, knows }, killing_known { id } (an unkindled death linked: society's
 // reputation and the tempter count it then).
 
+import { FOE_POWER } from '../core/foe_power.js';
 import { isMinor, lyraOf } from '../core/people.js';
 import { canReach } from '../world/walls.js';
 import { silence, unsilence, isSilenced } from '../ai/hearing.js';
@@ -380,9 +381,12 @@ export class Unkindle {
     if (kind === 'tempter') return TEMPTER_STRENGTH;
     const g = this.game;
     const c = e.profile?.combat || {};
-    const maxHp = Math.max(1, Number(e.maxHp) || c.maxHp || 36);
+    // Round 17: a foe's body is twice as strong in a fight (src/core/foe_power.js); its soul is
+    // not: the Unkindling reads the body as it was before (the odds round 15 tuned).
+    const fp = e.foePowered ? FOE_POWER : null;
+    const maxHp = Math.max(1, Number(e.maxHp) || c.maxHp || 36) / (fp ? fp.health : 1);
     const atk = Number(e.atk ?? c.atk ?? 3) || 3;
-    const def = Number(e.def ?? c.def ?? 0) || 0;
+    const def = (Number(e.def ?? c.def ?? 0) || 0) / (fp ? fp.armor : 1);
     // Round 15: who they are. The body a little (a smith's arms, a guard's mail); their will
     // much more: the watch and the hunt, a will in their traits, faith, the levels a weaver has
     // grown. A creature (a wolf, a bandit) is mostly its body.

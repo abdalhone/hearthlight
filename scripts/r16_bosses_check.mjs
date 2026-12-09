@@ -95,6 +95,10 @@ async function newGame(page) {
 async function quiet(page) {
   await page.evaluate(() => {
     const g = window.__game;
+    // Round 17: a boss's XP brings a level, and the level-up card pick would pause the walk to
+    // the shards; here it waits behind its chip, as Esc leaves it (scripts/r17_power_check.mjs
+    // plays the pick itself).
+    if (g.cardsView) g.cardsView.soon = () => g.cardsView.syncChip();
     try {
       g.story?.skip?.();
     } catch {
