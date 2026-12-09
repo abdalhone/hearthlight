@@ -1,6 +1,6 @@
 # Round 17 (power), step 1: level-up cards, twice as strong foes, boss souls
 
-*Interim report: kept current as the work goes on. Learning foes are step 2, not this round.*
+*Final report. The author asked for this round in two steps; this is step 1. The learning foes are step 2, for a later round, after the author has played this. None of their code is here.*
 
 ## What is new (in plain words)
 
@@ -26,6 +26,60 @@
   and Sister Aveline and the faithful notice. You can still finish or spare a boss the old way.
   Varek is a man: taking his soul kills him, a killing like any other, and his sister Sabeth
   grieves.
+
+## What the tester tried, and what was fixed
+
+One independent tester played the build hard at 1920x1080 and 1280x720 with keys and the mouse, trying to break or cheese the cards, the souls on all eight bosses and the doubled difficulty. Most of it held up:
+- **The pick:** several levels at once; keys and clicks; one reroll per level; Esc and the chip; it waits behind panels and while you are down.
+- **Saves:** no free reroll by reloading; an old save owes exactly its missed picks.
+- **Cards:** every card fired and showed itself, and none hit Lyra or a villager.
+- **Souls:** no prompt above 15% health, from afar, behind a wall or on a boss that is not fighting.
+- **Powers:** every one worked and cooled down; Varek's death counted as a killing.
+- **People and wildlife:** all 25 people and the animals that don't fight are unchanged.
+- **Early game:** a level-1 stranger fighting by keys won every early fight, the worst leaving 35–38 of 60 health.
+
+What it found, and what was done (each fix has a test in `tests/r17_cards.test.mjs` or `tests/r17_souls.test.mjs`):
+
+1. **Rolling made you untouchable.** The soul card *The Fold Holds* gave a second of no harm after every roll, and rolls come every 0.8 s. **Fixed:** at most once every 4 s, for 0.7 s.
+2. **A boss's struggle shoved you out of reach,** so hard pulls broke for distance. **Fixed:** the struggle now only shakes you.
+3. **Some pulls could never finish** (a ratio of about 2.2), yet the prompt still said "it will fight hard". **Fixed:** the prompt reads "too strong for you yet" exactly where the pull makes no headway, and a stalemate tears free after 25 s.
+4. **The Gravelight Shield threw Lyra's bolt back at her.** **Fixed:** it only turns foes' shots.
+5. **The Gravelight Shield never ran out, and Woven Guard reset it.** **Fixed:** it is its own shield and goes after 6 s.
+6. **Bosses at their meant level are near-impossible without points and gear.** **Not changed:** this is the doubling the author asked for; the numbers are below.
+7. **A power's wind-up ring acted as a ward.** **Fixed:** it is drawn like one but does nothing.
+8. **Opening a panel didn't break the pull.** **Fixed:** it does now, and X must be pressed again.
+9. **Every new game dealt the same first three cards.** **Fixed:** a new game draws from its own seed.
+10. **Cooldowns reset on reload.** **Fixed:** power and card cooldowns are saved.
+11. **The chip opened the pick while you were down.** **Fixed:** it no longer does.
+12. **The pixel "Z" read as "2".** **Fixed:** the key glyphs use the plain font.
+13. **Toasts covered the soul prompt.** **Fixed:** it moved under the boss's health bar and draws above toasts.
+14. **The toast after Varek's soul calls him a "villager".** That toast is Lyra's own judgement of a killing she saw (her existing deed system). The wording stays; see "Still weak".
+15. **Card toasts ended with two full stops.** **Fixed.**
+
+Found by me while checking:
+- **The HUD's player and Lyra cards lost their panels on a computer (and grew to 270 px on a phone).** My stylesheet's bare `.card` rule hit them. **Fixed:** the pick's cards are `.lvcard`; ui3_check is back to the base's 56/70.
+- **A card or power could strike Lyra.** "Can harm" is true for people since round 14b. **Fixed:** cards and powers hit only foes.
+- **Lyra could finish a boss mid-pull and steal its soul.** **Fixed:** a boss whose soul is half out takes no blows.
+- **Varek's body was drawn as a pale figure standing.** **Fixed:** he lies as a man.
+- **The Unkindling read the doubled bodies,** so a bandit broke free. **Fixed:** a foe's soul is as strong as before.
+
+Before and after, in screenshots: the HUD cards in `screenshots/r17_power/big_soul_pull.png` (now) against the floating health text in the earlier run, and the Varek body in `desk_varek_body.png`.
+
+## The checks
+
+| Check | Result |
+|---|---|
+| `npm test` | 1832 / 1832 (the base: 1760 / 1760). New: `r17_foe_power` (8), `r17_cards` (43), `r17_souls` (15). |
+| `npm run build` | passes: 4733 KB (the base: 4642 KB) |
+| `node scripts/smoke.mjs` | SMOKE PASSED |
+| `scripts/r17_power_check.mjs` (new; 1920x1080 and 1280x720, keys and mouse) | 74 / 74 |
+| playtest | 22 / 22 |
+| death_check | 86 / 86 |
+| world_check | all passed |
+| fight_shots | passes |
+| r16_bosses_check (computer) | 33 / 33, after one fix: the check now leaves the card pick behind its chip; before, the pick paused its walk to the shards |
+| ui3_check | 56 / 70, the same as the base (its 14 failures are old phone layouts) |
+| soul_check | sideways 55 / 55 and upright 54 / 54. Its harness now leaves the pick behind the chip and starts each attempt at full health. The desktop leg's Bram scene fails and then crashes with a TypeError in the untouched base build too. |
 
 ## The numbers
 
@@ -98,8 +152,8 @@ now. Bites that drop a level-1 stranger: Varek/Greyjaw/Lake/Warden/wolf 4/4/5/3/
 ### Frame cost and size
 
 The game's own JavaScript per frame in a big fight (75 foes on screen, eight cards firing, rolls,
-casts): 1920x1080 average 5.7 ms (p95 10.7 ms), 1280x720 average 5.1 ms (p95 9.6 ms).
-Build: 4642 KB before, 4731 KB now (+89 KB).
+casts; measured in the built game): 1920x1080 average 4.9 ms (p95 9.6 ms), 1280x720 average 4.8 ms
+(p95 9.0 ms). Build: 4642 KB before, 4733 KB now (+91 KB).
 
 ## IMPACT axes
 
@@ -123,3 +177,28 @@ Build: 4642 KB before, 4731 KB now (+89 KB).
   its missed picks; the offer on screen is saved as it was.
 - **Story branches**: Varek's soul is a killing (the case, the tempter's count); a soul taken counts
   as the boss beaten; the hero's ordinary way (Varek yields) stays.
+
+## Screenshots I looked at
+
+All in `screenshots/r17_power/`, at 1920x1080 (`big_`) and 1280x720 (`desk_`):
+- The pick: `pick_open`, `pick_rerolled`, `pick_taken`.
+- The chip and Cards box: `chip_waiting`, `character_cards`.
+- Cards in a fight: `fight_ender`, `fight_roll`, `fight_shield`.
+- A boss's soul: `soul_prompt`, `soul_pull`, `soul_taken`, `soul_cards`, `soul_power`.
+- Varek: `varek_soul_cards`, `varek_body`.
+- The 75-foe frame test: `frame_big_fight`.
+
+## Still weak
+
+- **Bosses at their meant level:** neither bot, with or without cards, wins any of them. The tester could not either at that level with no points or gear. They are now fights for well past their level, which is what the doubling makes them. Their warning toasts still name the old meant level.
+- **A sword build at level 15:** even with its cards, it loses to the Lake's Hum and the Thundercrown (they are out of a sword's reach, as before). It also loses to the Hollow Stag and the Iron Shepherd, which it beats at level 20.
+- **The early-game bot:** wolves rarely land a bite on it, so its wolf numbers understate the danger. The tester's own level-1 fights (the worst left 35–38 of 60 health) are the better guide.
+- **Wording:** the toast after Varek's soul (Lyra's judgement of a killing she saw) uses the deed name "Killed one of the villagers".
+- **The riposte:** it follows a roll timed through a blow, because Hearthlight has no guard to perfect.
+- **soul_check on the computer:** its Bram scene fails and then crashes the run (in the base too), so the desktop leg is unproven beyond its first 15 checks.
+- **The step-2 learning foes** are not built, by the author's choice.
+- **Untested:** the 24 soul cards were tested headless, each once. Only the pick panel for a soul was played in the browser.
+
+## Final head
+
+Code head: `27b93e3f49c7fd288c6c2290b365b0e8a6177cf3` (this report is committed on top of it; the branch's final head is given in the final message).
