@@ -5216,3 +5216,112 @@ IMPACT: Claude online/offline (the library, the request's second ask, the limits
 saves (the key's move between addresses; no save format change); devices (the computer: play.bat's
 addresses; claude.ai never uses a key; phones only through claude.ai's tiers, whose deeper one now
 waits longer). Not touched: builds, terrain, places, characters, states, day/night, story.
+
+## 42. Round 17: power (the author: "put the idea of choosing some card in Hearthlight, and double the health and damage and resistance of everything; make it so if the health of the boss is lower than 15% I can take their souls")
+
+Step 1 of two (the author's decision): the cards, the doubled foes and the boss souls. The
+learning foes come in a later round, after the author has played this. Plugin slot
+`src/core/plugins/power.js` (`cards` saved as `plugins.cards`, `souls` as `plugins.souls`, and
+`installPower`); save version 2.
+
+### 42.1 Twice as strong foes (`src/core/foe_power.js`)
+
+One multiplier, `FOE_POWER { health: 2, damage: 2, armor: 2, resist: 2 }` (`tuneFoePower` for
+sims and tests only). **Who**: `isFoe` — every boss, and every creature that can fight (a species
+with `atk > 0`, nobody's pet, not a village animal): slimes, wolves, boars, bats, skeletons,
+bandits, archers, the old chief, and every boss's adds. Never the player, Lyra, a villager, a
+guard, a companion, the tempter, hens, the cat, deer or rabbits. **Where**: `empower` in the
+Creature and Boss constructors (health and armour; a mission's `toughen` and a boss's add
+`hpMul` multiply on top); `combat.damage` multiplies a foe hitter's blow by `foeDamageMul` (so a
+bite, an arrow, a boss's slam, a hazard and a status tick it set all count); `status.apply`
+shortens every status on a foe by `foeStatusMul` (1/resist: a stun, a burn, Leech's stagger);
+`combat.resistMul` halves what a resisted damage type lets through (`foeTypeResist`: Varek's fire
+0.5 → 0.25; a weakness stays a weakness). The blow cap (3% of health) and the guard (4%) follow
+the doubled health. Creatures are not saved and bosses rebuild from `defs.js`: nothing migrates.
+
+**Measured** (`node scripts/stats_sim.mjs --only foes,boss-hits [--foe-power 1]`,
+`node scripts/r17_early_sim.mjs`, `--only power-bosses`, `--only cards-bosses`; numbers in
+`reports/r17_power.md`): a level-1 sword needs 5/10/15/19 blows for a slime, a wolf, a bandit and
+a skeleton (was 3/5/6/6); a wolf drops a level-1 stranger in 5 bites (was 10). The early duels a
+person's hand plays (a quarter second late, 60% of tells read) are all still won, about twice as
+long, with less health left (a level-1 bandit: 55% left, was 88%). Bosses: the round-15 bot
+without cards loses every boss at its meant level and at 15 except Greyjaw and the Bone Warden at
+15; with a level's cards and the soul taken, a level-15 weave build beats all eight (88–480 s), a
+sword build Varek, the Mother and the Warden (the Lake's Hum and the Thundercrown, as before,
+are out of a sword's reach).
+
+### 42.2 The level-up cards (`src/cards/*`, `src/ui/cards_view.js`, `src/styles/power.css`)
+
+- **The pick** (`game.cards`, `Cards`): every `level_up` of the player queues one pick
+  (`levelsOwed`); the panel opens by itself 1.3 s later (real time, when nothing stands in the way:
+  not down, not in a cutscene, no panel, not typing) and pauses the game. Three different level
+  cards drawn by rarity (common 60, rare 30, epic 10), never a card at its top rank. Keys 1/2/3 or a
+  click take one; R (or the Reroll button) draws three new ones, once per offer of a level; Esc,
+  the close button or "Later" leave it waiting behind the **Level up chip** (top middle, under the
+  mission line), which opens it again; several waiting picks follow one another. A soul pick (§42.3)
+  comes first and has no reroll. A card picked again rises a rank (II, III; `max` 3). The offer on
+  screen is saved as it was (no free reroll by reloading) and the draw's generator state is saved.
+- **Old saves**: a save with no `plugins.cards` (version 1) owes one pick for each level past the
+  first (`game.deserialize`): the chip shows and the pick opens on its own once.
+- **The pool** (`data.js`): 30 level cards — sword (Riposte, Whirlwind Ender, Splitting Ender,
+  Crescent Cut, Lunging Opener, Sundering Blows, Reaper's Spark, Spellblade, Shattering Ender), the
+  Weave (Echoing Weave, Second Charge, Forked Weave, Essence Fusion, Overflow, Woven Guard, Seeking
+  Weave, Lingering Weave, Enchanted Edge), movement (Cutting Roll, Warding Roll, Blink, Twin Roll,
+  Frost Steps, Momentum) and survival (Second Wind, Bursting Shield, Thorned Hide, Kindled Draught,
+  Guardian Wisp, Ember Heart) — and 24 soul cards, three a boss. Every card says what it DOES, with
+  its numbers by rank (`P`), and shows it in the world (a ring, a crack, a trail, a mark over a foe,
+  a shield round you, a wisp, a spark flying home) with its own sound (`card_*` in `sfx.js`). No
+  card is a flat small percentage (a test holds it).
+- **The runtime** (`game.cardFx`, `CardFx`, a layer entity drawn over the actors): hooks in
+  `player._swordSwing` (`swingBoost`, `onSwing`), `tryDodge`/`_rollStep`/`_endRoll`
+  (`onRoll`, `rollMul`, `onRollStep`, `onRollEnd`), `combat.damage` (`absorb` after a weave's ward:
+  shields, the ward ring, Second Wind, the soul cards' halving; `outgoing`: armour ignored; a
+  sundered foe has no armour; `blow_evaded` when a blow meets the player's roll), the bus
+  (`spell_cast` now carries its `cast`, `spell_hit`, `damage`, `death`, `item_used`) and wrappers on
+  the Weave's `spawn` and `end` (seeking, lingering, the stag's wind). Re-emitted weaves (echo, the
+  second charge, the forks) go through the Weave's own `pending` (free, as the echo twist).
+  **Targets**: a card or a power strikes only a foe (`cardFx.foe`: a boss in its fight, or a
+  creature `isFoe` that is hostile or provoked), never a person (Lyra, a villager, a guard, a
+  companion: `combat.canHarm` says yes to them since round 14b, so it is not what is asked), never
+  a pet, never a waiting boss.
+- **The Character panel** gets a **Cards** box (every card, its rank, what it does; a "Choose a
+  card" button while one waits) and, once a soul is taken, **Souls taken** (each power, "Put on Z").
+- Works with every build: the sword cards ride the swing, the Weave cards the cast, the rest the
+  roll and the blows on you; the bot plays both (`stats_sim` `DECKS`).
+
+### 42.3 Boss souls (`src/bosses/soul_take.js`, `soul_powers.js`, `src/ui/soul_take_view.js`)
+
+- **When**: a boss in its fight under `SOUL_AT` (15%) of its health, within `SOUL_REACH` (54 px of
+  its edge) and a clear line: its flame flickers over it and the prompt says "Hold X: take the soul
+  of …" with the odds in words. X and Z are keys nothing else used. Only bosses; never a creature,
+  a person or the tempter.
+- **The contest**: X held pulls (`contest(ratio)`, the boss's `bossSoulStrength` (20 + 3 × its
+  level) against the Unkindling's `powerOf`, coldfire's faster pull included): 2–5.5 s, and from a
+  ratio of 0.75 a struggle every 1.2 s (a flare in its colour 0.3 s before: the tell) that wins back
+  `jerk` of the pull and shoves you. The boss is held (`soulHeld`: no move, no blow lands on it from
+  anyone). Letting go, a roll, a blow on you, a panel, stepping out of reach or falling ends it; a
+  soul pulled back to nothing (`freed`) tears loose: the boss mends 4% and fights on, and cannot be
+  pulled again for 3 s. At about 2.3 a soul cannot be pulled ("too strong for you yet").
+- **Taken** (`takeIt`): `beginDefeat`; it sags and does not get up (`soulTaken`: no yield, no walk
+  off); `boss_defeated { soul: true }`, its rewards as a defeat. You get its **power** (`POWERS`,
+  on Z or a click on the slot left of the hotbar: Fire-Axe Slam, Pack Howl, Brood Leap, Tidal Wave,
+  Gravelight Shield, Rime Charge, Bell Stroke, Iron Sweep; free, a cooldown, a wind-up or a mark you
+  see, the better of sword and Weave power), a **soul card pick** (`cards.queueSoul`), a
+  **permanent boost** (`SOUL_BOOSTS` through the stat source `souls`), and **coldfire**
+  (`coldfire.take('boss', …)`: the bar, the mark, the cold signs, the faithful, §37.9–§37.11);
+  whoever sees it sees dark magic (`onSeenDarkMagic`). Saved: `{ taken, powers, active }`.
+- **Varek is a person** (LORE §2 "At the edge of death"): `murder.isPerson` accepts him once his
+  soul is taken, so his death goes through `murder.kill` (cause `'unkindled'`, silent, unmarked):
+  a record, witnesses, the case, the tempter's count, `villager_killed`. Sabeth grieves (her memory,
+  `flags.sabeth_grieves`); `flags.varek_killed`. Beaten the ordinary way he yields as always.
+- **Finishing or sparing** stays: a boss brought to nothing by blows is beaten as before, and gives
+  no soul, no boost and no soul card.
+
+### 42.4 Checks
+
+`tests/r17_foe_power.test.mjs` (8), `tests/r17_cards.test.mjs` (41: the pick, reroll, ranks,
+saves, migration, every level card, every soul card, every build, never Lyra or a villager),
+`tests/r17_souls.test.mjs` (10). Browser: `scripts/r17_power_check.mjs` (1920x1080 and 1280x720,
+keys and the mouse: the pick, the chip, the Cards box, cards in a fight, a soul taken, the power on
+Z, Varek, frame cost). Sims: `scripts/stats_sim.mjs --only cards-bosses`, `--foe-power 1`,
+`scripts/r17_early_sim.mjs`.

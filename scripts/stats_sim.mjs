@@ -69,6 +69,7 @@ if (opt('--foe-power')) {
   tuneFoePower({ health: k, damage: k, armor: k, resist: k });
 }
 import { installPower } from '../src/core/plugins/power.js';
+import { empower, isFoe } from '../src/core/foe_power.js';
 import { BOSS_IDS } from '../src/bosses/defs.js';
 const ONLY = opt('--only')?.split(',') || null;
 const VARIANTS = opt('--variants')?.split(',') || ['old', 'first', 'new'];
@@ -276,6 +277,8 @@ function hitsToKill(game, species, hitAmounts, opts = {}) {
   const s = SPECIES[species];
   const foe = new Actor(game, { id: `dummy_${species}`, name: species, faction: s.faction, kind: 'monster', maxHp: s.hp, atk: s.atk, def: s.def, x: game.player.x + 12, y: game.player.y });
   foe.species = species;
+  foe.spec = s;
+  if (isFoe(foe)) empower(foe); // round 17: as strong as a real one (src/core/foe_power.js)
   game.entities.add(foe);
   let n = 0;
   game.combat.random = () => 0.5; // no crit, no variance: the plain number
@@ -336,6 +339,9 @@ function bossHitsTable() {
         const one = (atk, mul, faction, bossy) => {
           const src = new Actor(g, { id: `hitter_${faction}`, name: 'hitter', faction, kind: 'monster', maxHp: 999, atk, x: P.x + 10, y: P.y });
           if (bossy) src.boss = true;
+          else src.spec = SPECIES.wolf;
+          if (!bossy) src.species = 'wolf';
+          src.foePowered = isFoe(src); // round 17: a foe's blow lands twice as hard
           g.entities.add(src);
           P.hp = P.maxHp;
           let k = 0;
