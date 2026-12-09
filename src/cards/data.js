@@ -121,7 +121,7 @@ export const SOUL_CARDS = [
   { id: 'soul_storm_crown', boss: 'storm_echo', name: 'Thundercrown', kind: 'guard', text: () => 'A crown of sparks over your head strikes the nearest foe every 3 s.' },
   { id: 'soul_shepherd_iron', boss: 'iron_shepherd', name: 'Iron Hide', kind: 'guard', text: () => 'Nothing staggers you, and every blow that reaches you is 4 less.' },
   { id: 'soul_shepherd_sweep', boss: 'iron_shepherd', name: 'Halberd Sweep', kind: 'sword', text: () => 'Your sword reaches half again as far and every combo\'s third blow sweeps the whole circle.' },
-  { id: 'soul_shepherd_fold', boss: 'iron_shepherd', name: 'The Fold Holds', kind: 'move', text: () => 'After a roll you plant like iron for a second: no harm reaches you in it, and your next swing is a slam.' },
+  { id: 'soul_shepherd_fold', boss: 'iron_shepherd', name: 'The Fold Holds', kind: 'move', text: () => 'After a roll you plant like iron (once every 4 s): for 0.7 s no harm reaches you, and your next swing is a slam.' },
 ];
 for (const c of SOUL_CARDS) {
   c.rarity = 'soul';

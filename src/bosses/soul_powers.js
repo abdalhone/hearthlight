@@ -128,7 +128,9 @@ export const POWERS = {
     text: 'Raise his shield of gravelight for 6 s: it takes harm meant for you (40, and 3 more each level) and throws arrows and bolts back at whoever loosed them.',
     use(fx, P) {
       const amount = 40 + 3 * Math.max(1, P.level || 1);
-      fx.cardFx.shield = Math.max(fx.cardFx.shield, amount);
+      // Its own shield, gone after 6 s (the Woven Guard card's keeps its own count).
+      fx.cardFx.tempShield = amount;
+      fx.cardFx.tempUntil = fx.cardFx.t + 6;
       fx.shieldUntil = fx.t + 6;
       fx.cardFx.zone('iron', P.x, P.y, 16, 6, { follow: true, color: this.color });
       fx.cardFx.sfx('card_shield', P.x, P.y, { pitch: 0.7 });

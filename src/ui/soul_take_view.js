@@ -6,7 +6,7 @@
 
 import { h } from './dom.js';
 import { POWER_BY_ID } from '../bosses/soul_powers.js';
-import { bossSoulStrength } from '../bosses/soul_take.js';
+import { bossSoulStrength, pullNet } from '../bosses/soul_take.js';
 
 function typing(e) {
   const t = e?.target;
@@ -86,7 +86,8 @@ export class SoulTakeView {
   // The contest in words, before you start (the same ratio soul_take.js pulls against).
   odds(b) {
     const r = bossSoulStrength(b) / Math.max(1, this.st.playerPower());
-    if (r >= 2.3) return ' (too strong for you yet)';
+    // From the pull's own rule (tester #3): no headway at all is "too strong".
+    if (pullNet(r) <= 0.02) return ' (too strong for you yet)';
     if (r >= 1.5) return ' (it will fight hard)';
     if (r >= 0.75) return ' (it will struggle)';
     return '';

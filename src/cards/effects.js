@@ -559,10 +559,12 @@ export class CardFx {
     this.rollMul = 1;
     const mr = this.r('momentum');
     if (mr) this.momentumUntil = this.t + R(mr, N.momentum.window);
-    if (this.r('soul_shepherd_fold')) {
-      this.foldUntil = this.t + 1;
+    // The Fold Holds: once every 4 s (a roll every 0.8 s must not make you untouchable).
+    if (this.r('soul_shepherd_fold') && this.ready('fold')) {
+      this.cool('fold', 4);
+      this.foldUntil = this.t + 0.7;
       this.foldSlam = true;
-      this.zone('iron', P.x, P.y, 14, 1, { follow: true, color: '#b8c8dc' });
+      this.zone('iron', P.x, P.y, 14, 0.7, { follow: true, color: '#b8c8dc' });
       this.sfx('card_shield', P.x, P.y, { pitch: 0.6 });
     }
   }
@@ -907,7 +909,13 @@ export class CardFx {
       }
     }
     if (this.r('soul_shepherd_iron')) d = Math.max(1, d - 4);
-    if (this.shield > 0) {
+    if (this.tempShield > 0 && this.tempUntil > this.t && d > 0) {
+      const took = Math.min(this.tempShield, d);
+      this.tempShield -= took;
+      d -= took;
+      this.puff('sparkle', P.x, P.y - 10, { count: 4, color: '#7fb2ff' });
+    }
+    if (this.shield > 0 && d > 0) {
       const took = Math.min(this.shield, d);
       this.shield -= took;
       d -= took;
@@ -1164,7 +1172,8 @@ export class CardFx {
       const y = Math.round(z.y - oy);
       ctx.save();
       switch (z.kind) {
-        case 'ward': {
+        case 'ward':
+        case 'windring': {
           ctx.globalAlpha = 0.25 * fade + (z.hitT && this.t - z.hitT < 0.2 ? 0.3 : 0);
           ctx.fillStyle = z.color;
           ellipse(ctx, x, y, z.r, z.r * 0.5);
@@ -1354,7 +1363,8 @@ export class CardFx {
       }
     }
     // Shields round the player.
-    const sh = this.shield + this.bshield;
+    if (!(this.tempUntil > this.t)) this.tempShield = 0;
+    const sh = this.shield + this.bshield + (this.tempShield || 0);
     if (sh > 0) {
       ctx.globalAlpha = 0.35 + 0.15 * Math.sin(time * 6);
       ctx.strokeStyle = this.bshield > 0 ? '#9fd8ff' : '#a9c8ff';

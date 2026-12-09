@@ -215,8 +215,8 @@
 .soul-prompt {
   position: absolute;
   left: 50%;
-  bottom: 178px;
-  z-index: 30;
+  top: 132px;
+  z-index: 45;
   transform: translateX(-50%);
   display: grid;
   grid-template-columns: auto auto;
@@ -237,7 +237,9 @@
 }
 .soul-key {
   padding: 1px 6px;
-  font-family: 'Pixelify Sans', monospace;
+  /* Not the pixel face: its Z reads as a 2 (tester #12). */
+  font-family: 'Alegreya Sans', system-ui, sans-serif;
+  font-weight: 700;
   color: var(--ink-0);
   background: #8fe8ff;
 }
@@ -301,4 +303,11 @@
 .modal-open .soul-slot,
 .modal-open .soul-prompt {
   display: none;
+}
+
+/* The Character panel's "On Z": the same plain face for the key. */
+.chs-soul-on,
+.chs-soul .btn {
+  font-family: 'Alegreya Sans', system-ui, sans-serif;
+  font-weight: 700;
 }

@@ -786,3 +786,30 @@ test('a card or a power never strikes Lyra, a villager or a pet, only foes', asy
   assert.deepEqual([lyra.hp, bram.hp, cat.hp], hp);
   assert.ok(wolf.hp < wolf.maxHp);
 });
+
+test('tester #1: The Fold Holds cannot be chained into lasting untouchability', () => {
+  const g = makeWorld();
+  give(g, 'soul_shepherd_fold', 1);
+  const P = g.player;
+  const w = foe(g, 'bandit', 14, 0);
+  let hits = 0;
+  for (let i = 0; i < 12; i++) {
+    P.dodgeCd = 0;
+    P.tryDodge(i % 2 ? 1 : -1, 0);
+    step(g, 0.4);
+    P.invuln = 0;
+    const hp = P.hp;
+    g.combat.damage(w, P, 5, { exact: true, crit: false });
+    if (P.hp < hp) hits++;
+    P.hp = P.maxHp;
+  }
+  assert.ok(hits >= 8, `${hits} of 12 blows landed between rolls`);
+});
+
+test('tester #9: two new games deal from different seeds', async () => {
+  const { installPower } = await import('../src/core/plugins/power.js');
+  const a = makeWorld();
+  const b = makeWorld();
+  void installPower;
+  assert.notEqual(a.cards.seed, b.cards.seed);
+});

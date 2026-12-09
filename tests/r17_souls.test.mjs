@@ -215,3 +215,88 @@ test('the boosts are permanent and saved; the powers are saved', () => {
   g2.soulTake.deserialize(null);
   assert.deepEqual(g2.soulTake.taken, {});
 });
+
+// ------------------------------------------------------------------ the tester's findings (round 17)
+
+test('tester #2/#3: a struggle never throws you out of reach; a stalemate tears free in the end', async () => {
+  const { pullNet } = await import('../src/bosses/soul_take.js');
+  const { g, b, P } = fightAt('storm_echo', 8);
+  b.hp = b.maxHp * 0.1;
+  const st = g.soulTake;
+  st.playerPower = () => bossSoulStrength(b) / 2.2; // the old stalemate ratio
+  assert.ok(pullNet(2.2) <= 0.02, 'reads as too strong');
+  const x0 = P.x;
+  let out = null;
+  g.bus.on('soul_end', (p) => (out = p));
+  st.hold(true);
+  for (let i = 0; i < 30 * 30 && !out; i++) step(g, 1 / 30);
+  assert.ok(Math.abs(P.x - x0) < 4, `not thrown back (${P.x - x0})`);
+  assert.equal(out?.outcome, 'freed', JSON.stringify(out));
+});
+
+test('tester #4/#5: the Gravelight Shield turns only foes\' shots, holds 6 s, and keeps its own count', async () => {
+  const { Actor } = await import('../src/entities/entity.js');
+  const g = makeWorld({ level: 10 });
+  const P = g.player;
+  const st = g.soulTake;
+  st.taken.bone_warden = 1;
+  st.powers = [POWERS.bone_warden.id];
+  st.active = POWERS.bone_warden.id;
+  g.cards.held.set('weaveward', 1);
+  st.usePower();
+  const lyra = g.entities.add(new Actor(g, { id: 'lyra', name: 'Lyra', faction: 'player', maxHp: 50, x: P.x - 60, y: P.y }));
+  g.companion = lyra;
+  const shot = g.combat.shoot(lyra, P.x + 80, P.y, 'bolt', { lock: 0 });
+  shot.x = P.x + 2;
+  shot.y = P.y;
+  step(g, 1 / 30);
+  assert.notEqual(shot.owner, P, "Lyra's bolt is not turned");
+  const t0 = g.cardFx.tempShield;
+  assert.ok(t0 > 40);
+  g.bus.emit('spell_cast', { caster: P, plan: null, cast: null });
+  assert.equal(g.cardFx.tempShield, t0, 'Woven Guard does not cut it');
+  step(g, 6.3);
+  P.invuln = 0;
+  const w = foe(g, 'bandit', 14, 0);
+  const hp = P.hp;
+  g.cardFx.shield = 0;
+  g.combat.damage(w, P, 10, { exact: true, crit: false });
+  assert.ok(P.hp < hp, 'gone after 6 s');
+});
+
+test('tester #7: a power\'s wind-up ring is no ward', () => {
+  const g = makeWorld({ level: 10 });
+  const st = g.soulTake;
+  st.taken.varek = 1;
+  st.powers = [POWERS.varek.id];
+  st.active = POWERS.varek.id;
+  st.usePower();
+  assert.ok(!g.cardFx.zones.some((z) => z.kind === 'ward'));
+  assert.ok(g.cardFx.zones.some((z) => z.kind === 'windring'));
+});
+
+test('tester #8: opening a panel breaks the pull', () => {
+  const { g, b } = fightAt('greyjaw', 15);
+  b.hp = b.maxHp * 0.1;
+  g.soulTake.hold(true);
+  step(g, 0.2);
+  assert.ok(g.soulTake.channel);
+  g.bus.emit('ui_open', { panel: 'character' });
+  assert.equal(g.soulTake.channel, null);
+  assert.ok(!g.soulTake.holding, 'X must be pressed again');
+});
+
+test('tester #10: cooldowns survive a save', () => {
+  const g = makeWorld();
+  const st = g.soulTake;
+  st.taken.varek = 1;
+  st.powers = [POWERS.varek.id];
+  st.active = POWERS.varek.id;
+  st.usePower();
+  g.cardFx.cool('wind', 50);
+  const d = JSON.parse(JSON.stringify(st.serialize()));
+  const g2 = makeWorld();
+  g2.soulTake.deserialize(d);
+  assert.ok(g2.soulTake.cooldownLeft(POWERS.varek.id) > 7);
+  assert.ok(!g2.cardFx.ready('wind'));
+});

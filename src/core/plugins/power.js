@@ -11,7 +11,9 @@ import { SoulTake } from '../../bosses/soul_take.js';
 
 function ensure(game) {
   if (!game) return null;
-  if (!(game.cards instanceof Cards)) game.cards = new Cards(game, { seed: (Number(game.seed) || 1717) ^ 0x5eed });
+  // A new game deals from its own seed (tester #9: every game opened on the same three); a save
+  // brings its own back (Cards.deserialize).
+  if (!(game.cards instanceof Cards)) game.cards = new Cards(game, { seed: ((Date.now() ^ Math.floor(Math.random() * 2 ** 31)) >>> 0) || 1717 });
   if (!(game.cardFx instanceof CardFx)) game.cardFx = new CardFx(game, game.cards);
   if (!(game.soulTake instanceof SoulTake)) game.soulTake = new SoulTake(game);
   return game.cards;

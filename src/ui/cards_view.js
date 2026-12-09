@@ -152,6 +152,12 @@ export class CardsView {
     const cards = this.cards;
     if (!ui || !cards || !cards.pending()) return false;
     if (this.isOpen()) return true;
+    // Never while you are down (the chip waits; tester #11).
+    const P = g.player;
+    if (!P || P.downed || P.dead || !P.isAlive?.()) {
+      g.audio?.play?.('error');
+      return false;
+    }
     const offer = cards.offer();
     if (!offer) return false;
     const top = ui.top?.();
@@ -205,7 +211,7 @@ export class CardsView {
     if (!got) return false;
     g.audio?.play?.('card_pick');
     const words = got.rank > 1 ? `${got.def.name} ${rankWord(got.rank)}` : got.def.name;
-    safe(() => g.ui?.toast?.(`${words}: ${got.def.text(got.rank).split('. ')[0]}.`, 'good', { title: got.def.rarity === 'soul' ? 'Soul card' : 'Card' }));
+    safe(() => g.ui?.toast?.(`${words}: ${got.def.text(got.rank).split('. ')[0].replace(/\.+$/, '')}.`, 'good', { title: got.def.rarity === 'soul' ? 'Soul card' : 'Card' }));
     try {
       const P = g.player;
       g.particles?.emit?.('levelup', P.x, P.y - 10, { count: 18, colors: [got.def.color, '#ffffff'] });

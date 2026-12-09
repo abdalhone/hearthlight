@@ -60,6 +60,12 @@ export function contest(ratio) {
   };
 }
 
+// Can this pull be won at all? Its net progress per struggle (a pull at 0 or less only swings).
+export function pullNet(ratio) {
+  const k = contest(ratio);
+  return k.struggles ? k.every / k.dur - k.jerk : 1;
+}
+
 class SoulLayer extends Entity {
   constructor(st) {
     super(st.game, { id: 'soul_layer', solid: false, radius: 0 });
@@ -114,6 +120,10 @@ export class SoulTake {
     }
     g.stats?.addSource?.('souls', 'Boss souls', (a) => this.boostOf(a), 32);
     g.stats?.addProvider?.('soul_powers', (a) => (a === g.player && this.unshakableUntil > this.t ? [{ id: 'soul_iron', source: 'souls', label: 'Iron Sweep', kind: 'buff', add: { poise: 1 } }] : null));
+    g.bus?.on?.('ui_open', () => {
+      if (this.channel) this.breakOff('panel');
+      this.holding = false;
+    });
     g.bus?.on?.('damage', (p) => {
       // A blow on you ends the pull (a ward's or a card's catch counts as no blow).
       if (this.channel && p?.target === g.player && p.amount > 0 && !p.dot) this.breakOff('hit');
@@ -276,13 +286,15 @@ export class SoulTake {
         c.flare = 0;
         c.k = Math.max(0, c.k - c.jerk);
         g.bus?.emit?.('soul_struggle', { id: b.bossId, k: c.k });
-        safe(() => this.cardFx?.knock?.(P, b.x, b.y, 50));
+        // The struggle shakes you, it does not throw you out of reach (tester #2).
         this.cardFx?.sfx?.('soul_rip', b.x, b.y, { pitch: 0.6, volume: 0.6 });
         g.camera?.shake?.(2, 0.15);
         if (c.k <= 0 && c.peak > 0.12) return this.freed(c);
       }
     }
     if (c.k >= 1) return this.takeIt(c);
+    // A stalemate (a soul about as strong as the hand): it tears free in the end.
+    if (c.t > 25) return this.freed(c);
     return null;
   }
 
@@ -413,7 +425,7 @@ export class SoulTake {
   // A blow with a wind-up you see: a ring that fills, then `fn`.
   windup(P, secs, x, y, r, color, fn) {
     P.lockTime = Math.max(P.lockTime || 0, secs + 0.15);
-    this.cardFx?.zone?.('ward', x, y, r, secs, { color });
+    this.cardFx?.zone?.('windring', x, y, r, secs, { color });
     safe(() => P.castPose?.(Math.atan2(y - P.y, x - P.x) || 0, secs + 0.1));
     this.cardFx?.after?.(secs, fn);
   }
@@ -479,6 +491,7 @@ export class SoulTake {
     const P = g.player;
     for (const p of g.magic?.shots || []) {
       if (p.removed || p.state !== 'fly' || !p.owner || p.owner === P || p._soulTurned) continue;
+      if (!this.cardFx?.foe?.(p.owner)) continue; // never a friend's shot (tester #4)
       if (Math.hypot(p.x - P.x, p.y - P.y) > 22) continue;
       p._soulTurned = true;
       const src = p.owner;
@@ -625,7 +638,11 @@ export class SoulTake {
   // ---------------------------------------------------------------- saving
 
   serialize() {
-    return { v: 1, taken: { ...this.taken }, powers: [...this.powers], active: this.active };
+    const cd = {};
+    for (const [k, until] of Object.entries(this.powerCd)) if (until > this.t) cd[k] = Math.round((until - this.t) * 10) / 10;
+    const fx = this.cardFx;
+    for (const k of ['wind', 'ember', 'howl', 'fold']) if (fx?.cd?.[k] > fx.t) cd[`card:${k}`] = Math.round((fx.cd[k] - fx.t) * 10) / 10;
+    return { v: 1, taken: { ...this.taken }, powers: [...this.powers], active: this.active, cd };
   }
 
   deserialize(d) {
@@ -633,10 +650,19 @@ export class SoulTake {
     this.powers = [];
     this.active = null;
     this.channel = null;
+    this.powerCd = Object.create(null);
     if (!d || typeof d !== 'object') return;
     for (const [id, day] of Object.entries(d.taken || {})) if (BOSS_IDS.includes(id)) this.taken[id] = Number(day) || 1;
     for (const id of Array.isArray(d.powers) ? d.powers : []) if (POWER_BY_ID[id] && !this.powers.includes(id)) this.powers.push(id);
     this.active = POWER_BY_ID[d.active] ? d.active : this.powers[this.powers.length - 1] || null;
+    this.powerCd = Object.create(null);
+    for (const [k, left] of Object.entries(d.cd || {})) {
+      if (!(Number(left) > 0)) continue;
+      if (k.startsWith('card:')) {
+        const fx = this.cardFx;
+        if (fx) fx.cd[k.slice(5)] = fx.t + Number(left);
+      } else this.powerCd[k] = this.t + Number(left);
+    }
     this.game.stats?.touch?.();
   }
 }
