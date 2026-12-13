@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DEFAULT_SETTINGS } from '../src/core/settings.js';
-import { SETTINGS_TABS, SETTINGS_LAYOUT, SETTING_ROWS, EXTRA_SETTING_KEYS, ACTION_ROWS, settingKeysInLayout } from '../src/ui/settings_panel.js';
+import { SETTINGS_TABS, SETTINGS_LAYOUT, SETTING_ROWS, EXTRA_SETTING_KEYS, ACTION_ROWS, settingKeysInLayout, UNSHOWN_SETTING_KEYS } from '../src/ui/settings_panel.js';
 import { pauseItems, characterOpener, nextInDirection } from '../src/ui/overlays.js';
 import { MENU_ICONS, CONTROLS, CONTROL_DEVICES, controlsFor, HOW_TO_PLAY } from '../src/ui/content.js';
 import { ICONS } from '../src/ui/icons.js';
@@ -16,7 +16,8 @@ test('settings: every key in DEFAULT_SETTINGS (and the touch ones) appears exact
   const keys = settingKeysInLayout().map((r) => r.key);
   const count = new Map();
   for (const k of keys) count.set(k, (count.get(k) || 0) + 1);
-  for (const k of Object.keys(DEFAULT_SETTINGS)) assert.equal(count.get(k), 1, `${k} appears ${count.get(k) || 0} times`);
+  for (const k of Object.keys(DEFAULT_SETTINGS)) assert.equal(count.get(k), UNSHOWN_SETTING_KEYS.includes(k) ? undefined : 1, `${k} appears ${count.get(k) || 0} times`);
+  assert.equal(count.get('godName'), 1, "the god's name is in Settings");
   for (const k of EXTRA_SETTING_KEYS) assert.equal(count.get(k), 1, `${k} appears ${count.get(k) || 0} times`);
   for (const k of keys) assert.ok(k in DEFAULT_SETTINGS || EXTRA_SETTING_KEYS.includes(k), `${k} is not a setting`);
   assert.equal(keys.length, new Set(keys).size);

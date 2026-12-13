@@ -53,6 +53,11 @@ function safe(fn, fallback = null) {
   }
 }
 
+// The god's own name (Settings → Game → Your name).
+export function godNameOf(game) {
+  return String(game?.settings?.godName || '').trim() || 'The Nameless One';
+}
+
 function cap(s) {
   const t = String(s || '');
   return t ? t[0].toUpperCase() + t.slice(1) : t;
@@ -86,7 +91,8 @@ export class GodView {
     this.power = h('div', { class: 'god-power' });
     this.powerFill = h('div', { class: 'god-power-fill' });
     this.powerText = h('div', { class: 'god-power-text' });
-    this.power.append(h('div', { class: 'god-label', text: 'Your power' }), h('div', { class: 'god-power-track' }, this.powerFill), this.powerText);
+    this.powerName = h('div', { class: 'god-label god-name' });
+    this.power.append(this.powerName, h('div', { class: 'god-power-track' }, this.powerFill), this.powerText);
 
     this.clockText = h('div', { class: 'god-clock-text' });
     this.speedBtns = {};
@@ -355,6 +361,7 @@ export class GodView {
     if (!this.el) return;
     const god = this.god;
     const given = god.given();
+    setText(this.powerName, `${godNameOf(this.game)} · your power`);
     this.powerFill.style.width = `${Math.min(100, (given / Math.max(1, god.pool)) * 100)}%`;
     setText(this.powerText, `${god.pool - given}% left to give · ${given}% in people (of ${god.pool}%)`);
     for (const [s, b] of Object.entries(this.speedBtns)) b.classList.toggle('on', !god.paused && god.speed === Number(s));
@@ -483,7 +490,7 @@ export class GodView {
     close.append(h('span', { text: '✕' }));
     el.dataset.kind = c.kind;
     if (c.kind === 'shrine') {
-      el.append(close, h('h2', { class: 'god-card-title', text: 'The old shrine' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · your home' }), h('p', { class: 'god-card-text', text: 'A ring of broken stones under a thousand years of moss. Nobody comes here now. Under the altar slab something old is awake again: you. Your presence sits here.' }));
+      el.append(close, h('h2', { class: 'god-card-title', text: 'The old shrine' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · your home' }), h('p', { class: 'god-card-text', text: `A ring of broken stones under a thousand years of moss. Nobody comes here now. Under the altar slab something old is awake again: you, ${godNameOf(this.game)}. Your presence sits here.` }));
       return;
     }
     if (c.kind === 'place') {

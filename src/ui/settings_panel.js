@@ -20,10 +20,15 @@ export const SETTINGS_TABS = [
   { id: 'display', label: 'Display', icon: 'sun' },
 ];
 
+// Settings kept for saves but no longer shown (round 18, the author): the stranger's name and
+// Lyra's name. The god names itself instead (godName).
+export const UNSHOWN_SETTING_KEYS = Object.freeze(['playerName', 'companionName']);
+
 // Where every setting lives: tab → groups → keys. Each key appears exactly once.
 export const SETTINGS_LAYOUT = {
   game: [
-    { id: 'names', title: 'Names', keys: ['playerName', 'companionName'] },
+    // Round 18 (the author): the god's own name; Lyra's is hers, not ours to change.
+    { id: 'names', title: 'Your name', keys: ['godName'] },
     { id: 'journey', title: 'Your journey', keys: ['deathMode', 'finishers', 'cloudSave'] },
     { id: 'years', title: 'The years', keys: ['yearDays', 'oldAge'] },
     { id: 'practice', title: 'Practice', keys: [], actions: ['resetPoints', 'freePoints', 'trialMagic'] },
@@ -78,6 +83,7 @@ const BRAIN_CHOICES = [
 // by their own methods.
 export const SETTING_ROWS = {
   playerName: { kind: 'text', label: 'Your name', note: 'What the people of Hearthvale call you.', max: 20 },
+  godName: { kind: 'text', label: "The god's name", note: 'The name you wake with under the shrine. Nobody in Hearthvale knows it yet.', max: 24 },
   companionName: { kind: 'text', label: "Lyra's name", note: 'The name Lyra answers to, if you would rather call her something else.', max: 20 },
   deathMode: {
     kind: 'select',
@@ -282,6 +288,9 @@ export class SettingsPanel {
         break;
       case 'playerName':
         if (g.player) g.player.name = value;
+        break;
+      case 'godName':
+        safe(() => g.godView?.refresh?.());
         break;
       case 'companionName':
         if (g.companion) g.companion.name = value;

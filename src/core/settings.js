@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   zoom: 1, // 0.75 | 1 | 1.25 | 1.5 (bigger = closer)
   companionName: 'Lyra',
   playerName: 'Traveler',
+  godName: 'The Nameless One', // the god game (round 18): the god's own name, set in Settings
   cloudSave: true, // also keep the save on claude.ai when available
   reduceMotion: false,
   showFps: false,
