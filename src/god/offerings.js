@@ -28,7 +28,7 @@ import { isMinor } from '../core/people.js';
 import { AWE, FEAR } from './reactions.js';
 import { shortName } from './names.js';
 import { RENOWN } from './levels.js';
-import { POWERS } from './powers.js';
+import { powerOf } from './powers.js';
 
 export const OFFERINGS = Object.freeze({
   bread: Object.freeze({ kind: 'bread', name: 'a loaf of bread', worth: 2, hurts: 0 }),
@@ -118,7 +118,7 @@ export class Offerings {
       if (p?.sign === 'bless_fields') this.grant('harvest', {});
     });
     g.bus?.on('god_gift', (p) => {
-      const pw = POWERS[p?.power] || this.god.powerOf?.(p?.power);
+      const pw = powerOf(p?.power);
       if (p?.power === 'healing') this.grant('heal', { about: p.id });
       if (pw && (pw.fights || p.power === 'ward')) this.grant('safety', { who: p.id });
     });

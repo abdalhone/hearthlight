@@ -11,7 +11,7 @@
 //   giftMeleeMul(npc)              { damage, knock } for a blow (strength)
 //   GiftUse                        update(dt): casting, warding, mending, seeing
 
-import { POWERS, powerOf, scaleOf, weaveFor, bodyEffect } from './powers.js';
+import { powerOf, scaleOf, weaveFor, bodyEffect } from './powers.js';
 import { hostileTo, alive, sightLine } from '../entities/creature_util.js';
 
 export const CAST_RANGE = 120; // px: how far a gift reaches for a foe
@@ -117,7 +117,7 @@ export class GiftUse {
     if (p.kind !== 'weave') return;
     if (asleep(e)) return;
     if (this.t < (e._giftReadyAt ?? 0)) return;
-    if (gift.power === 'ward') {
+    if (gift.power === 'ward' || p.weave?.shape === 'ward') {
       const foe = this.nearestFoe(e, 80);
       if (!foe) return;
       this.cast(e, gift, { x: e.x, y: e.y - 6, target: e }, sc, foe);

@@ -13,7 +13,7 @@
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
-import { POWERS, powerOf, POWER_IDS, SHARES, fits } from './powers.js';
+import { powerOf, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
 import { ageOf, isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -21,6 +21,8 @@ import { STANCE_WORDS } from './faith.js';
 import { shortName } from './names.js';
 import { atShrine, speak, MAX_WORDS } from './talk.js';
 import { MAX_DREAM } from './dreams.js';
+import { Step3View } from './view3.js';
+import { allPowerIds } from './powers.js';
 
 const OPENING = [
   'Moss. Cold stone. A long dark with no edges.',
@@ -128,6 +130,7 @@ export class GodView {
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
     this.el = h('div', { class: 'god-ui' }, this.sel, this.hov, this.top, this.people, this.hint, this.cardEl);
     g.uiRoot.append(this.el);
+    this.mountStep3();
     this.bind();
     this.refresh();
   }
@@ -236,6 +239,12 @@ export class GodView {
       return;
     }
     if (g.ui?.stack?.length > 0) return; // the menu or Settings is open: its own keys
+    if (e.code === 'Escape' && this.targeting) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.cancelTarget();
+      return;
+    }
     if (e.code === 'Escape' && (this.card || this.choose)) {
       e.preventDefault();
       e.stopPropagation(); // not the pause menu too
@@ -260,7 +269,8 @@ export class GodView {
     }
     else if (k === 'KeyG') {
       if (this.card?.kind === 'person') this.openChooser();
-    } else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
+    } else if (k === 'KeyX') this.toggleSigns();
+    else if (k === 'KeyM') this.openMiracle(); else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
     else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
   }
 
@@ -293,16 +303,21 @@ export class GodView {
       }
     }
     if (best) return { kind: isPerson(best) ? 'person' : 'creature', e: best, w };
+    // Step 3: a statue, the dead well (before the shrine they stand beside).
+    for (const st of this.god.statues || []) if (st.hit(w.x, w.y)) return { kind: 'statue', e: st, w };
+    if (this.god.well?.hit?.(w.x, w.y)) return { kind: 'well', e: this.god.well, w };
     if (this.god.shrine?.hit?.(w.x, w.y)) return { kind: 'shrine', e: this.god.shrine, w };
     const loc = safe(() => g.locations?.at?.(w.x, w.y));
     return loc ? { kind: 'place', loc, w } : null;
   }
 
   click(cssX, cssY) {
+    if (this.targeting) return this.targetClick(cssX, cssY);
     const p = this.pick(cssX, cssY);
     if (!p) return this.closeCard();
     this.choose = null;
-    if (p.kind === 'person' || p.kind === 'creature') this.card = { kind: p.kind, e: p.e };
+    if (p.kind === 'person' || p.kind === 'creature' || p.kind === 'statue') this.card = { kind: p.kind, e: p.e };
+    else if (p.kind === 'well') this.card = { kind: 'well' };
     else if (p.kind === 'shrine') this.card = { kind: 'shrine' };
     else this.card = { kind: 'place', loc: p.loc };
     this.renderCard();
@@ -317,6 +332,7 @@ export class GodView {
   }
 
   closeCard() {
+    if (this.card?.kind === 'miracle' && this.mir) this.mir.name = this.cardEl.querySelector('.god-mir-name')?.value ?? this.mir.name;
     this.card = null;
     this.choose = null;
     this.cardEl.hidden = true;
@@ -419,6 +435,7 @@ export class GodView {
       row.append(dot, h('span', { class: 'god-person-name', text: e.name }), h('span', { class: 'god-person-gift', text: `${p?.name || ''} ${gift.share}%` }));
       this.peopleList.append(row);
     }
+    this.refreshStep3?.();
   }
 
   update(dt) {
@@ -441,6 +458,17 @@ export class GodView {
     if (this.refreshT <= 0) {
       this.refreshT = 0.3;
       this.refreshCard(true);
+    }
+    // Step 3: the level and might bars, offerings and asks, when they change.
+    this.s3T = (this.s3T ?? 0) - dt;
+    if (this.s3T <= 0) {
+      this.s3T = 0.5;
+      const lv = this.god.levels;
+      const key = `${lv.level}|${Math.floor(lv.might)}|${Math.floor(lv.renown)}|${this.god.offerings.waiting().map((o) => o.n).join(',')}|${this.god.offerings.open().map((a) => a.n).join(',')}|${this.game.clock?.day}`;
+      if (key !== this._s3Key) {
+        this._s3Key = key;
+        this.refreshStep3();
+      }
     }
     this.sleepT = (this.sleepT ?? 0) - dt;
     if (this.sleepT <= 0) {
@@ -514,6 +542,9 @@ export class GodView {
     if (e.maxHp > 0 && e.hp / e.maxHp < 0.5) return 'Hurt';
     if (fresh && FEEL[th.feeling]) return FEEL[th.feeling];
     if (e.state === 'sleep') return 'Asleep';
+    // Step 3: a sacrifice that hurt, and fear of the god.
+    if (this.god.offerings?.costOf(e.id)) return 'Going without';
+    if ((this.god.faith.peek(e.id)?.fear || 0) >= 30) return 'Uneasy';
     return 'Calm';
   }
 
@@ -536,7 +567,7 @@ export class GodView {
 
   // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
   cardState(e) {
-    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}`;
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}`;
   }
 
   placeName(e) {
@@ -559,8 +590,13 @@ export class GodView {
     el.dataset.kind = c.kind;
     if (c.kind === 'shrine') {
       el.append(close, h('h2', { class: 'god-card-title', text: 'The old shrine' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · your home' }), h('p', { class: 'god-card-text', text: `A ring of broken stones under a thousand years of moss. Nobody comes here now. Under the altar slab something old is awake again: you, ${godNameOf(this.game)}. Your presence sits here.` }));
+      this.shrineActs(el);
       return;
     }
+    if (c.kind === 'signs') return this.signsCard(el, close);
+    if (c.kind === 'miracle') return this.miracleCard(el, close);
+    if (c.kind === 'statue') return this.statueCard(el, close, c.e);
+    if (c.kind === 'well') return this.wellCard(el, close);
     if (c.kind === 'place') {
       const loc = c.loc;
       const people = this.god.people().filter((p) => safe(() => this.game.locations.at(p.x, p.y)?.id) === loc.id);
@@ -618,9 +654,10 @@ export class GodView {
       const fr = this.god.faith.of(e.id);
       const fill = h('div', { class: 'god-faith-fill' });
       fill.style.width = `${fr.faith}%`;
-      faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100` }));
+      faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100${fr.fear >= 1 ? ` · fear of you ${Math.round(fr.fear)}` : ''}` }));
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
+    if (!this.choose) this.personStep3(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -731,7 +768,7 @@ export class GodView {
     const ch = this.choose;
     const box = h('div', { class: 'god-chooser' }, h('div', { class: 'god-label', text: 'Which power' }));
     const grid = h('div', { class: 'god-powers' });
-    for (const id of POWER_IDS) {
+    for (const id of allPowerIds()) {
       const p = powerOf(id);
       const b = button('', { cls: `god-power-btn${ch.power === id ? ' on' : ''}`, title: p.blurb, onClick: () => {
         ch.power = id;
@@ -741,16 +778,20 @@ export class GodView {
       b.dataset.power = id;
       const dot = h('i', { class: 'god-dot' });
       dot.style.background = p.color;
-      b.append(dot, h('span', { text: p.name }), h('small', { text: p.kind === 'weave' ? 'Weave' : 'Body' }));
+      b.append(dot, h('span', { text: p.miracle ? `${p.glyph || ''} ${p.name}`.trim() : p.name }), h('small', { text: p.miracle ? 'Your own' : p.kind === 'weave' ? 'Weave' : 'Body' }));
       grid.append(b);
     }
     box.append(grid, h('p', { class: 'god-card-text god-blurb', text: powerOf(ch.power).blurb }));
-    box.append(h('div', { class: 'god-label', text: `How much of it · ${god.left() + (gift ? gift.share : 0)}% you can give them` }));
+    const L = god.levels.info;
+    box.append(h('div', { class: 'god-label', text: `How much of it · ${god.left() + (gift ? gift.share : 0)}% you can give them · level ${L.n}: up to ${L.maxShare}%, ${L.people} people` }));
+    if (!gift && god.gifts.size >= L.people) box.append(h('p', { class: 'god-card-note', text: `At level ${L.n} only ${L.people} people can carry your power at once. Rise, or take a gift back.` }));
     const shares = h('div', { class: 'god-shares' });
     const current = gift ? gift.share : 0;
     for (const s of SHARES) {
-      const ok = fits(god.pool, god.given(), s, current) && !(gift && gift.power === ch.power && gift.share === s);
-      const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}`, disabled: !ok, title: ok ? `${s}% of ${powerOf(ch.power).name}` : 'Not enough power', onClick: () => {
+      const lvOk = s <= L.maxShare || (gift && s <= gift.share);
+      const ppl = !!gift || god.gifts.size < L.people;
+      const ok = lvOk && ppl && fits(god.pool, god.given(), s, current) && !(gift && gift.power === ch.power && gift.share === s);
+      const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}${lvOk ? '' : ' locked'}`, disabled: !ok, title: ok ? `${s}% of ${powerOf(ch.power).name}` : !lvOk ? `Needs level ${god.levelFor('share', s)}` : !ppl ? 'Too many people carry your power for your level' : 'Not enough power', onClick: () => {
         ch.share = s;
         this.renderCard();
       } });
@@ -760,7 +801,7 @@ export class GodView {
     box.append(shares);
     const give = button(ch.share ? `Give ${powerOf(ch.power).name} ${ch.share}%` : 'Choose how much', { cls: 'god-btn god-confirm', disabled: !ch.share, onClick: () => {
       const r = god.give(e, ch.power, ch.share);
-      if (!r.ok) this.game.ui?.toast?.(r.reason === 'pool' ? 'You do not have that much power to give.' : 'That cannot be given.', 'warn');
+      if (!r.ok) this.game.ui?.toast?.(r.reason === 'pool' ? 'You do not have that much power to give.' : r.reason === 'level' ? `That share needs level ${r.need}.` : r.reason === 'people' ? `At your level no more people can carry your power (level ${r.need}).` : 'That cannot be given.', 'warn');
       this.choose = null;
       this.renderCard();
     } });
@@ -769,3 +810,5 @@ export class GodView {
     return box;
   }
 }
+
+Object.assign(GodView.prototype, Step3View);

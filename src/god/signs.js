@@ -177,6 +177,23 @@ export class SignFx extends Entity {
     const signs = this.game.god?.signs;
     if (!signs) return;
     const t = time || 0;
+    // While the god chooses where a sign falls: the ring of its reach around the stones.
+    const view = this.game.godView;
+    const s0 = this.game.god.shrine;
+    if (view?.targeting && s0) {
+      const r = reachPx(this.game.god.levels.level);
+      if (Number.isFinite(r)) {
+        ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 3);
+        ctx.strokeStyle = '#ffe08a';
+        ctx.lineWidth = 2;
+        ctx.setLineDash?.([6, 5]);
+        ctx.beginPath();
+        ctx.arc(Math.round(s0.x - ox), Math.round(s0.y - oy), r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash?.([]);
+        ctx.globalAlpha = 1;
+      }
+    }
     // Candles at the stones.
     const s = this.game.god.shrine;
     if (s && signs.candlesLit) {

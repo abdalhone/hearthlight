@@ -536,3 +536,185 @@
   padding: 3px 8px;
   font-size: var(--fs-s);
 }
+
+/* Step 3 (DESIGN §45): the level and might, signs, offerings and asks, a miracle of your own. */
+.god-top {
+  align-items: flex-start;
+}
+
+.god-people {
+  top: 236px;
+  max-height: calc(100% - 296px);
+}
+
+.god-level-line {
+  font-family: var(--font-display);
+  font-size: var(--fs-s);
+  margin-top: 6px;
+  color: var(--ember-hot);
+}
+
+.god-level-track,
+.god-might-track {
+  height: 6px;
+  margin-top: 3px;
+}
+
+.god-level-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffe08a, #ffb347);
+  transition: width 0.3s var(--ease);
+}
+
+.god-might-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #9ad6ff, #c7a6ff);
+  transition: width 0.3s var(--ease);
+}
+
+.god-level-next {
+  font-size: var(--fs-xs);
+  color: var(--parch-2);
+  line-height: 1.25;
+  margin-top: 3px;
+}
+
+.god-acts {
+  display: flex;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.god-top .god-home {
+  align-self: flex-start;
+}
+
+.god-miracle-btn.locked {
+  opacity: 0.55;
+}
+
+.god-target-hint {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  background: var(--card-bg);
+  border: 2px solid var(--ember-deep);
+  border-radius: 6px;
+  font-family: var(--font-display);
+  color: var(--ember-hot);
+  white-space: nowrap;
+}
+
+canvas.god-targeting {
+  cursor: crosshair;
+}
+
+.god-sign-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.god-sign-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 5px 8px;
+  white-space: normal;
+}
+
+.god-sign-btn small {
+  color: var(--parch-dim);
+  font-size: var(--fs-xs);
+}
+
+.god-sign-btn.locked {
+  opacity: 0.5;
+}
+
+.god-share.locked {
+  opacity: 0.45;
+}
+
+.god-offer {
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 2px 4px 4px;
+  margin: 3px 0;
+}
+
+.god-offer em,
+.god-ask small,
+.god-ask-hint {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--parch-dim);
+  font-style: italic;
+}
+
+.god-offer-acts {
+  display: flex;
+  gap: 4px;
+}
+
+.god-offer-acts .god-btn {
+  padding: 2px 10px;
+  font-size: var(--fs-s);
+}
+
+.god-cost {
+  color: var(--ember-hot);
+}
+
+.god-person-signs .god-share {
+  font-size: var(--fs-xs);
+}
+
+.god-shrine-acts {
+  flex-wrap: wrap;
+}
+
+.god-mir-row {
+  flex-wrap: wrap;
+}
+
+.god-mir-row .god-share {
+  min-width: 0;
+  padding: 2px 7px;
+  font-size: var(--fs-xs);
+}
+
+.god-mir-colors .god-share {
+  width: 26px;
+  height: 22px;
+  color: #111;
+}
+
+.god-mir-glyphs .god-share {
+  font-size: var(--fs-m);
+}
+
+.god-mir-name {
+  width: 100%;
+}
+
+.god-mir-foot {
+  position: sticky;
+  bottom: -12px;
+  background: var(--card-bg);
+  padding: 4px 0 2px;
+  border-top: 1px solid var(--line-soft);
+  margin-top: 6px;
+}
+
+.god-mir-own {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-s);
+}

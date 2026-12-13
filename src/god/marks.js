@@ -4,7 +4,7 @@
 // the brighter and wider. Two layer entities: one under everyone, one over everyone.
 
 import { Entity } from '../entities/entity.js';
-import { POWERS, powerOf } from './powers.js';
+import { powerOf } from './powers.js';
 
 function each(game, fn) {
   const god = game.god;
