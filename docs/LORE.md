@@ -1654,8 +1654,7 @@ fearful away (things that give want something back), and Lyra wants to know what
 she gives it anything; when she follows, she goes in her own hour, at the end of her working day, and stands at the stones to listen rather than kneel. Followers walk up the old Crown path in the afternoon, kneel in the ring
 and pray aloud, and the god hears every word; the curious go once, to look. Whoever stands in
 the ring can hear the god speak from the stones. At night the god can lay a dream on a sleeper,
-and they wake with it. Each follower makes it a little stronger, as in the old days. The path
-through Whisperwood is no safer for a pilgrim than for anyone. No child is ever drawn in.
+and they wake with it. Each follower makes it a little stronger, as in the old days. The beasts of the wood leave a pilgrim on the old Crown path alone, as they always left the clearing: the stones keep their road quiet. What happens to the god's people is talked of at the Kettle like any news, and talk is how a village comes to believe. No child is ever drawn in.
 
 ### The hunger (hidden)
 
