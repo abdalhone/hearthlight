@@ -266,6 +266,8 @@ async function run(w, h) {
     check(`[${tag}] words at the shrine are answered (typing W A S D did not pan)`, talk.answers >= 2 && talk.faith > 0 && Math.abs(talk.cam - camBefore) < 1, JSON.stringify(talk));
     await shot('12-shrine-words');
   }
+  // ---------------------------------------------------------------- step 3 (DESIGN §45)
+  await step3(page, tag, w, h, shot, ev);
   // Tester's finding 4: the stranger's quest says nothing in a god game.
   const before = await page.$$eval('.toast', (t) => t.length);
   await ev(() => window.__game.bus.emit('quest', { stage: 'ask_aveline', title: 'The Candle in the Window', text: 'Ask Sister Aveline about Maren.' }));
@@ -275,6 +277,154 @@ async function run(w, h) {
   const perf = await ev(() => ({ fps: window.__game.loop.fps }));
   results.push({ label: `[${tag}] fps at the end`, ok: true, detail: String(perf.fps) });
   await ctx.close();
+}
+
+// Step 3: levels, a statue, a sign seen and talked about, an offering with an ask answered,
+// a miracle of the god's own composed and given. Keys and mouse; test hooks only to rise
+// (the level) and to set people where they are needed.
+async function step3(page, tag, w, h, shot, ev) {
+  const cssOf = (x, y) => ev(([x, y]) => {
+    const g = window.__game;
+    const p = g.renderer.worldToCss(x, y);
+    const r = g.canvas.getBoundingClientRect();
+    return { x: p.x + r.left, y: p.y + r.top };
+  }, [x, y]);
+  await ev(() => {
+    const g = window.__game;
+    g.godView.closeCard();
+    g.god.paused = true;
+    g.clock.skipTo(13);
+  });
+  await page.waitForTimeout(200);
+  const lv1 = await page.textContent('.god-level-line');
+  check(`[${tag}] the HUD shows the level`, /Level \d/.test(lv1), lv1);
+  // X opens the signs; the locked ones say the level they need.
+  await page.keyboard.press('KeyX');
+  await page.waitForSelector('.god-card:not([hidden]) .god-sign-list', { timeout: 5000 });
+  const locked = await page.$eval('.god-sign-btn[data-sign="bolt"]', (b) => ({ dis: b.disabled, t: b.textContent }));
+  check(`[${tag}] X opens the signs; a bolt waits for its level`, locked.dis && /level 4/i.test(locked.t), JSON.stringify(locked));
+  await shot('13-signs');
+  await page.keyboard.press('Escape');
+  // A statue at the stones: someone stands near; click it, turn it to them, move it.
+  const st = await ev(() => {
+    const g = window.__game;
+    const s = g.god.statues.find((x) => x.key === 'shrine_w');
+    const e = g.god.people().find((p) => p.id !== 'lyra' && g.god.faith.can(p) && !p.dead && p.state !== 'sleep');
+    e.x = s.x - 70;
+    e.y = s.y + 4;
+    e.walker?.stop?.();
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(s.x, s.y - 10);
+    window.__rumors0 = (g.village?.rumors?.list || []).length;
+    return { id: e.id, x: s.x, y: s.y, face: s.face, tx: s.tx, faith: g.god.faith.of(e.id).faith };
+  });
+  await page.waitForTimeout(200);
+  const sp = await cssOf(st.x, st.y - 12);
+  await page.mouse.click(sp.x, sp.y);
+  await page.waitForSelector('.god-card:not([hidden]) .god-statue-act', { timeout: 5000 });
+  await page.click('.god-statue-act[data-sign="statue_turn"]');
+  await page.waitForTimeout(250);
+  await page.click('.god-statue-act[data-sign="statue_move"]');
+  await page.waitForTimeout(300);
+  await shot('14-statue');
+  const moved = await ev((o) => {
+    const g = window.__game;
+    const s = g.god.statues.find((x) => x.key === 'shrine_w');
+    const list = g.village?.rumors?.list || [];
+    return { face: s.face, tx: s.tx, faith: g.god.faith.of(o.id).faith, news: list.slice(window.__rumors0).some((r) => r.kind === 'god_sign_statue'), thought: g.god.thoughts.get(o.id)?.thought || '' };
+  }, st);
+  check(`[${tag}] a statue turned and moved through its card`, moved.face !== st.face && moved.tx !== st.tx, JSON.stringify(moved));
+  check(`[${tag}] they saw it, believe more, think about it, and it is village news`, moved.faith > st.faith && moved.news && !!moved.thought, JSON.stringify(moved));
+  // Rise: the test hook gives renown; the HUD follows, level by level.
+  const levels = [];
+  for (const at of [40, 120, 250, 420]) {
+    await ev((a) => window.__game.god.levels.gain(a - window.__game.god.levels.renown + 0.01, 'check'), at);
+    await page.waitForTimeout(650);
+    levels.push(await page.textContent('.god-level-line'));
+  }
+  check(`[${tag}] rising from level 1 to 5, the HUD says each`, /Level 5/.test(levels.at(-1)) && levels.length === 4, levels.join(' | '));
+  await ev(() => window.__game.god.levels.addMight(500));
+  await page.waitForTimeout(600);
+  await shot('15-level5');
+  // An offering with an ask: Elda at the stones asks for Pip's healing. Accept it in the HUD.
+  const off = await ev(() => {
+    const g = window.__game;
+    const elda = g.entities.get('elda');
+    const s = g.god.shrine;
+    elda.x = s.x + 14;
+    elda.y = s.y - 4;
+    g.god.faith.add(elda, 40);
+    const r = g.god.offerings.bring(elda, 'hen', { kind: 'heal', about: 'pip', text: 'Pip has a cough that will not go. Take it from him.' });
+    return { ok: r.ok, n: r.offering?.n };
+  });
+  await page.waitForSelector('.god-offers:not([hidden]) .god-accept', { timeout: 5000 });
+  await shot('16-offering');
+  await page.click('.god-offers .god-accept');
+  await page.waitForSelector('.god-asks:not([hidden]) .god-ask', { timeout: 5000 });
+  const asked = await ev(() => ({ open: window.__game.god.offerings.open().length, cost: window.__game.god.offerings.costOf('elda') }));
+  check(`[${tag}] an offering with an ask accepted through the HUD`, off.ok && asked.open === 1, JSON.stringify(asked));
+  // Answer it: X, a healing touch, click Pip.
+  const pip = await ev(() => {
+    const g = window.__game;
+    const p = g.entities.get('pip');
+    p.walker?.stop?.();
+    g.god.cam.centerOn(p.x, p.y - 10);
+    return { x: p.x, y: p.y };
+  });
+  await page.waitForTimeout(250);
+  await page.keyboard.press('KeyX');
+  await page.waitForSelector('.god-sign-btn[data-sign="mend"]:not([disabled])', { timeout: 5000 });
+  await page.click('.god-sign-btn[data-sign="mend"]');
+  const hint = await page.$eval('.god-target-hint', (e) => !e.hidden && e.textContent);
+  const pp = await cssOf(pip.x, pip.y - 9);
+  await shot('17-choose-target');
+  await page.mouse.click(pp.x, pp.y);
+  await page.waitForTimeout(400);
+  const answered = await ev(() => ({ status: window.__game.god.offerings.asks.at(-1)?.status, faith: window.__game.god.faith.of('elda').faith }));
+  check(`[${tag}] the ask answered with a healing touch on Pip, chosen with the mouse`, !!hint && answered.status === 'granted', JSON.stringify({ hint, ...answered }));
+  // A miracle of your own: M, a name, its parts, make it.
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.god-mir-name', { timeout: 5000 });
+  await page.click('.god-mir-name');
+  await page.keyboard.type('Ash Lantern');
+  await page.click('.god-mir-row .god-mir-opt[data-v="beam"]');
+  await page.click('.god-mir-row .god-mir-opt[data-v="fire"]');
+  await page.click('.god-mir-colors .god-mir-opt[data-v="#6fe3ff"]');
+  await page.click('.god-mir-glyphs .god-mir-opt[data-v="☽"]');
+  await shot('18-miracle');
+  const fitM = await page.evaluate(() => {
+    const b = document.querySelector('.god-mir-make').getBoundingClientRect();
+    const c = document.querySelector('.god-card').getBoundingClientRect();
+    return { ok: b.bottom <= c.bottom + 1 && b.bottom <= window.innerHeight, b: Math.round(b.bottom), c: Math.round(c.bottom) };
+  });
+  check(`[${tag}] the miracle's Make button is in sight`, fitM.ok, JSON.stringify(fitM));
+  const camM = await ev(() => window.__game.camera.x);
+  await page.click('.god-mir-make');
+  await page.waitForTimeout(300);
+  const made = await ev(() => ({ list: window.__game.god.miracles.list.map((m) => ({ id: m.id, name: m.name, shape: m.shape, essences: m.essences })), cam: window.__game.camera.x }));
+  check(`[${tag}] a miracle composed and named (typing did not pan)`, made.list.length === 1 && made.list[0].name === 'Ash Lantern' && made.list[0].shape === 'beam' && Math.abs(made.cam - camM) < 1, JSON.stringify(made));
+  // Give it like any power, through a card.
+  const giver = await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('rowan') || g.god.people().find((p) => p.id !== 'lyra' && g.god.canEmpower(p).ok);
+    if (g.god.giftOf(e)) g.god.take(e, 0);
+    g.godView.openPerson(e);
+    return e.id;
+  });
+  await page.waitForSelector('.god-card:not([hidden]) .god-give', { timeout: 5000 });
+  await page.keyboard.press('KeyG');
+  const mid = made.list[0]?.id;
+  await page.click(`.god-power-btn[data-power="${mid}"]`);
+  await page.click('.god-share[data-share="10"]');
+  await page.click('.god-confirm');
+  await page.waitForTimeout(300);
+  const given = await ev((id) => window.__game.god.giftOf(id), giver);
+  check(`[${tag}] your own miracle given through the card`, given?.power === mid, JSON.stringify(given));
+  await shot('19-miracle-given');
+  await ev(() => {
+    window.__game.godView.closeCard();
+    window.__game.god.paused = false;
+  });
 }
 
 try {

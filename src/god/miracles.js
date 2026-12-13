@@ -24,7 +24,7 @@ export const MAX_MIRACLES = 6;
 export const MIRACLE_SHAPES = Object.freeze(['bolt', 'beam', 'nova', 'orb', 'rain', 'blast', 'throw', 'bind', 'ward']);
 export const MIRACLE_TWISTS = Object.freeze(['multishot', 'split', 'pierce', 'bounce', 'chain', 'homing', 'echo', 'big', 'burst', 'linger', 'swift']);
 export const MIRACLE_COLORS = Object.freeze(['#f2d36b', '#ff6fa8', '#6fe3ff', '#b48cff', '#7dff9a', '#ff8a3d', '#e8f0ff', '#ff4b4b']);
-export const MIRACLE_GLYPHS = Object.freeze(['✶', '☽', '✦', '◈', '☀', '❂', '△', '◎']);
+export const MIRACLE_GLYPHS = Object.freeze(['✶', '☽', '✦', '◈', '☉', '❂', '△', '◎']);
 export const SEEN_FAITH = 8;
 export const SEEN_FEAR = 6;
 

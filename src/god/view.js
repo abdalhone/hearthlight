@@ -124,7 +124,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -550,6 +550,8 @@ export class GodView {
 
   refreshCard(soft = false) {
     if (!this.card) return;
+    // Never rebuild a card under the player's typing, nor the miracle composer (step 3).
+    if (soft && (this.card.kind === 'miracle' || this.typingInCard())) return;
     // A soft refresh (a few times a second) only rewrites the live lines, so buttons
     // under the mouse are not rebuilt.
     if (soft && this.cardLive) {

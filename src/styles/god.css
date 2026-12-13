@@ -597,7 +597,7 @@
 
 .god-target-hint {
   position: absolute;
-  top: 70px;
+  bottom: 52px;
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 14px;

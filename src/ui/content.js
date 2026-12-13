@@ -134,7 +134,7 @@ export const HOW_TO_PLAY = [
     id: 'god',
     title: 'You are a god',
     text:
-      'You are not the stranger any more. You are something old that slept for a thousand years under a ruined shrine in Whisperwood, and has just woken. You have no body and no hands: you look down on the land and act only through people. Click a grown man or woman and give them a share of your power: a bolt of lightning, fire, a ward, a bind, or a gift of the body (strength, speed, sight in the dark, healing). You choose how much: 5%, 10%, 25%, 50% or 100% of it; the more you give, the harder it strikes and the more often. Your own power is small for now (30% in all), so you can only give a little. You can take it back at any time, part of it or all. The people you touch feel it: some in awe, some afraid, some only startled, and they may tell someone. They use what you gave them when danger comes: at night foes come out of the dark toward the village. Lyra lives her own life in Hearthvale; she has never met you. Children are never given power.',
+      'You are not the stranger any more. You are something old that slept for a thousand years under a ruined shrine in Whisperwood, and has just woken. You have no body and no hands: you look down on the land and act only through people. Click a grown man or woman and give them a share of your power: a bolt of lightning, fire, a ward, a bind, or a gift of the body (strength, speed, sight in the dark, healing). You choose how much: 5%, 10%, 25%, 50% or 100% of it; the more you give, the harder it strikes and the more often. Your own power is small for now (30% in all, 10% to anyone), so you can only give a little; it grows as you rise. You can take it back at any time, part of it or all. The people you touch feel it: some in awe, some afraid, some only startled, and they may tell someone. They use what you gave them when danger comes: at night foes come out of the dark toward the village. Lyra lives her own life in Hearthvale; she has never met you. Children are never given power.',
   },
   {
     id: 'god_controls',
@@ -144,6 +144,8 @@ export const HOW_TO_PLAY = [
       ['Mouse wheel, + and -', 'Zoom in and out.'],
       ['Click', 'A person: their card (what they are doing, their mood, your gift). A place, or the shrine: what it is and who is there.'],
       ['G', 'Give a power to the person whose card is open (or change it).'],
+      ['X', 'Signs: choose one, then click where it falls (a statue, a person, a place) inside the ring of your reach. Esc cancels.'],
+      ['M', 'A miracle of your own (at the highest level).'],
       ['F', 'Follow the person whose card is open; again to let go.'],
       ['Home', 'Back to the shrine.'],
       ['H', 'Notices: everything the game told you, newest first.'],
@@ -158,6 +160,12 @@ export const HOW_TO_PLAY = [
     title: 'Faith, prayers and dreams',
     text:
       'People come to believe in you: a gift felt, a story told, a neighbour seen throwing lightning at a wolf. Each card shows their faith and where they stand. When someone believes enough they decide for themselves whether to follow you; the faithful lean toward it, the fearful away, and Lyra wants to know what you are first (when she follows, she goes in her own hour, near sunset). Each follower makes your power grow by 5%. Followers walk to the shrine in the afternoon and pray aloud; the curious go once to look. While someone stands at the shrine you can speak to them from the stones: type on their card and they answer as themselves, and kind or harsh words move their faith (kind words only so far in one day). At night you can send a dream to someone asleep, anywhere (a few a night; the Asleep now list shows who); they wake with it in the morning, and some come to the shrine to look. The beasts of Whisperwood leave pilgrims on the old Crown path alone. What you do is talked of in the village, and hearing it moves faith too. Children are never part of it.',
+  },
+  {
+    id: 'god_power',
+    title: 'Rising: levels, signs, offerings, miracles',
+    text:
+      'You woke weak. You have a level (it starts at 1) and it rises as the world remembers you: faith gained, prayers heard, offerings taken, and the deeds of the people who carry your power. The bar under your power shows how far to the next level and what it brings. At level 1 you can only do tiny things at the stones: turn or move one of the old statues, light the candles, send a wind through the clearing; and give a little (10%, to three people at most). Each level reaches farther from the stones (the ring you see when you choose where a sign falls), lets you give a bigger share to more people, sends more dreams a night, and opens bigger signs: crows over a house, a light over the shrine at night, a healing touch, blessed fields, a mark on a door, a bolt on a tree, the dead well by the stones running again. Signs cost might (the second bar), which prayers, offerings and faith refill. People who see a sign think about it and talk about it at the Kettle; some signs move faith, the dark ones frighten (the card shows fear too). Pilgrims may leave offerings on the altar: bread, a coin, a candle, a lock of hair, a hen, something precious. Accept one (it feeds your might; a hen from a poor house costs them, and you will see it in their mood) or refuse it (they feel that). Some ask for something with it: healing someone, a good harvest, the beasts kept off. Answer it with a sign or a gift and their faith grows and the village hears; leave it two days and it fades. No one ever offers a child or a person. At the highest level you can make a power of your own, in no book: a shape, one or two essences, up to two twists, a name, a colour and a glyph (M). It is rare: it costs much might and must rest three days. Give it like any other power, and those who see it are struck by it.',
   },
   { id: 'controls', title: "Controls in the stranger's story (old saves)", controls: true },
   {

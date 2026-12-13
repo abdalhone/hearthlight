@@ -5609,3 +5609,142 @@ sound, minds".
 was read), `talks` and `prayers`. A step 1 save loads with no faith and its base pool. Step 3
 (levels of power, statues, signs, offerings, miracles) builds on `faith` (offerings by
 followers), `god.pool` (levels) and `god.prayers` (answering a prayer with a miracle).
+
+## 45. The god game, step 3: power (round 18; the author: "I shouldn't be able to access my own full power and give a lot of stuff to people until I rise … at first maybe I would just control statues"; "they still try to talk to me and give me sacrifices … so I can give them miracles. I can make my own thing, but a rare, unknown thing"; "I will give them signs, so they would see I'm a real god")
+
+Step 3 builds what §43.7 and §44.6 promised for it. Code: `src/god/levels.js` (`god.levels`),
+`src/god/statues.js`, `src/god/signs.js` (`god.signs`, `SignFx`, `DeadWell`),
+`src/god/offerings.js` (`god.offerings`), `src/god/miracles.js` (`god.miracles`),
+`src/god/minds.js` (`god.minds`); the HUD and cards in `src/god/view3.js` (mixed into
+`GodView`); styles at the end of `src/styles/god.css`. Never a child, whatever happens or a
+save says.
+
+### 45.1 Levels of power
+
+- `LEVELS` (five): `{ n, name, at (renown), reach (tiles from the shrine), maxShare, people,
+  dreams, pool, mightCap, brings }`. 1 *A whisper* (0; 14 tiles: the clearing; 10%; 3 people;
+  3 dreams; pool 30; might 20), 2 *A murmur* (40; 50 tiles: the north of the vale; 25%; 4; 4;
+  40; 40), 3 *A voice* (120; 110 tiles: nearly all the vale; 50%; 6; 5; 55; 70), 4 *A
+  presence* (250; everywhere; 100%; 8; 6; 75; 110), 5 *A power* (420; everywhere; 100%; 10; 7;
+  100; 160; miracles).
+- **Renown** only grows (`levels.gain(n, why, { might })`): every point of faith gained anywhere
+  (x0.25, from `faith.add`), a prayer heard (+2), a gift used against a foe (+3, once a day each:
+  `onDeed`), an offering accepted (its meaning x1.5), an ask answered (+8). `god_level
+  { level, was }` on a rise, a notice and a log line saying what it opens.
+- **Might** is spent on signs and miracles: start 10, capped by the level; fed by faith gained
+  (x0.1), prayers (+2), offerings (their meaning), each morning (2, and 2 for each follower),
+  half a point an hour. `levels.spend(n)`, `canSpend(n)`.
+- The level folds in the pool: `god.basePool = levels.info.pool`, followers still add 5 each
+  (`POOL_MAX` 200). `god.give` refuses a share above `maxShare` (reason `'level'`, `need`) and a
+  new person past `people` (reason `'people'`); a gift given before (an older save) is kept and
+  can be lowered, never raised past the level. Dreams a night are the level's (+1 for every two
+  followers). Tests and checks: `levels.setLevel(n)`.
+- The HUD shows the level, a bar to the next with what it brings (the whole table in its
+  tooltip) and a might bar.
+
+### 45.2 Statues and signs
+
+- **Statues** (`Statue`, entities, never solid, never a tile change): two at the shrine
+  (`shrine_w`, `shrine_e`, in the wood), one on the green by the well (`green`, near tile 74,63),
+  one by the chapel door (`chapel`, near 94,55). Each faces one of 8 directions (`face`) and
+  can be moved up to `MOVE_MAX` 2 tiles from home (`off`). Saved by key. **The dead well**
+  (`DeadWell`, `god_well`): a dry well-ring beside the stones (the square's well is alive and
+  canon keeps it so).
+- **Signs** (`SIGNS`): `{ level, cost (might), target: none|statue|person|point|well, sees (px),
+  faith, fear, lasts, rumor, night?, ominous? }`:
+
+  | Sign | Level | Cost | What it does |
+  |---|---|---|---|
+  | `statue_turn` | 1 | 2 | the statue turns to face the nearest awake grown person (or around) |
+  | `statue_move` | 1 | 3 | one stride toward them (or back home) |
+  | `candles` | 1 | 1 | candles at the stones lit (or snuffed); they light the ring at night |
+  | `wind` | 1 | 1 | a wind through the clearing |
+  | `crows` | 2 | 4 | crows circle over someone (or their roof); ominous |
+  | `shrine_light` | 2 | 5 | a pillar of light over the stones, night only, seen from the vale |
+  | `mend` | 2 | 5 | heals someone fully (a child too: healing is no burden); answers `heal` asks |
+  | `bless_fields` | 2 | 5 | sparkle where it falls; answers `harvest` asks |
+  | `door_mark` | 3 | 6 | a mark burned on their home's door (3 days); ominous |
+  | `bolt` | 4 | 10 | splits the nearest tree (within 72 px; the tree stays split); ominous |
+  | `well` | 4 | 15 | the dead well runs again (once, for good) |
+
+- `signs.check(id, target)` → `{ ok, reason }` (`level`, `night`, `done`, `target`, `child`:
+  never an ominous sign laid on a child, `reach`: the point within `reachPx(level)` of the
+  shrine, `might`); `signs.make(id, target)` does it, spends, notes it, emits `god_sign`, and
+  leaves a **mark** (`signs.marks`: point, until, who has seen it).
+- **Seeing**: each second, everyone awake, grown, out of doors (or, for a healing touch, in the
+  same house) within `sees` of a mark sees it **once**; the one a sign is laid on sees it at
+  once. `effectOn(e, sign)`: faith and fear (`AWE` x1.3 faith, half fear; `FEAR` x0.6 faith,
+  x1.6 fear; Lyra half of both). `faith.addFear` (0..100, fades 15% each morning, holds back
+  deciding to follow: -fear/250); cards show fear and the mood "Uneasy" at 30+. Each seer
+  thinks about it (`minds.think`: the first two ask Claude, the rest their own lines, quietly
+  after the third), bus `god_sign_seen`.
+- **The talk**: the first to see a sign carries the news (`GOD_RUMORS` `god_sign_*`); hearing
+  it moves faith by `HEARD_FAITH` and, for the ominous ones (`fear` in the rumor), fear.
+- **The view**: X (or the Signs button) opens the signs panel (locked ones say the level they
+  need); a sign with a target asks for a click (a ring shows the reach; Esc cancels). A
+  statue's card turns or moves it; the shrine's card lights the candles, sends a wind, raises
+  the light; the dead well's card makes it run; a person's card has "A sign for them" (a
+  healing touch, crows, a mark on the door).
+
+### 45.3 Offerings and asks
+
+- `OFFERINGS`: bread (worth 2), coin (3), candle (2, lights the candles), a lock of hair (4),
+  a hen (7, costs a poor house 2 days), something precious (11, a ring, a knife, a letter…;
+  costs 3 days). There is no other kind: never a child, never a person (`bring` refuses any
+  other kind; a save is cleaned of them).
+- After a prayer (`god.update`), `offerings.maybeBring(e)`: followers 55%, believers 35%, the
+  curious 15%, +30% for the desperate, +10% the faithful, -10% the fearful. The desperate bring
+  more (a hen from the poor, something precious from the rest). Lyra brings nothing: she
+  listens. An **ask** (`askFor`): heal (themselves when hurt, their family when hurt, or their
+  own worry: Elda for Pip, Mira for Petra), harvest (farmers, beekeepers), safety (the watch,
+  hunters). Asking for a child's healing is a prayer, never a sacrifice.
+- The god sees each offering (HUD "Offerings on the stones", the giver's card) and **accepts**
+  (`accept(n)`: might and renown by its meaning, worth + 2 per day it costs; faith +3, +2 more
+  if it hurt; a cost on the giver's house: the card says it and the mood is "Going without")
+  or **refuses** (`refuse(n)`: they take it home; faith -6 - worth/2; a thought of loss).
+  Unanswered for a day, the stones keep it quietly. Bus `god_offering`, `god_offering_taken`.
+- An accepted ask stays open `ASK_DAYS` 2 (HUD "Asked of you", with how to answer). It is
+  **answered** by: `heal` a healing touch on the one asked for or the Healing gift; `harvest`
+  blessing the fields; `safety` a fighting gift or a ward on the asker or their family, or a
+  foe struck by a gift near their home. Answered: faith +12 (x1.3 the faithful, x0.7 the
+  fearful), renown +8, might +3, a thought, news (`god_answered`). Left: faith -7, a thought.
+  Bus `god_ask`.
+
+### 45.4 Miracles of the god's own
+
+- `miracles.check()`: level `MIRACLE_LEVEL` 5, at most `MAX_MIRACLES` 6, one every
+  `MIRACLE_DAYS` 3, `MIRACLE_COST` 60 might. `compose({ name, shape, essences, twists, color,
+  glyph })`: a name of 2–24 letters (not one already made), a shape of `MIRACLE_SHAPES`, one or
+  two essences, up to two `MIRACLE_TWISTS`, a colour and a glyph from their lists; the weave
+  must validate (`validateWeave`). It becomes a power (`registerPower`; `powerOf(id)` is how
+  every god module looks a power up now), kind weave, fights unless a ward, with its colour and
+  glyph, and is given in the chooser like any power (marked "Your own").
+- When its holder uses it, everyone awake within 220 px sees it once: faith +8, fear +6 (by
+  nature), a thought (Claude for the first two), news once a day (`god_miracle`). Bus
+  `god_miracle`, `god_miracle_seen`.
+- M (or the Miracle button) opens the composer; below level 5 it says when it opens.
+
+### 45.5 The mind
+
+`Minds` (`god.minds.think(e, { kind, about, feeling, offline, prompt, quiet })`): the thought is
+set at once from their own lines (the game never waits for Claude). With Claude reachable and a
+prompt, one call (schema `{ thought, say }`, quick tier, `REACT_LIMIT_MS` 20 s) rewrites it in
+their voice. No floods: calls wait in a queue of `QUEUE_MAX` 8 and at most `PER_MINUTE` 6 start
+in any minute of real time; what does not fit keeps its own line. The step 1 and 2 calls (a
+gift's reaction, words at the shrine, a dream) are the player's own acts, one at a time, and
+keep their direct calls.
+
+### 45.6 Saves
+
+`god.serialize()` adds `levels` (renown, might, the day, deeds), `signs` (candles, the well,
+marks, struck trees), `offerings` (offerings, asks, costs), `miracles` (definitions,
+cooldown, who has seen them) and `statues` (face and offset by key). A step 1 or step 2 save
+has none: its renown is folded from the faith it holds (x0.25), its might starts at 10, and
+its gifts are kept even above the level's share.
+
+### 45.7 What later steps build on
+
+Step 4 (followers hunting the great ones) can use renown for the deeds (`onDeed`), signs for
+omens before a hunt, offerings asking for a beast gone. Step 5 (warnings, betrayal, the temple
+destroyed) can read fear, refusals and ignored asks. Step 6 (possession) wants the level: a
+body is taken only at the top.

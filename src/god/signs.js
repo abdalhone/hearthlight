@@ -52,6 +52,7 @@ const LINES = {
   crows: { awe: 'Crows, circling. A sign, surely.', fear: 'Crows over the roof. That means a death. It always means a death.', plain: 'Look at all those crows.' },
   shrine_light: { awe: 'A light over the old wood! Something is up there.', fear: 'There\'s a light over the old stones. Bar the door.', plain: 'What is that light, up in the wood?' },
   mend: { awe: 'The pain is gone. Just gone. Thank you, whoever you are.', fear: 'It closed my wound. What will it want for that?', plain: 'My wound… it\'s closed. How?' },
+  mend_seen: { awe: 'Did you see? Healed, like that. The Hearth is with us.', fear: 'Healed by nothing. By nothing! That isn\'t right.', plain: 'Healed, just like that. I saw it.' },
   bless_fields: { awe: 'The rows stand green as spring. We are blessed.', fear: 'The field greened overnight. That is not natural.', plain: 'Look at the field. Greener than yesterday.' },
   door_mark: { awe: 'A mark on my door, like the old stones. I am chosen.', fear: 'Someone burned a mark on my door in the night.', plain: 'What is this mark on the door?' },
   bolt: { awe: 'Lightning out of a clear sky. It is real. It is all real.', fear: 'It split the tree! Out of a clear sky!', plain: 'A bolt from nowhere. The tree is split clean.' },
@@ -66,6 +67,7 @@ const ASKS = {
   crows: 'Crows are circling over you and your roof, many more than you have ever seen.',
   shrine_light: 'At night you see a pale pillar of light standing over the old stones in Whisperwood.',
   mend: 'Your wounds closed by themselves and your fever lifted, out of nowhere.',
+  mend_seen: 'You just saw someone near you healed by nothing at all: their wounds closed and their fever lifted.',
   bless_fields: 'The fields stand suddenly greener, as if blessed.',
   door_mark: 'There is a mark burned on your door like the shapes on the old stones in Whisperwood, and nobody saw who made it.',
   bolt: 'A bolt of lightning came out of a clear sky and split a tree near you.',
@@ -508,7 +510,12 @@ export class Signs {
     const d = Math.hypot(e.x - p.x, e.y - p.y);
     if (!laidOn && d > def.sees) return false;
     // Indoors nobody sees the sky or the stones; the one a sign is laid on feels it anyway.
-    if (!laidOn && isIndoors(this.game, e.x, e.y) && m.sign !== 'mend') return false;
+    if (!laidOn && isIndoors(this.game, e.x, e.y)) {
+      // Under a roof only someone in the same house sees what happens in it (a healing touch).
+      const b = (x, y) => safe(() => this.game.map?.buildingAt?.(Math.floor(x / TILE), Math.floor(y / TILE)), null);
+      const here = b(e.x, e.y);
+      if (m.sign !== 'mend' || !here || here !== b(p.x, p.y)) return false;
+    }
     if (def.night && !this.game.clock?.isNight) return false;
     return true;
   }
@@ -534,11 +541,12 @@ export class Signs {
     this.god.faith.add(e, eff.faith, 'sign');
     if (eff.fear) this.god.faith.addFear(e, eff.fear);
     const feeling = feelingFor(e, def);
-    const L = LINES[m.sign] || LINES.wind;
+    const L = (m.sign === 'mend' && m.about && m.about !== e.id ? LINES.mend_seen : LINES[m.sign]) || LINES.wind;
     const say = feeling === 'awe' ? L.awe : feeling === 'fear' ? L.fear : L.plain;
     const thought = feeling === 'fear' ? 'Something is out there, and it wants us to know it.' : feeling === 'awe' ? 'It is real. Whatever is in the old stones, it is real.' : feeling === 'wary' ? 'That was no Weave I know. Something old is showing itself.' : 'I saw it with my own eyes. I need to tell someone.';
     // The first few think about it aloud (Claude, budgeted); the rest quietly.
-    this.god.minds.think(e, { kind: 'sign', about: m.sign, feeling, offline: { thought, say }, prompt: m.seers <= 2 ? ASKS[m.sign] : null, quiet: m.seers > 3 });
+    const ask = m.sign === 'mend' && m.about && m.about !== e.id ? ASKS.mend_seen : ASKS[m.sign];
+    this.god.minds.think(e, { kind: 'sign', about: m.sign, feeling, offline: { thought, say }, prompt: m.seers <= 2 ? ask : null, quiet: m.seers > 3 });
     this.game.bus?.emit('god_sign_seen', { id: e.id, sign: m.sign, n: m.n, faith: eff.faith, fear: eff.fear });
     // News: the first to see it carries it; those near hear it first.
     if (m.seers === 1) this.god.gossip?.(def.rumor, e.id, { witnesses: this.god.people().filter((a) => a !== e && m.seen[a.id]).map((a) => a.id) });

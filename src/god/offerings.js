@@ -93,7 +93,7 @@ export function askFor(game, e, rng = Math.random) {
 export function answerHint(ask, game) {
   const who = ask.about ? shortName(game?.entities?.get?.(ask.about) || { id: ask.about }) : null;
   if (ask.kind === 'heal') return `A healing touch on ${who || 'them'} (level 2), or the Healing gift`;
-  if (ask.kind === 'harvest') return 'Bless the fields (level 2)';
+  if ('harvest' === ask.kind) return 'Bless the fields (level 2)';
   return 'A fighting gift or a Ward for them, or a beast driven off near their home';
 }
 
