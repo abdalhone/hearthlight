@@ -6,7 +6,7 @@
 //   drag (any button)  pan          screen edge  pan
 //   click              a person's card, a place's card, the shrine's card
 //   F                  follow the person whose card is open (again: let go)
-//   H                  back to the shrine
+//   Home               back to the shrine        H   Notices (the game's log, as always)
 //   Space              pause / go on       1 / 2 / 3   x1 / x2 / x4
 //   G                  give a power (the open card)          Esc   close what is open
 //
@@ -53,8 +53,9 @@ function safe(fn, fallback = null) {
   }
 }
 
-function first(e) {
-  return String(e?.name || e?.id || '').split(' ')[0];
+function cap(s) {
+  const t = String(s || '');
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
 }
 
 function typing(t) {
@@ -103,9 +104,9 @@ export class GodView {
     this.peopleList = h('div', { class: 'god-people-list' });
     this.people = h('div', { class: 'god-people' }, h('div', { class: 'god-label', text: 'Your people' }), this.peopleList);
 
-    const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (H)', onClick: () => this.goHome() });
+    const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · F: follow · Space: pause · 1 2 3: speed · H: the shrine' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -225,7 +226,10 @@ export class GodView {
       const t = this.card?.kind === 'person' ? this.card.e : null;
       if (t) cam.setFollow(cam.follow === t ? null : t);
       this.refreshCard();
-    } else if (k === 'KeyH') this.goHome();
+    } else if (k === 'Home') {
+      e.preventDefault();
+      this.goHome();
+    }
     else if (k === 'KeyG') {
       if (this.card?.kind === 'person') this.openChooser();
     } else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
@@ -420,11 +424,11 @@ export class GodView {
     if (e.mode === 'patient') return 'Abed in the sickroom';
     if (e.state === 'sleep') return 'Sleeping';
     const doing = e.r?.entry?.doing;
-    if (doing) return doing[0].toUpperCase() + doing.slice(1);
+    if (doing) return cap(doing);
     if (e.id === COMPANION_ID) {
       const s = safe(() => e.behavior?.status?.());
-      if (typeof s === 'string' && s) return s;
-      if (s?.text) return s.text;
+      if (typeof s === 'string' && s) return cap(s);
+      if (s?.text) return cap(s.text);
       return 'Living her own day';
     }
     return ACTIVITY[e.activity] || (e.activity ? String(e.activity).replace(/_/g, ' ') : 'About the village');

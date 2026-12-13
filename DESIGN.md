@@ -5373,7 +5373,7 @@ finished and playable; this section is the contract later steps build on. Code: 
   renderer's whole-pixel scale, `SCALE_MIN` 1 to `SCALE_MAX` 6 (`viewMetrics`' `forceScale`):
   at 1 a 1920x1080 screen sees 120 x 67 tiles, the whole village. The view stays in the
   world (`camera.clampToMap`). Follow a person (card's Follow or F; any pan lets go); H goes
-  back to the shrine. It runs on real time, so a paused world still pans. Saved: scale and
+  back to the shrine (Home; H stays the game's Notices). It runs on real time, so a paused world still pans. Saved: scale and
   the point looked at.
 - The ground cache holds 72 chunks (`map.js MAX_CHUNKS`): the farthest view needs 54, and
   a cache smaller than the view rebuilt the ground every frame (250 ms a frame before).

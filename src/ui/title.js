@@ -71,6 +71,9 @@ export class TitleScreen {
     this.newBtn = menuButton('newGame', 'New game', 'btn-big', () => this.onNew());
     // The story: watch the prologue again, or read what is known of the world.
     const prologueBtn = menuButton('prologue', 'Prologue', 'btn-ghost', () => this.onPrologue());
+    // The stranger's prologue (round 18): offered only beside a save of the stranger's story.
+    this.prologueBtn = prologueBtn;
+    prologueBtn.hidden = true;
     const bookBtn = menuButton('book', 'The Book of Halcyre', 'btn-ghost', () => openCodex(this.ui));
     // Stories that ended in death with no kept flame (DESIGN §27).
     this.pastBtn = menuButton('pastLives', 'Past lives', 'btn-ghost', () => openPastLives(this.ui));
@@ -161,6 +164,7 @@ export class TitleScreen {
       const day = local?.clock?.t != null ? Math.floor(local.clock.t / DAY_SECONDS) + 1 : null;
       // An old save keeps playing the stranger's story (the god game, DESIGN §43.6).
       const who = local && local.mode !== 'god' ? " · the stranger's story" : '';
+      this.prologueBtn.hidden = !(local && local.mode !== 'god');
       setText(this.continueInfo, day ? `Day ${day}${who}` : '');
     }
   }

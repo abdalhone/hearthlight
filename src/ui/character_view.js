@@ -469,6 +469,7 @@ function addPauseEntry(ui, view) {
   const top = ui.top?.();
   const menu = top?.el?.querySelector?.('.pause-menu');
   if (!menu || menu.querySelector('.pause-character')) return;
+  if (ui.game?.god?.active) return; // a god has no sheet (round 18, DESIGN §43)
   const b = button('Character', { icon: 'heart', cls: 'pause-character', key: 'C', onClick: () => {
     ui.closeModal(top, true);
     view.open();

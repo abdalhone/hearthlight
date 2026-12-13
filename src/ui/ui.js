@@ -228,7 +228,7 @@ export class UI {
           e.stopPropagation();
         }
         // N: the map of the world (§32.3).
-        if (e.code === 'KeyN' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
+        if (e.code === 'KeyN' && !this.game.god?.active && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
           const top = this.top();
           if (!top || top === this.worldMap?.panel) {
             e.preventDefault();

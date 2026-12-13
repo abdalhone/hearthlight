@@ -130,6 +130,12 @@ export class Hud {
     if (this.weaving.sword && g.input) g.input.setSwingAim(this.weaving.sword.dx, this.weaving.sword.dy);
     this.ui.touch?.update?.(dt);
     const inp = g.input;
+    // A god game (round 18, DESIGN §43): no Spellbook, no sheet; the keys are the god's.
+    if (g.god?.active) {
+      inp?.consume?.('spellbook');
+      inp?.consume?.('character');
+      return;
+    }
     if (inp?.uiPressed('spellbook')) {
       inp.consume('spellbook');
       const top = this.ui.top?.();

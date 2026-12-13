@@ -75,6 +75,15 @@ export function pauseItems(game, ui) {
     run: book,
     sub: prologue ? { id: 'prologue', label: 'Prologue', hint: 'Watch how it began', run: prologue } : null,
   });
+  // A god game (round 18, DESIGN §43): the stranger's places (weaves, bag, errands, the map of
+  // their walking, their people, sheet, bed and prologue) are not the god's. Kept: the village
+  // today and the Book.
+  if (game?.god?.active) {
+    const GOD_KEEPS = new Set(['resume', 'village', 'book']);
+    for (let i = items.length - 1; i >= 0; i--) if (!GOD_KEEPS.has(items[i].id)) items.splice(i, 1);
+    const book = items.find((it) => it.id === 'book');
+    if (book) book.sub = null;
+  }
   items.push({ id: 'settings', group: 'sys', label: 'Settings', hint: 'Sound, controls, her mind', key: '', run: () => ui.openSettings?.() });
   items.push({ id: 'save', group: 'sys', label: 'Save', hint: 'Save now', key: '', run: (ctx) => ctx.save() });
   items.push({ id: 'quit', group: 'sys', label: 'Quit to title', hint: 'Saves first', key: '', run: () => ui.quitToTitle?.() });
