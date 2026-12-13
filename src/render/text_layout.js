@@ -110,12 +110,13 @@ export function bubbleLifetime(text, cps, kind = 'say') {
 // Pick the canvas size and the integer upscale. The shorter screen side shows about
 // `target / zoom` world pixels; the buffer is one pixel larger than the view so the
 // camera can scroll by sub-pixel amounts.
-export function viewMetrics(cssW, cssH, devicePixelRatio = 1, zoom = 1, target = 240) {
+export function viewMetrics(cssW, cssH, devicePixelRatio = 1, zoom = 1, target = 240, forceScale = null) {
   const dpr = clamp(Number(devicePixelRatio) || 1, 1, 3);
   const cw = Math.max(1, Math.round((Number(cssW) || 1) * dpr));
   const ch = Math.max(1, Math.round((Number(cssH) || 1) * dpr));
   const z = Number.isFinite(Number(zoom)) && Number(zoom) > 0 ? Number(zoom) : 1;
-  const scale = Math.max(1, Math.round((Math.min(cw, ch) / target) * z));
+  // The god's eye (DESIGN §43.2) sets the whole-pixel scale itself.
+  const scale = Number(forceScale) > 0 ? Math.max(1, Math.round(Number(forceScale))) : Math.max(1, Math.round((Math.min(cw, ch) / target) * z));
   const vw = cw / scale;
   const vh = ch / scale;
   return { dpr, cw, ch, scale, vw, vh, bw: Math.ceil(vw) + 1, bh: Math.ceil(vh) + 1 };

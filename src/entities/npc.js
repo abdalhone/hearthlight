@@ -1,3 +1,5 @@
+import { focusOf, focusHalf } from '../god/focus.js';
+import { giftFightsThreat, giftHoldsRange, giftMeleeMul } from '../god/use.js';
 import { Actor, factionRelation } from './entity.js';
 import { FACTION, TILE } from '../core/constants.js';
 import { entryAt, adjustForWeather } from './npc_schedule.js';
@@ -1057,6 +1059,13 @@ export class NPC extends Actor {
       return;
     }
     if (this.profile.hunter && this.mode === 'fight') return;
+    // A god's gift that fights (DESIGN §43.4): they stand and use it instead of running.
+    if (this.gift && this.mode === 'fight' && this.fightTarget && this.fightTarget !== p) return;
+    if (threat && this.state !== 'sleep' && giftFightsThreat(this, threat)) {
+      this.post = { x: this.x, y: this.y };
+      this.startFight(threat, { leash: 240 });
+      return;
+    }
     // A defender in a fight stays in it (round 14b): it ends by its own leash and nerve.
     const civil = this.isCivilDefender();
     if (civil && this.mode === 'fight') return;
@@ -1353,7 +1362,8 @@ export class NPC extends Actor {
       this.flash = Math.max(this.flash, 0.25 + 0.25 * Math.sin(this.age * 26));
       if (this.windup <= 0) {
         try {
-          g.combat?.melee?.(this, { target: t, arc: 1.8, range: 26, damageMul: 1, knockback: 120, kind: 'melee', cooldown: 0.05, lock: 0.25 });
+          const gm = giftMeleeMul(this);
+          g.combat?.melee?.(this, { target: t, arc: 1.8, range: 26, damageMul: gm.damage, knockback: 120 * gm.knock, kind: 'melee', cooldown: 0.05, lock: 0.25 });
         } catch {
           /* a missed swing */
         }
@@ -1378,6 +1388,14 @@ export class NPC extends Actor {
           /* a wasted arrow */
         }
       }
+      return;
+    }
+    // A weave gift (DESIGN §43.4) is used from where they stand: use.js casts it.
+    if (giftHoldsRange(this, t, d)) {
+      this.walker.stop();
+      this.moveIntent.x = 0;
+      this.moveIntent.y = 0;
+      this.faceToward(t.x, t.y);
       return;
     }
     if (d <= 20 + (t.radius ?? 4)) {
@@ -2575,7 +2593,9 @@ export class NPC extends Actor {
   }
 
   farFromPlayer(d) {
-    const p = this.game.player;
+    const p = focusOf(this.game);
+    const half = focusHalf(this.game, d);
+    if (half) return Math.abs(p.x - this.x) > half.hw || Math.abs(p.y - this.y) > half.hh;
     return !p || Math.abs(p.x - this.x) > d || Math.abs(p.y - this.y) > d;
   }
 

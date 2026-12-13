@@ -215,6 +215,8 @@ export class Party {
   canTake(e) {
     e = this.entity(e);
     if (!e || !this.canHold(e)) return false;
+    // A god walks with nobody (the god game, DESIGN §43): nobody comes back to its side.
+    if (this.game?.god?.active) return false;
     return !this.holderId || this.isCompanion(e) || this._inviting === e.id;
   }
 

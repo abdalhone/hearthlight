@@ -644,6 +644,15 @@ export class UI {
   onGameStart(loaded) {
     const g = this.game;
     this.title?.hide();
+    if (g.god?.active) {
+      // The god's screen is its own (src/god/view.js): no stranger's HUD, chat or welcome.
+      this.root.classList.add('in-game', 'god-mode');
+      this.hud?.show(false);
+      this.hotkeyGrace = 0.3;
+      if (loaded) this.toast(`The shrine remembers. ${g.clock?.fullString?.() || ''}`.trim(), 'info');
+      this.syncInputEnabled();
+      return;
+    }
     this.hud?.show(true);
     this.root.classList.add('in-game');
     this.hotkeyGrace = 0.3;
@@ -776,7 +785,9 @@ export class UI {
   syncInputEnabled() {
     const inp = this.game.input;
     if (!inp) return;
-    const on = !this.chat.typing && this.stack.length === 0;
+    // A god game (DESIGN §43): the god has no body to move or weave with; its own view
+    // (src/god/view.js) reads the keys and the mouse.
+    const on = !this.game.god?.active && !this.chat.typing && this.stack.length === 0;
     if (inp.enabled !== on) {
       inp.enabled = on;
       if (!on) this.touch?.reset();
@@ -1338,6 +1349,9 @@ export class UI {
       else this.openPause();
       return;
     }
+    // A god game (DESIGN §43): the stranger's panels (people, pack, talk, asking) are not
+    // the god's; Esc still opens the menu and closes whatever is open.
+    if (this.game.god?.active) return;
     const top = this.top();
     // A panel that can be walked with a gamepad (the menu) gets the pad's presses.
     if (top?.padNav && inp.lastDevice === 'gamepad') top.padNav(inp);

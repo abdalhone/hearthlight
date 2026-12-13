@@ -1,0 +1,122 @@
+// The old shrine (god game, step 1; DESIGN §43.3, LORE §10): a ring of broken standing
+// stones under moss in the deep Whisperwood, just north of the vale where the old Crown path
+// leaves it, forgotten for a thousand years. The god woke under it; its presence sits here.
+// It is an entity (drawn, lit, clickable), never a change to the vale's tiles.
+//
+//   SHRINE_ANCHOR       the tile it is placed near (outside the vale: y < 0)
+//   placeShrine(game)   find room near the anchor, add the shrine, return it
+//   Shrine              draw / getLight / hit(x, y)
+
+import { TILE } from '../core/constants.js';
+import { Entity } from '../entities/entity.js';
+
+export const SHRINE_ANCHOR = Object.freeze({ tx: 94, ty: -9 });
+export const SHRINE_ID = 'god_shrine';
+
+function open(game, tx, ty) {
+  try {
+    if (game.map?.inBounds && !game.map.inBounds(tx, ty)) return false;
+    if (game.map?.isWater?.(tx, ty)) return false;
+    if (game.isBlockedTile?.(tx, ty, null)) return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+// The nearest tile to the anchor with a free 3 x 2 patch around it.
+export function shrineSpot(game, anchor = SHRINE_ANCHOR) {
+  for (let r = 0; r < 14; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const tx = anchor.tx + dx;
+        const ty = anchor.ty + dy;
+        if (ty >= 0) continue; // never in the vale
+        let ok = true;
+        for (let y = -1; y <= 0 && ok; y++) for (let x = -1; x <= 1 && ok; x++) ok = open(game, tx + x, ty + y);
+        if (ok) return { tx, ty };
+      }
+    }
+  }
+  return { tx: anchor.tx, ty: anchor.ty };
+}
+
+export class Shrine extends Entity {
+  constructor(game, o = {}) {
+    super(game, { ...o, id: SHRINE_ID, solid: false, radius: 18 });
+    this.type = 'shrine';
+    this.name = 'The old shrine';
+    this.place = true;
+  }
+
+  get sortY() {
+    return this.y + 2;
+  }
+
+  update(dt) {
+    this.age += dt;
+  }
+
+  // Is the world point (x, y) on the shrine (for clicks)?
+  hit(x, y) {
+    return Math.abs(x - this.x) <= 26 && y >= this.y - 30 && y <= this.y + 12;
+  }
+
+  draw(ctx, ox, oy, time) {
+    const x = Math.round(this.x - ox);
+    const y = Math.round(this.y - oy);
+    const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
+    // Moss and old flags under the ring.
+    ctx.fillStyle = '#2f4a2a';
+    ctx.fillRect(x - 24, y - 6, 48, 12);
+    ctx.fillStyle = '#3e5c33';
+    ctx.fillRect(x - 20, y - 8, 40, 4);
+    ctx.fillStyle = '#5d6a5e';
+    ctx.fillRect(x - 10, y - 4, 20, 7);
+    ctx.fillStyle = '#4b564c';
+    ctx.fillRect(x - 10, y + 2, 20, 1);
+    // The broken stones: tall, short, fallen.
+    const stones = [
+      [-22, -18, 5, 18],
+      [-14, -24, 5, 22],
+      [13, -21, 5, 19],
+      [20, -12, 5, 12],
+      [-4, -27, 8, 9], // the lintel's broken half, high on the back stone
+    ];
+    for (const [sx, sy, w, h] of stones) {
+      ctx.fillStyle = '#6f7a72';
+      ctx.fillRect(x + sx, y + sy, w, h);
+      ctx.fillStyle = '#8b958c';
+      ctx.fillRect(x + sx, y + sy, 1, h);
+      ctx.fillStyle = '#4c8a3f';
+      ctx.fillRect(x + sx, y + sy, w, 2); // moss on top
+      ctx.fillRect(x + sx + w - 2, y + sy + 3, 2, Math.max(1, h >> 2));
+    }
+    ctx.fillStyle = '#55605a';
+    ctx.fillRect(x + 6, y + 3, 11, 3); // a fallen stone
+    // The altar slab, and the faint light of what sleeps under it.
+    ctx.fillStyle = '#7b847c';
+    ctx.fillRect(x - 6, y - 9, 12, 6);
+    ctx.fillStyle = '#9aa39a';
+    ctx.fillRect(x - 6, y - 9, 12, 1);
+    ctx.globalAlpha = 0.35 + 0.4 * pulse;
+    ctx.fillStyle = '#cfe6ff';
+    ctx.fillRect(x - 2, y - 8, 4, 3);
+    ctx.fillRect(x - 1, y - 14 - Math.round(pulse * 2), 2, 2);
+    ctx.globalAlpha = 1;
+  }
+
+  getLight(time) {
+    const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
+    return { x: this.x, y: this.y - 8, r: 46 + pulse * 8, color: '#b8d4ff', intensity: 0.55 + 0.25 * pulse, flicker: 0.05, glow: 1.2 };
+  }
+}
+
+export function placeShrine(game) {
+  const had = game.entities?.get?.(SHRINE_ID);
+  if (had) return had;
+  const s = shrineSpot(game);
+  const shrine = new Shrine(game, { x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE });
+  return game.entities.add(shrine);
+}

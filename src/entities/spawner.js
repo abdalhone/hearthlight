@@ -1,3 +1,4 @@
+import { focusOf } from '../god/focus.js';
 import { TILE } from '../core/constants.js';
 import { spawnCreature, SPECIES } from './monsters.js';
 import { inVillage, rand, alive } from './creature_util.js';
@@ -161,7 +162,7 @@ export class Spawner {
 
   // How far the player is from a zone's rectangle, in tiles (0 inside it).
   playerDist(z) {
-    const p = this.game.player;
+    const p = focusOf(this.game);
     if (!p) return Infinity;
     const tx = p.x / TILE;
     const ty = p.y / TILE;
@@ -212,7 +213,7 @@ export class Spawner {
   // A free tile in the zone, out of view and away from the player.
   findSpot(z, species) {
     const g = this.game;
-    const p = g.player;
+    const p = focusOf(g);
     const r = z.rect;
     for (let k = 0; k < 10; k++) {
       const tx = r.x + Math.floor(rand(g) * r.w);

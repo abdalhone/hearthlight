@@ -319,6 +319,8 @@ export class Combat {
   // - Neutral creatures are hit when chosen, or when they provoked or were provoked.
   canHarm(attacker, target, explicit = false) {
     if (!target || target === attacker || target.type !== 'actor' || target.removed || target.dead) return false;
+    // The god's presence (DESIGN §43.1) is no body: nothing harms it, and it harms nothing.
+    if (target.presence || attacker?.presence) return false;
     if (!attacker) return true;
     if (this.isPlayer(attacker)) return true;
     // Waiting bosses (idle/hidden) only fight when their boss battle begins — never let

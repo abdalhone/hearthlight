@@ -1,0 +1,270 @@
+// The god game (step 1; DESIGN §43). `game.god`.
+//
+// The player is no longer a body. They are an old, forgotten power waking under a ruined
+// shrine in Whisperwood (docs/LORE.md §10), who looks down on the land and acts only through
+// the people it empowers. This module holds the god's state and its rules:
+//
+//   active                    true in a god game (a new game; an old save stays the stranger's)
+//   pool                      how much power the god has to give, in percent of one whole power
+//   given()                   how much of it is out in people now
+//   gifts                     Map person id -> { power, share, since }
+//   canEmpower(e)             -> { ok, reason }: an adult person, alive, here (never a child)
+//   give(e, powerId, share)   -> { ok, reason }: a new gift, or the same power raised or lowered
+//   take(e, toShare = 0)      -> { ok, reason }: take back part (down to a smaller share) or all
+//   giftOf(e)                 the gift a person holds, or null
+//   speed / paused            the world's pace: x1, x2, x4, or paused (stepsPerFrame)
+//   begin({ loaded })         the presence takes its seat; Lyra lives her own life
+//   update(dt)                one world step: gifts at work, the night's raids
+//   serialize() / deserialize(d)
+//
+// The god's presence: game.player still exists (hundreds of systems read it), but in a god
+// game it is no body at all. It sits at the shrine, hidden, never drawn, never harmed, never a
+// target, never anyone's companion, and does nothing (presence.js). What the world needs a
+// point of view for (which creatures sleep, who may be moved off-screen, where things spawn)
+// follows the god's eye instead (focus.js).
+
+import { POWERS, POOL_START, isShare, fits, bodyEffect } from './powers.js';
+import { COMPANION_ID } from '../core/constants.js';
+import { isMinor } from '../core/people.js';
+import { GodCamera } from './god_camera.js';
+import { makePresence } from './presence.js';
+import { placeShrine } from './shrine.js';
+import { GiftUse } from './use.js';
+import { Raids } from './raids.js';
+import { react } from './reactions.js';
+
+export const SPEEDS = Object.freeze([1, 2, 4]);
+
+function safe(fn, fallback = null) {
+  try {
+    const v = fn();
+    return v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+export function isPerson(e) {
+  return !!e && e.type === 'actor' && (e.id === COMPANION_ID || !!e.profile) && !e.species && !e.boss && !e.presence;
+}
+
+export class God {
+  constructor(game) {
+    this.game = game;
+    this.active = false;
+    this.pool = POOL_START;
+    this.gifts = new Map();
+    this.speed = 1;
+    this.paused = false;
+    this.log = []; // what happened with gifts: { t, day, id, text, kind }
+    this.thoughts = new Map(); // person id -> the last thing they thought about a gift
+    this.cam = new GodCamera(game);
+    this.use = new GiftUse(this);
+    this.raids = new Raids(this);
+    this.shrine = null;
+    this.openingSeen = false;
+  }
+
+  // ---------------------------------------------------------------- start
+
+  begin({ loaded = false } = {}) {
+    const g = this.game;
+    this.active = true;
+    g.flags.god_game = true;
+    makePresence(g);
+    this.shrine = placeShrine(g);
+    // The presence sits where it woke.
+    if (g.player && this.shrine) {
+      g.player.x = this.shrine.x;
+      g.player.y = this.shrine.y + 4;
+    }
+    // Nobody walks with a god. Lyra lives her own life and has never met you.
+    safe(() => g.party?.release?.('god', { quiet: true }));
+    const L = g.lyra;
+    const au = L?.mind?.autonomy;
+    if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life' }));
+    g.camera.follow(null);
+    for (const [id] of this.gifts) this._apply(g.entities.get(id));
+    this.cam.start(loaded ? null : this.shrine);
+    g.bus?.emit('god_begin', { loaded });
+  }
+
+  // ---------------------------------------------------------------- rules
+
+  given() {
+    let n = 0;
+    for (const g of this.gifts.values()) n += g.share;
+    return n;
+  }
+
+  left() {
+    return Math.max(0, this.pool - this.given());
+  }
+
+  people() {
+    return (this.game.entities?.all?.() || []).filter((e) => isPerson(e) && !e.removed);
+  }
+
+  giftOf(e) {
+    const id = typeof e === 'string' ? e : e?.id;
+    return (id && this.gifts.get(id)) || null;
+  }
+
+  canEmpower(e) {
+    const g = this.game;
+    if (!e || e.removed) return { ok: false, reason: 'nobody' };
+    if (e === g.player || e.presence) return { ok: false, reason: 'self' };
+    if (!isPerson(e)) return { ok: false, reason: 'not_person' };
+    if (isMinor(g, e)) return { ok: false, reason: 'child' };
+    if (e.dead || (e.hp ?? 1) <= 0) return { ok: false, reason: 'dead' };
+    return { ok: true };
+  }
+
+  give(e, powerId, share) {
+    const can = this.canEmpower(e);
+    if (!can.ok) return can;
+    if (!POWERS[powerId]) return { ok: false, reason: 'no_power' };
+    share = Number(share);
+    if (!isShare(share)) return { ok: false, reason: 'bad_share' };
+    const had = this.gifts.get(e.id) || null;
+    // One gift a person this step: a different power replaces the old one.
+    const current = had ? had.share : 0;
+    if (!fits(this.pool, this.given(), share, current)) return { ok: false, reason: 'pool' };
+    if (had && had.power === powerId && had.share === share) return { ok: false, reason: 'same' };
+    if (had) this._unapply(e);
+    const rec = { power: powerId, share, since: this.game.clock?.day ?? 1 };
+    this.gifts.set(e.id, rec);
+    this._apply(e);
+    const kind = !had ? 'give' : had.power !== powerId ? 'change' : share > had.share ? 'grow' : 'shrink';
+    this.note(e, kind, rec, had);
+    react(this.game, e, { kind, power: powerId, share, was: had?.share || 0 });
+    this.game.bus?.emit('god_gift', { id: e.id, power: powerId, share, kind });
+    return { ok: true, kind };
+  }
+
+  // Take back part of a gift (down to a smaller share) or all of it (toShare 0).
+  take(e, toShare = 0) {
+    const had = this.giftOf(e);
+    if (!had) return { ok: false, reason: 'none' };
+    toShare = Number(toShare) || 0;
+    if (toShare && (!isShare(toShare) || toShare >= had.share)) return { ok: false, reason: 'bad_share' };
+    this._unapply(e);
+    const kind = toShare ? 'take_part' : 'take_all';
+    if (toShare) {
+      this.gifts.set(e.id, { ...had, share: toShare });
+      this._apply(e);
+    } else this.gifts.delete(e.id);
+    this.note(e, kind, { power: had.power, share: toShare }, had);
+    react(this.game, e, { kind, power: had.power, share: toShare, was: had.share });
+    this.game.bus?.emit('god_take', { id: e.id, power: had.power, share: toShare, was: had.share });
+    return { ok: true, kind };
+  }
+
+  note(e, kind, rec, had) {
+    const p = POWERS[rec.power] || POWERS[had?.power];
+    const name = String(e.name || e.id).split(' ')[0];
+    const what = p?.name || 'power';
+    const text =
+      kind === 'give' ? `You gave ${name} ${what} (${rec.share}%).`
+      : kind === 'change' ? `You took ${name}'s ${POWERS[had.power]?.name || 'gift'} and gave ${what} (${rec.share}%).`
+      : kind === 'grow' ? `You gave ${name} more ${what}: ${had.share}% → ${rec.share}%.`
+      : kind === 'shrink' || kind === 'take_part' ? `You took part of ${name}'s ${what} back: ${had.share}% → ${rec.share}%.`
+      : `You took all of ${name}'s ${what} back.`;
+    this.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text, kind });
+    if (this.log.length > 60) this.log.shift();
+    safe(() => this.game.ui?.toast?.(text, kind.startsWith('take') ? 'warn' : 'good'));
+  }
+
+  // What a gift does to the body while it is held (speed); weaves are cast by use.js.
+  _apply(e) {
+    const rec = e && this.gifts.get(e.id);
+    if (!rec) return;
+    e.gift = rec;
+    if (rec.power === 'speed') {
+      if (!Number.isFinite(e._godBaseSpeed)) e._godBaseSpeed = e.speed;
+      e.speed = e._godBaseSpeed * bodyEffect('speed', rec.share).speedMul;
+    }
+  }
+
+  _unapply(e) {
+    if (!e) return;
+    if (Number.isFinite(e._godBaseSpeed)) {
+      e.speed = e._godBaseSpeed;
+      e._godBaseSpeed = undefined;
+    }
+    e.gift = null;
+    e.magicPower = undefined;
+  }
+
+  // ---------------------------------------------------------------- time
+
+  setSpeed(s) {
+    if (SPEEDS.includes(s)) {
+      this.speed = s;
+      this.paused = false;
+    }
+    this.game.bus?.emit('god_time', { speed: this.speed, paused: this.paused });
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    this.game.bus?.emit('god_time', { speed: this.speed, paused: this.paused });
+  }
+
+  stepsPerFrame() {
+    return this.paused ? 0 : this.speed;
+  }
+
+  // One world step (called once per world step, so x4 runs it four times).
+  update(dt) {
+    if (!this.active) return;
+    const g = this.game;
+    // People who died or left lose their gift back to the pool.
+    for (const [id] of this.gifts) {
+      const e = g.entities.get(id);
+      if (!e || e.removed || e.dead) this.gifts.delete(id);
+    }
+    this.use.update(dt);
+    this.raids.update(dt);
+    // The presence keeps its seat.
+    const p = g.player;
+    if (p && this.shrine) {
+      p.x = this.shrine.x;
+      p.y = this.shrine.y + 4;
+    }
+  }
+
+  // ---------------------------------------------------------------- saves
+
+  serialize() {
+    return {
+      v: 1,
+      pool: this.pool,
+      gifts: [...this.gifts].map(([id, r]) => ({ id, power: r.power, share: r.share, since: r.since })),
+      speed: this.speed,
+      log: this.log.slice(-30),
+      openingSeen: this.openingSeen,
+      cam: this.cam.serialize(),
+      raids: this.raids.serialize(),
+    };
+  }
+
+  deserialize(d) {
+    if (!d) return;
+    this.pool = Number.isFinite(d.pool) ? d.pool : POOL_START;
+    this.gifts.clear();
+    for (const r of d.gifts || []) {
+      if (!r?.id || !POWERS[r.power] || !isShare(r.share)) continue;
+      const e = this.game.entities?.get?.(r.id);
+      if (e && isMinor(this.game, e)) continue; // never a child, whatever a save says
+      this.gifts.set(r.id, { power: r.power, share: r.share, since: r.since ?? 1 });
+    }
+    // A save never holds more than the pool.
+    while (this.given() > this.pool && this.gifts.size) this.gifts.delete([...this.gifts.keys()].pop());
+    this.speed = SPEEDS.includes(d.speed) ? d.speed : 1;
+    this.log = Array.isArray(d.log) ? d.log.slice(-30) : [];
+    this.openingSeen = !!d.openingSeen;
+    this.cam.deserialize(d.cam);
+    this.raids.deserialize(d.raids);
+  }
+}

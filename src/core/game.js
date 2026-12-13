@@ -62,6 +62,9 @@ import { MurderView } from '../ui/murder_view.js';
 import { sleepBlocked, standUp } from '../world/rest.js';
 import { provenancePlugin } from '../world/provenance.js';
 import { installParty, holderOf, lyraDead } from './party.js';
+import { God } from '../god/god.js';
+import { installMarks } from '../god/marks.js';
+import { GodView } from '../god/view.js';
 // Round 14b plugin slots (DESIGN §33, F10): one file per workstream, registered in one loop.
 import TALK from './plugins/talk.js';
 import PARTY from './plugins/party.js';
@@ -142,6 +145,9 @@ export class Game {
     this.bosses = new BossManager(this); // the five bosses, their arenas, fights and glyph-shards (§22.3)
     this.survival = new Survival(this); // falling, rescue, the sickroom, the kept flame, death (DESIGN §27)
     installDeathView(this); // its screens: the countdown ring, Call for help, the memorial
+    // The god game (DESIGN §43): a new game is a god's; an old save stays the stranger's.
+    this.god = new God(this);
+    this.godView = null;
 
     // World pieces, created by buildWorld().
     this.map = null;
@@ -265,15 +271,36 @@ export class Game {
 
   // opts.prologue: play the prologue first (the title's New game does; automated tests
   // calling newGame() directly start straight in play).
+  // opts.god: the god's story (the title's New game since the god game, DESIGN §43): no
+  // stranger, no prologue; the god wakes under the old shrine and looks down on the land.
   newGame(opts = {}) {
     if (this.map) {
       location.reload();
       return;
     }
     this.buildWorld();
+    if (opts.god) {
+      this.startGod({ loaded: false, opening: opts.opening !== false });
+      return;
+    }
     this.state = 'playing';
     this.bus.emit('game_start', { loaded: false });
     if (opts.prologue) this.story?.playPrologue({ world: true });
+  }
+
+  startGod({ loaded = false, opening = true } = {}) {
+    this.god.begin({ loaded });
+    installMarks(this);
+    this.state = 'playing';
+    try {
+      if (!this.godView) this.godView = new GodView(this);
+      this.godView.mount();
+    } catch (err) {
+      console.error('[game] the god view failed', err);
+    }
+    this.bus.emit('game_start', { loaded, god: true });
+    if (!loaded && opening) this.godView?.playOpening();
+    else this.god.openingSeen = true;
   }
 
   async continueGame() {
@@ -292,6 +319,10 @@ export class Game {
     } catch (err) {
       console.error('[game] could not apply save', err);
       this.ui.toast('That save could not be fully loaded. Some progress may be missing.', 'warn');
+    }
+    if (data.mode === 'god') {
+      this.startGod({ loaded: true });
+      return true;
     }
     this.state = 'playing';
     this.camera.snap();
@@ -372,7 +403,39 @@ export class Game {
     if (this.state === 'playing' && !this.paused && this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dt);
       this.camera.update(dt);
+    } else if (this.state === 'playing' && !this.paused && this.god?.active) {
+      // The god's pace (DESIGN §43.2): paused, x1, x2 or x4 world steps a step.
+      const n = this.god.stepsPerFrame();
+      for (let i = 0; i < n; i++) this.worldStep(dt);
+      if (n === 0) this.lighting.update(0);
+      this.god.cam.update(dt);
+      this.bubbles.update(dt);
+      this.camera.update(dt);
+      this.save.update(dt);
     } else if (this.state === 'playing' && !this.paused) {
+      this.worldStep(dt);
+      this.bubbles.update(dt);
+      this.camera.update(dt);
+      this.save.update(dt);
+    } else if (this.state === 'title' || this.state === 'sleeping') {
+      this.particles.update(dt);
+      this.bubbles.update(dt);
+    } else if (this.state === 'cutscene') {
+      // The world is frozen under a scene; only its light, air and speech marks live on.
+      this.lighting.update(dt);
+      this.particles.update(dt);
+      this.weather.update(dt);
+      this.bubbles.update(dt);
+    }
+    this.audio.update(dt);
+    this.ui.update(dt);
+    this.godView?.update?.(dt);
+    this.input.endFrame();
+  }
+
+  // One step of the world (the god's x2 and x4 run it more than once a frame).
+  worldStep(dt) {
+    {
       this.survival?.realtime(dt);
       const wdt = dt * (this.timeScale ?? 1); // the world's step (slowed for a beat when the player falls)
       this.clock.update(wdt);
@@ -395,22 +458,8 @@ export class Game {
       this.pixelFx.update(wdt);
       this.pixelFx.director?.update(wdt);
       this.weather.update(wdt);
-      this.bubbles.update(dt);
-      this.camera.update(dt);
-      this.save.update(dt);
-    } else if (this.state === 'title' || this.state === 'sleeping') {
-      this.particles.update(dt);
-      this.bubbles.update(dt);
-    } else if (this.state === 'cutscene') {
-      // The world is frozen under a scene; only its light, air and speech marks live on.
-      this.lighting.update(dt);
-      this.particles.update(dt);
-      this.weather.update(dt);
-      this.bubbles.update(dt);
+      if (this.god?.active) this.god.update(wdt);
     }
-    this.audio.update(dt);
-    this.ui.update(dt);
-    this.input.endFrame();
   }
 
   render(alpha, frameDt) {
@@ -443,6 +492,9 @@ export class Game {
       villageLife: this.villageLife?.serialize?.() ?? null,
       murder: this.murder?.serialize?.() ?? null,
       party: this.party?.serialize?.() ?? null,
+      // The god game (DESIGN §43): 'god' or 'stranger' (an old save has no mode: the stranger's).
+      mode: this.god?.active ? 'god' : 'stranger',
+      god: this.god?.active ? this.god.serialize() : null,
     };
   }
 
@@ -477,6 +529,13 @@ export class Game {
       this.murder?.deserialize?.(d.murder);
     } catch (err) {
       console.error('[game] the dead could not be restored', err);
+    }
+    if (d.mode === 'god') {
+      try {
+        this.god.deserialize(d.god);
+      } catch (err) {
+        console.error('[game] the god could not be restored', err);
+      }
     }
     // Last: who holds the companion role (an old save derives it from Lyra's companionship).
     try {

@@ -1,3 +1,4 @@
+import { focusOf, focusHalf } from '../god/focus.js';
 import { now, rand, inVillage, hostileTo, alive, walkLine, sightLine, speak, pickLine } from './creature_util.js';
 import { canReach } from '../world/walls.js';
 
@@ -76,9 +77,13 @@ function stopMove(c) {
 }
 
 function dormant(c) {
-  const p = c.game.player;
+  const p = focusOf(c.game);
   if (!p || c.target) return false;
-  return Math.abs(p.x - c.x) > DORMANT_DIST || Math.abs(p.y - c.y) > DORMANT_DIST;
+  // A god game (DESIGN §43.1): what the god sees, and a good way round it, stays awake.
+  const half = focusHalf(c.game, DORMANT_DIST * 0.5);
+  const dx = half ? Math.max(DORMANT_DIST, half.hw) : DORMANT_DIST;
+  const dy = half ? Math.max(DORMANT_DIST, half.hh) : DORMANT_DIST;
+  return Math.abs(p.x - c.x) > dx || Math.abs(p.y - c.y) > dy;
 }
 
 function distTo(c, e) {
@@ -108,7 +113,7 @@ function steer(c, x, y, mul = 1) {
   }
   const ux = dx / d;
   const uy = dy / d;
-  if (!c.villager && inVillage(c.game, c.x + ux * 12, c.y + uy * 12) && !inVillage(c.game, c.x, c.y)) {
+  if (!c.villager && !c.raider && inVillage(c.game, c.x + ux * 12, c.y + uy * 12) && !inVillage(c.game, c.x, c.y)) {
     stopMove(c);
     return false;
   }
@@ -133,7 +138,7 @@ function steerAway(c, x, y, mul = 1) {
     const px = c.x + ux * 14;
     const py = c.y + uy * 14;
     if (!walkLine(c.game, c, c.x, c.y, px, py)) continue;
-    if (!c.villager && inVillage(c.game, px, py) && !inVillage(c.game, c.x, c.y)) continue;
+    if (!c.villager && !c.raider && inVillage(c.game, px, py) && !inVillage(c.game, c.x, c.y)) continue;
     c.moveIntent.x = ux * mul;
     c.moveIntent.y = uy * mul;
     c.ai.awayTurn = a;
@@ -157,7 +162,7 @@ function chaseStep(c, t, dt, think, mul = 1, ox = 0, oy = 0) {
   if (think || !c.walker.active) c.walker.goTo(gx, gy);
   const r = c.walker.step(dt, mul);
   if (r === 'stuck') c.ai.clear = true;
-  if (!c.villager && inVillage(c.game, c.x + c.moveIntent.x * 12, c.y + c.moveIntent.y * 12) && !inVillage(c.game, c.x, c.y)) {
+  if (!c.villager && !c.raider && inVillage(c.game, c.x + c.moveIntent.x * 12, c.y + c.moveIntent.y * 12) && !inVillage(c.game, c.x, c.y)) {
     stopMove(c);
     return false;
   }
@@ -205,7 +210,7 @@ export function scanTarget(c, radius) {
     const d2 = dx * dx + dy * dy;
     if (d2 > bd) continue;
     if (!alive(e)) continue;
-    if (!c.villager && inVillage(g, e.x, e.y)) continue;
+    if (!c.villager && !c.raider && inVillage(g, e.x, e.y)) continue;
     if (!hostileTo(g, c, e)) continue;
     // Eyes, not walls (round 14b, DESIGN §35.6): nothing notices prey through stone.
     if (!sightLine(g, c.x, c.y - 4, e.x, e.y - 4)) continue;
@@ -220,7 +225,7 @@ const LOST_SIGHT = 4; // s a creature keeps after prey it can no longer see (the
 function targetValid(c, t) {
   if (!t || !alive(t)) return false;
   if (!hostileTo(c.game, c, t)) return false;
-  if (!c.villager && inVillage(c.game, t.x, t.y)) return false;
+  if (!c.villager && !c.raider && inVillage(c.game, t.x, t.y)) return false;
   const keep = Math.max(aggroRange(c) * 2.4, 170);
   if (distTo(c, t) > keep) return false;
   // Out of sight behind a wall: a moment of memory (it goes round to where it last saw
@@ -354,7 +359,7 @@ function wanderPoint(c, radius) {
     const r = radius * (0.3 + 0.7 * rand(g));
     const x = c.home.x + Math.cos(a) * r;
     const y = c.home.y + Math.sin(a) * r;
-    if (!c.villager && inVillage(g, x, y)) continue;
+    if (!c.villager && !c.raider && inVillage(g, x, y)) continue;
     if (c.villager && !inVillage(g, x, y) && inVillage(g, c.home.x, c.home.y)) continue;
     if (!c.flying && !walkLine(g, c, c.x, c.y, x, y)) continue;
     return { x, y };

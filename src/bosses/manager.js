@@ -268,6 +268,8 @@ export class BossManager {
     if (this.checkT > 0) return;
     this.checkT = CHECK_EVERY;
     this.updatePresence();
+    // A god game (step 1, DESIGN §43): the great ones wait in their places; no fight starts.
+    if (g.god?.active) return;
     if (!this.active && !this.starting) {
       this.warnApproach();
       this.checkArenas();

@@ -108,7 +108,7 @@ export class Pickup extends Entity {
   // Returns true while being pulled in by the player.
   _pullTowardPlayer(dt) {
     const p = this.game.player;
-    if (!p || p.removed || !p.isAlive?.() || this.age < this.collectDelay) return false;
+    if (!p || p.removed || p.presence || !p.isAlive?.() || this.age < this.collectDelay) return false;
     const dx = p.x - this.x;
     const dy = p.y - 3 - this.y;
     const d = Math.hypot(dx, dy);

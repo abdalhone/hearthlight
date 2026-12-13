@@ -253,6 +253,8 @@ export class StoryDirector {
   update(dt) {
     this.player.update(dt);
     if (this.isPlaying()) return;
+    // A god game (DESIGN §43): the stranger's story scenes and meetings are not part of it.
+    if (this.game.god?.active) return;
     this.triggers.update(dt);
     this.metTimer = (this.metTimer ?? 1) - dt;
     if (this.metTimer <= 0) {

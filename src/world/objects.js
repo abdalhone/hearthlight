@@ -1,3 +1,4 @@
+import { focusOf, focusHalf } from '../god/focus.js';
 import { TILE, WORLD_W, WORLD_H, WORLD_X0, WORLD_Y0 } from '../core/constants.js';
 import { Inventory, itemName } from '../entities/items.js';
 import { playCollect } from '../render/pixel_fx_play.js';
@@ -1980,7 +1981,7 @@ export class ObjectManager {
   // step never walks all the world's thousands of trees.
   update(dt) {
     const list = this.list;
-    const p = this.game?.player;
+    const p = focusOf(this.game);
     if (!p || list.length < 1500) {
       for (let i = 0; i < list.length; i++) {
         const o = list[i];
@@ -1993,7 +1994,8 @@ export class ObjectManager {
     const stamp = (this._stamp = (this._stamp || 0) + 1);
     const near = this._near || (this._near = []);
     near.length = 0;
-    const R = FAR_UPDATE;
+    const half = focusHalf(this.game, 64);
+    const R = half ? Math.max(FAR_UPDATE, half.hw, half.hh) : FAR_UPDATE;
     this._eachInRect(p.x - R, p.y - R, p.x + R, p.y + R, (o) => near.push(o));
     for (let i = 0; i < near.length; i++) {
       const o = near[i];

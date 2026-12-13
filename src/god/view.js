@@ -1,0 +1,586 @@
+// The god's screen (god game, step 1; DESIGN §43.2): the HUD (your power, your people, the
+// time and its pace), the cards (a person, a place, the shrine), the gift chooser and the
+// opening at the shrine. Keyboard and mouse only (the game is for computers).
+//
+//   W A S D / arrows   pan          wheel        zoom (toward the mouse)
+//   drag (any button)  pan          screen edge  pan
+//   click              a person's card, a place's card, the shrine's card
+//   F                  follow the person whose card is open (again: let go)
+//   H                  back to the shrine
+//   Space              pause / go on       1 / 2 / 3   x1 / x2 / x4
+//   G                  give a power (the open card)          Esc   close what is open
+//
+// Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
+
+import { h, button, setText, clear } from '../ui/dom.js';
+import { POWERS, POWER_IDS, SHARES, fits } from './powers.js';
+import { isPerson } from './god.js';
+import { ageOf, isMinor } from '../core/people.js';
+import { COMPANION_ID } from '../core/constants.js';
+
+const OPENING = [
+  'Moss. Cold stone. A long dark with no edges.',
+  'Once, people sang to you here. Then the Song broke, the lamps went out across the world, and they forgot your name. So did you.',
+  'Something stirs under the old shrine in Whisperwood. It is you.',
+  'You have no hands now. But below the trees there is a village, and in it, people. You could give them a little of what you are.',
+];
+
+const ACTIVITY = {
+  sleep: 'Sleeping',
+  rest: 'Resting at home',
+  work: 'At work',
+  farm: 'Working the fields',
+  socialize: 'With the neighbours',
+  wander: 'Out walking',
+  eat: 'Eating',
+  pray: 'Praying',
+  patrol: 'On patrol',
+  lamps: 'Lighting the lamps',
+  fish: 'Fishing',
+  hunt: 'Hunting',
+  shop: 'Minding the shop',
+  errand: 'On an errand',
+};
+
+const FEEL = { awe: 'In awe', fear: 'Frightened', surprise: 'Startled', wary: 'Wary', loss: 'Bereft', relief: 'Relieved' };
+
+function safe(fn, fallback = null) {
+  try {
+    const v = fn();
+    return v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+function first(e) {
+  return String(e?.name || e?.id || '').split(' ')[0];
+}
+
+function typing(t) {
+  const tag = t?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t?.isContentEditable;
+}
+
+export class GodView {
+  constructor(game) {
+    this.game = game;
+    this.god = game.god;
+    this.el = null;
+    this.card = null; // { kind: 'person'|'place'|'shrine', e?, loc? }
+    this.choose = null; // { power, share } while the gift chooser is open
+    this.hover = null;
+    this.refreshT = 0;
+    this.opening = null;
+    this._bound = false;
+  }
+
+  // ---------------------------------------------------------------- build
+
+  mount() {
+    const g = this.game;
+    if (this.el) return;
+    g.uiRoot.classList.add('god-mode');
+    g.root?.classList?.add?.('god-mode');
+    this.power = h('div', { class: 'god-power' });
+    this.powerFill = h('div', { class: 'god-power-fill' });
+    this.powerText = h('div', { class: 'god-power-text' });
+    this.power.append(h('div', { class: 'god-label', text: 'Your power' }), h('div', { class: 'god-power-track' }, this.powerFill), this.powerText);
+
+    this.clockText = h('div', { class: 'god-clock-text' });
+    this.speedBtns = {};
+    const speeds = h('div', { class: 'god-speeds', role: 'group', 'aria-label': 'Time' });
+    this.pauseBtn = button('', { cls: 'god-speed god-pause', title: 'Pause (Space)', aria: 'Pause', onClick: () => this.god.togglePause() });
+    this.pauseBtn.append(h('span', { class: 'god-pause-glyph', text: '❚❚' }));
+    speeds.append(this.pauseBtn);
+    for (const [i, s] of [1, 2, 4].entries()) {
+      const b = button(`x${s}`, { cls: 'god-speed', title: `Speed x${s} (${i + 1})`, onClick: () => this.god.setSpeed(s) });
+      this.speedBtns[s] = b;
+      speeds.append(b);
+    }
+    this.clock = h('div', { class: 'god-clock' }, this.clockText, speeds);
+
+    this.peopleList = h('div', { class: 'god-people-list' });
+    this.people = h('div', { class: 'god-people' }, h('div', { class: 'god-label', text: 'Your people' }), this.peopleList);
+
+    const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (H)', onClick: () => this.goHome() });
+    this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · F: follow · Space: pause · 1 2 3: speed · H: the shrine' });
+    this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
+    this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
+    this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
+    this.el = h('div', { class: 'god-ui' }, this.sel, this.hov, this.top, this.people, this.hint, this.cardEl);
+    g.uiRoot.append(this.el);
+    this.bind();
+    this.refresh();
+  }
+
+  bind() {
+    if (this._bound) return;
+    this._bound = true;
+    const g = this.game;
+    const canvas = g.canvas;
+    const cam = this.god.cam;
+    const rel = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    this._onKey = (e) => this.onKey(e, true);
+    this._onKeyUp = (e) => this.onKey(e, false);
+    window.addEventListener('keydown', this._onKey, true);
+    window.addEventListener('keyup', this._onKeyUp, true);
+    window.addEventListener('blur', () => {
+      for (const k in cam.keys) cam.keys[k] = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.live() || this.opening) return;
+      const p = rel(e);
+      cam.dragStart(p.x, p.y);
+      this._downBtn = e.button;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.live()) return;
+      const p = rel(e);
+      const over = e.target === canvas;
+      cam.mouse = over ? p : null;
+      if (cam.drag) cam.dragMove(p.x, p.y);
+      else if (over) this.hover = this.pick(p.x, p.y)?.e || null;
+      else this.hover = null;
+    });
+    canvas.addEventListener('mouseleave', () => {
+      cam.mouse = null;
+      this.hover = null;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (!cam.drag) return;
+      const moved = cam.dragEnd();
+      if (!moved && e.target === canvas && this._downBtn === 0 && this.live() && !this.opening) {
+        const p = rel(e);
+        this.click(p.x, p.y);
+      }
+    });
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.live() || this.opening) return;
+        e.preventDefault();
+        const p = rel(e);
+        this._wheel = (this._wheel || 0) + e.deltaY * (e.deltaMode === 1 ? 40 : 1);
+        if (Math.abs(this._wheel) >= 60) {
+          cam.zoom(this._wheel < 0 ? 1 : -1, p.x, p.y);
+          this._wheel = 0;
+        }
+      },
+      { passive: false },
+    );
+    g.bus.on('god_gift', () => this.refresh());
+    g.bus.on('god_take', () => this.refresh());
+    g.bus.on('god_time', () => this.refresh());
+    g.bus.on('god_reaction', () => this.refreshCard());
+  }
+
+  live() {
+    const g = this.game;
+    return !!g.god?.active && g.state === 'playing' && !(g.ui?.stack?.length > 0);
+  }
+
+  onKey(e, down) {
+    const g = this.game;
+    if (!g.god?.active || g.state !== 'playing' || typing(e.target)) return;
+    const cam = this.god.cam;
+    const dirs = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
+    if (dirs[e.code]) {
+      cam.keys[dirs[e.code]] = down && !(g.ui?.stack?.length > 0) && !this.opening;
+      if (down && cam.keys[dirs[e.code]]) cam.follow = null;
+      if (!(g.ui?.stack?.length > 0)) e.preventDefault();
+      return;
+    }
+    if (!down) return;
+    if (this.opening) {
+      if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.nextOpening(e.code === 'Escape');
+      }
+      return;
+    }
+    if (g.ui?.stack?.length > 0) return; // the menu or Settings is open: its own keys
+    if (e.code === 'Escape' && (this.card || this.choose)) {
+      e.preventDefault();
+      e.stopPropagation(); // not the pause menu too
+      if (this.choose) this.closeChooser();
+      else this.closeCard();
+      return;
+    }
+    const k = e.code;
+    if (k === 'Space') {
+      e.preventDefault();
+      this.god.togglePause();
+    } else if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3') {
+      e.preventDefault();
+      this.god.setSpeed([1, 2, 4][Number(k.slice(5)) - 1]);
+    } else if (k === 'KeyF') {
+      const t = this.card?.kind === 'person' ? this.card.e : null;
+      if (t) cam.setFollow(cam.follow === t ? null : t);
+      this.refreshCard();
+    } else if (k === 'KeyH') this.goHome();
+    else if (k === 'KeyG') {
+      if (this.card?.kind === 'person') this.openChooser();
+    } else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
+    else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
+  }
+
+  goHome() {
+    const s = this.god.shrine;
+    if (!s) return;
+    this.god.cam.follow = null;
+    this.god.cam.centerOn(s.x, s.y - 10);
+  }
+
+  // ---------------------------------------------------------------- picking
+
+  // What is under a screen point: a person or creature (people first), the shrine, a place.
+  pick(cssX, cssY) {
+    const g = this.game;
+    const w = g.renderer.cssToWorld(cssX, cssY);
+    const list = g.entities.all();
+    let best = null;
+    let bd = 13 * 13;
+    for (const e of list) {
+      if (e.type !== 'actor' || e.removed || e.hidden || e.presence) continue;
+      if (e.dead && !isPerson(e)) continue;
+      const dx = e.x - w.x;
+      const dy = e.y - 9 - w.y;
+      let d2 = dx * dx + dy * dy * 0.6;
+      if (!isPerson(e)) d2 *= 1.6; // people first
+      if (d2 < bd) {
+        bd = d2;
+        best = e;
+      }
+    }
+    if (best) return { kind: isPerson(best) ? 'person' : 'creature', e: best, w };
+    if (this.god.shrine?.hit?.(w.x, w.y)) return { kind: 'shrine', e: this.god.shrine, w };
+    const loc = safe(() => g.locations?.at?.(w.x, w.y));
+    return loc ? { kind: 'place', loc, w } : null;
+  }
+
+  click(cssX, cssY) {
+    const p = this.pick(cssX, cssY);
+    if (!p) return this.closeCard();
+    this.choose = null;
+    if (p.kind === 'person' || p.kind === 'creature') this.card = { kind: p.kind, e: p.e };
+    else if (p.kind === 'shrine') this.card = { kind: 'shrine' };
+    else this.card = { kind: 'place', loc: p.loc };
+    this.renderCard();
+  }
+
+  // Open a person's card (the people list, tests).
+  openPerson(e) {
+    if (!e) return;
+    this.choose = null;
+    this.card = { kind: isPerson(e) ? 'person' : 'creature', e };
+    this.renderCard();
+  }
+
+  closeCard() {
+    this.card = null;
+    this.choose = null;
+    this.cardEl.hidden = true;
+    clear(this.cardEl);
+  }
+
+  openChooser() {
+    const e = this.card?.e;
+    if (!e || !this.god.canEmpower(e).ok) return;
+    const had = this.god.giftOf(e);
+    this.choose = { power: had?.power || 'lightning', share: null };
+    this.renderCard();
+  }
+
+  closeChooser() {
+    this.choose = null;
+    this.renderCard();
+  }
+
+  // ---------------------------------------------------------------- the opening
+
+  playOpening() {
+    const g = this.game;
+    this.god.paused = false;
+    this.openingIndex = 0;
+    this.lineEl = h('p', { class: 'god-opening-line' });
+    const skip = button('Skip', { cls: 'btn-ghost god-opening-skip', onClick: () => this.nextOpening(true) });
+    const next = h('p', { class: 'god-opening-next', text: 'Click, Space or Enter to go on' });
+    this.opening = h('div', { class: 'god-opening', role: 'dialog', 'aria-label': 'The waking' }, h('div', { class: 'god-opening-box' }, this.lineEl, next), skip);
+    this.opening.addEventListener('click', (e) => {
+      if (e.target === skip || skip.contains(e.target)) return;
+      this.nextOpening(false);
+    });
+    this.el.append(this.opening);
+    setText(this.lineEl, OPENING[0]);
+    this.lineEl.classList.add('in');
+    g.bus.emit('god_opening', { line: 0 });
+  }
+
+  nextOpening(skip = false) {
+    if (!this.opening) return;
+    this.openingIndex++;
+    if (skip || this.openingIndex >= OPENING.length) {
+      this.opening.remove();
+      this.opening = null;
+      this.god.openingSeen = true;
+      this.game.ui?.toast?.('Click a grown person to give them a little of your power.', 'info');
+      this.game.bus.emit('god_opening_done', {});
+      return;
+    }
+    this.lineEl.classList.remove('in');
+    void this.lineEl.offsetWidth;
+    setText(this.lineEl, OPENING[this.openingIndex]);
+    this.lineEl.classList.add('in');
+    this.game.bus.emit('god_opening', { line: this.openingIndex });
+  }
+
+  // ---------------------------------------------------------------- HUD
+
+  refresh() {
+    if (!this.el) return;
+    const god = this.god;
+    const given = god.given();
+    this.powerFill.style.width = `${Math.min(100, (given / Math.max(1, god.pool)) * 100)}%`;
+    setText(this.powerText, `${god.pool - given}% left to give · ${given}% in people (of ${god.pool}%)`);
+    for (const [s, b] of Object.entries(this.speedBtns)) b.classList.toggle('on', !god.paused && god.speed === Number(s));
+    this.pauseBtn.classList.toggle('on', god.paused);
+    // Your people.
+    clear(this.peopleList);
+    if (!god.gifts.size) this.peopleList.append(h('div', { class: 'god-empty', text: 'Nobody carries your power yet.' }));
+    for (const [id, gift] of god.gifts) {
+      const e = this.game.entities.get(id);
+      if (!e) continue;
+      const p = POWERS[gift.power];
+      const row = button('', { cls: 'god-person-row', title: `${e.name}: ${p?.name} ${gift.share}%`, onClick: () => {
+        this.openPerson(e);
+        this.god.cam.setFollow(e);
+      } });
+      const dot = h('i', { class: 'god-dot' });
+      dot.style.background = p?.color || '#fff';
+      row.append(dot, h('span', { class: 'god-person-name', text: first(e) }), h('span', { class: 'god-person-gift', text: `${p?.name || ''} ${gift.share}%` }));
+      this.peopleList.append(row);
+    }
+  }
+
+  update(dt) {
+    if (!this.el || !this.game.god?.active) return;
+    const g = this.game;
+    const c = g.clock;
+    const paused = this.god.paused ? ' · paused' : '';
+    setText(this.clockText, `Day ${c.day} · ${c.timeString()} · ${c.phase}${paused}`);
+    // Keep the gift marks' layers where the god looks (paused or not).
+    for (const id of ['god_marks_under', 'god_marks_over']) {
+      const l = g.entities.get(id);
+      if (l) {
+        l.x = g.camera.x + g.camera.vw / 2;
+        l.y = g.camera.y + g.camera.vh / 2;
+      }
+    }
+    this.place(this.sel, this.card?.e && this.card.kind !== 'shrine' ? this.card.e : null, 'sel');
+    this.place(this.hov, this.hover && this.hover !== this.card?.e ? this.hover : null, 'hov');
+    this.refreshT -= dt;
+    if (this.refreshT <= 0) {
+      this.refreshT = 0.3;
+      this.refreshCard(true);
+    }
+  }
+
+  place(el, e, kind) {
+    if (!e || e.removed || !this.game.renderer) {
+      el.hidden = true;
+      return;
+    }
+    const r = this.game.renderer;
+    const p = r.worldToCss(e.x, e.y - 9);
+    const size = Math.max(16, (20 * r.scale) / r.dpr);
+    el.hidden = false;
+    el.style.transform = `translate(${Math.round(p.x - size / 2)}px, ${Math.round(p.y - size / 2)}px)`;
+    el.style.width = `${size}px`;
+    el.style.height = `${size}px`;
+    el.dataset.kind = kind;
+  }
+
+  // ---------------------------------------------------------------- cards
+
+  doingOf(e) {
+    const g = this.game;
+    if (e.dead) return 'Dead';
+    if (e.downed) return 'Fallen, hurt';
+    if (e.mode === 'fight' && e.fightTarget) return `Fighting ${e.fightTarget.name || e.fightTarget.species || 'something'}`;
+    if (e.mode === 'flee') return `Running from ${e.fleeFrom?.name || e.fleeFrom?.species || 'danger'}`;
+    if (e.mode === 'help') return 'Helping someone';
+    if (e.mode === 'patient') return 'Abed in the sickroom';
+    if (e.state === 'sleep') return 'Sleeping';
+    const doing = e.r?.entry?.doing;
+    if (doing) return doing[0].toUpperCase() + doing.slice(1);
+    if (e.id === COMPANION_ID) {
+      const s = safe(() => e.behavior?.status?.());
+      if (typeof s === 'string' && s) return s;
+      if (s?.text) return s.text;
+      return 'Living her own day';
+    }
+    return ACTIVITY[e.activity] || (e.activity ? String(e.activity).replace(/_/g, ' ') : 'About the village');
+  }
+
+  moodOf(e) {
+    if (e.dead) return '—';
+    const th = this.god.thoughts.get(e.id);
+    const fresh = th && (this.game.clock?.t ?? 0) - th.t < 900 * 0.5;
+    if (e.mode === 'fight') return 'Fierce';
+    if (e.mode === 'flee') return 'Afraid';
+    if (e.maxHp > 0 && e.hp / e.maxHp < 0.5) return 'Hurt';
+    if (fresh && FEEL[th.feeling]) return FEEL[th.feeling];
+    if (e.state === 'sleep') return 'Asleep';
+    return 'Calm';
+  }
+
+  refreshCard(soft = false) {
+    if (!this.card) return;
+    // A soft refresh (a few times a second) only rewrites the live lines, so buttons
+    // under the mouse are not rebuilt.
+    if (soft && this.cardLive) {
+      const e = this.card.e;
+      if (e && this.cardLive.doing) setText(this.cardLive.doing, this.doingOf(e));
+      if (e && this.cardLive.mood) setText(this.cardLive.mood, this.moodOf(e));
+      if (e && this.cardLive.hp) setText(this.cardLive.hp, `${Math.max(0, Math.round(e.hp))} / ${e.maxHp}`);
+      if (this.cardLive.place) setText(this.cardLive.place, this.placeName(e) || '—');
+      return;
+    }
+    this.renderCard();
+  }
+
+  placeName(e) {
+    return safe(() => this.game.locations?.at?.(e.x, e.y)?.name, '') || '';
+  }
+
+  renderCard() {
+    const el = this.cardEl;
+    clear(el);
+    this.cardLive = null;
+    const c = this.card;
+    if (!c) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeCard() });
+    close.append(h('span', { text: '✕' }));
+    el.dataset.kind = c.kind;
+    if (c.kind === 'shrine') {
+      el.append(close, h('h2', { class: 'god-card-title', text: 'The old shrine' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · your home' }), h('p', { class: 'god-card-text', text: 'A ring of broken stones under a thousand years of moss. Nobody comes here now. Under the altar slab something old is awake again: you. Your presence sits here.' }));
+      return;
+    }
+    if (c.kind === 'place') {
+      const loc = c.loc;
+      const people = this.god.people().filter((p) => safe(() => this.game.locations.at(p.x, p.y)?.id) === loc.id);
+      const list = h('ul', { class: 'god-card-list' });
+      for (const p of people.slice(0, 12)) {
+        const li = h('li', {}, button(p.name, { cls: 'god-link', onClick: () => this.openPerson(p) }));
+        list.append(li);
+      }
+      el.append(close, h('h2', { class: 'god-card-title', text: loc.name || 'A place' }), h('p', { class: 'god-card-sub', text: String(loc.kind || 'place').replace(/_/g, ' ') }), loc.description ? h('p', { class: 'god-card-text', text: loc.description }) : null, h('div', { class: 'god-label', text: people.length ? 'Here now' : 'Nobody here now' }), people.length ? list : null);
+      return;
+    }
+    const e = c.e;
+    if (c.kind === 'creature') {
+      el.append(close, h('h2', { class: 'god-card-title', text: e.name || e.species }), h('p', { class: 'god-card-sub', text: e.raider ? 'Come out of the dark toward the village' : 'A creature of the land' }), h('p', { class: 'god-card-text', text: `Health ${Math.max(0, Math.round(e.hp))} / ${e.maxHp}. You give power only to people.` }));
+      return;
+    }
+    const age = ageOf(this.game, e);
+    const gift = this.god.giftOf(e);
+    const can = this.god.canEmpower(e);
+    const role = e.profile?.role || (e.id === COMPANION_ID ? 'weaver' : 'villager');
+    const doing = h('span', { text: this.doingOf(e) });
+    const mood = h('span', { text: this.moodOf(e) });
+    const hp = h('span', { text: `${Math.max(0, Math.round(e.hp))} / ${e.maxHp}` });
+    const place = h('span', { text: this.placeName(e) || '—' });
+    this.cardLive = { doing, mood, hp, place };
+    const rows = h(
+      'dl',
+      { class: 'god-facts' },
+      h('dt', { text: 'Doing' }), h('dd', {}, doing),
+      h('dt', { text: 'Mood' }), h('dd', {}, mood),
+      h('dt', { text: 'Where' }), h('dd', {}, place),
+      h('dt', { text: 'Health' }), h('dd', {}, hp),
+    );
+    const p = gift && POWERS[gift.power];
+    const giftEl = h('div', { class: 'god-gift' });
+    if (gift) {
+      const dot = h('i', { class: 'god-dot' });
+      dot.style.background = p.color;
+      giftEl.append(h('div', { class: 'god-label', text: 'Your gift' }), h('div', { class: 'god-gift-name' }, dot, h('span', { text: `${p.name} · ${gift.share}%` })));
+    } else if (can.ok) giftEl.append(h('div', { class: 'god-label', text: 'Your gift' }), h('div', { class: 'god-gift-none', text: 'None yet.' }));
+    const th = this.god.thoughts.get(e.id);
+    const thought = th ? h('blockquote', { class: 'god-thought' }, h('span', { text: th.pending ? '…' : `“${th.thought}”` }), h('small', { text: th.by === 'claude' ? 'what they think (Claude)' : 'what they think' })) : null;
+    const follow = button(this.god.cam.follow === e ? 'Following' : 'Follow', { cls: `god-btn${this.god.cam.follow === e ? ' on' : ''}`, key: 'F', onClick: () => {
+      this.god.cam.setFollow(this.god.cam.follow === e ? null : e);
+      this.renderCard();
+    } });
+    const actions = h('div', { class: 'god-actions' }, follow);
+    if (can.ok) actions.append(button(gift ? 'Change the gift' : 'Give a power', { cls: 'god-btn god-give', key: 'G', onClick: () => this.openChooser() }));
+    el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub', text: `${age != null ? `${age} · ` : ''}${role}` }));
+    if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
+    el.append(rows, giftEl, thought, actions);
+    if (gift) el.append(this.takeRow(e, gift));
+    if (this.choose && can.ok) el.append(this.chooser(e, gift));
+  }
+
+  takeRow(e, gift) {
+    const row = h('div', { class: 'god-take' }, h('div', { class: 'god-label', text: 'Take it back' }));
+    const btns = h('div', { class: 'god-shares' });
+    for (const s of SHARES.filter((s) => s < gift.share)) btns.append(button(`to ${s}%`, { cls: 'god-share god-take-part', title: `Leave them ${s}%`, onClick: () => this.god.take(e, s) }));
+    btns.append(button('All', { cls: 'god-share god-take-all', title: 'Take all of it back', onClick: () => this.god.take(e, 0) }));
+    row.append(btns);
+    return row;
+  }
+
+  chooser(e, gift) {
+    const god = this.god;
+    const ch = this.choose;
+    const box = h('div', { class: 'god-chooser' }, h('div', { class: 'god-label', text: 'Which power' }));
+    const grid = h('div', { class: 'god-powers' });
+    for (const id of POWER_IDS) {
+      const p = POWERS[id];
+      const b = button('', { cls: `god-power-btn${ch.power === id ? ' on' : ''}`, title: p.blurb, onClick: () => {
+        ch.power = id;
+        ch.share = null;
+        this.renderCard();
+      } });
+      b.dataset.power = id;
+      const dot = h('i', { class: 'god-dot' });
+      dot.style.background = p.color;
+      b.append(dot, h('span', { text: p.name }), h('small', { text: p.kind === 'weave' ? 'Weave' : 'Body' }));
+      grid.append(b);
+    }
+    box.append(grid, h('p', { class: 'god-card-text god-blurb', text: POWERS[ch.power].blurb }));
+    box.append(h('div', { class: 'god-label', text: `How much of it · ${god.left() + (gift ? gift.share : 0)}% you can give them` }));
+    const shares = h('div', { class: 'god-shares' });
+    const current = gift ? gift.share : 0;
+    for (const s of SHARES) {
+      const ok = fits(god.pool, god.given(), s, current) && !(gift && gift.power === ch.power && gift.share === s);
+      const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}`, disabled: !ok, title: ok ? `${s}% of ${POWERS[ch.power].name}` : 'Not enough power', onClick: () => {
+        ch.share = s;
+        this.renderCard();
+      } });
+      b.dataset.share = String(s);
+      shares.append(b);
+    }
+    box.append(shares);
+    const give = button(ch.share ? `Give ${POWERS[ch.power].name} ${ch.share}%` : 'Choose how much', { cls: 'god-btn god-confirm', disabled: !ch.share, onClick: () => {
+      const r = god.give(e, ch.power, ch.share);
+      if (!r.ok) this.game.ui?.toast?.(r.reason === 'pool' ? 'You do not have that much power to give.' : 'That cannot be given.', 'warn');
+      this.choose = null;
+      this.renderCard();
+    } });
+    const cancel = button('Cancel', { cls: 'god-btn btn-ghost', onClick: () => this.closeChooser() });
+    box.append(h('div', { class: 'god-actions' }, give, cancel));
+    return box;
+  }
+}

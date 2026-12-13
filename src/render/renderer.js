@@ -85,7 +85,8 @@ export class Renderer {
     const c = this.canvas;
     const cssW = c.clientWidth || window.innerWidth || 1;
     const cssH = c.clientHeight || window.innerHeight || 1;
-    const m = viewMetrics(cssW, cssH, window.devicePixelRatio || 1, this.game.settings?.zoom || 1, TARGET_VIRTUAL_MIN);
+    const god = this.game.god?.active && this.game.god.cam?.started ? this.game.god.cam.scale : null;
+    const m = viewMetrics(cssW, cssH, window.devicePixelRatio || 1, this.game.settings?.zoom || 1, TARGET_VIRTUAL_MIN, god);
     if (c.width !== m.cw) c.width = m.cw;
     if (c.height !== m.ch) c.height = m.ch;
     this.dpr = m.dpr;

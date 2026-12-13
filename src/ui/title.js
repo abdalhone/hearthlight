@@ -159,7 +159,9 @@ export class TitleScreen {
     if (this.hasSave) {
       const local = safe(() => JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'));
       const day = local?.clock?.t != null ? Math.floor(local.clock.t / DAY_SECONDS) + 1 : null;
-      setText(this.continueInfo, day ? `Day ${day}` : '');
+      // An old save keeps playing the stranger's story (the god game, DESIGN §43.6).
+      const who = local && local.mode !== 'god' ? " · the stranger's story" : '';
+      setText(this.continueInfo, day ? `Day ${day}${who}` : '');
     }
   }
 
@@ -223,20 +225,21 @@ export class TitleScreen {
       this.continueBtn.disabled = true;
       this.game.audio?.play('ui_open');
       try {
-        this.game.newGame({ prologue: true });
+        // The god game (DESIGN §43): a new game is the god's story; no stranger, no prologue.
+        this.game.newGame({ god: true });
       } catch (err) {
         console.error('[title] new game failed', err);
         this.busy = false;
         this.newBtn.disabled = false;
       }
     };
-    // Death is dangerous (§27): say so before the journey starts, every time.
-    const soft = this.game.settings?.deathMode === 'home';
-    const death = soft
-      ? 'If you fall, someone may carry you to Mira in time. If not, you wake at home, and every coin you carried stays where you fell until you walk back for it (you chose this in Settings).'
-      : 'If you fall, you lie bleeding: call for help, and Lyra or the village may carry you to Mira in time. If nobody does, you die — and unless Sister Aveline keeps a flame for you at the chapel, your story ends for good: this save closes and moves to Past lives. If the flame brings you back, every coin you carried stays where you fell. You can soften this in Settings.';
-    const text = this.hasSave ? `${death} Your saved game will be replaced the next time this new one saves; Lyra will not remember the old one.` : death;
-    this.ui.confirm({ title: this.hasSave ? 'Start a new journey?' : 'Death is dangerous here', text, yes: this.hasSave ? 'Start fresh' : 'Begin', no: 'Go back', danger: this.hasSave }).then((yes) => yes && start());
+    // A god has no body to lose; only an old save is at stake (the god game, DESIGN §43).
+    if (!this.hasSave) {
+      start();
+      return;
+    }
+    const text = 'You wake as something old under a forgotten shrine, and look down on Hearthvale. Your saved game will be replaced the next time this new one saves.';
+    this.ui.confirm({ title: 'Wake as a god?', text, yes: 'Wake', no: 'Go back', danger: true }).then((yes) => yes && start());
   }
 
   onPrologue() {
