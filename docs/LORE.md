@@ -7,6 +7,7 @@ A note on the shape of it: this is a world where people live close together beca
 ### How to use this book
 
 - **The author's canon comes first.** This is a world of magic and dungeons, with all kinds of magic. It is split into villages for safety, and Lyra lives in hers. She was born there to two old people. She is not the only one left: there are other people in the village, with lives of their own. The player came from a mountain: villagers found them there and took them in. Lyra lives for herself. She stops the player, runs or leaves only when that is better for her, or when staying is not worth it to her. Everything below is built to fit those facts.
+- **Since round 18 the player is a god** (the author, December 2026: *"I want to be a god that has power. I am able to give it to people. Same world, same bosses."*; *"We do not meet a stranger, and I want Lyra in the story; she doesn't need to know who I was."*). A new game is the god's story (Section 14): there is no stranger, no mountain finding and no hearthwatch. Everything about the stranger below stays true for the saves that began before it (they continue the stranger's story), and as the world's history it simply never happened in a god's game. Lyra lives her own life and has never met the god.
 - **This book replaces older text.** Where it disagrees with the built game, this book wins. Section 12 lists every line in the built game that it replaces and gives the new text for each.
 - **Knowing a fact here does not mean a character knows it.** Every fact has an owner. Section 9 ends with a knowledge grid: for each secret, who knows it, who suspects it, who believes the false version, and what would make the holder tell. Section 7 says what Lyra knows of each person and which of their secrets stay hidden from her however well she knows them. A truth marked *hidden* belongs to the author and the game, and no character should say it until the game reveals it.
 - **Each fact is told in one place.** The story of finding the stranger is told in Section 8, the Greywinter count in Section 9.6, and the Weeping Cut in Section 7. Other sections only point to them. Lines a character would say aloud are collected in Section 6 (*Says out loud*) and Section 11.
@@ -1619,3 +1620,31 @@ She does not like **dark**. It feels to her like the gravelight in the Sunken Ru
 - **That it was sent.** A stranger off a mountain who writes the Lanternwrights' letters on the air is either the best or the worst thing to come into Hearthvale in three hundred years. Most people have decided to find out which by watching.
 
 What changes minds is the same as for anyone: what the stranger does with it. A weave that pulls a wolf off Tobias's sheep, lights Hobb's far lamps, or clears Corran's shore is talked about warmly in the Kettle by nightfall. A weave that frightens Pip, or comes too close to a neighbour, is talked about too.
+
+---
+
+## 14. The one under the Whisperwood shrine (round 18: the god game)
+
+*The player's own story since round 18 (DESIGN §43). Step 1 of the god game builds the waking, the view and the giving of power; later steps build what is said here about faith, dreams and the hunger.*
+
+### The shrine
+
+North of Hearthvale, where the old Crown path leaves the vale and climbs into the deep Whisperwood, a ring of five broken standing stones stands under moss in a small clearing nobody visits. A cracked altar slab lies at its middle. Nobody in the village goes there or speaks of it: it is older than Hearthvale's founding, older than the ward, and the people who first raised the ward three hundred years ago already called it "the old stones" and left them alone. It is not the shrine of the Sunken Ruins' upper halls (Section 9.11), and has nothing to do with the pilgrims who went below there; that shrine is a Lanternwright verse-house's, and this one is older than the Lanternwrights' last age.
+
+### What sleeps under it
+
+**Known.** Nothing. The stones are stones. Hunters say the clearing is quiet even when the wood is full of wolves; Hess has slept there once and did not like how well she slept.
+**Rumored.** Petra, who has heard every story in the vale twice, says her grandmother left a cup of milk at the old stones in a hard winter, "for the one who used to listen", and that the winter turned. Corran says some things are better left unanswered.
+**The truth (hidden).** Before the Unlighting, when the Song held the world's magic still, small powers lived in the cracks of it: old listeners in old places, who took what people gave them (a song, a cup of milk, a name said aloud) and gave a little back. They were never Lanternwrights and never part of the Song; they lived beside it, the way moss lives on a wall. When the Song broke and the Drift spilled out (Section 1), nobody came to the old places any more: there was no one left who remembered the songs, and the listeners went hungry and still, and slept. The god is one of these: an old, forgotten power that has slept under the Whisperwood stones for about a thousand years and has forgotten its own name. Now something has woken it: the same jolt that ran out along every old working when Maren went into the waygate at midsummer (9.2, 9.12) reached it in its sleep. It is not gravelight (Section 2), it is not the Drift, and it is not the thing that waits at the ruins gate, which is borrowed light that wants paying back; the god is a power of its own, and the pilgrim at the gate, if he ever meets it, knows it for something older than himself and does not like it.
+
+### What it can do
+
+It has no body, no voice and no hands. It sees the land below the trees the way the stones see the sky, from above and everywhere at once, and it acts only through people: it can put a share of its own power into a grown man or woman, and take it back. What it gives takes the shapes the world already knows (a weave of the Drift's own stuff, a bolt of the sky, fire, a ward, a bind; or a gift of the body: strength, speed, eyes that see in the dark, wounds that close), because those are the shapes the people's hands can hold. How much it can give is small: it has woken weak, and what it has grows only as people remember it (later steps: faith, offerings). It will not lay power on a child, and the stones never have.
+
+### How people take it
+
+A gift is felt, not seen at first: a warmth or a cold in the hands, a hum, and then a mark of light others can see. The faithful (Aveline, Wenna, Bram, Hobb) feel awe and wonder whether the Hearth has answered; the superstitious (Corran, Petra) fear it, because in their stories things that give always want something back; the rest are startled. Most tell someone. Lyra, who knows what making light costs (Section 7), knows at once that it is no Weave of hers or Maren's: she is wary and curious, and she wants to know whose it is before she trusts it. None of them knows what gave it.
+
+### The hunger (hidden)
+
+The god's secret, which no one in Halcyre knows and which it does not say even to itself in words: it wants, one day, to take a living body and live as them. A thousand years of sleep under stone has left it hungry for hands, for warmth, for a voice. Every gift it gives is also a thread into someone. Nothing in step 1 acts on this; later steps (possession, DESIGN §43.7) will.

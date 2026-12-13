@@ -44,6 +44,13 @@ function safe(fn, fallback = null) {
   }
 }
 
+// A person's name as the god speaks it: their own name, not their title ("Rowan", not "Captain").
+const TITLES = new Set(['captain', 'sister', 'brother', 'reeve', 'old', 'mother', 'father']);
+export function shortName(e) {
+  const words = String(e?.name || e?.id || 'someone').split(' ');
+  return (TITLES.has(words[0].toLowerCase()) && words[1] ? words[1] : words[0]).replace(/"/g, '');
+}
+
 export function isPerson(e) {
   return !!e && e.type === 'actor' && (e.id === COMPANION_ID || !!e.profile) && !e.species && !e.boss && !e.presence;
 }
@@ -162,7 +169,7 @@ export class God {
 
   note(e, kind, rec, had) {
     const p = POWERS[rec.power] || POWERS[had?.power];
-    const name = String(e.name || e.id).split(' ')[0];
+    const name = shortName(e);
     const what = p?.name || 'power';
     const text =
       kind === 'give' ? `You gave ${name} ${what} (${rec.share}%).`

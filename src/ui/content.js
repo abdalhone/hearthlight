@@ -130,7 +130,28 @@ export function controlsFor(device) {
 
 // How to play: what the game is about. The first section is the controls table above.
 export const HOW_TO_PLAY = [
-  { id: 'controls', title: 'Controls', controls: true },
+  {
+    id: 'god',
+    title: 'You are a god',
+    text:
+      'You are not the stranger any more. You are something old that slept for a thousand years under a ruined shrine in Whisperwood, and has just woken. You have no body and no hands: you look down on the land and act only through people. Click a grown man or woman and give them a share of your power: a bolt of lightning, fire, a ward, a bind, or a gift of the body (strength, speed, sight in the dark, healing). You choose how much: 5%, 10%, 25%, 50% or 100% of it; the more you give, the harder it strikes and the more often. Your own power is small for now (30% in all), so you can only give a little. You can take it back at any time, part of it or all. The people you touch feel it: some in awe, some afraid, some only startled, and they may tell someone. They use what you gave them when danger comes: at night foes come out of the dark toward the village. Lyra lives her own life in Hearthvale; she has never met you. Children are never given power.',
+  },
+  {
+    id: 'god_controls',
+    title: 'Controls (the god)',
+    rows: [
+      ['W A S D, arrows', 'Look around (or hold the mouse at a screen edge, or drag with any mouse button).'],
+      ['Mouse wheel, + and -', 'Zoom in and out.'],
+      ['Click', 'A person: their card (what they are doing, their mood, your gift). A place, or the shrine: what it is and who is there.'],
+      ['G', 'Give a power to the person whose card is open (or change it).'],
+      ['F', 'Follow the person whose card is open; again to let go.'],
+      ['H', 'Back to the shrine.'],
+      ['Space', 'Pause, and go on.'],
+      ['1, 2, 3', 'Time at x1, x2 and x4.'],
+      ['Esc', 'Close the card; with nothing open, the menu.'],
+    ],
+  },
+  { id: 'controls', title: "Controls in the stranger's story (old saves)", controls: true },
   {
     id: 'weaving',
     title: 'Weaving',
@@ -194,6 +215,7 @@ export const HOW_TO_PLAY = [
 ];
 
 export const TITLE_TAGLINES = [
+  'Something old wakes under the shrine in Whisperwood. Give a little of it away.',
   'A tale of Hearthvale, and of a friend who walks beside you by choice.',
   'Some lights are carried. Some walk beside you.',
   'The ruins are quiet. Lyra is not.',

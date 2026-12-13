@@ -5325,3 +5325,158 @@ saves, migration, every level card, every soul card, every build, never Lyra or 
 keys and the mouse: the pick, the chip, the Cards box, cards in a fight, a soul taken, the power on
 Z, Varek, frame cost). Sims: `scripts/stats_sim.mjs --only cards-bosses`, `--foe-power 1`,
 `scripts/r17_early_sim.mjs`.
+
+## 43. The god game (round 18, step 1; the author: "I want to be a god that has power. I am able to give it to people. Same world, same bosses.")
+
+The player is no longer the stranger. A new game is a god's: an old, forgotten power waking
+under a ruined shrine in Whisperwood (docs/LORE.md §14) that looks down on the land and acts
+only through the people it empowers. The author asked for the god game in small steps, each
+finished and playable; this section is the contract later steps build on. Code: `src/god/*`,
+`game.god`, `game.godView`; styles `src/styles/god.css`.
+
+### 43.1 The start and the presence
+
+- `game.newGame({ god: true })` (the title's New game) builds the same world, then
+  `game.startGod()`: `god.begin()`, the gift marks, the god's view, `game_start { god: true }`,
+  and the opening (four lines at the shrine; click, Space or Enter goes on, Skip ends it).
+  No prologue, no stranger, no mountain, no hearthwatch, no welcome in the chat.
+  `game.newGame()` with no options still starts the stranger's game (the automated checks and
+  old tests use it), and an old save continues the stranger's story (§43.6).
+- **The presence.** `game.player` stays an object (hundreds of systems read it) but in a god
+  game it is no body (`src/god/presence.js`): `presence: true`, hidden (never drawn), not
+  solid, faction `'presence'` (no side: nothing is hostile to it), never harmed
+  (`combat.canHarm` refuses it both ways), never a companion (`party.canTake` is false for
+  everyone in a god game), never empowered, and its `update` does nothing. It sits at the
+  shrine. Any new system that reads `game.player` as a body must ask `game.god?.active` (or
+  `player.presence`) and stand down; any that reads it as *where the world is watched from*
+  asks `focusOf(game)` instead.
+- **The god's eye drives what the player's position used to** (`src/god/focus.js`):
+  `focusOf(game)` is the middle of the god's view in a god game, the player otherwise;
+  `focusHalf(game, margin)` half the view. Creature dormancy (`creature_ai.dormant`), the
+  villagers' off-screen shortcuts (`npc.farFromPlayer`; `visibleToPlayer` already reads the
+  camera), the spawner's near zones and spawn distance, and the objects' near updates read it.
+- **Stood down in a god game:** the story director's scene triggers and meetings, the
+  bosses' approach warnings and arena starts (the great ones wait in their places until
+  step 4), the missions system's update (the stranger's errands, lessons and hints), Lyra's
+  barks (words to the stranger), the companionship toast, the travel toasts, the stranger's
+  HUD, chat, touch layer and coach (`.god-mode` in god.css), the UI's people/pack/talk/ask
+  hotkeys, and the game input (`input.enabled` stays false; `Input` ignores canvas presses).
+  Esc still opens the menu (Settings, save, quit) when no god card is open.
+- **Lyra** is set `apart` (reason `own_life`, silently) and lives her own day; she has never
+  met the god and nobody walks with it.
+
+### 43.2 The view and time
+
+- `GodCamera` (`src/god/god_camera.js`, `god.cam`): pan with W A S D or the arrows (900 CSS px
+  a second), the screen edge (14 px band), or a drag with any button (5 px before it is a
+  drag, not a click); zoom with the wheel toward the mouse (or + and -). The zoom is the
+  renderer's whole-pixel scale, `SCALE_MIN` 1 to `SCALE_MAX` 6 (`viewMetrics`' `forceScale`):
+  at 1 a 1920x1080 screen sees 120 x 67 tiles, the whole village. The view stays in the
+  world (`camera.clampToMap`). Follow a person (card's Follow or F; any pan lets go); H goes
+  back to the shrine. It runs on real time, so a paused world still pans. Saved: scale and
+  the point looked at.
+- The ground cache holds 72 chunks (`map.js MAX_CHUNKS`): the farthest view needs 54, and
+  a cache smaller than the view rebuilt the ground every frame (250 ms a frame before).
+- **Time:** `god.speed` 1, 2 or 4 and `god.paused` (Space; 1, 2, 3). `game.update` runs
+  `game.worldStep(dt)` `god.stepsPerFrame()` times a frame (0 paused); the camera, bubbles,
+  saving and the UI run once a frame on real time. `game.paused` (a menu open) still stops
+  everything. A new speed is a new entry in `SPEEDS` and its key in the view.
+- **Picking:** a click (not a drag) picks the nearest actor within ~13 px of the point (people
+  before creatures), else the shrine, else the place (`locations.at`). Hover rings the actor
+  under the mouse; the open card's person has a gold ring.
+- **The HUD** (`src/god/view.js`): your power (left to give, in people, of the pool), the
+  clock with the pace buttons, your people (each empowered person, click to look and follow),
+  the shrine button, a line of keys at the bottom, toasts under the top bar. Every card has
+  its ✕ and closes with Esc; nothing uses `alert` or `confirm`.
+
+### 43.3 The temple, gifts and reactions
+
+- **The shrine** (`src/god/shrine.js`): an entity (`id 'god_shrine'`, `type 'shrine'`,
+  drawn and lit, `hit(x, y)` for clicks), never a tile change. It stands at the nearest free
+  3 x 2 patch to `SHRINE_ANCHOR` (tile 94, -9: the deep Whisperwood just north of the vale,
+  y < 0 always), and the wild trees and brush within 4 tiles are cleared once (out in the
+  wilds only; nothing with a story or an inventory). Its card says what it is. Step 2 brings
+  people to it (prayer, talk).
+- **Powers** (`src/god/powers.js`, pure): `POWERS` — weave gifts cast through the Weave
+  (`lightning` bolt+storm, `fire` bolt+fire, `ward` ward+raw, `bind` bind+nature; each
+  compiles as a trusted weave) and body gifts (`strength`, `speed`, `darksight`, `healing`).
+  `fights` marks a gift that makes its holder stand against a foe (lightning, fire, bind,
+  strength). Shares are `SHARES` 5, 10, 25, 50, 100 percent; `scaleOf(share)` gives
+  `{ dmg, size, gap }` (5%: half a weave's harm every 5.8 s; 10%: 0.66x every 5.5 s; 100%:
+  3x every 1.4 s); `bodyEffect` the body gifts' numbers. A new power: its `POWERS` entry
+  (name, kind, color, blurb, `fights`, its weave), its use in `use.js`, its words in
+  `reactions.js` `LINES` if it shouts, a test.
+- **The pool** (`god.pool`, `POOL_START` 30): the most power out in people at once
+  (`given()`, `left()`). Step 3 grows it (levels, offerings).
+- **Rules** (`god.give(e, power, share)`, `god.take(e, toShare = 0)` → `{ ok, reason }`):
+  only a person (`isPerson`: Lyra or a villager with a profile; never a creature, a boss or
+  the presence), alive, never a child (`isMinor`: under 16; reason `'child'`); one gift a
+  person (a different power replaces it; the same power raised or lowered counts only the
+  difference against the pool; reason `'pool'` when it does not fit); taking back lowers to a
+  smaller share or to nothing, never raises. A dead person's gift goes back to the pool. Bus:
+  `god_gift { id, power, share, kind }` (give, change, grow, shrink), `god_take`, `god_time`,
+  `god_zoom`, `god_raid`, `god_gift_used`, `god_reaction`, `god_told`, `god_begin`,
+  `god_opening`, `god_opening_done`. Every give and take writes a line in `god.log` and a
+  toast.
+- **The mark** (`src/god/marks.js`): a ring of the power's color under the person, a small
+  rune over their head, a glow at night; brighter and wider with the share. Everyone sees it.
+- **Reactions** (`src/god/reactions.js`): by the game's rules, the faithful (Aveline, Wenna,
+  Bram, Hobb: `AWE`) in awe, the superstitious (Corran, Petra: `FEAR`) afraid, everyone else
+  startled, Lyra wary (it is no Weave of hers); losing it all is a loss (relief for the
+  fearful and for Lyra). A start (an icon), a line aloud, and a new gift is told to the
+  nearest awake grown person within ~9 tiles. With Claude reachable, **one** call
+  (`brain.providers.current().complete`, schema `{ thought, say }`, tier quick) writes what
+  they think and say; without it, or if the call fails, their offline lines. The card shows
+  the thought (marked "(Claude)" when Claude wrote it). `god.thoughts` keeps the last one.
+
+### 43.4 Powers in use
+
+- `GiftUse` (`src/god/use.js`, `god.use`), each world step, for each empowered person:
+  a weave gift that fights is cast at the foe they fight (or the nearest foe they can see
+  within `CAST_RANGE` 120 px), with `caster.magicPower = scale.dmg` and a charge of
+  `0.6 x share`, every `scale.gap` seconds, never asleep; a ward is cast on themselves when a
+  foe is within 80 px; healing closes their wounds and mends the hurt within its radius;
+  sight in the dark calls out a foe at night from 150 px x its reach. Speed is in the legs
+  (`god._apply`: `speed` x `speedMul`, restored when taken).
+- `npc.js` reads three helpers: `giftFightsThreat` (a fighting gift makes a villager who
+  would run stand and `startFight` the threat, leash 240), `giftHoldsRange` (a weave gift
+  stands and casts from range instead of walking in), `giftMeleeMul` (strength: harder blows,
+  more knock-back). People with no gift fight or flee as before. A foe is anything hostile,
+  never the presence, never a waiting boss.
+- **Night raids** (`src/god/raids.js`, `god.raids`): at 21:00 and 1:30 each night a small
+  pack (wolves most nights, slimes or skeletons now and then) comes out of the dark ~110 px
+  from someone awake out of doors, an empowered person first, else the watch, else anyone.
+  Raiders (`creature.raider`) may walk into the village (`creature_ai` reads it beside
+  `villager`); at dawn the ones nobody watches slink off. `raids.raid({ target, species, n })`
+  starts one now (tests and checks).
+
+### 43.5 Saves
+
+`game.serialize()` writes `mode: 'god' | 'stranger'` and, in a god game, `god:
+god.serialize()` (pool, gifts, speed, log, opening seen, the camera, the raids' nights).
+`continueGame` loads a `mode: 'god'` save into a god game; `god.deserialize` drops a gift to a
+child or one that would overdraw the pool, whatever a save says. The presence, the shrine and
+the marks are rebuilt, not saved.
+
+### 43.6 Old saves
+
+A save from before round 18 has no `mode`: it continues **the stranger's story** exactly as
+it was (the title's Continue says "the stranger's story"). Nothing in it is changed or lost;
+only a new game is a god's.
+
+### 43.7 What later steps build on (not built yet)
+
+- **Step 2, faith and the temple:** people visit the shrine, pray, talk to the god there and
+  in dreams; `god.thoughts`, the reactions and `god_told` seed what they believe; followers
+  decide for themselves whether to follow. Faith will feed `god.pool`.
+- **Step 3, power:** levels of power, statues, signs, offerings and sacrifices, miracles of
+  the god's own; `POOL_START` grows; a new share above 100% is not planned.
+- **Step 4, the bosses:** followers hunt the great ones; the bosses' manager stops waiting in
+  a god game; boss talk; raids grow.
+- **Step 5:** hidden warnings, betrayal (a follower who turns: `god.take` all at once is
+  already the god's answer), the temple destroyed.
+- **Step 6, possession:** the god's hunger (LORE §14, hidden) — taking a living body. The
+  presence is where a body will be attached; every system that stands down for the presence
+  today is the list to revisit.
+- **Steps 7–10, the living village:** houses, families, jobs, births, building, the people's
+  real conversations.

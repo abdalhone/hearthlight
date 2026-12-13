@@ -20,7 +20,9 @@ import { holderOf } from '../core/party.js';
 //    ground dries slowly after the rain stops and the wet canvases are then freed.
 //  - Roofs are cached per building and drawn after everything else with a fade.
 
-const MAX_CHUNKS = 36;
+// The god's farthest view (DESIGN §43.2: 1920x1080 at scale 1 sees 9 x 6 chunks) must fit, or
+// every frame rebuilds the ground it just threw away.
+const MAX_CHUNKS = 72;
 const WATER_FPS = 4;
 const LOCATION_DEBOUNCE = 0.25;
 const SOAK_RATE = 1 / 7; // wetness per second while it rains (scaled by intensity)

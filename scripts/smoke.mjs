@@ -102,7 +102,49 @@ async function run(label, contextOpts) {
   await context.close();
 }
 
+async function runGod(label, contextOpts) {
+  const context = await browser.newContext(contextOpts);
+  const page = await context.newPage();
+  page.on('pageerror', (err) => problems.push(`[${label}] pageerror: ${err.message}\n${err.stack || ''}`));
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const t = msg.text();
+    if (/fonts\.(googleapis|gstatic)\.com|ERR_TUNNEL|ERR_NAME_NOT_RESOLVED|net::ERR/.test(t)) return;
+    problems.push(`[${label}] console.error: ${t}`);
+  });
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game && window.__game.state === 'title', null, { timeout: 20000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 20000 });
+  await page.click('.god-opening-skip');
+  const kb = page.keyboard;
+  await kb.down('KeyD');
+  await page.waitForTimeout(500);
+  await kb.up('KeyD');
+  await page.mouse.wheel(0, 200);
+  const state = await page.evaluate(() => {
+    const g = window.__game;
+    const rowan = g.entities.get('rowan');
+    const r = g.god.give(rowan, 'lightning', 10);
+    return { god: g.god.active, presence: !!g.player.presence, hidden: !!g.player.hidden, holder: g.party?.holderId || null, given: g.god.given(), ok: r.ok, fps: g.loop.fps };
+  });
+  console.log(`[${label}] state:`, JSON.stringify(state));
+  if (!state.god || !state.presence || !state.hidden || state.holder || !state.ok) problems.push(`[${label}] the god's start is wrong: ${JSON.stringify(state)}`);
+  await page.waitForTimeout(seconds * 500);
+  await page.screenshot({ path: `screenshots/${label}-play.png` });
+  const saved = await page.evaluate(async () => {
+    const g = window.__game;
+    await g.save.save('smoke');
+    const d = g.serialize();
+    return { size: JSON.stringify(d).length, mode: d.mode, gifts: d.god?.gifts?.length };
+  });
+  console.log(`[${label}] save:`, JSON.stringify(saved));
+  if (saved.mode !== 'god' || saved.gifts !== 1) problems.push(`[${label}] the god's save is wrong: ${JSON.stringify(saved)}`);
+  await context.close();
+}
+
 try {
+  await runGod('god', { viewport: { width: 1280, height: 720 } });
   await run('desktop', { viewport: { width: 1280, height: 720 } });
   if (mobile) await run('mobile', { ...devices['iPhone 13'] });
 } catch (err) {

@@ -159,12 +159,15 @@ test('controls: written once, for every device; How to play starts with them', (
   assert.match(keys.Spellbook, /\bB\b/);
   assert.match(keys.Bag, /\bI\b/); // the bag ("Bag" in the menu and its panel)
   assert.match(keys.People, /Tab or M/); // the Mind is People (round 14b)
-  assert.equal(HOW_TO_PLAY[0].id, 'controls');
-  assert.ok(HOW_TO_PLAY[0].controls);
+  // The god game (round 18, DESIGN §43): the god's story and its keys come first; the
+  // stranger's controls stay for old saves.
+  assert.equal(HOW_TO_PLAY[0].id, 'god');
+  assert.equal(HOW_TO_PLAY[1].id, 'god_controls');
+  assert.ok(HOW_TO_PLAY.find((s) => s.id === 'controls')?.controls);
   const ids2 = HOW_TO_PLAY.map((s) => s.id);
   assert.equal(new Set(ids2).size, ids2.length);
   // The other sections are about the game, not a second list of keys.
-  const text = JSON.stringify(HOW_TO_PLAY.slice(1));
+  const text = JSON.stringify(HOW_TO_PLAY.filter((s) => s.id !== 'controls' && s.id !== 'god_controls'));
   assert.ok(!/\b(WASD|Shift|Tab or M)\b/.test(text), 'no keys outside the controls list');
 });
 

@@ -28,6 +28,14 @@ The test game's bundle treats Hearthlight's modules as side-effect free (`script
 so a Hearthlight module it imports must not rely on running code at import time for something
 the test game needs; `tests/proto_merge.test.mjs` checks what the bundle takes in.
 
+**Round 18: the player is no longer a body.** A new game is a god's (DESIGN §43): the player
+looks down on the land and acts only through people it empowers; `game.player` is a bodiless
+*presence* at the Whisperwood shrine (hidden, of no side, never harmed, never a companion). An
+old save still plays the stranger's story, so every axis below keeps its rows for it. Section
+11 walks every axis for the god game; when you change something, ask both: *what does it do
+in the stranger's story, and what does it do in a god's game (where there is no player body,
+and the god's eye, `focusOf(game)`, stands where the player used to)?*
+
 ---
 
 ## 1. Player builds and classes
@@ -326,3 +334,24 @@ not, Owlsend's arrival.
 | A soul only on the dark path (round 15, §40.14; round 17) | No coldfire, soul tally, unkindled death, dark sign, pact or dark essence off the dark path, with one exception the author asked for (round 17, §42.3): a boss's soul taken under 15% (hold X), by anyone, feeds coldfire as a boss's soul (the signs, the faithful). Otherwise a soul, if shown at all, rises and fades upward; a boss's rising shard waits for the soul-rise (`SOUL_GONE`) before it can be taken; only the Unkindling, coldfire on the pact or a boss's soul taken at the edge of death draws anything into you. A new death effect, status or shard follows it (`tests/r15_soul.test.mjs`) | `src/bosses/shard.js`, `src/magic/fx_status.js`, `src/magic/unkindle.js` |
 | A boss's soul and the story (round 17) | Varek's soul taken is a killing (the case, the tempter's count, Sabeth's grief); his yield stays the hero's ordinary way. Every boss beaten by its soul counts as beaten (rewards, missions, the trail, the tempter's "a boss falls") | `src/bosses/soul_take.js`, `src/bosses/manager.js`, `src/murder/murder.js` |
 | What the pact gives (round 16) | Version 12's gifts again (`PACT_GIFTS`: before — dark, the blood price, the Unkindling; after — the Unkindling); Harvest is gone from the game, so no pact, old or new, gives it | `src/story/villain.js` |
+
+## 11. The god game (round 18; DESIGN §43)
+
+Values: **the god's game** (a new game: no body, the god's eye, gifts) and **the stranger's
+game** (an old save, or `newGame()` with no options in the checks). Gifts: lightning, fire,
+ward, bind (weave), strength, speed, sight in the dark, healing (body); shares 5, 10, 25, 50,
+100 percent; the pool (30 at the start). How each axis answers it:
+
+| Axis | What the god game does there | Where |
+|---|---|---|
+| 1. Player builds | There is no build: no sword, weaves, stats, cards or levels of the player's own in a god game; the HUD, the Spellbook, the bag and the game input stand down. Gifts are the god's "build": a gift's harm goes through the Weave (`magic.cast` with `magicPower`) and `combat.damage`, so armour, resistances and the doubled foes (`FOE_POWER`) answer it as any weave; strength rides the villager's own blow (`giftMeleeMul`). A new player ability in the stranger's game says whether the god game has it (usually not) | `src/god/use.js`, `src/god/powers.js`, `src/entities/npc.js` |
+| 2. Terrain and floors | Nothing walks for the god; empowered people walk their own grounds (speed multiplies their walk on every ground). The shrine's clearing is made in the wilds only. Raiders find dry, open, roofless ground to come from (`raids.spotNear`) | `src/god/raids.js`, `src/god/shrine.js` |
+| 3. Places | The shrine is an entity north of the vale (never a vale tile: `tests/r16_bosses.test.mjs` keeps the vale's fingerprint). Any place can be clicked for its card (`locations.at`). Travel's place toasts stand down; story triggers stand down. A new place a story starts by the player walking in must stand down in a god game (or say what the god does there) | `src/god/view.js`, `src/world/travel.js`, `src/story/director.js` |
+| 4. Characters | Only a person (`isPerson`: Lyra or a villager with a profile) can hold a gift; never a child (`isMinor`, under 16), never a creature, a boss or the presence. Reactions by who they are (`AWE`, `FEAR`, Lyra wary). Lyra is `apart`, lives her own life, never walks with the god (`party.canTake` false). A new villager gets a reaction by their faith or fear (add to `AWE`/`FEAR` if so) and is clickable with no more work; a new kind of character says whether it can be empowered | `src/god/god.js`, `src/god/reactions.js`, `src/core/party.js` |
+| 5. States | Empowered people fight instead of fleeing when their gift fights (`giftFightsThreat`), cast from range (`giftHoldsRange`), ward themselves, mend, see in the dark; asleep they do nothing; fallen or dead the gift waits or returns to the pool. The god's own states are only paused or a pace (x1, x2, x4) | `src/god/use.js`, `src/core/game.js` `worldStep` |
+| 6. Devices | Computer only (the author, December 2026): keys and mouse, checked at 1920x1080 and 1280x720 (`scripts/r18_god_check.mjs`). No touch or pad controls for the god; the stranger's phone controls stay as they were | `src/god/view.js`, `src/styles/god.css` |
+| 7. Time, night, weather | The god sets the pace (pause, x1, x2, x4: world steps a frame). Raids come at 21:00 and 1:30; the gift's glow shows at night; sight in the dark works only at night. Weather and light are the world's. A new timed system runs in `worldStep` so it keeps the god's pace | `src/god/raids.js`, `src/core/game.js` |
+| 8. Claude online or offline | One call per gift or taking (schema `{ thought, say }`, quick tier) writes what the person thinks; offline, or on any failure, their own lines (`reactions.js`). The card marks a thought Claude wrote. Lyra's barks to the stranger stand down | `src/god/reactions.js`, `src/ai/brain/barks.js` |
+| 9. Saves and permadeath | `mode: 'god'` and `god` in the save; an old save (no mode) continues the stranger's story untouched; a save can never give a child power or overdraw the pool. The god cannot die (permadeath, the kept flame and Past lives are the stranger's) | `src/core/game.js`, `src/god/god.js` |
+| 10. Story branches | The stranger's branches (hero, villain, the pact, Lyra with you or gone) do not arise in a god game: the story scenes, the tempter's approach (it needs the player at the gate), missions and boss fights stand down until later steps build the god's own (faith, bosses, betrayal, possession: DESIGN §43.7) | `src/story/director.js`, `src/bosses/manager.js`, `src/missions/plugin.js` |
+| Performance | The god's farthest view (scale 1) sees ~54 ground chunks: the cache holds 72 (`MAX_CHUNKS`); creatures, villagers' off-screen shortcuts, spawns and near object updates follow the god's eye (`focusOf`), so what the god looks at is alive and the rest sleeps as it did around the player. x4 runs the world four times a frame (measured in `scripts/r18_god_perf.mjs`) | `src/world/map.js`, `src/god/focus.js` |
