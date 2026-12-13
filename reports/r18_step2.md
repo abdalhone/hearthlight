@@ -104,4 +104,4 @@ IMPACT §11 (step 2 row), how-to "Faith, prayers and dreams".
 
 ## Final head
 
-FINAL_HEAD
+`2fad65e336921662834edbf807d816051a77b1d3` (all of step 2; the one commit after it only writes this line).
