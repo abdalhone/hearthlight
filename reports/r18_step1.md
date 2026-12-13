@@ -179,4 +179,4 @@ game is a god's.
 
 ## Final head
 
-FINAL_HEAD
+`726058a3f13ad3b4892987216c01dc2ccde3cf45` (all the work and this report's numbers; the one commit after it only writes this line).
