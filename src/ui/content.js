@@ -153,6 +153,12 @@ export const HOW_TO_PLAY = [
       ['Esc', 'Close the card; with nothing open, the menu.'],
     ],
   },
+  {
+    id: 'god_faith',
+    title: 'Faith, prayers and dreams',
+    text:
+      'People come to believe in you: a gift felt, a story told, a neighbour seen throwing lightning at a wolf. Each card shows their faith and where they stand. When someone believes enough they decide for themselves whether to follow you; the faithful lean toward it, the fearful away, and Lyra wants to know what you are first. Each follower makes your power grow by 5%. Followers walk to the shrine in the afternoon and pray aloud; the curious go once to look. While someone stands at the shrine you can speak to them from the stones: type on their card and they answer as themselves, and kind or harsh words move their faith. At night you can send a dream to someone asleep, anywhere (a few a night); they wake with it in the morning, and some come to the shrine to look. The path through Whisperwood is dangerous; a gift can keep a pilgrim safe. Children are never part of it.',
+  },
   { id: 'controls', title: "Controls in the stranger's story (old saves)", controls: true },
   {
     id: 'weaving',

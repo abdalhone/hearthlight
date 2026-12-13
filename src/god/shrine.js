@@ -10,7 +10,9 @@
 import { TILE } from '../core/constants.js';
 import { Entity } from '../entities/entity.js';
 
-export const SHRINE_ANCHOR = Object.freeze({ tx: 94, ty: -9 });
+// Forest floor a few tiles east of the old Crown path (step 2: people walk here to pray, so
+// it must be reachable; tile 94,-9 was in the thicket nobody can walk through).
+export const SHRINE_ANCHOR = Object.freeze({ tx: 78, ty: -10 });
 export const SHRINE_ID = 'god_shrine';
 export const SHRINE_PLACE = 'old_shrine';
 
@@ -25,7 +27,19 @@ function open(game, tx, ty) {
   return true;
 }
 
-// The nearest tile to the anchor with a free 3 x 2 patch around it.
+// People can walk there from the village square (step 2's pilgrims).
+function reachable(game, tx, ty) {
+  const pf = game.pathfinder;
+  const sq = game.locations?.get?.('town_square')?.center;
+  if (!pf?.find || !sq) return true;
+  try {
+    return !!pf.find(sq.x, sq.y, tx * TILE + TILE / 2, (ty - 1) * TILE + TILE / 2, { maxNodes: 20000 });
+  } catch {
+    return true;
+  }
+}
+
+// The nearest tile to the anchor with a free 3 x 2 patch around it, that people can reach.
 export function shrineSpot(game, anchor = SHRINE_ANCHOR) {
   for (let r = 0; r < 14; r++) {
     for (let dy = -r; dy <= r; dy++) {
@@ -36,7 +50,7 @@ export function shrineSpot(game, anchor = SHRINE_ANCHOR) {
         if (ty >= 0) continue; // never in the vale
         let ok = true;
         for (let y = -1; y <= 0 && ok; y++) for (let x = -1; x <= 1 && ok; x++) ok = open(game, tx + x, ty + y);
-        if (ok) return { tx, ty };
+        if (ok && reachable(game, tx, ty)) return { tx, ty };
       }
     }
   }

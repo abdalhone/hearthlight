@@ -5485,3 +5485,73 @@ only a new game is a god's.
   today is the list to revisit.
 - **Steps 7–10, the living village:** houses, families, jobs, births, building, the people's
   real conversations.
+
+## 44. The god game, step 2: faith and the temple (round 18; the author: "go and make the second part")
+
+Step 2 builds what §43.7 promised for it: people's faith and their own decisions to follow,
+the shrine as a place people walk to and pray at, words at the shrine, and dreams. Code:
+`src/god/faith.js` (`god.faith`), `src/god/talk.js`, `src/god/dreams.js` (`god.dreams`);
+`god.talks`, `god.prayers`; the card and HUD in `src/god/view.js`. Never a child (no faith, no
+pilgrimage, no dream, no words), whatever happens or a save says.
+
+### 44.1 Faith and stances
+
+- Each grown person holds `faith` 0..100 and a `stance`: unaware (0), curious (above 0),
+  believer (`BELIEVE_AT` 35), follower (chosen), refused (chosen; they think again after
+  `REFUSE_DAYS` 3), lapsed (a follower under `LAPSE_UNDER` 20). `faith.of(id)`,
+  `faith.add(e, n, why)`; bus `god_faith { id, stance, was, faith, why }` on every change of
+  stance.
+- What moves it (`FAITH_GAIN`): a gift given (+15 + share/4), changed or raised (+6), lowered
+  (-8), all taken (-22); told of a gift by the one who holds it (+8, `god_told`); seeing a gift
+  at work within 140 px (+4, once a day each, `god_gift_used`); a visit to the shrine (+2/+4);
+  words at the shrine and dreams (below). The faithful (`AWE`) gain more, the fearful (`FEAR`)
+  and Lyra less.
+- **Decisions are theirs** (`faith.decide`, every morning from 6:00, once a day each): at
+  `DECIDE_AT` 40 (Lyra `LYRA_DECIDE_AT` 70) they choose, with a chance that grows with faith,
+  +0.25 for the faithful, -0.25 for the fearful, -0.15 for Lyra. The god is told (a notice and
+  the log): "Bram has decided to follow you." / "... not to follow you."
+- **The pool** grows by `POOL_PER_FOLLOWER` 5 for each follower, to `POOL_MAX` 100
+  (`god.basePool` + `faith.poolBonus()`, `god.recountPool()`, bus `god_pool`). A pool that
+  falls under what is given (a follower lapses) keeps the gifts; nothing more can be given
+  until it is back.
+
+### 44.2 The temple and pilgrims
+
+- The shrine is a place too (`old_shrine`, kind ruins, in `locations`), at the nearest free
+  spot to `SHRINE_ANCHOR` (78, -10: forest floor east of the old Crown path) that a path from
+  the town square reaches (`shrineSpot` asks the pathfinder). The way there goes through
+  Whisperwood: its wolves and boars are a real danger to pilgrims (a gift can keep them).
+- `npc.currentEntry` asks `faith.entryFor` (after errands and before funerals): followers go
+  to pray between `PRAY_HOURS` 15–17; a curious person or believer with faith 20+ goes once to
+  look between `LOOK_HOURS` 13–15; someone a dream sent goes 8–11 that morning; once there they
+  stay `STAY_HOURS` 1 game hour. Never instead of sleep.
+- At the shrine (`atShrine`: within `SHRINE_REACH` 64 px), once a day each, they pray aloud
+  (`prayerFor`: their own prayers for some, common ones for all); the god hears every prayer
+  (`god.prayers`, bus `god_prayer`, the HUD's Prayers list: click one to look at them).
+
+### 44.3 Words at the shrine
+
+- While someone stands at the shrine their card has "Speak to them, from the stones": the
+  god's words (`speak(game, e, text)`, at most `MAX_WORDS` 280). With Claude reachable, one call
+  (schema `{ say, thought, faith_change -15..15, decision none|follow|leave }`, quick tier,
+  `REACT_LIMIT_MS`); without it their own answer by the words' tone (`tone`: kind, harsh, a
+  question, a promise) and who they are (`offlineAnswer`). Faith moves by the answer; a
+  "follow" (faith 30+) makes them a follower, a "leave" a refusal. Both sides go in
+  `god.talks` (the card shows the last four); bus `god_spoke`, `god_answer`.
+
+### 44.4 Dreams
+
+- At night, to someone asleep (`dreams.canDream(e)`: grown, a person, night, asleep, not
+  dreaming already, dreams left), anywhere: the god's words for a dream (`dreams.send`, at most
+  `MAX_DREAM` 240). `DREAMS_A_NIGHT` 3 a night, one more for every two followers; one a night
+  each. When they wake (daylight and up), it is read once (`dreams.update`): Claude (schema
+  `{ wake, thought, faith_change, seek }`) or their own lines; faith moves; `seek` sends them
+  to the shrine that morning. Bus `god_dream`, `god_dream_read`. The card says "They are
+  dreaming your dream" until then.
+
+### 44.5 Saves and what is next
+
+`god.serialize()` adds `basePool`, `faith`, `dreams` (waiting dreams, the night's count, what
+was read), `talks` and `prayers`. A step 1 save loads with no faith and its base pool. Step 3
+(levels of power, statues, signs, offerings, miracles) builds on `faith` (offerings by
+followers), `god.pool` (levels) and `god.prayers` (answering a prayer with a miracle).

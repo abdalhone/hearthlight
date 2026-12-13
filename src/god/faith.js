@@ -24,7 +24,7 @@
 //   followers() / believers() ids
 //   serialize() / deserialize(d)
 
-import { COMPANION_ID } from '../core/constants.js';
+import { COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { AWE, FEAR } from './reactions.js';
 
@@ -39,6 +39,7 @@ export const SHRINE_PLACE = 'old_shrine';
 // The hours a follower goes to pray (from, to), and a curious person to look once.
 export const PRAY_HOURS = Object.freeze([15, 17]);
 export const LOOK_HOURS = Object.freeze([13, 15]);
+export const STAY_HOURS = 1; // game hours someone stays once they reach the shrine
 
 export const FAITH_GAIN = Object.freeze({
   give: 15, // + share / 4
@@ -204,9 +205,11 @@ export class Faith {
     const day = this.game.clock?.day ?? 1;
     // A dream may send someone to look in the morning (dreams.js sets `seekDay`).
     const seeking = r.seekDay === day && hour >= 8 && hour < 11;
+    // Once there, they stay a while (STAY_HOURS) to pray, look, and listen.
+    const staying = (r.stayUntil ?? 0) > (this.game.clock?.t ?? 0);
     const follower = r.stance === 'follower' && hour >= PRAY_HOURS[0] && hour < PRAY_HOURS[1];
     const looking = !r.looked && (r.stance === 'curious' || r.stance === 'believer') && r.faith >= 20 && hour >= LOOK_HOURS[0] && hour < LOOK_HOURS[1];
-    if (!follower && !looking && !seeking) return null;
+    if (!follower && !looking && !seeking && !staying) return null;
     if (!this.game.locations?.get?.(SHRINE_PLACE)) return null;
     const doing = follower ? 'praying at the old shrine' : 'going to look at the old stones';
     return { activity: 'pray', at: SHRINE_PLACE, vl: `god-${follower ? 'pray' : 'look'}`, doing };
@@ -221,6 +224,7 @@ export class Faith {
     r.visits++;
     if (!r.looked) r.looked = true;
     if (r.seekDay === day) r.seekDay = 0;
+    r.stayUntil = (this.game.clock?.t ?? 0) + STAY_HOURS * (DAY_SECONDS / 24);
     this.add(e, r.stance === 'follower' ? 2 : 4, 'visit');
     return true;
   }

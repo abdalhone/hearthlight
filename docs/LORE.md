@@ -1645,6 +1645,18 @@ It has no body, no voice and no hands. It sees the land below the trees the way 
 
 A gift is felt, not seen at first: a warmth or a cold in the hands, a hum, and then a mark of light others can see. The faithful (Aveline, Wenna, Bram, Hobb) feel awe and wonder whether the Hearth has answered; the superstitious (Corran, Petra) fear it, because in their stories things that give always want something back; the rest are startled. Most tell someone. Lyra, who knows what making light costs (Section 7), knows at once that it is no Weave of hers or Maren's: she is wary and curious, and she wants to know whose it is before she trusts it. None of them knows what gave it.
 
+### Faith, prayers and dreams (round 18, step 2)
+
+Belief comes the way it always came to the old listeners: a gift felt, a story told at the
+Kettle, a neighbour's hands that threw lightning at a wolf. Those who believe enough decide for
+themselves whether to follow; the faithful lean toward it (it may be the Hearth answering), the
+fearful away (things that give want something back), and Lyra wants to know what it is before
+she gives it anything. Followers walk up the old Crown path in the afternoon, kneel in the ring
+and pray aloud, and the god hears every word; the curious go once, to look. Whoever stands in
+the ring can hear the god speak from the stones. At night the god can lay a dream on a sleeper,
+and they wake with it. Each follower makes it a little stronger, as in the old days. The path
+through Whisperwood is no safer for a pilgrim than for anyone. No child is ever drawn in.
+
 ### The hunger (hidden)
 
 The god's secret, which no one in Halcyre knows and which it does not say even to itself in words: it wants, one day, to take a living body and live as them. A thousand years of sleep under stone has left it hungry for hands, for warmth, for a voice. Every gift it gives is also a thread into someone. Nothing in step 1 acts on this; later steps (possession, DESIGN §43.7) will.
