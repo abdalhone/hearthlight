@@ -56,7 +56,7 @@ There were no page or console errors in any run. It found 13 things:
 
 | Check | Result |
 |---|---|
-| `npm test` | FINAL_TESTS |
+| `npm test` | **1881/1881 pass** (1863 after step 1, + 18 in `tests/r18_god_faith.test.mjs`) |
 | `tests/r18_god_faith.test.mjs` (new) | 18/18: faith and stances; never a child; decisions by nature; the pool; the shrine place, pilgrims, prayers and visits; words offline and with a stand-in Claude; dreams offline and with a stand-in Claude; saves (a tampered save giving a child faith is cleaned); the walk; the 7 tester findings |
 | `tests/menu.test.mjs` | Updated: Settings holds the god's name; the stranger's and Lyra's names are unshown |
 | `npm run build` | ok, 4815 KB |
