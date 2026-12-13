@@ -52,6 +52,35 @@ export const SETTINGS_LAYOUT = {
   ],
 };
 
+// A god's Settings (round 18, the author: "fix the stuff in settings that doesn't make sense
+// now"): nothing of the stranger's body (dying, finishers, stat points, weaves and their aim,
+// the phone's touch controls, the mission line, the camera zoom the wheel now sets) and no
+// story-scene voices (the god game has no cutscenes yet). The stranger's game (an old save, in
+// play) keeps the full layout.
+export const GOD_LAYOUT = {
+  game: [
+    { id: 'names', title: 'Your name', keys: ['godName'] },
+    { id: 'saving', title: 'Saving', keys: ['cloudSave'] },
+    { id: 'years', title: 'The years', keys: ['yearDays', 'oldAge'] },
+  ],
+  controls: [
+    { id: 'god', title: 'Keys and mouse', note: 'W A S D, a screen edge or a drag looks around; the wheel zooms; a click opens a card; G gives a power; F follows; Space pauses; 1 2 3 set the pace; Home goes to the shrine; H shows Notices; V shows Hearthvale today; Esc closes.', keys: [], howTo: true },
+  ],
+  sound: [{ id: 'volume', title: 'Volume', keys: ['musicVol', 'sfxVol'] }],
+  minds: SETTINGS_LAYOUT.minds,
+  display: [
+    { id: 'screen', title: 'Screen', keys: ['uiSize', 'reduceMotion', 'showFps'] },
+    { id: 'words', title: 'Words', keys: ['textSpeed', 'showThoughts'] },
+  ],
+};
+
+// Which layout: the stranger's only while a stranger's game is in play; from the title a new
+// game is a god's, so a god's Settings.
+export function layoutFor(game) {
+  const stranger = !!game?.map && !game?.god?.active;
+  return stranger ? SETTINGS_LAYOUT : GOD_LAYOUT;
+}
+
 // Action rows (a group's `actions`): a label, a one-line note and a button; not settings,
 // so not saved with them (each one acts on the journey in play).
 export const ACTION_ROWS = {
@@ -402,7 +431,7 @@ export class SettingsPanel {
       tabs.append(b);
       const pane = h('div', { class: 'set-pane', role: 'tabpanel', id: `set-pane-${t.id}`, 'data-tab': t.id, 'aria-labelledby': `set-tab-${t.id}`, hidden: true });
       const groups = h('div', { class: 'set-groups' });
-      for (const g of SETTINGS_LAYOUT[t.id]) groups.append(this.groupEl(g));
+      for (const g of layoutFor(this.game)[t.id] || []) groups.append(this.groupEl(g));
       pane.append(groups);
       this.panes[t.id] = pane;
       panes.append(pane);
@@ -887,6 +916,6 @@ export class SettingsPanel {
   // The keys and buttons themselves are in How to play, for each device.
   howToRow() {
     const b = button('How to play', { icon: 'hand', cls: 'btn-small', onClick: () => this.ui.title?.openHowTo?.('controls') });
-    return h('div', { class: 'set-row set-link' }, h('span', { class: 'set-main' }, h('span', { class: 'set-label', text: 'Keys and buttons' }), h('span', { class: 'set-note', text: 'Every control for touch, keyboard and gamepad.' })), h('span', { class: 'set-ctl' }, b));
+    return h('div', { class: 'set-row set-link' }, h('span', { class: 'set-main' }, h('span', { class: 'set-label', text: 'Keys and buttons' }), h('span', { class: 'set-note', text: this.game?.god?.active || !this.game?.map ? 'Everything a god can do, and every key for it.' : 'Every control for touch, keyboard and gamepad.' })), h('span', { class: 'set-ctl' }, b));
   }
 }

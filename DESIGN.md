@@ -5565,15 +5565,43 @@ pilgrimage, no dream, no words), whatever happens or a save says.
 - Followers stay at the stones through the prayer hours (15–17); a look or a dream's visit
   lasts `STAY_HOURS` 1. A refusal thought over again is not news (no second notice).
 - A cold dream still leaves its dreamer having felt something (faith at least 1).
-- **Lyra** believes, decides and, once she follows, counts toward the pool like anyone, but she
-  lives for herself: she never walks to the stones to kneel, and a dream does not send her (her
-  day is her own mind's, not a villager's schedule). She can still be spoken to if she is there
-  and dreamed to at night.
+- **Lyra** believes, decides and, once she follows, counts toward the pool like anyone. Her day
+  is her own mind's (`own_life.js`), so she goes in her own hour: `faith.lyraEntry` gives her
+  own plan an entry at the stones, `LYRA_HOURS` 17–18 once she follows, 9–11 the morning a
+  dream sends her. She stands there her own way ("I'm not praying. I'm listening.").
 - At night the HUD lists who is asleep and can be sent a dream ("Asleep now"): they are under
   roofs, out of sight. Names are said without titles (`names.js` `shortName`: Aveline, not
   Sister). The HUD says "Over by N%" when the pool fell under what is given.
 - Esc in the Speak or dream box first leaves the box (as in every text box of the game); a
   second Esc closes the card.
+
+### 44.7 The stones' quiet (the author: "fix them")
+
+`src/god/shelter.js`: in a god game, someone on the road to the old shrine (a villager whose
+entry is the shrine's, `vl:god-*`; Lyra on her own way, `entry.god`) or within `QUIET_RADIUS`
+160 px of it is left alone by beasts: `creature_ai.scanTarget` never picks them and
+`targetValid` lets them go. LORE §14 already said the clearing is quiet; now its road is too.
+Night raids are not beasts of the wood's road and keep their rules.
+
+### 44.8 The god in the village's talk
+
+`src/god/gossip.js`: what the god does is news in Hearthvale's own gossip (`village.addRumor`,
+kinds `GOD_RUMORS`: a gift, a gift used on a beast, a power taken back, a new follower, the
+stones speaking, a dream that sent someone up there). The one it happened to and those near
+hear it first; it spreads one listener at a time like all news, and villagers bring it up with
+each other and in what they say (their minds read the rumors they have heard). Hearing a piece
+of god-news moves the hearer's faith by `HEARD_FAITH` 3, once for each piece (`credit`, each
+second; saved as `god.heard`).
+
+### 44.9 A god's Settings (the author: "fix the stuff in settings that doesn't make sense now")
+
+`layoutFor(game)` picks `GOD_LAYOUT` in a god game and from the title (a new game is a god's),
+`SETTINGS_LAYOUT` only while a stranger's game is in play. A god's Settings: the god's name;
+saving; the years; volume; minds; screen (interface size, reduce motion, frame rate); words.
+Gone for a god: dying, finishers, stat points and Try all magic, the weave aim guide, the
+phone's touch controls, the mission line, the camera zoom (the wheel sets it), the cutscene
+voices. Controls says the god's keys and links How to play. The menu's hint reads "Your name,
+sound, minds".
 
 ### 44.6 Saves and what is next
 

@@ -36,6 +36,7 @@ import { react } from './reactions.js';
 import { Faith, POOL_MAX } from './faith.js';
 import { Dreams } from './dreams.js';
 import { atShrine, prayerFor } from './talk.js';
+import { installGodGossip, credit } from './gossip.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -90,6 +91,8 @@ export class God {
     if (this._listening) return;
     this._listening = true;
     const g = this.game;
+    installGodGossip(this); // the god in the village's talk (DESIGN §44.8)
+    if (this._creditedLoaded) Object.assign(this._gossip.credited, this._creditedLoaded);
     g.bus?.on('god_told', (p) => {
       const to = g.entities.get(p?.to);
       if (to) this.faith.onTold(to);
@@ -306,6 +309,8 @@ export class God {
     this._t += dt;
     if (this._t >= 1) {
       this._t = 0;
+      // News of the god spreads in the village's talk; hearing it moves faith.
+      safe(() => credit(this));
       // The dead drop out of the followers: the pool follows (tester, step 2).
       const fol = this.faith.followers().length;
       if (fol !== this._folCount) {
@@ -347,6 +352,7 @@ export class God {
       dreams: this.dreams.serialize(),
       talks: this.talks.slice(-40),
       prayers: this.prayers.slice(-20),
+      heard: this._gossip ? Object.keys(this._gossip.credited).slice(-400) : [],
     };
   }
 
@@ -357,6 +363,8 @@ export class God {
     this.dreams.deserialize(d.dreams);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
+    this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));
+    if (this._gossip) Object.assign(this._gossip.credited, this._creditedLoaded);
     this.recountPool();
     this.gifts.clear();
     for (const r of d.gifts || []) {

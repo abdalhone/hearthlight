@@ -1,4 +1,5 @@
 import { focusOf, focusHalf } from '../god/focus.js';
+import { sheltered } from '../god/shelter.js';
 import { now, rand, inVillage, hostileTo, alive, walkLine, sightLine, speak, pickLine } from './creature_util.js';
 import { canReach } from '../world/walls.js';
 
@@ -211,6 +212,7 @@ export function scanTarget(c, radius) {
     if (d2 > bd) continue;
     if (!alive(e)) continue;
     if (!c.villager && !c.raider && inVillage(g, e.x, e.y)) continue;
+    if (sheltered(g, e)) continue; // a pilgrim on the god's road (DESIGN §44.7)
     if (!hostileTo(g, c, e)) continue;
     // Eyes, not walls (round 14b, DESIGN §35.6): nothing notices prey through stone.
     if (!sightLine(g, c.x, c.y - 4, e.x, e.y - 4)) continue;
@@ -224,6 +226,7 @@ const LOST_SIGHT = 4; // s a creature keeps after prey it can no longer see (the
 
 function targetValid(c, t) {
   if (!t || !alive(t)) return false;
+  if (sheltered(c.game, t)) return false;
   if (!hostileTo(c.game, c, t)) return false;
   if (!c.villager && !c.raider && inVillage(c.game, t.x, t.y)) return false;
   const keep = Math.max(aggroRange(c) * 2.4, 170);

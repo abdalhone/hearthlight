@@ -419,6 +419,10 @@ export class OwnLife {
     }
     let entry = activeEntry(this.plan(d), hour);
     if (!entry && (hour >= 22 || hour < 6)) entry = NIGHT_ENTRY;
+    // A god game (DESIGN §44.7): Lyra, once she follows or a dream sent her, goes to the old
+    // stones in her own hour, and stands there her own way (she does not kneel).
+    const stones = g.god?.active ? g.god.faith?.lyraEntry?.(a, hour) : null;
+    if (stones) entry = stones;
     // Plans are rebuilt now and then; an entry that reads the same is the same entry.
     if (!this.day || this.day.entry !== entry) {
       const key = entryKey(entry);

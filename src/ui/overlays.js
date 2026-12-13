@@ -84,7 +84,7 @@ export function pauseItems(game, ui) {
     const book = items.find((it) => it.id === 'book');
     if (book) book.sub = null;
   }
-  items.push({ id: 'settings', group: 'sys', label: 'Settings', hint: 'Sound, controls, her mind', key: '', run: () => ui.openSettings?.() });
+  items.push({ id: 'settings', group: 'sys', label: 'Settings', hint: game?.god?.active ? 'Your name, sound, minds' : 'Sound, controls, her mind', key: '', run: () => ui.openSettings?.() });
   items.push({ id: 'save', group: 'sys', label: 'Save', hint: 'Save now', key: '', run: (ctx) => ctx.save() });
   items.push({ id: 'quit', group: 'sys', label: 'Quit to title', hint: 'Saves first', key: '', run: () => ui.quitToTitle?.() });
   return items;

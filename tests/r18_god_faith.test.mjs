@@ -374,3 +374,95 @@ test('finding 12: saying no again is not news; a card never makes a child a reco
   await new Promise((r) => setImmediate(r));
   assert.ok(god.faith.of('elda').faith > 0, 'she has felt something');
 });
+
+// ---------------------------------------------------------------- the weak spots fixed (round 18)
+
+import { sheltered, QUIET_RADIUS } from '../src/god/shelter.js';
+import { scanTarget } from '../src/entities/creature_ai.js';
+import { spawnCreature } from '../src/entities/monsters.js';
+import { GOD_RUMORS, HEARD_FAITH, credit } from '../src/god/gossip.js';
+import { RUMOR_KINDS } from '../src/ai/social/rumors.js';
+import { LYRA_HOURS } from '../src/god/faith.js';
+import { GOD_LAYOUT, SETTINGS_LAYOUT, layoutFor, SETTING_ROWS } from '../src/ui/settings_panel.js';
+
+test('the stones keep a pilgrim: no beast starts a fight with them on the road or near the shrine', () => {
+  const g = world({ hour: 15.2 });
+  const god = g.god;
+  const bram = person(g, 'bram');
+  const wolf = spawnCreature(g, 'wolf', bram.x + 40, bram.y);
+  assert.equal(scanTarget(wolf, 200), bram, 'an ordinary walker is prey');
+  bram.r = { ...(bram.r || {}), key: 'vl:god-pray' };
+  assert.equal(sheltered(g, bram), true);
+  assert.equal(scanTarget(wolf, 200), null, 'a pilgrim is left alone');
+  bram.r.key = 'work@smithy';
+  atTheShrine(g, bram);
+  wolf.x = bram.x + 40;
+  wolf.y = bram.y;
+  assert.equal(sheltered(g, bram), true, `within ${QUIET_RADIUS} px of the shrine`);
+  assert.equal(scanTarget(wolf, 200), null);
+  void god;
+});
+
+test('Lyra goes to the stones in her own hour once she follows, and in the morning a dream sends her', () => {
+  const g = world({ hour: 17.5 });
+  const god = g.god;
+  const lyra = { id: 'lyra', name: 'Lyra', type: 'actor', profile: null, x: 0, y: 0 };
+  god.faith.add(lyra, 80);
+  assert.equal(god.faith.lyraEntry(lyra, 17.5), null, 'not a follower yet');
+  god.faith.of('lyra').stance = 'follower';
+  const e = god.faith.lyraEntry(lyra, LYRA_HOURS[0] + 0.5);
+  assert.equal(e.at, SHRINE_PLACE);
+  assert.equal(e.god, true);
+  assert.equal(god.faith.lyraEntry(lyra, LYRA_HOURS[0] + 0.6), e, 'the same entry for the hour (her day keeps it)');
+  assert.equal(god.faith.lyraEntry(lyra, 12), null);
+  god.faith.of('lyra').seekDay = g.clock.day;
+  assert.equal(god.faith.lyraEntry(lyra, 9.5).at, SHRINE_PLACE);
+  // On her way she is under the stones' quiet too.
+  assert.equal(sheltered(g, { x: 0, y: 0, behavior: { own: { day: { entry: e } } } }), true);
+});
+
+test("the god in the village's talk: deeds become news; hearing it moves faith, once each", () => {
+  const g = world();
+  const god = g.god;
+  for (const k of Object.keys(GOD_RUMORS)) assert.ok(RUMOR_KINDS[k], k);
+  const added = [];
+  const list = [];
+  g.village = { rumors: { list }, addRumor: (kind, o) => {
+    const r = { id: `r${list.length + 1}`, kind, victim: o.victim, heardBy: [...o.witnesses], valence: GOD_RUMORS[kind].valence };
+    list.push(r);
+    added.push(kind);
+    return r;
+  } };
+  const tobias = person(g, 'tobias');
+  const elda = person(g, 'elda', 30);
+  elda.state = 'idle';
+  god.give(tobias, 'fire', 10);
+  assert.ok(added.includes('god_gift'), 'a gift is news');
+  assert.ok(list[0].heardBy.includes('elda'), 'Elda saw it');
+  const before = god.faith.of('elda').faith;
+  credit(god);
+  const after = god.faith.of('elda').faith;
+  assert.ok(after >= before + HEARD_FAITH - 0.01, `${before} -> ${after}`);
+  credit(god);
+  assert.equal(god.faith.of('elda').faith, after, 'once for each piece of news');
+  // Spread to someone else: they gain too.
+  const mira = person(g, 'mira', 300);
+  list[0].heardBy.push('mira');
+  credit(god);
+  assert.ok(god.faith.of('mira').faith > 0);
+  god.take(tobias, 0);
+  assert.ok(added.includes('god_taken'));
+});
+
+test("a god's Settings: no dying, finishers, stat points, weaves, touch, mission line or zoom; the stranger keeps all", () => {
+  const keys = (L) => Object.values(L).flat().flatMap((gr) => gr.keys);
+  const acts = (L) => Object.values(L).flat().flatMap((gr) => gr.actions || []);
+  const god = keys(GOD_LAYOUT);
+  for (const k of ['deathMode', 'finishers', 'touchScale', 'leftHanded', 'touchBuzz', 'aimGuideIdle', 'showQuestLine', 'zoom', 'voices', 'voiceVol', 'playerName', 'companionName']) assert.ok(!god.includes(k), k);
+  for (const k of ['godName', 'cloudSave', 'yearDays', 'oldAge', 'musicVol', 'sfxVol', 'brain', 'modelTier', 'apiModel', 'villageAi', 'uiSize', 'reduceMotion', 'showFps', 'textSpeed', 'showThoughts']) assert.ok(god.includes(k), k);
+  assert.ok(!acts(GOD_LAYOUT).some((a) => ['resetPoints', 'freePoints', 'trialMagic'].includes(a)));
+  for (const k of god) assert.ok(keys(SETTINGS_LAYOUT).includes(k) || SETTING_ROWS[k], `${k} is a real setting`);
+  assert.equal(layoutFor({ map: {}, god: { active: true } }), GOD_LAYOUT);
+  assert.equal(layoutFor({ map: null, god: { active: false } }), GOD_LAYOUT, 'from the title: a new game is a god');
+  assert.equal(layoutFor({ map: {}, god: { active: false } }), SETTINGS_LAYOUT, "an old save: the stranger's");
+});
