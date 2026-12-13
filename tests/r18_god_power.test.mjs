@@ -572,3 +572,25 @@ test('saves: a step 1 save and a step 2 save still load; step 3 round-trips', ()
   assert.equal(powerOf(mr.power.id)?.name, 'Moss Star');
   assert.equal(b.giftOf('tobias')?.power, mr.power.id, 'the gift of your own power comes back');
 });
+
+test('a healing touch: the one healed feels it; others in the same house see it and say so; a wall hides it from the rest', () => {
+  const g = world();
+  const god = g.god;
+  god.levels.setLevel(3);
+  god.levels.addMight(60);
+  const kettle = g.map.buildings.find((b) => b.id === 'ember_kettle');
+  assert.ok(kettle, 'the Kettle');
+  const inX = (kettle.x + 3) * 16;
+  const inY = (kettle.y + 3) * 16;
+  const pip = person(g, 'pip', inX, inY);
+  pip.hp = 4;
+  const elda = person(g, 'elda', inX + 30, inY);
+  const outside = person(g, 'rowan', kettle.x * 16 - 40, (kettle.y + kettle.h) * 16 + 30);
+  assert.ok(god.signs.make('mend', pip).ok);
+  assert.equal(pip.hp, pip.maxHp);
+  const seen = god.signs.marks.at(-1).seen;
+  assert.ok(seen.elda, 'Elda, in the same room, saw it');
+  assert.ok(!seen.rowan, 'Rowan, outside the walls, did not');
+  assert.ok(!/My wound/.test(god.thoughts.get('elda')?.say || ''), 'she was not the one healed');
+  void outside;
+});
