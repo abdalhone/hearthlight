@@ -1,0 +1,170 @@
+// Words at the shrine (god game, step 2; DESIGN §44.3). Whoever stands at the old shrine
+// can be spoken to; the god's words are heard as a voice in the stones. They answer as
+// themselves: Claude writes it when reachable (one call: what they say, what they think, how
+// their faith moves, and whether they decide something), else their own lines by what the
+// words sound like (kind or threatening, a question, a promise). Their faith follows.
+// People at the shrine also pray aloud (`prayerFor`); the god hears every prayer (god.prayers).
+//
+//   atShrine(game, e)                  standing at the shrine now?
+//   tone(text)                         -> { kind: 1|0|-1, ask: bool, promise: bool }
+//   offlineAnswer(game, e, text)       -> { say, thought, delta }
+//   speak(game, e, text)               -> Promise<{ say, thought, delta, by, decision }>
+//   prayerFor(game, e)                 a prayer in their voice
+
+import { COMPANION_ID } from '../core/constants.js';
+import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
+
+export const SHRINE_REACH = 64; // px from the shrine that counts as "at the shrine"
+export const MAX_WORDS = 280;
+
+const KIND = /\b(help|protect|keep you safe|safe|peace|love|thank|grateful|friend|kind|heal|gift|give you|bless|blessing|together|care|gentle|sorry|forgive|trust)\b/i;
+const HARSH = /\b(obey|kneel|worship me|serve me|servant|slave|punish|kill|die|destroy|burn you|mine|fear me|bow|or else|crush|suffer)\b/i;
+const PROMISE = /\b(i will|i'll|i promise|i shall)\b/i;
+
+export function atShrine(game, e) {
+  const s = game?.god?.shrine;
+  return !!s && !!e && Math.hypot(e.x - s.x, e.y - s.y) <= SHRINE_REACH;
+}
+
+export function tone(text) {
+  const t = String(text || '');
+  const kind = HARSH.test(t) ? -1 : KIND.test(t) ? 1 : 0;
+  return { kind, ask: /\?\s*$|\b(who|what|why|how|where)\b/i.test(t), promise: PROMISE.test(t) };
+}
+
+const ANSWERS = {
+  warm: ['I hear you. I— I don\'t know what you are. But I hear you.', 'Then I will come back tomorrow. If you want me to.', 'Nobody has said anything that kind to me in a long time.'],
+  awe: ['The Hearth keeps us, and maybe you do too. I will listen.', 'Speak again. Please. I am listening.', 'I knew something was here. I always knew.'],
+  fear: ['Who are you? What do you want with me?', 'Leave me be. Please. I have done nothing.', 'Stones should not talk. Stones should not talk.'],
+  harsh: ['I am no one\'s servant. Not even yours.', 'You frighten me. Is that what you want?', 'Then you are like the thing at the ruins gate. I will not come back.'],
+  question: ['I don\'t know. My grandmother might have. She left milk here once.', 'You ask me? I was going to ask you.', 'I came because I felt something. That is all I know.'],
+  lyra: ['That isn\'t Weave. I know what Weave sounds like. What are you?', 'I\'ll listen. I won\'t promise anything I haven\'t thought through.', 'Maren would have wanted to write you down. I just want to understand you.'],
+};
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+export function offlineAnswer(game, e, text) {
+  const t = tone(text);
+  const lyra = e?.id === COMPANION_ID;
+  let set;
+  let delta;
+  if (t.kind < 0) {
+    set = ANSWERS.harsh;
+    delta = AWE.has(e?.id) ? -6 : -12;
+  } else if (lyra) {
+    set = ANSWERS.lyra;
+    delta = t.kind > 0 ? 3 : 1;
+  } else if (FEAR.has(e?.id)) {
+    set = ANSWERS.fear;
+    delta = t.kind > 0 ? 3 : 0;
+  } else if (t.ask && t.kind === 0) {
+    set = ANSWERS.question;
+    delta = 2;
+  } else if (AWE.has(e?.id)) {
+    set = ANSWERS.awe;
+    delta = t.kind > 0 ? 9 : 5;
+  } else {
+    set = ANSWERS.warm;
+    delta = t.kind > 0 ? 7 : 3;
+  }
+  if (t.promise && t.kind >= 0) delta += 2;
+  const thought =
+    t.kind < 0 ? 'It wants something of me. They always want something.'
+    : delta >= 7 ? 'The stones answered me. I am not mad. I am not.'
+    : 'A voice in the old stones. I need to think about this.';
+  return { say: pick(set), thought, delta };
+}
+
+export async function claudeAnswer(game, e, text, rec) {
+  const provider = game.brain?.providers?.current?.();
+  if (!provider) return null;
+  const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
+  const gift = game.god?.giftOf?.(e);
+  const rules = 'You play one person in the world of Halcyre (a village game). Answer only with JSON. Plain spoken words, at most two short sentences to say aloud and one sentence of thought. You do not know what the voice is. Stay true to who you are: you may refuse, distrust, be afraid, or be moved.';
+  const task = [
+    `You are ${who}. You are standing at a ring of old mossy stones in Whisperwood. A voice with no body speaks to you from the stones.`,
+    `How much you believe in it: ${rec.faith}/100 (${rec.stance}).${gift ? ` It gave you a power: ${gift.power}, ${gift.share}% of it.` : ''}`,
+    `It says: "${String(text).slice(0, MAX_WORDS)}"`,
+    'Answer it. faith_change is how this moves your belief in it, from -15 to 15. decision is "follow" only if you now choose to follow it, "leave" if you will never come back, else "none".',
+  ].join('\n');
+  const schema = {
+    type: 'object',
+    properties: { say: { type: 'string' }, thought: { type: 'string' }, faith_change: { type: 'integer' }, decision: { type: 'string', enum: ['none', 'follow', 'leave'] } },
+    required: ['say', 'thought', 'faith_change', 'decision'],
+    additionalProperties: false,
+  };
+  try {
+    const call = provider.complete({ rules, task, schema, tier: 'quick' });
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
+    const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const say = String(r?.say || '').trim().slice(0, 200);
+    if (!say) return null;
+    const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
+    return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none' };
+  } catch {
+    return null;
+  }
+}
+
+// The god speaks to someone at the shrine. Their faith follows the answer.
+export async function speak(game, e, text) {
+  const god = game.god;
+  const words = String(text || '').trim().slice(0, MAX_WORDS);
+  if (!words || !god?.faith?.can(e)) return { ok: false, reason: !words ? 'empty' : 'cannot' };
+  if (!atShrine(game, e)) return { ok: false, reason: 'not_here' };
+  const rec = god.faith.of(e.id);
+  const turn = { from: 'god', text: words, t: game.clock?.t ?? 0 };
+  god.talks.push({ id: e.id, ...turn });
+  game.bus?.emit('god_spoke', { id: e.id, text: words });
+  let r = await claudeAnswer(game, e, words, rec);
+  const by = r ? 'claude' : 'offline';
+  if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
+  god.faith.add(e, r.delta, 'words');
+  if (r.decision === 'follow' && rec.faith >= 30 && rec.stance !== 'follower') {
+    rec.stance = 'follower';
+    rec.since = game.clock?.day ?? 1;
+    god.recountPool?.();
+    game.bus?.emit('god_faith', { id: e.id, stance: 'follower', faith: rec.faith, why: 'words' });
+  } else if (r.decision === 'leave' && rec.stance !== 'refused') {
+    rec.stance = 'refused';
+    rec.refusedDay = game.clock?.day ?? 1;
+    god.recountPool?.();
+    game.bus?.emit('god_faith', { id: e.id, stance: 'refused', faith: rec.faith, why: 'words' });
+  }
+  try {
+    if (typeof e.say === 'function') e.say(r.say, { kind: 'say' });
+    else e.behavior?.say?.(r.say, { force: true });
+  } catch {
+    /* a bubble is cosmetic */
+  }
+  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, t: game.clock?.t ?? 0 };
+  god.talks.push(answer);
+  if (god.talks.length > 80) god.talks.splice(0, god.talks.length - 80);
+  god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.say, by, kind: 'words', t: game.clock?.t ?? 0 });
+  game.bus?.emit('god_answer', answer);
+  return { ok: true, ...r, by };
+}
+
+// ---------------------------------------------------------------- prayers
+
+const PRAYERS = {
+  any: ['Whoever you are, keep the wolves from the fold tonight.', 'Old one, if you are listening: let the harvest hold.', 'I don\'t know your name. Keep my people safe anyway.', 'Thank you for what you gave. I will try to use it well.'],
+  tobias: ['Keep the boars out of the turnips. And Tansy safe on the ward-run.'],
+  hess: ['Let the deep wood stay quiet. And let me find him, one day.'],
+  mira: ['Let the fever pass the Reeds\' house. Let my hands be steady.'],
+  bram: ['Keep the forge hot and Tilly\'s fingers whole.'],
+  aveline: ['Hearth, and whatever you are beside it: keep every flame lit.'],
+  wenna: ['I sang here once, as a girl. Do you remember the songs?'],
+  rowan: ['Give the watch clear eyes tonight. That is all I ask.'],
+  corran: ['I am not asking for anything. I am only saying I know you are there.'],
+  elda: ['Keep the Kettle full and the roads open.'],
+  lyra: ['I\'m not praying. I\'m listening. There is a difference.'],
+};
+
+export function prayerFor(game, e) {
+  const own = PRAYERS[e?.id];
+  const list = own && Math.random() < 0.6 ? own : PRAYERS.any;
+  return pick(list);
+}

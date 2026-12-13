@@ -427,3 +427,94 @@
 .god-card.choosing > .god-actions {
   display: none;
 }
+
+/* Step 2: faith, words at the shrine, dreams, prayers. */
+.god-faith-line {
+  color: var(--arcane-pale);
+}
+
+.god-faith {
+  margin: 4px 0 2px;
+}
+
+.god-faith-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--ink-0);
+  border: 1px solid var(--line-soft);
+  overflow: hidden;
+}
+
+.god-faith-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--arcane-deep), var(--arcane-pale));
+}
+
+.god-faith-num {
+  color: var(--parch-faint);
+  font-size: var(--fs-2xs);
+}
+
+.god-talk,
+.god-dream {
+  margin-top: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.god-talk-lines {
+  max-height: 140px;
+  overflow: auto;
+}
+
+.god-talk-line {
+  margin: 3px 0;
+  font-size: var(--fs-s);
+  line-height: 1.3;
+}
+
+.god-talk-line.from-god {
+  color: #cfe0ff;
+  font-style: italic;
+}
+
+.god-talk-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.god-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--ink-0);
+  color: var(--parch);
+  font: inherit;
+}
+
+.god-input:focus {
+  outline: 2px solid var(--arcane);
+}
+
+.god-prayers {
+  margin-top: 8px;
+}
+
+.god-prayer {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 4px 6px;
+  margin: 2px 0;
+  font-size: var(--fs-s);
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.god-prayer span {
+  font-style: italic;
+  color: var(--parch-2);
+}

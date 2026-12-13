@@ -32,6 +32,9 @@ import { placeShrine } from './shrine.js';
 import { GiftUse } from './use.js';
 import { Raids } from './raids.js';
 import { react } from './reactions.js';
+import { Faith, POOL_MAX } from './faith.js';
+import { Dreams } from './dreams.js';
+import { atShrine, prayerFor } from './talk.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -70,6 +73,35 @@ export class God {
     this.raids = new Raids(this);
     this.shrine = null;
     this.openingSeen = false;
+    // Step 2 (DESIGN §44): faith and followers, dreams, words and prayers at the shrine.
+    this.basePool = POOL_START;
+    this.faith = new Faith(this);
+    this.dreams = new Dreams(this);
+    this.talks = []; // { id, from: 'god'|'them', text, thought?, by?, t }
+    this.prayers = []; // { id, text, day, t }
+    this._t = 0;
+  }
+
+  // The pool: what the god woke with, and five more for each follower (step 2), to POOL_MAX.
+  recountPool() {
+    this.pool = Math.min(POOL_MAX, this.basePool + this.faith.poolBonus());
+    this.game.bus?.emit('god_pool', { pool: this.pool });
+    return this.pool;
+  }
+
+  // Faith hears of what happens (once, at begin).
+  _listen() {
+    if (this._listening) return;
+    this._listening = true;
+    const g = this.game;
+    g.bus?.on('god_told', (p) => {
+      const to = g.entities.get(p?.to);
+      if (to) this.faith.onTold(to);
+    });
+    g.bus?.on('god_gift_used', (p) => {
+      const by = g.entities.get(p?.id);
+      if (by) this.faith.onSeen(by.x, by.y, by);
+    });
   }
 
   // ---------------------------------------------------------------- start
@@ -78,6 +110,7 @@ export class God {
     const g = this.game;
     this.active = true;
     g.flags.god_game = true;
+    this._listen();
     makePresence(g);
     this.shrine = placeShrine(g);
     // The presence sits where it woke.
@@ -145,6 +178,7 @@ export class God {
     this._apply(e);
     const kind = !had ? 'give' : had.power !== powerId ? 'change' : share > had.share ? 'grow' : 'shrink';
     this.note(e, kind, rec, had);
+    this.faith.onGift(e, kind, share);
     react(this.game, e, { kind, power: powerId, share, was: had?.share || 0 });
     this.game.bus?.emit('god_gift', { id: e.id, power: powerId, share, kind });
     return { ok: true, kind };
@@ -163,21 +197,22 @@ export class God {
       this._apply(e);
     } else this.gifts.delete(e.id);
     this.note(e, kind, { power: had.power, share: toShare }, had);
+    this.faith.onGift(e, kind, toShare);
     react(this.game, e, { kind, power: had.power, share: toShare, was: had.share });
     this.game.bus?.emit('god_take', { id: e.id, power: had.power, share: toShare, was: had.share });
     return { ok: true, kind };
   }
 
-  note(e, kind, rec, had) {
-    const p = POWERS[rec.power] || POWERS[had?.power];
+  note(e, kind, rec, had, own = null) {
+    const p = POWERS[rec?.power] || POWERS[had?.power];
     const name = shortName(e);
     const what = p?.name || 'power';
-    const text =
-      kind === 'give' ? `You gave ${name} ${what} (${rec.share}%).`
+    const text = own ||
+      (kind === 'give' ? `You gave ${name} ${what} (${rec.share}%).`
       : kind === 'change' ? `You took ${name}'s ${POWERS[had.power]?.name || 'gift'} and gave ${what} (${rec.share}%).`
       : kind === 'grow' ? `You gave ${name} more ${what}: ${had.share}% → ${rec.share}%.`
       : kind === 'shrink' || kind === 'take_part' ? `You took part of ${name}'s ${what} back: ${had.share}% → ${rec.share}%.`
-      : `You took all of ${name}'s ${what} back.`;
+      : `You took all of ${name}'s ${what} back.`);
     this.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text, kind });
     if (this.log.length > 60) this.log.shift();
     // One notice at a time: quick changes in a row say only the last (the log keeps them all).
@@ -185,7 +220,7 @@ export class God {
     clearTimeout(this._toastTimer);
     const say = () => {
       this._toastAt = Date.now();
-      safe(() => this.game.ui?.toast?.(text, kind.startsWith('take') ? 'warn' : 'good'));
+      safe(() => this.game.ui?.toast?.(text, kind.startsWith('take') || kind === 'refuse' ? 'warn' : 'good'));
     };
     if (now - (this._toastAt || 0) > 1500) say();
     else this._toastTimer = setTimeout(say, 900);
@@ -269,6 +304,22 @@ export class God {
     }
     this.use.update(dt);
     this.raids.update(dt);
+    this.faith.update(dt);
+    this.dreams.update(dt);
+    // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
+    this._t += dt;
+    if (this._t >= 1) {
+      this._t = 0;
+      for (const e of this.people()) {
+        if (e.state === 'sleep' || e.dead || !this.faith.can(e) || !atShrine(g, e)) continue;
+        if (!this.faith.arrived(e)) continue;
+        const text = prayerFor(g, e);
+        safe(() => (typeof e.say === 'function' ? e.say(text, { kind: 'whisper' }) : e.behavior?.say?.(text, { force: true })));
+        this.prayers.push({ id: e.id, text, day: g.clock?.day ?? 1, t: g.clock?.t ?? 0 });
+        if (this.prayers.length > 30) this.prayers.shift();
+        g.bus?.emit('god_prayer', { id: e.id, text });
+      }
+    }
     // The presence keeps its seat.
     const p = g.player;
     if (p && this.shrine) {
@@ -289,12 +340,22 @@ export class God {
       openingSeen: this.openingSeen,
       cam: this.cam.serialize(),
       raids: this.raids.serialize(),
+      basePool: this.basePool,
+      faith: this.faith.serialize(),
+      dreams: this.dreams.serialize(),
+      talks: this.talks.slice(-40),
+      prayers: this.prayers.slice(-20),
     };
   }
 
   deserialize(d) {
     if (!d) return;
-    this.pool = Number.isFinite(d.pool) ? d.pool : POOL_START;
+    this.basePool = Number.isFinite(d.basePool) ? d.basePool : Number.isFinite(d.pool) ? Math.min(d.pool, POOL_START) : POOL_START;
+    this.faith.deserialize(d.faith);
+    this.dreams.deserialize(d.dreams);
+    this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
+    this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
+    this.recountPool();
     this.gifts.clear();
     for (const r of d.gifts || []) {
       if (!r?.id || !POWERS[r.power] || !isShare(r.share)) continue;

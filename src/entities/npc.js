@@ -321,6 +321,15 @@ export class NPC extends Actor {
         console.warn('[npc] village life entry failed', err);
       }
     }
+    // A god's follower praying at the old shrine, the curious going to look (DESIGN §44).
+    if (g.god?.active && g.god.faith) {
+      try {
+        const o = g.god.faith.entryFor(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the shrine entry failed', err);
+      }
+    }
     // A funeral, the Moot, mourning, the watch looking for someone (DESIGN §29).
     if (g.murder?.entryFor) {
       try {

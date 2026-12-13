@@ -17,6 +17,9 @@ import { POWERS, POWER_IDS, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
 import { ageOf, isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
+import { STANCE_WORDS } from './faith.js';
+import { atShrine, speak, MAX_WORDS } from './talk.js';
+import { MAX_DREAM } from './dreams.js';
 
 const OPENING = [
   'Moss. Cold stone. A long dark with no edges.',
@@ -92,7 +95,8 @@ export class GodView {
     this.powerFill = h('div', { class: 'god-power-fill' });
     this.powerText = h('div', { class: 'god-power-text' });
     this.powerName = h('div', { class: 'god-label god-name' });
-    this.power.append(this.powerName, h('div', { class: 'god-power-track' }, this.powerFill), this.powerText);
+    this.faithText = h('div', { class: 'god-power-text god-faith-line' });
+    this.power.append(this.powerName, h('div', { class: 'god-power-track' }, this.powerFill), this.powerText, this.faithText);
 
     this.clockText = h('div', { class: 'god-clock-text' });
     this.speedBtns = {};
@@ -108,7 +112,9 @@ export class GodView {
     this.clock = h('div', { class: 'god-clock' }, this.clockText, speeds);
 
     this.peopleList = h('div', { class: 'god-people-list' });
-    this.people = h('div', { class: 'god-people' }, h('div', { class: 'god-label', text: 'Your people' }), this.peopleList);
+    this.prayerList = h('div', { class: 'god-prayer-list' });
+    this.prayersBox = h('div', { class: 'god-prayers', hidden: true }, h('div', { class: 'god-label', text: 'Prayers' }), this.prayerList);
+    this.people = h('div', { class: 'god-people' }, h('div', { class: 'god-label', text: 'Your people' }), this.peopleList, this.prayersBox);
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
@@ -189,6 +195,15 @@ export class GodView {
     });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
+    for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read']) g.bus.on(ev, () => {
+      this.refresh();
+      if (this.card && !this.choose && !this._speaking && !this.typingInCard()) this.renderCard();
+    });
+  }
+
+  typingInCard() {
+    const a = document.activeElement;
+    return !!a && this.cardEl?.contains(a) && typing(a);
   }
 
   live() {
@@ -364,6 +379,23 @@ export class GodView {
     setText(this.powerName, `${godNameOf(this.game)} · your power`);
     this.powerFill.style.width = `${Math.min(100, (given / Math.max(1, god.pool)) * 100)}%`;
     setText(this.powerText, `${god.pool - given}% left to give · ${given}% in people (of ${god.pool}%)`);
+    const fol = god.faith.followers().length;
+    const bel = god.faith.believers().length;
+    setText(this.faithText, fol || bel ? `${fol} follower${fol === 1 ? '' : 's'} · ${bel} who believe` : 'Nobody believes in you yet.');
+    clear(this.prayerList);
+    const prayers = god.prayers.slice(-3).reverse();
+    this.prayersBox.hidden = !prayers.length;
+    for (const pr of prayers) {
+      const who = this.game.entities.get(pr.id);
+      const b = button('', { cls: 'god-prayer', title: 'Look at them', onClick: () => {
+        if (who) {
+          this.openPerson(who);
+          this.god.cam.setFollow(who);
+        }
+      } });
+      b.append(h('b', { text: `${who?.name?.split(' ')[0] || pr.id}: ` }), h('span', { text: `“${pr.text}”` }));
+      this.prayerList.append(b);
+    }
     for (const [s, b] of Object.entries(this.speedBtns)) b.classList.toggle('on', !god.paused && god.speed === Number(s));
     this.pauseBtn.classList.toggle('on', god.paused);
     // Your people.
@@ -462,6 +494,8 @@ export class GodView {
     // under the mouse are not rebuilt.
     if (soft && this.cardLive) {
       const e = this.card.e;
+      // Arrived at the shrine, fell asleep at night, woke: the card's actions change.
+      if (e && this.card.kind === 'person' && this.cardState(e) !== this.cardLive.state && !this.typingInCard()) return this.renderCard();
       if (e && this.cardLive.doing) setText(this.cardLive.doing, this.doingOf(e));
       if (e && this.cardLive.mood) setText(this.cardLive.mood, this.moodOf(e));
       if (e && this.cardLive.hp) setText(this.cardLive.hp, `${Math.max(0, Math.round(e.hp))} / ${e.maxHp}`);
@@ -469,6 +503,11 @@ export class GodView {
       return;
     }
     this.renderCard();
+  }
+
+  // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
+  cardState(e) {
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.of(e.id).stance}`;
   }
 
   placeName(e) {
@@ -543,11 +582,97 @@ export class GodView {
     if (can.ok) actions.append(button(gift ? 'Change the gift' : 'Give a power', { cls: 'god-btn god-give', key: 'G', onClick: () => this.openChooser() }));
     el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub', text: `${age != null ? `${age} · ` : ''}${role}` }));
     if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
-    appendAll(el, [rows, giftEl, thought, actions]);
+    // Faith (step 2): how much they believe, and where they stand.
+    let faithEl = null;
+    if (this.god.faith.can(e)) {
+      const fr = this.god.faith.of(e.id);
+      const fill = h('div', { class: 'god-faith-fill' });
+      fill.style.width = `${fr.faith}%`;
+      faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100` }));
+    }
+    appendAll(el, [rows, faithEl, giftEl, thought, actions]);
+    this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
+    if (!this.choose) {
+      const talk = this.talkBox(e);
+      if (talk) el.append(talk);
+      const dream = this.dreamBox(e);
+      if (dream) el.append(dream);
+    }
     // Choosing: the card shows only the person and the chooser, so it fits a 720-line screen.
     el.classList.toggle('choosing', !!(this.choose && can.ok));
     if (this.choose && can.ok) el.append(this.chooser(e, gift));
+  }
+
+  // Words at the shrine (step 2): only while they stand there.
+  talkBox(e) {
+    if (!this.god.faith.can(e) || !atShrine(this.game, e) || e.dead) return null;
+    const box = h('div', { class: 'god-talk' }, h('div', { class: 'god-label', text: 'Speak to them, from the stones' }));
+    const lines = h('div', { class: 'god-talk-lines' });
+    for (const t of this.god.talks.filter((x) => x.id === e.id).slice(-4)) {
+      lines.append(h('p', { class: `god-talk-line from-${t.from}`, text: t.from === 'god' ? `You: ${t.text}` : `${e.name.split(' ')[0]}: ${t.text}` }));
+    }
+    const input = h('input', { type: 'text', class: 'god-input god-talk-input', maxlength: String(MAX_WORDS), placeholder: 'Say something…', 'aria-label': 'What you say' });
+    input.value = this.drafts?.[`talk:${e.id}`] || '';
+    input.addEventListener('input', () => ((this.drafts = this.drafts || {})[`talk:${e.id}`] = input.value));
+    const send = async () => {
+      const text = input.value.trim();
+      if (!text || this._speaking) return;
+      this._speaking = true;
+      input.value = '';
+      (this.drafts = this.drafts || {})[`talk:${e.id}`] = '';
+      sendBtn.disabled = true;
+      setText(sendBtn.querySelector('.btn-label') || sendBtn, 'Listening…');
+      try {
+        const r = await speak(this.game, e, text);
+        if (!r.ok) this.game.ui?.toast?.(r.reason === 'not_here' ? 'They have left the shrine.' : 'They cannot hear you.', 'warn');
+      } finally {
+        this._speaking = false;
+        if (this.card?.e === e) this.renderCard();
+        this.cardEl.querySelector('.god-talk-input')?.focus();
+      }
+    };
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        send();
+      }
+    });
+    const sendBtn = button('Speak', { cls: 'god-btn god-speak', onClick: send });
+    box.append(lines, h('div', { class: 'god-talk-row' }, input, sendBtn));
+    return box;
+  }
+
+  // A dream (step 2): at night, to someone asleep.
+  dreamBox(e) {
+    const can = this.god.dreams.canDream(e);
+    if (!can.ok) {
+      if (can.reason === 'spent' && this.game.clock?.isNight) return h('p', { class: 'god-card-note', text: 'You have no more dreams to send tonight.' });
+      if (can.reason === 'dreaming') return h('p', { class: 'god-card-note god-dreaming', text: 'They are dreaming your dream.' });
+      return null;
+    }
+    const box = h('div', { class: 'god-dream' }, h('div', { class: 'god-label', text: `Send a dream · ${this.god.dreams.left()} left tonight` }));
+    const input = h('input', { type: 'text', class: 'god-input god-dream-input', maxlength: String(MAX_DREAM), placeholder: 'What they dream…', 'aria-label': 'The dream' });
+    input.value = this.drafts?.[`dream:${e.id}`] || '';
+    input.addEventListener('input', () => ((this.drafts = this.drafts || {})[`dream:${e.id}`] = input.value));
+    const send = () => {
+      const r = this.god.dreams.send(e, input.value);
+      if (!r.ok) {
+        this.game.ui?.toast?.(r.reason === 'empty' ? 'A dream needs a few words.' : 'That dream cannot be sent now.', 'warn');
+        return;
+      }
+      (this.drafts = this.drafts || {})[`dream:${e.id}`] = '';
+      this.game.ui?.toast?.(`${e.name.split(' ')[0]} dreams. They will wake with it.`, 'good');
+      this.renderCard();
+    };
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        send();
+      }
+    });
+    box.append(h('div', { class: 'god-talk-row' }, input, button('Send', { cls: 'god-btn god-send-dream', onClick: send })));
+    return box;
   }
 
   takeRow(e, gift) {

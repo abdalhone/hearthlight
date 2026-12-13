@@ -12,6 +12,7 @@ import { Entity } from '../entities/entity.js';
 
 export const SHRINE_ANCHOR = Object.freeze({ tx: 94, ty: -9 });
 export const SHRINE_ID = 'god_shrine';
+export const SHRINE_PLACE = 'old_shrine';
 
 function open(game, tx, ty) {
   try {
@@ -139,5 +140,23 @@ export function placeShrine(game) {
     console.warn('[god] the shrine clearing failed', err);
   }
   const shrine = new Shrine(game, { x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE });
+  // A place of its own (step 2): people can be sent there, and its card names it.
+  try {
+    if (game.locations?.add && !game.locations.get?.(SHRINE_PLACE)) {
+      game.locations.add({
+        id: SHRINE_PLACE,
+        name: 'The old shrine',
+        kind: 'ruins',
+        bounds: { x: s.tx - 3, y: s.ty - 3, w: 7, h: 5 },
+        center: { x: shrine.x, y: shrine.y - 8 },
+        description: 'A ring of broken standing stones under a thousand years of moss, at the edge of the deep Whisperwood. Older than the ward; nobody comes here.',
+        danger: 1,
+        aliases: ['old shrine', 'the old stones', 'old stones', 'shrine in the wood'],
+        parent: 'deep_whisperwood',
+      });
+    }
+  } catch (err) {
+    console.warn('[god] the shrine could not be named', err);
+  }
   return game.entities.add(shrine);
 }
