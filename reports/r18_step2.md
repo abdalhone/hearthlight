@@ -92,15 +92,24 @@ There were no page or console errors in any run. It found 13 things:
 Docs: DESIGN §44 (and §44.5 after the tester), LORE §14 "Faith, prayers and dreams",
 IMPACT §11 (step 2 row), how-to "Faith, prayers and dreams".
 
+## Fixed after the first report (the author: "fix them and fix the stuff in settings")
+
+| Was weak | Now | Test |
+|---|---|---|
+| Pilgrims died to wolves in Whisperwood | The stones keep their road: beasts never start a fight with someone on the way to the shrine or near it (the lore already said the clearing was quiet) | `the stones keep a pilgrim` |
+| Lyra never went to the stones | Once she follows she goes in her own hour, 5–6 PM, through her own day's plan; a dream sends her that morning. Seen in the browser: she walked the Crown path and stood at the stones ("I'm not praying. I'm listening.") | `Lyra goes to the stones in her own hour` |
+| Faith was not in the villagers' talk | What the god does is village news (a gift, a beast driven off, a power taken back, a new follower, the stones speaking, a dream). It spreads by gossip, and hearing it moves faith once for each piece | `the god in the village's talk` |
+| Settings still had the stranger's things | A god's Settings: the god's name, saving, the years, volume, minds, screen, words. Gone: dying, finishers, stat points, Try all magic, weave aim, touch, the mission line, camera zoom (the wheel does it) and cutscene voices. Controls shows the god's keys. An old save in play keeps the full Settings | `a god's Settings` |
+
+After these: `npm test` **1885/1885**, the smoke test passed, and the browser check passed at both sizes.
+
 ## Still weak
 
-- Pilgrims die or fall in Whisperwood by day if the god does not protect them. This is the
-  game's own danger, but it can thin your followers fast.
-- Lyra's own life never takes her to the stones. She can only be spoken to there if she
-  happens to pass.
-- Faith is a number of its own. It does not yet enter the villagers' minds and memories, so
-  their talk about the god is the reactions, prayers and answers only.
-- Step 3 (levels, statues, signs, offerings, miracles) builds on faith and prayers.
+- Faith is a number of its own, and the village talk now carries the god's deeds. Villagers'
+  Claude conversations read the rumors they heard, but there is no deeper belief model in
+  their minds yet.
+- The "Sound & voices" tab keeps its name with only volume in it for a god.
+- Step 3 (levels, statues, signs, offerings, miracles) builds on faith, prayers and the talk.
 
 ## Final head
 
