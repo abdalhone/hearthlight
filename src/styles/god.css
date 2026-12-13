@@ -413,3 +413,8 @@
     min-width: 200px;
   }
 }
+
+/* Toasts sit under the god's top bar, never over its clock. */
+.god-mode .toasts {
+  top: calc(var(--sa-t) + 74px);
+}

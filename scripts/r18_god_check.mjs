@@ -1,0 +1,210 @@
+// The god game, step 1, played in a real browser with keys and mouse (computer only).
+//   node scripts/r18_god_check.mjs            (run `npm run build` first)
+// At 1920x1080 and 1280x720: New game, the opening, pan (keys, drag, edge) and zoom (wheel),
+// click a villager, give Lightning at 10% through the card, watch them use it on a foe at
+// night at x4, take it back. Screenshots (deviceScaleFactor 1) go to screenshots/r18/.
+// Fails on any page error or console error, or when a step does not do what it should.
+import { createRequire } from 'node:module';
+import { mkdir } from 'node:fs/promises';
+import { startServer } from './serve.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const server = await startServer(0);
+const port = server.address().port;
+const url = `http://localhost:${port}/dist/index.html`;
+const OUT = 'screenshots/r18';
+await mkdir(OUT, { recursive: true });
+const browser = await chromium.launch();
+const problems = [];
+const results = [];
+
+function check(label, ok, detail = '') {
+  results.push({ label, ok: !!ok, detail });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` (${detail})` : ''}`);
+  if (!ok) problems.push(`${label}: ${detail}`);
+}
+
+async function run(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag}] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag}] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.waitForTimeout(1300);
+  await shot('1-opening');
+  const start = await ev(() => {
+    const g = window.__game;
+    return { god: g.god.active, hidden: !!g.player.hidden, presence: !!g.player.presence, holder: g.party?.holderId || null, lyra: g.lyra?.mind?.autonomy?.companionship, cutscene: g.state, shrine: !!g.god.shrine };
+  });
+  check(`[${tag}] new game is the god's, no stranger's body, nobody walks with you`, start.god && start.hidden && start.presence && !start.holder && start.shrine, JSON.stringify(start));
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(250);
+  }
+  check(`[${tag}] the opening ends`, !(await page.$('.god-opening')));
+  await page.waitForTimeout(600);
+  await shot('2-shrine');
+
+  // Pan with D held, then drag, then zoom with the wheel.
+  const c0 = await ev(() => ({ x: window.__game.camera.x, y: window.__game.camera.y, s: window.__game.renderer.scale }));
+  await page.mouse.move(w / 2, h / 2);
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('KeyD');
+  const c1 = await ev(() => ({ x: window.__game.camera.x, y: window.__game.camera.y }));
+  check(`[${tag}] D pans east`, c1.x > c0.x + 20, `${Math.round(c0.x)} -> ${Math.round(c1.x)}`);
+  await page.mouse.move(w / 2, h / 2);
+  await page.mouse.down();
+  await page.mouse.move(w / 2 + 200, h / 2 + 100, { steps: 8 });
+  await page.mouse.up();
+  const c2 = await ev(() => ({ x: window.__game.camera.x, y: window.__game.camera.y }));
+  check(`[${tag}] dragging pans`, c2.x < c1.x - 20 && c2.y < c1.y - 10, `${Math.round(c1.x)},${Math.round(c1.y)} -> ${Math.round(c2.x)},${Math.round(c2.y)}`);
+  await page.mouse.move(w - 3, h / 2);
+  await page.waitForTimeout(400);
+  const c3 = await ev(() => ({ x: window.__game.camera.x }));
+  await page.mouse.move(w / 2, h / 2);
+  check(`[${tag}] the screen edge pans`, c3.x > c2.x + 10, `${Math.round(c2.x)} -> ${Math.round(c3.x)}`);
+  await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(200);
+  const sOut = await ev(() => window.__game.renderer.scale);
+  await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(200);
+  const sIn = await ev(() => window.__game.renderer.scale);
+  check(`[${tag}] the wheel zooms out and in`, sOut < c0.s && sIn > sOut, `${c0.s} -> ${sOut} -> ${sIn}`);
+  // The whole village at the farthest zoom.
+  await ev(() => window.__game.god.cam.centerOn(80 * 16, 62 * 16));
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(500);
+  await shot('3-village-far');
+  await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(200);
+
+  // Night is near: find someone awake out of doors, look at them, click them.
+  await ev(() => window.__game.clock.skipTo(20.6));
+  await page.waitForTimeout(300);
+  const who = await ev(() => {
+    const g = window.__game;
+    const out = g.god.people().filter((e) => e.id !== 'lyra' && e.state !== 'sleep' && !g.map.buildingAt?.(e.x, e.y) && g.god.canEmpower(e).ok && e.y > 0);
+    out.sort((a, b) => (b.isGuard ? 1 : 0) - (a.isGuard ? 1 : 0));
+    const e = out[0];
+    if (!e) return null;
+    g.god.cam.centerOn(e.x, e.y);
+    return e.id;
+  });
+  check(`[${tag}] someone is awake out of doors at night`, !!who, String(who));
+  if (!who) return ctx.close();
+  await page.waitForTimeout(300);
+  // Pause so they stand still to be clicked.
+  await page.keyboard.press('Space');
+  const at = await ev((id) => {
+    const g = window.__game;
+    const e = g.entities.get(id);
+    const p = g.renderer.worldToCss(e.x, e.y - 9);
+    const r = g.canvas.getBoundingClientRect();
+    return { x: p.x + r.left, y: p.y + r.top, paused: g.god.paused };
+  }, who);
+  check(`[${tag}] Space pauses`, at.paused);
+  await page.mouse.click(at.x, at.y);
+  await page.waitForSelector('.god-card:not([hidden]) .god-give', { timeout: 5000 });
+  await shot('4-card');
+  const title = await page.textContent('.god-card-title');
+  check(`[${tag}] clicking a villager opens their card`, !!title, title);
+  await page.click('.god-give');
+  await page.click('.god-power-btn[data-power="lightning"]');
+  const disabled100 = await page.$eval('.god-share[data-share="100"]', (b) => b.disabled);
+  check(`[${tag}] 100% is more than the pool allows`, disabled100);
+  await page.click('.god-share[data-share="10"]');
+  await shot('5-chooser');
+  await page.click('.god-confirm');
+  await page.waitForTimeout(400);
+  const gift = await ev((id) => window.__game.god.giftOf(id), who);
+  check(`[${tag}] Lightning 10% given through the card`, gift?.power === 'lightning' && gift?.share === 10, JSON.stringify(gift));
+  await shot('6-given');
+
+  // x4 into the night: the pack comes for them; follow and watch the gift used.
+  await page.keyboard.press('KeyF');
+  await page.keyboard.press('Digit3');
+  const speed = await ev(() => ({ s: window.__game.god.speed, p: window.__game.god.paused }));
+  check(`[${tag}] 3 sets x4 and unpauses`, speed.s === 4 && !speed.p, JSON.stringify(speed));
+  await ev(() => {
+    const g = window.__game;
+    window.__used = [];
+    g.bus.on('god_gift_used', (p) => window.__used.push(p));
+  });
+  let used = [];
+  let shotFight = false;
+  for (let i = 0; i < 40; i++) {
+    await page.waitForTimeout(500);
+    used = await ev(() => window.__used);
+    if (used.some((u) => u.id && u.power === 'lightning')) {
+      if (!shotFight) {
+        await page.keyboard.press('Space'); // pause on the moment to look at it
+        await page.waitForTimeout(150);
+        await shot('7-lightning-at-night');
+        shotFight = true;
+        await page.keyboard.press('Space');
+      }
+      if (used.filter((u) => u.power === 'lightning').length >= 2) break;
+    }
+  }
+  const raid = await ev(() => ({ count: window.__game.god.raids.count, t: window.__game.clock.timeString() }));
+  check(`[${tag}] a pack came at night`, raid.count >= 1, JSON.stringify(raid));
+  check(`[${tag}] they used Lightning on a foe`, used.some((u) => u.power === 'lightning' && u.target), `${used.length} uses`);
+  await page.waitForTimeout(1500);
+  await shot('8-after');
+
+  // Take it all back from the card.
+  await page.keyboard.press('Digit1');
+  const open = await page.$('.god-card:not([hidden]) .god-take-all');
+  if (!open) {
+    const at2 = await ev((id) => {
+      const g = window.__game;
+      const e = g.entities.get(id);
+      g.god.cam.centerOn(e.x, e.y);
+      return true;
+    }, who);
+    void at2;
+    await page.click('.god-person-row');
+  }
+  await page.click('.god-take-all');
+  await page.waitForTimeout(300);
+  const after = await ev((id) => ({ gift: window.__game.god.giftOf(id), given: window.__game.god.given() }), who);
+  check(`[${tag}] taking it all back`, !after.gift && after.given === 0, JSON.stringify(after));
+  await shot('9-taken');
+  // Esc closes the card.
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  check(`[${tag}] Esc closes the card`, await page.$eval('.god-card', (e) => e.hidden));
+  const perf = await ev(() => ({ fps: window.__game.loop.fps }));
+  results.push({ label: `[${tag}] fps at the end`, ok: true, detail: String(perf.fps) });
+  await ctx.close();
+}
+
+try {
+  await run(1920, 1080);
+  await run(1280, 720);
+} catch (err) {
+  problems.push(`run failed: ${err.stack || err}`);
+}
+await browser.close();
+server.close();
+if (problems.length) {
+  console.error(`\nGOD CHECK FAILED (${problems.length}):`);
+  for (const p of problems) console.error(' - ' + p);
+  process.exit(1);
+}
+console.log('\nGOD CHECK PASSED');

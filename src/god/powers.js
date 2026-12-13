@@ -34,15 +34,15 @@ export function isShare(share) {
   return SHARES.includes(Number(share));
 }
 
-// What a share does. 100% is the whole power: full damage and size, a cast every ~2.2 s.
-// 5% is a spark of it: a tenth or so of the harm, smaller, rarer.
+// What a share does. 100% is the whole power: three times a weave's own harm, a cast every
+// 1.4 s. 5% is a spark of it: half a weave's harm, smaller, every 5.8 s.
 export function scaleOf(share) {
   const s = Math.max(0, Math.min(100, Number(share) || 0)) / 100;
   return {
     mul: s,
-    dmg: 0.12 + 1.38 * s, // 5%: 0.19, 10%: 0.26, 25%: 0.465, 50%: 0.81, 100%: 1.5 (x the weave's own)
+    dmg: 0.4 + 2.6 * s, // 5%: 0.53, 10%: 0.66, 25%: 1.05, 50%: 1.7, 100%: 3 (x the weave's own)
     size: 0.6 + 0.6 * s, // 5%: 0.63 ... 100%: 1.2
-    gap: 2.2 + 5.8 * (1 - s), // seconds between casts: 5%: 7.7 s ... 100%: 2.2 s
+    gap: 1.4 + 4.6 * (1 - s), // seconds between casts: 5%: 5.8 s, 10%: 5.5 s ... 100%: 1.4 s
   };
 }
 

@@ -460,6 +460,8 @@ export class Barker {
 
   queue(situation, vars = {}, { priority = 1, ttl = 4, cooldown = 60, urgent = false, chance = 1, kind = 'say', delay = 0, fallback = null, yieldMs = 0 } = {}) {
     if (chance < 1 && Math.random() > chance) return;
+    // A god game (DESIGN §43): Lyra's barks are words to the stranger, who is not here.
+    if (this.game?.god?.active) return;
     const state = companionshipOf(this.game);
     if (state === 'gone' && situation !== 'gone_farewell') return;
     if ((state === 'left' || state === 'apart') && PLAYER_CENTRIC.has(situation)) return;

@@ -113,6 +113,8 @@ export const missionsPlugin = {
   },
 
   update(dt, ctx) {
+    // A god game (DESIGN §43): the stranger's errands, lessons and hints wait (later steps).
+    if (ctx.game?.god?.active) return;
     ctx.game?.missions?.update(dt);
   },
 

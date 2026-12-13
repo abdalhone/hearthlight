@@ -396,6 +396,11 @@ export class Toasts {
     const g = ui.game;
     const root = ui.root;
     const live = this.items.filter((t) => !t.leaving && !t.queued);
+    // A god game (DESIGN §43): notices sit under the god's top bar (god.css).
+    if (g?.god?.active && !ui.stack?.length) {
+      this.unplace();
+      return;
+    }
     if (live.length && ui.stack?.length) {
       this.placeOverPanel();
       return;

@@ -88,7 +88,7 @@ export class Travel {
     const first = !this.reached[loc.id];
     if (first) this.reached[loc.id] = g.clock?.day ?? 1;
     g.bus?.emit?.('place_reached', { id: loc.id, name: loc.name, first });
-    if (first && loc.kind !== 'building') {
+    if (first && loc.kind !== 'building' && !g.god?.active) {
       try {
         g.ui?.toast?.(`${loc.name}. ${firstSentence(loc.description)}`, 'info');
       } catch {

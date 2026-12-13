@@ -109,14 +109,35 @@ export class Shrine extends Entity {
 
   getLight(time) {
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
-    return { x: this.x, y: this.y - 8, r: 46 + pulse * 8, color: '#b8d4ff', intensity: 0.55 + 0.25 * pulse, flicker: 0.05, glow: 1.2 };
+    return { x: this.x, y: this.y - 8, r: 30 + pulse * 6, color: '#b8d4ff', intensity: 0.3 + 0.2 * pulse, flicker: 0.05, glow: 0.7 };
   }
+}
+
+// The shrine stands in its own small clearing: the wild trees and brush that grew over it
+// are cleared once it wakes (out in the wilds only, never in the vale; nothing a story needs).
+export function clearAround(game, tx, ty) {
+  const objs = game.objects?.all?.() || [];
+  const gone = [];
+  for (const o of objs) {
+    if (o.removed || o.story || o.inventory) continue;
+    const otx = o.tx ?? Math.floor(o.x / TILE);
+    const oty = o.ty ?? Math.floor(o.y / TILE);
+    if (oty >= 0 || otx < tx - 4 || otx > tx + 4 || oty < ty - 4 || oty > ty + 3) continue;
+    gone.push(o);
+  }
+  for (const o of gone) game.objects.remove(o);
+  return gone.length;
 }
 
 export function placeShrine(game) {
   const had = game.entities?.get?.(SHRINE_ID);
   if (had) return had;
   const s = shrineSpot(game);
+  try {
+    clearAround(game, s.tx, s.ty);
+  } catch (err) {
+    console.warn('[god] the shrine clearing failed', err);
+  }
   const shrine = new Shrine(game, { x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE });
   return game.entities.add(shrine);
 }

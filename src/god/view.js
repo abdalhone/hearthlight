@@ -12,7 +12,7 @@
 //
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
-import { h, button, setText, clear } from '../ui/dom.js';
+import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { POWERS, POWER_IDS, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
 import { ageOf, isMinor } from '../core/people.js';
@@ -133,13 +133,14 @@ export class GodView {
       for (const k in cam.keys) cam.keys[k] = false;
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    canvas.addEventListener('mousedown', (e) => {
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
       if (!this.live() || this.opening) return;
       const p = rel(e);
       cam.dragStart(p.x, p.y);
       this._downBtn = e.button;
     });
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (!this.live()) return;
       const p = rel(e);
       const over = e.target === canvas;
@@ -148,11 +149,11 @@ export class GodView {
       else if (over) this.hover = this.pick(p.x, p.y)?.e || null;
       else this.hover = null;
     });
-    canvas.addEventListener('mouseleave', () => {
+    canvas.addEventListener('pointerleave', () => {
       cam.mouse = null;
       this.hover = null;
     });
-    window.addEventListener('mouseup', (e) => {
+    window.addEventListener('pointerup', (e) => {
       if (!cam.drag) return;
       const moved = cam.dragEnd();
       if (!moved && e.target === canvas && this._downBtn === 0 && this.live() && !this.opening) {
@@ -364,7 +365,7 @@ export class GodView {
       } });
       const dot = h('i', { class: 'god-dot' });
       dot.style.background = p?.color || '#fff';
-      row.append(dot, h('span', { class: 'god-person-name', text: first(e) }), h('span', { class: 'god-person-gift', text: `${p?.name || ''} ${gift.share}%` }));
+      row.append(dot, h('span', { class: 'god-person-name', text: e.name }), h('span', { class: 'god-person-gift', text: `${p?.name || ''} ${gift.share}%` }));
       this.peopleList.append(row);
     }
   }
@@ -485,7 +486,7 @@ export class GodView {
         const li = h('li', {}, button(p.name, { cls: 'god-link', onClick: () => this.openPerson(p) }));
         list.append(li);
       }
-      el.append(close, h('h2', { class: 'god-card-title', text: loc.name || 'A place' }), h('p', { class: 'god-card-sub', text: String(loc.kind || 'place').replace(/_/g, ' ') }), loc.description ? h('p', { class: 'god-card-text', text: loc.description }) : null, h('div', { class: 'god-label', text: people.length ? 'Here now' : 'Nobody here now' }), people.length ? list : null);
+      appendAll(el, [close, h('h2', { class: 'god-card-title', text: loc.name || 'A place' }), h('p', { class: 'god-card-sub', text: String(loc.kind || 'place').replace(/_/g, ' ') }), loc.description ? h('p', { class: 'god-card-text', text: loc.description }) : null, h('div', { class: 'god-label', text: people.length ? 'Here now' : 'Nobody here now' }), people.length ? list : null]);
       return;
     }
     const e = c.e;
@@ -527,7 +528,7 @@ export class GodView {
     if (can.ok) actions.append(button(gift ? 'Change the gift' : 'Give a power', { cls: 'god-btn god-give', key: 'G', onClick: () => this.openChooser() }));
     el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub', text: `${age != null ? `${age} · ` : ''}${role}` }));
     if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
-    el.append(rows, giftEl, thought, actions);
+    appendAll(el, [rows, giftEl, thought, actions]);
     if (gift) el.append(this.takeRow(e, gift));
     if (this.choose && can.ok) el.append(this.chooser(e, gift));
   }

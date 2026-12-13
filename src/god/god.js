@@ -82,7 +82,7 @@ export class God {
     safe(() => g.party?.release?.('god', { quiet: true }));
     const L = g.lyra;
     const au = L?.mind?.autonomy;
-    if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life' }));
+    if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life', silent: true }));
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     this.cam.start(loaded ? null : this.shrine);

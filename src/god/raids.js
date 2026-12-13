@@ -13,12 +13,20 @@ import { spawnCreature } from '../entities/monsters.js';
 import { setAI } from '../entities/creature_ai.js';
 import { alive } from '../entities/creature_util.js';
 
-const RAID_HOURS = [22, 1.5]; // when a night's raids come (game hours)
+const RAID_HOURS = [21, 1.5]; // when a night's raids come (game hours)
 const PACKS = [
   { species: 'wolf', n: 3, w: 6 },
   { species: 'slime', n: 3, w: 2 },
   { species: 'skeleton', n: 2, w: 1 },
 ];
+
+function safe(fn, fallback = null) {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
 
 function inNightWindow(h, at) {
   // At or after `at`, within two hours (a night step may jump at x4).
@@ -65,7 +73,9 @@ export class Raids {
   // else anyone awake in the open.
   pickTarget() {
     const g = this.game;
-    const awake = (e) => e && !e.removed && !e.dead && alive(e) && e.state !== 'sleep' && !e.presence;
+    // Awake and out of doors (a pack does not come through walls).
+    const indoors = (e) => !!safe(() => g.map?.buildingAt?.(e.x, e.y), false);
+    const awake = (e) => e && !e.removed && !e.dead && alive(e) && e.state !== 'sleep' && !e.presence && !indoors(e);
     for (const id of this.god.gifts.keys()) {
       const e = g.entities.get(id);
       if (awake(e)) return e;

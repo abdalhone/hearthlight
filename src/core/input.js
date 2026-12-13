@@ -312,7 +312,8 @@ export class Input {
   _onPointerDown(e) {
     if (e.pointerType !== 'mouse') return;
     this._onPointerMove(e);
-    if (!this._isCanvas(e.target) || !this._playing()) return;
+    // A god game (DESIGN §43): the god's view reads the mouse itself (src/god/view.js).
+    if (!this._isCanvas(e.target) || !this._playing() || this.game?.god?.active) return;
     if (e.button === 0) {
       e.preventDefault();
       this.mouse.left = true;

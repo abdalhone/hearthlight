@@ -1239,6 +1239,7 @@ export class UI {
   // Where she stands with the player changed: the HUD, the chat and a toast say so.
   onCompanionship(p) {
     const g = this.game;
+    if (g.god?.active) return; // nobody walks with a god (DESIGN §43)
     const state = companionshipOf(g);
     // Back by her own plans for a moment while someone else walks with you: the party sends
     // her on her way again at once (party.bouncing), so there is no return to announce.
