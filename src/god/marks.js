@@ -4,7 +4,7 @@
 // the brighter and wider. Two layer entities: one under everyone, one over everyone.
 
 import { Entity } from '../entities/entity.js';
-import { POWERS } from './powers.js';
+import { POWERS, powerOf } from './powers.js';
 
 function each(game, fn) {
   const god = game.god;
@@ -12,7 +12,7 @@ function each(game, fn) {
   for (const [id, gift] of god.gifts) {
     const e = game.entities.get(id);
     if (!e || e.removed || e.dead || e.hidden || e.carriedBy) continue;
-    fn(e, gift, POWERS[gift.power]);
+    fn(e, gift, powerOf(gift.power));
   }
 }
 

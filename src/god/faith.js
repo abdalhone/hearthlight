@@ -34,7 +34,7 @@ export const DECIDE_AT = 40;
 export const LAPSE_UNDER = 20;
 export const REFUSE_DAYS = 3;
 export const POOL_PER_FOLLOWER = 5;
-export const POOL_MAX = 100;
+export const POOL_MAX = 200; // step 3: the base pool grows with the level (levels.js)
 export const LYRA_DECIDE_AT = 70;
 export const SHRINE_PLACE = 'old_shrine';
 // The hours a follower goes to pray (from, to), and a curious person to look once.
@@ -114,7 +114,11 @@ export class Faith {
     if (!this.can(e) || !Number.isFinite(amount) || !amount) return this.of(e?.id || '?').faith;
     const r = this.of(e.id);
     const was = r.stance;
+    const before = r.faith;
     r.faith = clamp(Math.round((r.faith + amount) * 10) / 10, 0, 100);
+    // Step 3: faith gained anywhere is remembered (renown) and feeds might.
+    const gained = r.faith - before;
+    if (gained > 0) safe(() => this.god.levels?.gain(gained * 0.25, why || 'faith', { might: gained * 0.1 }));
     r.stance = stanceFor(r);
     if (r.stance !== was) {
       r.since = this.game.clock?.day ?? 1;
@@ -122,6 +126,16 @@ export class Faith {
       if (was === 'follower' || r.stance === 'follower') this.god.recountPool?.();
     }
     return r.faith;
+  }
+
+  // Fear of the god (step 3: the ominous signs, a miracle): 0..100. It does not feed the
+  // pool; it holds people back from following, and the card shows it. It fades each morning.
+  addFear(e, amount) {
+    if (!this.can(e) || !Number.isFinite(amount) || !amount) return this.peek(e?.id)?.fear || 0;
+    const r = this.of(e.id);
+    r.fear = clamp(Math.round(((r.fear || 0) + amount) * 10) / 10, 0, 100);
+    this.game.bus?.emit('god_fear', { id: e.id, fear: r.fear });
+    return r.fear;
   }
 
   // Words: what is left of today's gain from words (WORDS_GAIN_A_DAY), then the change.
@@ -192,6 +206,7 @@ export class Faith {
     if (AWE.has(e.id)) p += 0.25;
     if (FEAR.has(e.id)) p -= 0.25;
     if (lyra) p -= 0.15; // she lives for herself; she wants to know what it is first
+    p -= (r.fear || 0) / 250; // step 3: fear holds people back
     const yes = rng() < clamp(p, 0.05, 0.95);
     const was = r.stance;
     r.stance = yes ? 'follower' : 'refused';
@@ -220,6 +235,7 @@ export class Faith {
     if (this.day == null) this.day = day;
     if (day !== this.day && hour >= 6) {
       this.day = day;
+      for (const r of this.people.values()) if (r.fear) r.fear = Math.round(r.fear * 0.85 * 10) / 10;
       const out = this.morning();
       for (const d of out) {
         const e = this.game.entities.get(d.id);
@@ -314,7 +330,7 @@ export class Faith {
       const e = this.game.entities?.get?.(r.id);
       if (e && isMinor(this.game, e)) continue; // never a child
       const { id, ...rest } = r;
-      this.people.set(id, { ...this.of(id), ...rest, faith: clamp(Number(rest.faith) || 0, 0, 100) });
+      this.people.set(id, { ...this.of(id), ...rest, faith: clamp(Number(rest.faith) || 0, 0, 100), fear: clamp(Number(rest.fear) || 0, 0, 100) });
     }
     this.day = Number.isFinite(d?.day) ? d.day : null;
   }

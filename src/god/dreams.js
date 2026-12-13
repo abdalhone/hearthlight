@@ -48,7 +48,7 @@ export class Dreams {
 
   left() {
     const n = nightKey(this.game.clock);
-    const cap = DREAMS_A_NIGHT + Math.floor(this.god.faith.followers().length / 2);
+    const cap = (this.god.levels?.info?.dreams ?? DREAMS_A_NIGHT) + Math.floor(this.god.faith.followers().length / 2); // step 3: more with each level
     return Math.max(0, cap - (this.sentNight[n] || 0));
   }
 

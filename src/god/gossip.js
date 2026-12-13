@@ -17,6 +17,19 @@ export const GOD_RUMORS = {
   god_voice: { text: '{v} swears the old stones in Whisperwood spoke to them', you: '{v} says the old stones spoke', valence: 0, severity: 0.55, about: 'village' },
   god_dream: { text: '{v} dreamed of the old stones and went up there to look', you: '{v} dreamed of the old stones', valence: 0, severity: 0.4, about: 'village' },
   god_taken: { text: 'whatever gave {v} that power took it back', you: 'it took back what it gave {v}', valence: -0.2, severity: 0.45, about: 'village' },
+  // Step 3 (DESIGN §45): signs, answered prayers, miracles. `fear` news frightens a little too.
+  god_sign_statue: { text: '{v} swears a stone statue turned and looked right at them', you: '{v} saw a statue move', valence: 0, severity: 0.55, about: 'village', fear: 1 },
+  god_sign_candles: { text: '{v} found candles burning at the old stones with nobody there', you: '{v} saw candles lit at the stones', valence: 0.1, severity: 0.45, about: 'village' },
+  god_sign_wind: { text: '{v} felt a wind in the old clearing when nothing else stirred', you: '{v} felt a strange wind', valence: 0, severity: 0.3, about: 'village' },
+  god_sign_crows: { text: 'crows circled over {v} like a cloud; old folk say that means a death', you: 'crows circled over {v}', valence: -0.2, severity: 0.55, about: 'village', fear: 2 },
+  god_sign_light: { text: '{v} saw a pillar of light over the old stones in the night', you: '{v} saw a light in the wood', valence: 0.1, severity: 0.6, about: 'village' },
+  god_sign_mend: { text: "{v}'s wounds closed by themselves, nobody near", you: "{v}'s wounds closed by themselves", valence: 0.4, severity: 0.6, about: 'village' },
+  god_sign_fields: { text: 'the fields stood greener overnight; {v} saw it first', you: '{v} says the fields are blessed', valence: 0.3, severity: 0.5, about: 'village' },
+  god_sign_door: { text: "someone burned a mark like the old stones' on {v}'s door in the night", you: "a mark was burned on {v}'s door", valence: -0.2, severity: 0.6, about: 'village', fear: 2 },
+  god_sign_bolt: { text: '{v} saw lightning out of a clear sky split a tree', you: '{v} saw a bolt out of a clear sky', valence: -0.1, severity: 0.65, about: 'village', fear: 2 },
+  god_sign_well: { text: '{v} says the dead well by the old stones runs with water again', you: '{v} saw the dead well running', valence: 0.3, severity: 0.7, about: 'village' },
+  god_answered: { text: '{v} left an offering at the old stones and asked, and it came true', you: '{v} says the stones answered', valence: 0.4, severity: 0.65, about: 'village' },
+  god_miracle: { text: '{v} used a power nobody has ever seen, a light with no name in any book', you: '{v} used a power no one has seen', valence: 0.2, severity: 0.75, about: 'village', fear: 1 },
 };
 export const GOD_RUMOR_KINDS = Object.freeze(Object.keys(GOD_RUMORS));
 export const HEARD_FAITH = 3; // faith from hearing one piece of god-news
@@ -41,6 +54,7 @@ function rumor(god, kind, id, { witnesses = [], beast = null } = {}) {
 export function installGodGossip(god) {
   if (god._gossip) return;
   god._gossip = { credited: {}, fought: {} };
+  god.gossip = (kind, id, o = {}) => rumor(god, kind, id, o);
   const g = god.game;
   const near = (e, r = 150) => (god.people() || []).filter((a) => a !== e && a.state !== 'sleep' && !a.dead && Math.hypot(a.x - e.x, a.y - e.y) <= r).map((a) => a.id);
   g.bus?.on('god_gift', (p) => {
@@ -90,6 +104,7 @@ export function credit(god) {
       const e = god.game.entities.get(id);
       if (!e || !god.faith.can(e)) continue;
       god.faith.add(e, HEARD_FAITH * (r.valence < 0 ? 0.5 : 1), 'heard');
+      if (GOD_RUMORS[r.kind].fear) god.faith.addFear?.(e, GOD_RUMORS[r.kind].fear);
       n++;
     }
   }

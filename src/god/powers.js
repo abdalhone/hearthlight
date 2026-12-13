@@ -30,6 +30,29 @@ export const POWERS = Object.freeze({
 
 export const POWER_IDS = Object.freeze(Object.keys(POWERS));
 
+// Miracles of the god's own (step 3, DESIGN §45.4): powers in no book, made at the last level
+// (miracles.js). They live beside POWERS; every lookup goes through powerOf.
+const CUSTOM = new Map();
+
+export function registerPower(p) {
+  if (!p?.id || POWERS[p.id]) return null;
+  const frozen = Object.freeze({ ...p, weave: Object.freeze({ shape: p.weave.shape, essences: Object.freeze([...p.weave.essences]), twists: Object.freeze([...p.weave.twists]) }) });
+  CUSTOM.set(p.id, frozen);
+  return frozen;
+}
+
+export function clearCustomPowers() {
+  CUSTOM.clear();
+}
+
+export function powerOf(id) {
+  return (id && (POWERS[id] || CUSTOM.get(id))) || null;
+}
+
+export function allPowerIds() {
+  return [...POWER_IDS, ...CUSTOM.keys()];
+}
+
 export function isShare(share) {
   return SHARES.includes(Number(share));
 }
@@ -47,7 +70,7 @@ export function scaleOf(share) {
 }
 
 export function weaveFor(id, share) {
-  const p = POWERS[id];
+  const p = powerOf(id);
   if (!p || p.kind !== 'weave') return null;
   return { id: `gift_${id}`, name: `${p.name} (${share}%)`, shape: p.weave.shape, essences: [...p.weave.essences], twists: [...p.weave.twists] };
 }

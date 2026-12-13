@@ -201,7 +201,7 @@ test('giving: an adult, within the pool, never a child; one gift a person; take 
   assert.equal(god.give(pip, 'lightning', 5).reason, 'child');
   assert.equal(god.give(tansy, 'healing', 5).reason, 'child', 'fifteen is a child');
   assert.equal(god.canEmpower(pip).ok, false);
-  assert.equal(god.give(rowan, 'lightning', 50).reason, 'pool');
+  assert.equal(god.give(rowan, 'lightning', 50).reason, 'level', 'step 3: a level 1 god gives 10% at most');
   assert.equal(god.give(rowan, 'lightning', 7).reason, 'bad_share');
   assert.equal(god.give(rowan, 'nonsense', 5).reason, 'no_power');
   assert.ok(god.give(rowan, 'lightning', 10).ok);
@@ -210,10 +210,12 @@ test('giving: an adult, within the pool, never a child; one gift a person; take 
   assert.ok(elda.speed > elda._godBaseSpeed, 'speed is in the legs');
   assert.equal(god.given(), 20);
   assert.equal(god.left(), 10);
-  assert.equal(god.give(bram, 'strength', 25).reason, 'pool');
+  assert.equal(god.give(bram, 'strength', 25).reason, 'level');
   assert.ok(god.give(bram, 'strength', 10).ok);
   assert.equal(god.left(), 0);
   // Raising one gift counts only the difference; changing a power replaces it.
+  assert.equal(god.give(rowan, 'lightning', 25).reason, 'level');
+  god.levels.setLevel(2); // step 3: risen, 25% can be given; the pool still says no
   assert.equal(god.give(rowan, 'lightning', 25).reason, 'pool');
   assert.ok(god.take(bram, 5).ok);
   assert.equal(god.giftOf(bram).share, 5);
@@ -282,6 +284,7 @@ function fightOnce(share) {
   wolf.update = function (dt) {
     this.age += dt;
   }; // a wolf that stands still, to be measured
+  god.levels.setLevel(5); // step 3: the whole power opens with the level
   god.pool = 100; // grown, for the measure
   assert.ok(god.give(rowan, 'lightning', share).ok);
   const hp0 = wolf.hp;
@@ -329,6 +332,7 @@ test('healing mends; sight in the dark calls out a foe at night', () => {
   const hob = person(g, 'hobb', 20);
   mira.hp = 5;
   hob.hp = 5;
+  god.levels.setLevel(2); // step 3: 25% needs level 2
   god.give(mira, 'healing', 25);
   for (let i = 0; i < 30; i++) god.use.update(1 / 30); // where they stand
   assert.ok(mira.hp > 5 && hob.hp > 5, `${mira.hp} ${hob.hp}`);
@@ -451,6 +455,7 @@ test('the gift shows: a ring under them and a light over them', () => {
   const g = world();
   const god = begin(g);
   const rowan = person(g, 'rowan');
+  god.levels.setLevel(2); // step 3: 25% needs level 2
   god.give(rowan, 'lightning', 25);
   const over = new GiftMarksOver(g);
   const lights = over.getLight();

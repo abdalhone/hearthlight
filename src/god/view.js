@@ -13,7 +13,7 @@
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
-import { POWERS, POWER_IDS, SHARES, fits } from './powers.js';
+import { POWERS, powerOf, POWER_IDS, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
 import { ageOf, isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -409,7 +409,7 @@ export class GodView {
     for (const [id, gift] of god.gifts) {
       const e = this.game.entities.get(id);
       if (!e) continue;
-      const p = POWERS[gift.power];
+      const p = powerOf(gift.power);
       const row = button('', { cls: 'god-person-row', title: `${e.name}: ${p?.name} ${gift.share}%`, onClick: () => {
         this.openPerson(e);
         this.god.cam.setFollow(e);
@@ -594,7 +594,7 @@ export class GodView {
       h('dt', { text: 'Where' }), h('dd', {}, place),
       h('dt', { text: 'Health' }), h('dd', {}, hp),
     );
-    const p = gift && POWERS[gift.power];
+    const p = gift && powerOf(gift.power);
     const giftEl = h('div', { class: 'god-gift' });
     if (gift) {
       const dot = h('i', { class: 'god-dot' });
@@ -732,7 +732,7 @@ export class GodView {
     const box = h('div', { class: 'god-chooser' }, h('div', { class: 'god-label', text: 'Which power' }));
     const grid = h('div', { class: 'god-powers' });
     for (const id of POWER_IDS) {
-      const p = POWERS[id];
+      const p = powerOf(id);
       const b = button('', { cls: `god-power-btn${ch.power === id ? ' on' : ''}`, title: p.blurb, onClick: () => {
         ch.power = id;
         ch.share = null;
@@ -744,13 +744,13 @@ export class GodView {
       b.append(dot, h('span', { text: p.name }), h('small', { text: p.kind === 'weave' ? 'Weave' : 'Body' }));
       grid.append(b);
     }
-    box.append(grid, h('p', { class: 'god-card-text god-blurb', text: POWERS[ch.power].blurb }));
+    box.append(grid, h('p', { class: 'god-card-text god-blurb', text: powerOf(ch.power).blurb }));
     box.append(h('div', { class: 'god-label', text: `How much of it · ${god.left() + (gift ? gift.share : 0)}% you can give them` }));
     const shares = h('div', { class: 'god-shares' });
     const current = gift ? gift.share : 0;
     for (const s of SHARES) {
       const ok = fits(god.pool, god.given(), s, current) && !(gift && gift.power === ch.power && gift.share === s);
-      const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}`, disabled: !ok, title: ok ? `${s}% of ${POWERS[ch.power].name}` : 'Not enough power', onClick: () => {
+      const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}`, disabled: !ok, title: ok ? `${s}% of ${powerOf(ch.power).name}` : 'Not enough power', onClick: () => {
         ch.share = s;
         this.renderCard();
       } });
@@ -758,7 +758,7 @@ export class GodView {
       shares.append(b);
     }
     box.append(shares);
-    const give = button(ch.share ? `Give ${POWERS[ch.power].name} ${ch.share}%` : 'Choose how much', { cls: 'god-btn god-confirm', disabled: !ch.share, onClick: () => {
+    const give = button(ch.share ? `Give ${powerOf(ch.power).name} ${ch.share}%` : 'Choose how much', { cls: 'god-btn god-confirm', disabled: !ch.share, onClick: () => {
       const r = god.give(e, ch.power, ch.share);
       if (!r.ok) this.game.ui?.toast?.(r.reason === 'pool' ? 'You do not have that much power to give.' : 'That cannot be given.', 'warn');
       this.choose = null;

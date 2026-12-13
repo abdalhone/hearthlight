@@ -11,7 +11,7 @@
 //   giftMeleeMul(npc)              { damage, knock } for a blow (strength)
 //   GiftUse                        update(dt): casting, warding, mending, seeing
 
-import { POWERS, scaleOf, weaveFor, bodyEffect } from './powers.js';
+import { POWERS, powerOf, scaleOf, weaveFor, bodyEffect } from './powers.js';
 import { hostileTo, alive, sightLine } from '../entities/creature_util.js';
 
 export const CAST_RANGE = 120; // px: how far a gift reaches for a foe
@@ -25,12 +25,12 @@ const LINES = {
 };
 
 function isFightGift(gift) {
-  const p = gift && POWERS[gift.power];
+  const p = gift && powerOf(gift.power);
   return !!p && p.fights;
 }
 
 function isWeaveFight(gift) {
-  const p = gift && POWERS[gift.power];
+  const p = gift && powerOf(gift.power);
   return !!p && p.fights && p.kind === 'weave';
 }
 
@@ -110,7 +110,7 @@ export class GiftUse {
 
   step(e, gift, dt) {
     const g = this.game;
-    const p = POWERS[gift.power];
+    const p = powerOf(gift.power);
     const sc = scaleOf(gift.share);
     if (gift.power === 'healing') return this.mend(e, gift, dt);
     if (gift.power === 'darksight') return this.see(e, gift);

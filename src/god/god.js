@@ -23,7 +23,7 @@
 // point of view for (which creatures sleep, who may be moved off-screen, where things spawn)
 // follows the god's eye instead (focus.js).
 
-import { POWERS, POOL_START, isShare, fits, bodyEffect } from './powers.js';
+import { powerOf, POOL_START, isShare, fits, bodyEffect, clearCustomPowers } from './powers.js';
 import { shortName } from './names.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
@@ -37,6 +37,13 @@ import { Faith, POOL_MAX } from './faith.js';
 import { Dreams } from './dreams.js';
 import { atShrine, prayerFor } from './talk.js';
 import { installGodGossip, credit } from './gossip.js';
+import { Levels, RENOWN, MIGHT, levelInfo, MAX_LEVEL } from './levels.js';
+import { Signs, SignFx, DeadWell } from './signs.js';
+import { Offerings } from './offerings.js';
+import { Miracles } from './miracles.js';
+import { Minds } from './minds.js';
+import { placeStatues } from './statues.js';
+import { TILE } from '../core/constants.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -77,10 +84,26 @@ export class God {
     this.talks = []; // { id, from: 'god'|'them', text, thought?, by?, t }
     this.prayers = []; // { id, text, day, t }
     this._t = 0;
+    // Step 3 (DESIGN §45): levels of power, statues and signs, offerings and asks, miracles,
+    // and the budgeted minds that think about them.
+    clearCustomPowers(); // a new god has made nothing of its own yet
+    this.levels = new Levels(this);
+    this.signs = new Signs(this);
+    this.offerings = new Offerings(this);
+    this.miracles = new Miracles(this);
+    this.minds = new Minds(this);
+    this.statues = [];
+    this.well = null;
+    this._statueState = null;
+  }
+
+  powerOf(id) {
+    return powerOf(id);
   }
 
   // The pool: what the god woke with, and five more for each follower (step 2), to POOL_MAX.
   recountPool() {
+    this.basePool = this.levels.info.pool; // step 3: the level sets what the god starts from
     this.pool = Math.min(POOL_MAX, this.basePool + this.faith.poolBonus());
     this.game.bus?.emit('god_pool', { pool: this.pool });
     return this.pool;
@@ -100,7 +123,10 @@ export class God {
     g.bus?.on('god_gift_used', (p) => {
       const by = g.entities.get(p?.id);
       if (by) this.faith.onSeen(by.x, by.y, by);
+      if (p?.target) this.levels.onDeed(p.id); // a deed of the god's people: renown
     });
+    this.offerings.listen();
+    this.miracles.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -112,6 +138,7 @@ export class God {
     this._listen();
     makePresence(g);
     this.shrine = placeShrine(g);
+    this._placeStep3();
     // The presence sits where it woke.
     if (g.player && this.shrine) {
       g.player.x = this.shrine.x;
@@ -126,6 +153,41 @@ export class God {
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     this.cam.start(loaded ? null : this.shrine);
     g.bus?.emit('god_begin', { loaded });
+  }
+
+  // Step 3: the statues, the dead well by the stones, and the layer that draws the signs.
+  _placeStep3() {
+    const g = this.game;
+    try {
+      this.statues = placeStatues(g);
+      const st = this._statueState || {};
+      for (const s of this.statues) {
+        const k = st[s.key];
+        if (!k) continue;
+        s.face = Number.isInteger(k.face) && k.face >= 0 && k.face < 8 ? k.face : 0;
+        const ox = Math.max(-2, Math.min(2, Math.round(Number(k.ox) || 0)));
+        const oy = Math.max(-2, Math.min(2, Math.round(Number(k.oy) || 0)));
+        s.off = { x: ox, y: oy };
+        s.place();
+      }
+      if (this.shrine && !g.entities.get('god_well')) {
+        const sx = Math.floor(this.shrine.x / TILE);
+        const sy = Math.floor((this.shrine.y - 1) / TILE);
+        let spot = { tx: sx + 5, ty: sy + 1 };
+        for (const [dx, dy] of [[5, 1], [5, 0], [-5, 1], [4, 2], [-4, 2], [0, 3]]) {
+          const tx = sx + dx;
+          const ty = sy + dy;
+          if (ty < 0 && !g.map?.isWater?.(tx, ty) && !g.isBlockedTile?.(tx, ty, null)) {
+            spot = { tx, ty };
+            break;
+          }
+        }
+        this.well = g.entities.add(new DeadWell(g, spot.tx * TILE + TILE / 2, spot.ty * TILE + TILE - 2));
+      } else this.well = g.entities.get('god_well') || this.well;
+      if (!g.entities.get('god_signs_fx')) g.entities.add(new SignFx(g));
+    } catch (err) {
+      console.warn('[god] the statues could not be placed', err);
+    }
   }
 
   // ---------------------------------------------------------------- rules
@@ -163,10 +225,15 @@ export class God {
   give(e, powerId, share) {
     const can = this.canEmpower(e);
     if (!can.ok) return can;
-    if (!POWERS[powerId]) return { ok: false, reason: 'no_power' };
+    if (!powerOf(powerId)) return { ok: false, reason: 'no_power' };
     share = Number(share);
     if (!isShare(share)) return { ok: false, reason: 'bad_share' };
     const had = this.gifts.get(e.id) || null;
+    // Step 3: the level sets how big a share can be given and how many may carry it (a gift
+    // given before, under an older save, is kept; it can be lowered, never raised past it).
+    const L = this.levels.info;
+    if (share > L.maxShare && !(had && share <= had.share)) return { ok: false, reason: 'level', need: this.levelFor('share', share) };
+    if (!had && this.gifts.size >= L.people) return { ok: false, reason: 'people', need: this.levelFor('people', this.gifts.size + 1) };
     // One gift a person this step: a different power replaces the old one.
     const current = had ? had.share : 0;
     if (!fits(this.pool, this.given(), share, current)) return { ok: false, reason: 'pool' };
@@ -184,6 +251,16 @@ export class God {
   }
 
   // Take back part of a gift (down to a smaller share) or all of it (toShare 0).
+  // The lowest level that allows a share, or a number of people carrying power.
+  levelFor(what, n) {
+    for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+      const info = levelInfo(lv);
+      if (what === 'share' && info.maxShare >= n) return lv;
+      if (what === 'people' && info.people >= n) return lv;
+    }
+    return MAX_LEVEL;
+  }
+
   take(e, toShare = 0) {
     const had = this.giftOf(e);
     if (!had) return { ok: false, reason: 'none' };
@@ -203,12 +280,12 @@ export class God {
   }
 
   note(e, kind, rec, had, own = null) {
-    const p = POWERS[rec?.power] || POWERS[had?.power];
+    const p = powerOf(rec?.power) || powerOf(had?.power);
     const name = shortName(e);
     const what = p?.name || 'power';
     const text = own ||
       (kind === 'give' ? `You gave ${name} ${what} (${rec.share}%).`
-      : kind === 'change' ? `You took ${name}'s ${POWERS[had.power]?.name || 'gift'} and gave ${what} (${rec.share}%).`
+      : kind === 'change' ? `You took ${name}'s ${powerOf(had.power)?.name || 'gift'} and gave ${what} (${rec.share}%).`
       : kind === 'grow' ? `You gave ${name} more ${what}: ${had.share}% → ${rec.share}%.`
       : kind === 'shrink' || kind === 'take_part' ? `You took part of ${name}'s ${what} back: ${had.share}% → ${rec.share}%.`
       : `You took all of ${name}'s ${what} back.`);
@@ -297,7 +374,7 @@ export class God {
       if (!e || e.removed || e.dead) {
         this.gifts.delete(id);
         if (e) this._unapply(e);
-        this.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id, text: `${e ? shortName(e) : id} is gone; your ${POWERS[rec.power]?.name || 'power'} came back to you.`, kind: 'lost' });
+        this.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id, text: `${e ? shortName(e) : id} is gone; your ${powerOf(rec.power)?.name || 'power'} came back to you.`, kind: 'lost' });
         g.bus?.emit('god_take', { id, power: rec.power, share: 0, was: rec.share, lost: true });
       }
     }
@@ -305,6 +382,10 @@ export class God {
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
+    this.levels.update(dt);
+    this.signs.update(dt);
+    this.offerings.update(dt);
+    this.minds.pump();
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
     if (this._t >= 1) {
@@ -325,6 +406,9 @@ export class God {
         this.prayers.push({ id: e.id, text, day: g.clock?.day ?? 1, t: g.clock?.t ?? 0 });
         if (this.prayers.length > 30) this.prayers.shift();
         g.bus?.emit('god_prayer', { id: e.id, text });
+        // Step 3: a prayer heard is remembered; some leave an offering, and some ask.
+        this.levels.gain(RENOWN.prayer, 'prayer', { might: MIGHT.prayer });
+        safe(() => this.offerings.maybeBring(e));
       }
     }
     // The presence keeps its seat.
@@ -353,6 +437,11 @@ export class God {
       talks: this.talks.slice(-40),
       prayers: this.prayers.slice(-20),
       heard: this._gossip ? Object.keys(this._gossip.credited).slice(-400) : [],
+      levels: this.levels.serialize(),
+      signs: this.signs.serialize(),
+      offerings: this.offerings.serialize(),
+      miracles: this.miracles.serialize(),
+      statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
 
@@ -360,6 +449,12 @@ export class God {
     if (!d) return;
     this.basePool = Number.isFinite(d.basePool) ? d.basePool : Number.isFinite(d.pool) ? Math.min(d.pool, POOL_START) : POOL_START;
     this.faith.deserialize(d.faith);
+    // Step 3. A step 1 or 2 save has none of it: its level is folded from its faith.
+    this.levels.deserialize(d.levels, { faithPeople: d.faith?.people });
+    this.miracles.deserialize(d.miracles);
+    this.signs.deserialize(d.signs);
+    this.offerings.deserialize(d.offerings);
+    this._statueState = d.statues && typeof d.statues === 'object' ? d.statues : null;
     this.dreams.deserialize(d.dreams);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
@@ -368,7 +463,7 @@ export class God {
     this.recountPool();
     this.gifts.clear();
     for (const r of d.gifts || []) {
-      if (!r?.id || !POWERS[r.power] || !isShare(r.share)) continue;
+      if (!r?.id || !powerOf(r.power) || !isShare(r.share)) continue;
       const e = this.game.entities?.get?.(r.id);
       if (e && isMinor(this.game, e)) continue; // never a child, whatever a save says
       this.gifts.set(r.id, { power: r.power, share: r.share, since: r.since ?? 1 });

@@ -9,7 +9,7 @@
 //   offlineLine(game, e, o)           -> { feeling, say, thought }
 //   react(game, e, { kind, power, share, was })  bubbles, a telling, the thought (async Claude)
 
-import { POWERS } from './powers.js';
+import { POWERS, powerOf } from './powers.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 
@@ -104,7 +104,7 @@ function sayOver(game, e, text, kind = 'say') {
 export async function claudeThought(game, e, o) {
   const provider = game.brain?.providers?.current?.();
   if (!provider) return null;
-  const p = POWERS[o.power];
+  const p = powerOf(o.power);
   const what =
     o.kind === 'take_all' ? `the ${p?.name || 'power'} it gave you has just been taken away, all of it`
     : o.kind === 'take_part' || o.kind === 'shrink' ? `part of the ${p?.name || 'power'} it gave you has just been taken back (from ${o.was}% to ${o.share}%)`
