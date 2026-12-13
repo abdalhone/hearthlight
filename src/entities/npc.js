@@ -390,8 +390,13 @@ export class NPC extends Actor {
       this.arrive();
       return;
     }
-    // Nobody watches villagers walk across the far side of the map: skip the trip.
-    if (!this.visibleToPlayer(160) && this.farFromPlayer(520)) {
+    // Nobody watches villagers walk across the far side of the map: skip the trip. Never into
+    // the god's sight, and never a pilgrim's road to the old shrine (DESIGN §44.2: they walk
+    // through Whisperwood, wolves and all).
+    const cam = this.game.camera;
+    const spotSeen = !!cam && Number.isFinite(cam.vw) && spot.x > cam.x - 160 && spot.x < cam.x + cam.vw + 160 && spot.y > cam.y - 160 && spot.y < cam.y + cam.vh + 160;
+    const pilgrim = String(r.key || '').startsWith('vl:god-');
+    if (!pilgrim && !spotSeen && !this.visibleToPlayer(160) && this.farFromPlayer(520)) {
       this.x = spot.x;
       this.y = spot.y;
       this.arrive();

@@ -14,6 +14,7 @@
 import { COMPANION_ID } from '../core/constants.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
 import { tone } from './talk.js';
+import { shortName } from './names.js';
 
 export const DREAMS_A_NIGHT = 3;
 export const MAX_DREAM = 240;
@@ -72,7 +73,7 @@ export class Dreams {
     const night = nightKey(this.game.clock);
     this.pending.set(e.id, { text: words, night });
     this.sentNight[night] = (this.sentNight[night] || 0) + 1;
-    this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `You sent ${String(e.name).split(' ')[0]} a dream.`, kind: 'dream' });
+    this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `You sent ${shortName(e)} a dream.`, kind: 'dream' });
     this.game.bus?.emit('god_dream', { id: e.id, text: words });
     return { ok: true };
   }
@@ -141,6 +142,8 @@ export class Dreams {
     const by = r ? 'claude' : 'offline';
     if (!r) r = this.offlineWake(e, p.text);
     this.god.faith.add(e, r.delta, 'dream');
+    // Even a cold dream is a touch: whoever dreamed it has felt something.
+    if (this.god.faith.of(e.id).faith <= 0) this.god.faith.add(e, 1, 'dream');
     const rec = this.god.faith.of(e.id);
     if (r.seek && rec.stance !== 'refused') rec.seekDay = g.clock?.day ?? 1;
     try {

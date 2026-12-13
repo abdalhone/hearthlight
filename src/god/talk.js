@@ -114,6 +114,7 @@ export async function speak(game, e, text) {
   const words = String(text || '').trim().slice(0, MAX_WORDS);
   if (!words || !god?.faith?.can(e)) return { ok: false, reason: !words ? 'empty' : 'cannot' };
   if (!atShrine(game, e)) return { ok: false, reason: 'not_here' };
+  if (e.dead || e.downed || e.state === 'downed' || e.state === 'sleep') return { ok: false, reason: 'cannot' };
   const rec = god.faith.of(e.id);
   const turn = { from: 'god', text: words, t: game.clock?.t ?? 0 };
   god.talks.push({ id: e.id, ...turn });
@@ -121,7 +122,12 @@ export async function speak(game, e, text) {
   let r = await claudeAnswer(game, e, words, rec);
   const by = r ? 'claude' : 'offline';
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
-  god.faith.add(e, r.delta, 'words');
+  // Gone from the stones, or struck down, before the answer came: it is never given.
+  if (!atShrine(game, e) || e.dead || e.downed || e.state === 'downed') {
+    game.bus?.emit('god_answer', { id: e.id, from: 'them', text: '', lost: true });
+    return { ok: false, reason: 'left' };
+  }
+  r.delta = god.faith.addWords(e, r.delta);
   if (r.decision === 'follow' && rec.faith >= 30 && rec.stance !== 'follower') {
     rec.stance = 'follower';
     rec.since = game.clock?.day ?? 1;
@@ -150,7 +156,8 @@ export async function speak(game, e, text) {
 // ---------------------------------------------------------------- prayers
 
 const PRAYERS = {
-  any: ['Whoever you are, keep the wolves from the fold tonight.', 'Old one, if you are listening: let the harvest hold.', 'I don\'t know your name. Keep my people safe anyway.', 'Thank you for what you gave. I will try to use it well.'],
+  any: ['Whoever you are, keep the wolves from the fold tonight.', 'Old one, if you are listening: let the harvest hold.', 'I don\'t know your name. Keep my people safe anyway.'],
+  gifted: ['Thank you for what you gave. I will try to use it well.', 'I feel it in my hands still. Tell me what it is for.'],
   tobias: ['Keep the boars out of the turnips. And Tansy safe on the ward-run.'],
   hess: ['Let the deep wood stay quiet. And let me find him, one day.'],
   mira: ['Let the fever pass the Reeds\' house. Let my hands be steady.'],
@@ -165,6 +172,7 @@ const PRAYERS = {
 
 export function prayerFor(game, e) {
   const own = PRAYERS[e?.id];
-  const list = own && Math.random() < 0.6 ? own : PRAYERS.any;
+  const gifted = !!game?.god?.giftOf?.(e);
+  const list = own && Math.random() < 0.6 ? own : gifted && Math.random() < 0.5 ? PRAYERS.gifted : PRAYERS.any;
   return pick(list);
 }

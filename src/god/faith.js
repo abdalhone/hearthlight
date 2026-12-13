@@ -27,6 +27,7 @@
 import { COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { AWE, FEAR } from './reactions.js';
+import { shortName } from './names.js';
 
 export const BELIEVE_AT = 35;
 export const DECIDE_AT = 40;
@@ -40,6 +41,10 @@ export const SHRINE_PLACE = 'old_shrine';
 export const PRAY_HOURS = Object.freeze([15, 17]);
 export const LOOK_HOURS = Object.freeze([13, 15]);
 export const STAY_HOURS = 1; // game hours someone stays once they reach the shrine
+
+// Words at the shrine can raise faith by at most this much a day for each person (tester,
+// step 2: fourteen kind lines in a row made a follower of anyone); harsh words have no cap.
+export const WORDS_GAIN_A_DAY = 12;
 
 export const FAITH_GAIN = Object.freeze({
   give: 15, // + share / 4
@@ -118,9 +123,34 @@ export class Faith {
     return r.faith;
   }
 
-  // A gift, a taking: how faith moves by it (the fearful hold back their trust).
+  // Words: what is left of today's gain from words (WORDS_GAIN_A_DAY), then the change.
+  addWords(e, delta) {
+    if (!this.can(e)) return 0;
+    const r = this.of(e.id);
+    const day = this.game.clock?.day ?? 1;
+    if (r.wordsDay !== day) {
+      r.wordsDay = day;
+      r.wordsGain = 0;
+    }
+    let d = delta;
+    if (d > 0) {
+      d = Math.min(d, Math.max(0, WORDS_GAIN_A_DAY - r.wordsGain));
+      r.wordsGain += d;
+    }
+    this.add(e, d, 'words');
+    return d;
+  }
+
+  // A gift, a taking: how faith moves by it (the fearful hold back their trust). A new gift's
+  // faith comes once a day for each person: giving and taking back over and over earns none.
   onGift(e, kind, share = 0) {
     let k = FAITH_GAIN[kind] ?? 0;
+    const r = this.of(e.id);
+    const day = this.game.clock?.day ?? 1;
+    if (k > 0 && (kind === 'give' || kind === 'change' || kind === 'grow')) {
+      if (r.giftDay === day) k = Math.min(k, 1);
+      r.giftDay = day;
+    }
     if (kind === 'give') k += share / 4;
     if (k > 0 && FEAR.has(e.id)) k *= 0.6;
     if (k > 0 && AWE.has(e.id)) k *= 1.3;
@@ -165,6 +195,8 @@ export class Faith {
     const was = r.stance;
     r.stance = yes ? 'follower' : 'refused';
     if (!yes) r.refusedDay = day;
+    // Thinking it over again and still saying no is not news (tester, step 2).
+    if (!yes && was === 'refused') return null;
     r.since = day;
     this.game.bus?.emit('god_faith', { id: e.id, stance: r.stance, was, faith: r.faith, why: 'decided' });
     this.god.recountPool?.();
@@ -190,7 +222,7 @@ export class Faith {
       const out = this.morning();
       for (const d of out) {
         const e = this.game.entities.get(d.id);
-        const name = String(e?.name || d.id).split(' ')[0];
+        const name = shortName(e || { id: d.id });
         this.god.note?.(e, d.decision === 'follow' ? 'follow' : 'refuse', { power: null, share: 0 }, null, d.decision === 'follow' ? `${name} has decided to follow you.` : `${name} has decided not to follow you.`);
       }
     }
@@ -211,13 +243,17 @@ export class Faith {
     const looking = !r.looked && (r.stance === 'curious' || r.stance === 'believer') && r.faith >= 20 && hour >= LOOK_HOURS[0] && hour < LOOK_HOURS[1];
     if (!follower && !looking && !seeking && !staying) return null;
     if (!this.game.locations?.get?.(SHRINE_PLACE)) return null;
-    const doing = follower ? 'praying at the old shrine' : 'going to look at the old stones';
-    return { activity: 'pray', at: SHRINE_PLACE, vl: `god-${follower ? 'pray' : 'look'}`, doing };
+    const prays = r.stance === 'follower';
+    const doing = prays ? 'praying at the old shrine' : 'going to look at the old stones';
+    return { activity: 'pray', at: SHRINE_PLACE, vl: `god-${prays ? 'pray' : 'look'}`, doing };
   }
 
   // Someone arrived at the shrine (the god's view sees them there).
   arrived(e) {
-    const r = this.of(e.id);
+    const r0 = this.peek(e.id);
+    // A passer-by who knows nothing (or chose against it) does not pray to the stones.
+    if (!r0 || r0.faith <= 0 || r0.stance === 'refused' || r0.stance === 'lapsed') return false;
+    const r = r0;
     const day = this.game.clock?.day ?? 1;
     if (r.prayedDay === day) return false;
     r.prayedDay = day;
@@ -229,12 +265,24 @@ export class Faith {
     return true;
   }
 
+  // The living only: the dead are no one's followers (tester, step 2).
+  living(id) {
+    const e = this.game.entities?.get?.(id);
+    if (!e) return !this.game.entities?.get; // a bare test world with no entities: count it
+    return !e.dead && !e.removed && !safe(() => this.game.murder?.isDead?.(id), false);
+  }
+
   followers() {
-    return [...this.people].filter(([, r]) => r.stance === 'follower').map(([id]) => id);
+    return [...this.people].filter(([id, r]) => r.stance === 'follower' && this.living(id)).map(([id]) => id);
   }
 
   believers() {
-    return [...this.people].filter(([, r]) => r.stance === 'believer' || r.stance === 'follower').map(([id]) => id);
+    return [...this.people].filter(([id, r]) => (r.stance === 'believer' || r.stance === 'follower') && this.living(id)).map(([id]) => id);
+  }
+
+  // A look that never makes a record (cards ask about anyone, children included).
+  peek(id) {
+    return this.people.get(id) || null;
   }
 
   poolBonus() {

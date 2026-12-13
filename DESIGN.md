@@ -5549,7 +5549,33 @@ pilgrimage, no dream, no words), whatever happens or a save says.
   to the shrine that morning. Bus `god_dream`, `god_dream_read`. The card says "They are
   dreaming your dream" until then.
 
-### 44.5 Saves and what is next
+### 44.5 After the step 2 tester (round 18)
+
+- Pilgrims always walk: the villagers' "skip the trip when nobody watches" never applies to a
+  road to the shrine (`vl:god-*` entries), nor to any trip that ends in the god's sight.
+- The dead are no one's followers (`faith.followers()`/`believers()` count the living); the
+  pool shrinks within a second of a death. Their card says they are gone.
+- Words at the shrine raise a person's faith by at most `WORDS_GAIN_A_DAY` 12 a day (harsh
+  words have no cap); a gift's faith comes once a day each (giving and taking back again and
+  again earns nothing). An answer is not given to someone who left the stones or was struck
+  down before it came; the downed and the asleep cannot be spoken to. One answer at a time
+  from each person; others can be spoken to meanwhile.
+- Only someone who has felt the god (faith above 0, not refused or lapsed) prays at the stones;
+  a passer-by does not. "Thank you for what you gave" is a prayer of the gifted only.
+- Followers stay at the stones through the prayer hours (15–17); a look or a dream's visit
+  lasts `STAY_HOURS` 1. A refusal thought over again is not news (no second notice).
+- A cold dream still leaves its dreamer having felt something (faith at least 1).
+- **Lyra** believes, decides and, once she follows, counts toward the pool like anyone, but she
+  lives for herself: she never walks to the stones to kneel, and a dream does not send her (her
+  day is her own mind's, not a villager's schedule). She can still be spoken to if she is there
+  and dreamed to at night.
+- At night the HUD lists who is asleep and can be sent a dream ("Asleep now"): they are under
+  roofs, out of sight. Names are said without titles (`names.js` `shortName`: Aveline, not
+  Sister). The HUD says "Over by N%" when the pool fell under what is given.
+- Esc in the Speak or dream box first leaves the box (as in every text box of the game); a
+  second Esc closes the card.
+
+### 44.6 Saves and what is next
 
 `god.serialize()` adds `basePool`, `faith`, `dreams` (waiting dreams, the night's count, what
 was read), `talks` and `prayers`. A step 1 save loads with no faith and its base pool. Step 3

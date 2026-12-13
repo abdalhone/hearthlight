@@ -518,3 +518,21 @@
   font-style: italic;
   color: var(--parch-2);
 }
+
+/* Speaking at the shrine: the card keeps to the name, faith and the words. */
+.god-card.talking .god-facts,
+.god-card.talking .god-take,
+.god-card.talking .god-thought {
+  display: none;
+}
+
+.god-sleep-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.god-sleeper {
+  padding: 3px 8px;
+  font-size: var(--fs-s);
+}

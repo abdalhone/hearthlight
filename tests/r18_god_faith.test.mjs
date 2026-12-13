@@ -270,3 +270,107 @@ test('the walk: a villager sent to pray reaches the shrine by the paths', () => 
   void god;
   void simStep;
 });
+
+// ---------------------------------------------------------------- the step 2 tester's findings
+
+import { WORDS_GAIN_A_DAY } from '../src/god/faith.js';
+import { shortName } from '../src/god/names.js';
+
+test('finding 1: a pilgrim off screen is never set down at the shrine; they walk', () => {
+  const g = world({ hour: 15.1 });
+  const god = g.god;
+  const bram = person(g, 'bram');
+  god.faith.add(bram, 60);
+  god.faith.decide(bram, () => 0);
+  // The god watches the shrine; Bram is far away in the village.
+  const s = god.shrine;
+  g.camera.x = s.x - 200;
+  g.camera.y = s.y - 120;
+  g.god.active = true;
+  for (let i = 0; i < 40; i++) simStep(g, 1 / 30);
+  assert.ok(Math.hypot(bram.x - s.x, bram.y - s.y) > 300, `${Math.round(bram.x)},${Math.round(bram.y)} is not at the shrine yet`);
+  assert.equal(bram.r?.key, 'vl:god-pray');
+});
+
+test('finding 2: a dead follower is no follower; the pool shrinks', () => {
+  const g = world();
+  const god = g.god;
+  const mira = person(g, 'mira');
+  god.faith.add(mira, 60);
+  god.faith.decide(mira, () => 0);
+  assert.equal(god.pool, 35);
+  mira.dead = true;
+  god.update(1.1);
+  assert.deepEqual(god.faith.followers(), []);
+  assert.equal(god.pool, 30);
+});
+
+test('finding 3: words raise faith at most WORDS_GAIN_A_DAY a day; gifts given over and over earn none', async () => {
+  const g = world();
+  const god = g.god;
+  const bram = person(g, 'bram');
+  atTheShrine(g, bram);
+  for (let i = 0; i < 14; i++) await speak(g, bram, 'Thank you. I will protect you, friend.');
+  assert.ok(god.faith.of('bram').faith <= WORDS_GAIN_A_DAY + 4 + 0.01, String(god.faith.of('bram').faith));
+  const hobb = person(g, 'hobb', 30);
+  for (let i = 0; i < 6; i++) {
+    god.give(hobb, 'ward', 5);
+    god.take(hobb, 0);
+  }
+  assert.equal(god.faith.of('hobb').faith, 0, 'give and take again and again earns nothing');
+});
+
+test('finding 5: a passer-by who knows nothing does not pray', () => {
+  const g = world();
+  const god = g.god;
+  const sabeth = person(g, 'sabeth');
+  atTheShrine(g, sabeth);
+  god.update(1.1);
+  assert.equal(god.prayers.length, 0);
+  assert.equal(god.faith.of('sabeth').faith, 0);
+});
+
+test('finding 9: names without titles (Aveline, not Sister)', () => {
+  assert.equal(shortName({ name: 'Sister Aveline' }), 'Aveline');
+  assert.equal(shortName({ name: 'Captain Rowan Vale' }), 'Rowan');
+  assert.equal(shortName({ name: 'Garrick "Gale" Hale' }), 'Garrick');
+});
+
+test('finding 10: an answer is not given to someone who left or was struck down meanwhile', async () => {
+  const g = world();
+  const god = g.god;
+  const bram = person(g, 'bram');
+  atTheShrine(g, bram);
+  let release;
+  g.brain.providers.current = () => ({ complete: () => new Promise((r) => (release = r)) });
+  const p = speak(g, bram, 'Will you follow me?');
+  bram.x += 600;
+  release({ say: 'Yes.', thought: 'Yes.', faith_change: 15, decision: 'follow' });
+  const r = await p;
+  assert.equal(r.ok, false);
+  assert.equal(god.faith.of('bram').faith, 0);
+  assert.notEqual(god.faith.of('bram').stance, 'follower');
+  // Down: no words at all.
+  atTheShrine(g, bram);
+  bram.downed = true;
+  assert.equal((await speak(g, bram, 'hello')).reason, 'cannot');
+});
+
+test('finding 12: saying no again is not news; a card never makes a child a record; a cold dream is still felt', async () => {
+  const g = world({ hour: 23 });
+  const god = g.god;
+  const corran = person(g, 'corran');
+  god.faith.add(corran, 50);
+  assert.equal(god.faith.decide(corran, () => 0.99), 'refuse');
+  g.clock.day += 5;
+  assert.equal(god.faith.decide(corran, () => 0.99), null, 'still no, no notice');
+  assert.equal(god.faith.peek('tansy'), null);
+  const elda = person(g, 'elda', 30);
+  elda.state = 'sleep';
+  god.dreams.send(elda, 'Kneel and obey me or suffer.');
+  g.clock.hour = 8;
+  elda.state = 'idle';
+  god.dreams.update();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(god.faith.of('elda').faith > 0, 'she has felt something');
+});

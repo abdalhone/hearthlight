@@ -24,6 +24,7 @@
 // follows the god's eye instead (focus.js).
 
 import { POWERS, POOL_START, isShare, fits, bodyEffect } from './powers.js';
+import { shortName } from './names.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { GodCamera } from './god_camera.js';
@@ -47,12 +48,7 @@ function safe(fn, fallback = null) {
   }
 }
 
-// A person's name as the god speaks it: their own name, not their title ("Rowan", not "Captain").
-const TITLES = new Set(['captain', 'sister', 'brother', 'reeve', 'old', 'mother', 'father']);
-export function shortName(e) {
-  const words = String(e?.name || e?.id || 'someone').split(' ');
-  return (TITLES.has(words[0].toLowerCase()) && words[1] ? words[1] : words[0]).replace(/"/g, '');
-}
+export { shortName } from './names.js';
 
 export function isPerson(e) {
   return !!e && e.type === 'actor' && (e.id === COMPANION_ID || !!e.profile) && !e.species && !e.boss && !e.presence;
@@ -310,8 +306,14 @@ export class God {
     this._t += dt;
     if (this._t >= 1) {
       this._t = 0;
+      // The dead drop out of the followers: the pool follows (tester, step 2).
+      const fol = this.faith.followers().length;
+      if (fol !== this._folCount) {
+        this._folCount = fol;
+        this.recountPool();
+      }
       for (const e of this.people()) {
-        if (e.state === 'sleep' || e.dead || !this.faith.can(e) || !atShrine(g, e)) continue;
+        if (e.state === 'sleep' || e.dead || e.downed || e.state === 'downed' || !this.faith.can(e) || !atShrine(g, e)) continue;
         if (!this.faith.arrived(e)) continue;
         const text = prayerFor(g, e);
         safe(() => (typeof e.say === 'function' ? e.say(text, { kind: 'whisper' }) : e.behavior?.say?.(text, { force: true })));

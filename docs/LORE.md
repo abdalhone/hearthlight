@@ -1651,7 +1651,7 @@ Belief comes the way it always came to the old listeners: a gift felt, a story t
 Kettle, a neighbour's hands that threw lightning at a wolf. Those who believe enough decide for
 themselves whether to follow; the faithful lean toward it (it may be the Hearth answering), the
 fearful away (things that give want something back), and Lyra wants to know what it is before
-she gives it anything. Followers walk up the old Crown path in the afternoon, kneel in the ring
+she gives it anything; even when she follows, she follows in her own way and never kneels in the ring. Followers walk up the old Crown path in the afternoon, kneel in the ring
 and pray aloud, and the god hears every word; the curious go once, to look. Whoever stands in
 the ring can hear the god speak from the stones. At night the god can lay a dream on a sleeper,
 and they wake with it. Each follower makes it a little stronger, as in the old days. The path
