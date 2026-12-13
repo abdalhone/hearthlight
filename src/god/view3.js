@@ -25,7 +25,7 @@ export const WHY = {
   cooldown: (r) => `Rested in ${r.days} day${r.days === 1 ? '' : 's'}`,
   many: () => 'You have made all you can',
   people: (r) => `Needs level ${r.need} to empower more people`,
-  name: () => 'Give it a name (2 letters or more)',
+  name: () => 'Give it a name: letters only, 2 or more',
   name_taken: () => 'You already have a power by that name',
   essences: () => 'Choose one or two essences',
   shape: () => 'Choose a shape',
@@ -68,7 +68,8 @@ export const Step3View = {
     this.offerBox = h('div', { class: 'god-offers', hidden: true }, h('div', { class: 'god-label', text: 'Offerings on the stones' }), this.offerList);
     this.askList = h('div', { class: 'god-ask-list' });
     this.askBox = h('div', { class: 'god-asks', hidden: true }, h('div', { class: 'god-label', text: 'Asked of you' }), this.askList);
-    this.people.insertBefore(this.askBox, this.prayersBox);
+    // What waits on the god comes first in the panel (tester, step 3: below the gifts it was out of sight).
+    this.people.insertBefore(this.askBox, this.people.firstChild);
     this.people.insertBefore(this.offerBox, this.askBox);
     this.targetHint = h('div', { class: 'god-target-hint', hidden: true });
     this.el.append(this.targetHint);
@@ -117,7 +118,8 @@ export const Step3View = {
       const who = this.game.entities.get(o.id);
       const row = h('div', { class: 'god-offer' });
       const look = button('', { cls: 'god-prayer god-offer-who', title: 'Look at them', onClick: () => who && (this.openPerson(who), this.god.cam.setFollow(who)) });
-      look.append(h('b', { text: `${who ? shortName(who) : o.id}: ` }), h('span', { text: o.what }), o.ask ? h('em', { text: ` · “${o.ask.text}”` }) : null);
+      look.append(h('b', { text: `${who ? shortName(who) : o.id}: ` }), h('span', { text: o.what }));
+      if (o.ask) look.append(h('em', { text: ` · “${o.ask.text}”` })); // never append(null): it writes "null" (tester, step 3)
       const acts = h('div', { class: 'god-offer-acts' }, button('Accept', { cls: 'god-btn god-accept', title: 'Take it: it feeds your might', onClick: () => this.god.offerings.accept(o.n) }), button('Refuse', { cls: 'god-btn btn-ghost god-refuse', title: 'Push it back: they take it home, and feel it', onClick: () => this.god.offerings.refuse(o.n) }));
       row.append(look, acts);
       this.offerList.append(row);

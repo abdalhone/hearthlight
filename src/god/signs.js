@@ -185,12 +185,20 @@ export class SignFx extends Entity {
     if (view?.targeting && s0) {
       const r = reachPx(this.game.god.levels.level);
       if (Number.isFinite(r)) {
-        ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 3);
-        ctx.strokeStyle = '#ffe08a';
-        ctx.lineWidth = 2;
-        ctx.setLineDash?.([6, 5]);
+        const cx = Math.round(s0.x - ox);
+        const cy = Math.round(s0.y - oy);
+        ctx.globalAlpha = 0.1;
+        ctx.fillStyle = '#ffe08a';
         ctx.beginPath();
-        ctx.arc(Math.round(s0.x - ox), Math.round(s0.y - oy), r, 0, Math.PI * 2);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.8 + 0.2 * Math.sin(t * 3);
+        ctx.strokeStyle = '#1a1206';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe08a';
+        ctx.lineWidth = 3;
+        ctx.setLineDash?.([8, 5]);
         ctx.stroke();
         ctx.setLineDash?.([]);
         ctx.globalAlpha = 1;
@@ -216,16 +224,19 @@ export class SignFx extends Entity {
       const y = Math.round(p.y - oy);
       switch (m.sign) {
         case 'crows': {
-          ctx.fillStyle = '#121214';
-          for (let i = 0; i < 7; i++) {
-            const a = t * (0.9 + i * 0.07) + i * 0.9;
-            const r = 14 + (i % 3) * 7;
-            const cx = x + Math.cos(a) * r;
-            const cy = y - 34 + Math.sin(a) * r * 0.45;
-            const flap = Math.sin(t * 12 + i) > 0 ? 1 : 0;
-            ctx.fillRect(Math.round(cx) - 2, Math.round(cy) - flap, 2, 1);
-            ctx.fillRect(Math.round(cx), Math.round(cy), 1, 1);
-            ctx.fillRect(Math.round(cx) + 1, Math.round(cy) - flap, 2, 1);
+          // Bigger birds with a pale edge, so they read over grass and roofs (tester, step 3).
+          for (let i = 0; i < 9; i++) {
+            const a = t * (0.9 + i * 0.07) + i * 0.7;
+            const r = 16 + (i % 3) * 8;
+            const cx = Math.round(x + Math.cos(a) * r);
+            const cy = Math.round(y - 40 + Math.sin(a) * r * 0.45);
+            const flap = Math.sin(t * 12 + i) > 0 ? 2 : 0;
+            ctx.fillStyle = 'rgba(230,230,240,0.55)';
+            ctx.fillRect(cx - 5, cy - flap - 1, 11, 1);
+            ctx.fillStyle = '#0d0d10';
+            ctx.fillRect(cx - 5, cy - flap, 4, 2);
+            ctx.fillRect(cx - 1, cy - 1, 3, 3);
+            ctx.fillRect(cx + 2, cy - flap, 4, 2);
           }
           break;
         }
@@ -538,6 +549,16 @@ export class Signs {
     m.seen[e.id] = 1;
     m.seers++;
     const eff = effectOn(e, def);
+    // The same kind of sign again the same day means less (tester, step 3: candles lit and
+    // snuffed twenty times made a believer in a minute): full the first time, half the
+    // second, nothing after, for each person, each kind, each day.
+    const r = this.god.faith.of(e.id);
+    const day = this.game.clock?.day ?? 1;
+    if (!r.signsSeen || r.signsSeen.day !== day) r.signsSeen = { day };
+    const times = (r.signsSeen[m.sign] = (r.signsSeen[m.sign] || 0) + 1);
+    const k = times === 1 ? 1 : times === 2 ? 0.5 : 0;
+    eff.faith *= k;
+    eff.fear *= k;
     this.god.faith.add(e, eff.faith, 'sign');
     if (eff.fear) this.god.faith.addFear(e, eff.fear);
     const feeling = feelingFor(e, def);

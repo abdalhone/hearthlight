@@ -41,8 +41,18 @@ export function miracleEssences() {
   return safe(() => essenceIds(), ['raw', 'fire', 'storm', 'frost', 'light', 'dark', 'nature']).filter((e) => e !== 'song');
 }
 
+// A name is letters (any alphabet), with spaces, ' and - between (tester, step 3: "!!" and an
+// emoji passed as names).
 function cleanName(s) {
-  return String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  return String(s || '').replace(/[^\p{L}\p{M}' -]/gu, '').replace(/\s+/g, ' ').replace(/^[' -]+|[' -]+$/g, '').slice(0, 24);
+}
+
+function letters(s) {
+  return (String(s).match(/\p{L}/gu) || []).length;
+}
+
+function nameKey(s) {
+  return String(s).toLowerCase().replace(/[^\p{L}]/gu, '');
 }
 
 export class Miracles {
@@ -84,9 +94,10 @@ export class Miracles {
 
   // Check a composition without making it -> { ok, reason }.
   validate(o = {}) {
-    const name = cleanName(o.name);
-    if (name.length < 2) return { ok: false, reason: 'name' };
-    if (this.list.some((m) => m.name.toLowerCase() === name.toLowerCase())) return { ok: false, reason: 'name_taken' };
+    const raw = String(o.name || '').trim();
+    const name = cleanName(raw);
+    if (letters(name) < 2 || name !== raw.replace(/\s+/g, ' ')) return { ok: false, reason: 'name' };
+    if (this.list.some((m) => nameKey(m.name) === nameKey(name))) return { ok: false, reason: 'name_taken' };
     if (!MIRACLE_SHAPES.includes(o.shape)) return { ok: false, reason: 'shape' };
     const ess = [...new Set((o.essences || []).filter(Boolean))];
     const allowed = miracleEssences();

@@ -13,7 +13,7 @@ import { God } from '../src/god/god.js';
 import { POOL_START, powerOf } from '../src/god/powers.js';
 import { LEVELS, levelAt, reachPx, MAX_LEVEL } from '../src/god/levels.js';
 import { SIGNS, SIGN_IDS, effectOn } from '../src/god/signs.js';
-import { OFFERINGS, OFFERING_KINDS, ASK_DAYS, askFor, isPoor } from '../src/god/offerings.js';
+import { OFFERINGS, OFFERING_KINDS, ASK_DAYS, askFor, isPoor, answerHint } from '../src/god/offerings.js';
 import { MIRACLE_LEVEL, MIRACLE_COST, MIRACLE_DAYS, MIRACLE_COLORS, MIRACLE_GLYPHS } from '../src/god/miracles.js';
 import { PER_MINUTE } from '../src/god/minds.js';
 import { GOD_RUMORS, credit } from '../src/god/gossip.js';
@@ -371,7 +371,10 @@ test('asks: answered by a sign or a gift raises faith; ignored for two days cost
   const tobias = person(g, 'tobias', VX + 60);
   god.faith.add(tobias, 40);
   god.offerings.accept(god.offerings.bring(tobias, 'bread', { kind: 'harvest', text: 'Let it stand.' }).offering.n);
-  assert.ok(god.signs.make('bless_fields', { x: tobias.x, y: tobias.y }).ok);
+  const fields = god.offerings.placesOf(tobias)[0];
+  god.levels.setLevel(4); // his farm is far from the stones
+  god.levels.addMight(60);
+  assert.ok(god.signs.make('bless_fields', { x: fields.x, y: fields.y }).ok);
   assert.equal(god.offerings.asks.at(-1).status, 'granted');
   const rowan = person(g, 'rowan', VX + 90);
   god.faith.add(rowan, 40);
@@ -593,4 +596,81 @@ test('a healing touch: the one healed feels it; others in the same house see it 
   assert.ok(!seen.rowan, 'Rowan, outside the walls, did not');
   assert.ok(!/My wound/.test(god.thoughts.get('elda')?.say || ''), 'she was not the one healed');
   void outside;
+});
+
+// ---------------------------------------------------------------- the tester's findings (step 3)
+
+test('finding 1: the same sign again the same day means less; snuffing and lighting farms nothing', () => {
+  const g = world();
+  const god = g.god;
+  const s = god.shrine;
+  const hess = person(g, 'hess');
+  near(hess, s.x, s.y, -90);
+  for (let i = 0; i < 20; i++) {
+    god.levels.addMight(5);
+    god.signs.make('candles');
+    god.signs.make('wind');
+  }
+  const f = god.faith.of('hess').faith;
+  const most = (SIGNS.candles.faith + SIGNS.wind.faith) * 1.5 + 0.01;
+  assert.ok(f <= most, `faith ${f} (at most ${most})`);
+  g.clock.day += 1;
+  god.levels.addMight(5);
+  god.signs.make('candles');
+  god.signs.make('candles');
+  assert.ok(god.faith.of('hess').faith > f, 'a new day, a new wonder');
+});
+
+test('finding 3 and 8: a quiet keep opens no ask; an ask lasts the day it is taken and the next', () => {
+  const g = world();
+  const god = g.god;
+  const tobias = person(g, 'tobias');
+  god.faith.add(tobias, 40);
+  god.offerings.bring(tobias, 'bread', { kind: 'harvest', text: 'Rain.' });
+  tick(g, DAY_SECONDS + 2, 1);
+  assert.equal(god.offerings.open().length, 0, 'the stones kept it; no promise made');
+  const day = g.clock.day;
+  god.offerings.accept(god.offerings.bring(tobias, 'coin', { kind: 'harvest', text: 'Rain.' }).offering.n);
+  const ask = god.offerings.asks.at(-1);
+  g.clock.day = day + 1;
+  tick(g, 1.5);
+  assert.equal(ask.status, 'open', 'still open the next day');
+  g.clock.day = day + ASK_DAYS;
+  tick(g, 1.5);
+  assert.equal(ask.status, 'ignored', 'gone after two days');
+});
+
+test('finding 6 and 7: the hint names the level that reaches; a blessing far from their fields answers nothing', () => {
+  const g = world();
+  const god = g.god;
+  const elda = person(g, 'elda');
+  const pip = person(g, 'pip', VX, VY);
+  void pip;
+  const hint = answerHint({ kind: 'heal', id: 'elda', about: 'pip' }, g);
+  assert.match(hint, /level 3/, hint);
+  god.levels.setLevel(4);
+  god.levels.addMight(100);
+  god.faith.add(elda, 40);
+  god.offerings.accept(god.offerings.bring(elda, 'coin', { kind: 'harvest', text: 'A kind year.' }).offering.n);
+  const s = god.shrine;
+  assert.ok(god.signs.make('bless_fields', { x: s.x + 40, y: s.y }).ok);
+  assert.equal(god.offerings.asks.at(-1).status, 'open', 'a blessing in the wood is not her harvest');
+});
+
+test('finding 10, 11 and 12: the log reads well; a name is letters; Lyra brings nothing', () => {
+  const g = world();
+  const god = g.god;
+  const elda = person(g, 'elda');
+  god.offerings.accept(god.offerings.bring(elda, 'hen').offering.n);
+  assert.ok(god.log.some((l) => /Elda's offering \(a hen\)/.test(l.text)), god.log.map((l) => l.text).join(' | '));
+  god.levels.setLevel(5);
+  god.levels.addMight(200);
+  const parts = { shape: 'bolt', essences: ['light'], color: MIRACLE_COLORS[0], glyph: MIRACLE_GLYPHS[0] };
+  for (const bad of ['!!', '\u{1F600}', 'a', '12', '<b>x</b>']) assert.equal(god.miracles.validate({ ...parts, name: bad }).reason, 'name', bad);
+  assert.ok(god.miracles.compose({ ...parts, name: 'Hearthfang' }).ok);
+  g.clock.day += MIRACLE_DAYS;
+  god.levels.addMight(200);
+  assert.equal(god.miracles.validate({ ...parts, name: 'Hearth fang' }).reason, 'name_taken');
+  const L = { id: 'lyra', name: 'Lyra Ambrel', type: 'actor', x: VX, y: VY, profile: { role: 'weaver' } };
+  assert.equal(god.offerings.bring(L, 'bread').reason, 'lyra');
 });

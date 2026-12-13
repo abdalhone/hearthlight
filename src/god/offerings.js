@@ -27,7 +27,7 @@ import { COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { AWE, FEAR } from './reactions.js';
 import { shortName } from './names.js';
-import { RENOWN } from './levels.js';
+import { RENOWN, LEVELS, reachPx } from './levels.js';
 import { powerOf } from './powers.js';
 
 export const OFFERINGS = Object.freeze({
@@ -41,6 +41,7 @@ export const OFFERINGS = Object.freeze({
 export const OFFERING_KINDS = Object.freeze(Object.keys(OFFERINGS));
 export const ASK_KINDS = Object.freeze(['heal', 'harvest', 'safety']);
 export const ASK_DAYS = 2;
+export const HARVEST_REACH = 480; // px from the asker's home or work a blessing must fall
 // Faith: accepting, refusing, answering, ignoring.
 export const OFFER_FAITH = Object.freeze({ accepted: 3, refused: -6, answered: 12, ignored: -7 });
 
@@ -90,10 +91,28 @@ export function askFor(game, e, rng = Math.random) {
 }
 
 // What an ask is answered by (the HUD's hint).
+// The level a sign needs to fall at a point: its own, or the one whose reach gets there.
+function levelToReach(game, signLevel, pt) {
+  const s = game?.god?.shrine;
+  if (!s || !pt) return signLevel;
+  const d = Math.hypot(pt.x - s.x, pt.y - s.y);
+  let n = LEVELS.length;
+  for (const L of LEVELS) if (reachPx(L.n) >= d) {
+    n = L.n;
+    break;
+  }
+  return Math.max(signLevel, n);
+}
+
 export function answerHint(ask, game) {
-  const who = ask.about ? shortName(game?.entities?.get?.(ask.about) || { id: ask.about }) : null;
-  if (ask.kind === 'heal') return `A healing touch on ${who || 'them'} (level 2), or the Healing gift`;
-  if ('harvest' === ask.kind) return 'Bless the fields (level 2)';
+  const subj = ask.about ? game?.entities?.get?.(ask.about) : game?.entities?.get?.(ask.id);
+  const who = ask.about ? shortName(subj || { id: ask.about }) : null;
+  if (ask.kind === 'heal') return `A healing touch on ${who || 'them'} (level ${levelToReach(game, 2, subj)}), or the Healing gift`;
+  if ('harvest' === ask.kind) {
+    const asker = game?.entities?.get?.(ask.id);
+    const pt = game?.god?.offerings?.placesOf?.(asker)?.[0];
+    return `Bless the fields near their home or work (level ${levelToReach(game, 2, pt)})`;
+  }
   return 'A fighting gift or a Ward for them, or a beast driven off near their home';
 }
 
@@ -115,7 +134,7 @@ export class Offerings {
     const g = this.game;
     g.bus?.on('god_sign', (p) => {
       if (p?.sign === 'mend' && p.about) this.grant('heal', { about: p.about });
-      if (p?.sign === 'bless_fields') this.grant('harvest', {});
+      if (p?.sign === 'bless_fields') this.grant('harvest', { at: { x: p.x, y: p.y } });
     });
     g.bus?.on('god_gift', (p) => {
       const pw = powerOf(p?.power);
@@ -136,6 +155,7 @@ export class Offerings {
   // A pilgrim at the stones leaves something on the altar. Only the kinds there are.
   bring(e, kind, ask = null) {
     if (!this.can(e)) return { ok: false, reason: 'cannot' };
+    if (e.id === COMPANION_ID) return { ok: false, reason: 'lyra' }; // she listens; she brings nothing
     const def = OFFERINGS[kind];
     if (!def) return { ok: false, reason: 'no_such_offering' };
     if (this.list.some((o) => o.id === e.id && o.status === 'waiting')) return { ok: false, reason: 'waiting' };
@@ -225,8 +245,10 @@ export class Offerings {
         prompt: `You left ${o.what} as an offering on the altar of the old forgotten stones in Whisperwood${o.ask ? `, asking: "${o.ask.text}"` : ''}. Now it is gone: something took it.${hurt ? ' It was hard for your house to spare.' : ''}`,
       });
     }
-    if (o.ask) this.asks.push({ n: o.n, id: o.id, kind: o.ask.kind, about: o.ask.about, text: o.ask.text, day, until: day + ASK_DAYS, status: 'open' });
-    this.god.log.push({ t: this.game.clock?.t ?? 0, day, id: o.id, text: quiet ? `The stones kept ${e ? shortName(e) : 'someone'}'s ${o.what}.` : `You accepted ${e ? shortName(e) : 'someone'}'s ${o.what}.`, kind: 'offering' });
+    // Only an offering the god took itself opens its ask (tester, step 3: a quiet keep made
+    // promises the god never made). An ask lasts ASK_DAYS days: the day it is taken and the next.
+    if (o.ask && !quiet) this.asks.push({ n: o.n, id: o.id, kind: o.ask.kind, about: o.ask.about, text: o.ask.text, day, until: day + ASK_DAYS - 1, status: 'open' });
+    this.god.log.push({ t: this.game.clock?.t ?? 0, day, id: o.id, text: quiet ? `The stones kept ${e ? shortName(e) : 'someone'}'s offering (${o.what}).` : `You accepted ${e ? shortName(e) : 'someone'}'s offering (${o.what}).`, kind: 'offering' });
     this.game.bus?.emit('god_offering_taken', { n, id: o.id, kind: o.kind, accepted: true, quiet, hurt });
     return { ok: true, offering: o };
   }
@@ -247,7 +269,7 @@ export class Offerings {
         prompt: `You left ${o.what} as an offering at the old forgotten stones in Whisperwood${o.ask ? `, asking: "${o.ask.text}"` : ''}, and something there pushed it back to you: it refused it.`,
       });
     }
-    this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: o.id, text: `You refused ${e ? shortName(e) : 'someone'}'s ${o.what}. They took it home.`, kind: 'offering' });
+    this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: o.id, text: `You refused ${e ? shortName(e) : 'someone'}'s offering (${o.what}). They took it home.`, kind: 'offering' });
     this.game.bus?.emit('god_offering_taken', { n, id: o.id, kind: o.kind, accepted: false });
     return { ok: true, offering: o };
   }
@@ -271,6 +293,13 @@ export class Offerings {
         }
         if (!theirs && !nearHome) continue;
       }
+      // Fields blessed answer only the asker whose fields (home or work) they fall near
+      // (tester, step 3: a blessing in the forest answered every harvest prayer).
+      if (kind === 'harvest' && ctx.at) {
+        const asker = this.game.entities.get(a.id);
+        const spots = this.placesOf(asker);
+        if (!spots.some((p) => Math.hypot(ctx.at.x - p.x, ctx.at.y - p.y) < HARVEST_REACH)) continue;
+      }
       a.status = 'granted';
       a.grantedDay = this.game.clock?.day ?? 1;
       n++;
@@ -292,6 +321,20 @@ export class Offerings {
       this.game.bus?.emit('god_ask', { n: a.n, id: a.id, kind: a.kind, status: 'granted' });
     }
     return n;
+  }
+
+  // Where someone lives and works (for a blessing to fall near): world points.
+  placesOf(e) {
+    const out = [];
+    if (!e) return out;
+    const home = e.profile?.home && (this.game.map?.buildings || []).find((b) => b.id === e.profile.home);
+    if (home) out.push({ x: (home.x + home.w / 2) * 16, y: (home.y + home.h / 2) * 16 });
+    for (const id of [e.profile?.work, e.profile?.home]) {
+      const c = id && this.game.locations?.get?.(id)?.center;
+      if (c) out.push({ x: c.x, y: c.y });
+    }
+    if (!out.length) out.push({ x: e.x, y: e.y });
+    return out;
   }
 
   update(dt) {

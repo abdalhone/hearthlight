@@ -5572,8 +5572,8 @@ pilgrimage, no dream, no words), whatever happens or a save says.
 - At night the HUD lists who is asleep and can be sent a dream ("Asleep now"): they are under
   roofs, out of sight. Names are said without titles (`names.js` `shortName`: Aveline, not
   Sister). The HUD says "Over by N%" when the pool fell under what is given.
-- Esc in the Speak or dream box first leaves the box (as in every text box of the game); a
-  second Esc closes the card.
+- Esc in the Speak or dream box closes the card at once (round 18 step 3's tester; it first
+  left only the box).
 
 ### 44.7 The stones' quiet (the author: "fix them")
 
@@ -5748,3 +5748,20 @@ Step 4 (followers hunting the great ones) can use renown for the deeds (`onDeed`
 omens before a hunt, offerings asking for a beast gone. Step 5 (warnings, betrayal, the temple
 destroyed) can read fear, refusals and ignored asks. Step 6 (possession) wants the level: a
 body is taken only at the top.
+
+### 45.8 After the step 3 tester
+
+- The same kind of sign seen again the same day means less: full the first time, half the
+  second, nothing after, for each person (`faith.of(id).signsSeen`). Candles lit and snuffed over
+  and over farm nothing.
+- An offering the stones keep quietly (unanswered for a day) opens no ask. An ask lasts the day
+  it is taken and the next (`until = day + ASK_DAYS - 1`).
+- Blessed fields answer only an asker whose home or work they fall within `HARVEST_REACH`
+  480 px of. The heal hint names the level whose reach gets to the one asked for.
+- The signs' layer is placed where the god looks every frame (`view.update`), so the reach ring,
+  crows and candles show while paused. Crows are bigger with a pale edge; the ring is thicker,
+  outlined and tinted inside.
+- Offerings and asks sit at the top of the left panel. An offering with no ask shows no "null".
+  The log says "Elda's offering (a hen)".
+- A miracle's name is letters (any alphabet) with spaces, ' and -, two letters at least; names
+  that differ only by spaces or case are the same name. `offerings.bring` refuses Lyra.

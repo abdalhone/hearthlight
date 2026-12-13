@@ -220,7 +220,17 @@ export class GodView {
 
   onKey(e, down) {
     const g = this.game;
-    if (!g.god?.active || g.state !== 'playing' || typing(e.target)) return;
+    if (!g.god?.active || g.state !== 'playing') return;
+    // Esc in a card's box (words, a dream, a miracle's name) closes the card at once (tester, step 3).
+    if (typing(e.target)) {
+      if (down && e.code === 'Escape' && this.card && this.cardEl?.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.blur?.();
+        this.closeCard();
+      }
+      return;
+    }
     const cam = this.god.cam;
     const dirs = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
     if (dirs[e.code]) {
@@ -445,7 +455,7 @@ export class GodView {
     const paused = this.god.paused ? ' · paused' : '';
     setText(this.clockText, `Day ${c.day} · ${c.timeString()} · ${c.phase}${paused}`);
     // Keep the gift marks' layers where the god looks (paused or not).
-    for (const id of ['god_marks_under', 'god_marks_over']) {
+    for (const id of ['god_marks_under', 'god_marks_over', 'god_signs_fx']) {
       const l = g.entities.get(id);
       if (l) {
         l.x = g.camera.x + g.camera.vw / 2;

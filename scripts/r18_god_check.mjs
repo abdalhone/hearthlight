@@ -359,7 +359,17 @@ async function step3(page, tag, w, h, shot, ev) {
   });
   await page.waitForSelector('.god-offers:not([hidden]) .god-accept', { timeout: 5000 });
   await shot('16-offering');
-  await page.click('.god-offers .god-accept');
+  // Tester finding 2: an offering with no ask shows no "null".
+  await ev(() => {
+    const g = window.__game;
+    const t = g.entities.get('tobias');
+    g.god.faith.add(t, 20);
+    g.god.offerings.bring(t, 'bread');
+  });
+  await page.waitForTimeout(700);
+  const nul = await page.$eval('.god-offers', (e) => /null|undefined/.test(e.textContent));
+  check(`[${tag}] the offerings say no "null"`, !nul);
+  await page.click('.god-offers .god-offer:last-child .god-accept');
   await page.waitForSelector('.god-asks:not([hidden]) .god-ask', { timeout: 5000 });
   const asked = await ev(() => ({ open: window.__game.god.offerings.open().length, cost: window.__game.god.offerings.costOf('elda') }));
   check(`[${tag}] an offering with an ask accepted through the HUD`, off.ok && asked.open === 1, JSON.stringify(asked));
@@ -372,6 +382,14 @@ async function step3(page, tag, w, h, shot, ev) {
     return { x: p.x, y: p.y };
   });
   await page.waitForTimeout(250);
+  // Tester finding 4: paused, the signs' layer follows the eye (the ring and crows show).
+  const fx = await ev(() => {
+    const g = window.__game;
+    g.godView.update(0.016);
+    const l = g.entities.get('god_signs_fx');
+    return { dx: Math.abs(l.x - (g.camera.x + g.camera.vw / 2)), dy: Math.abs(l.y - (g.camera.y + g.camera.vh / 2)) };
+  });
+  check(`[${tag}] paused, the signs' layer stays where the god looks`, fx.dx < 2 && fx.dy < 2, JSON.stringify(fx));
   await page.keyboard.press('KeyX');
   await page.waitForSelector('.god-sign-btn[data-sign="mend"]:not([disabled])', { timeout: 5000 });
   await page.click('.god-sign-btn[data-sign="mend"]');
@@ -398,6 +416,13 @@ async function step3(page, tag, w, h, shot, ev) {
     return { ok: b.bottom <= c.bottom + 1 && b.bottom <= window.innerHeight, b: Math.round(b.bottom), c: Math.round(c.bottom) };
   });
   check(`[${tag}] the miracle's Make button is in sight`, fitM.ok, JSON.stringify(fitM));
+  // Tester finding 9: Esc in the name box closes the composer at once (then open it again).
+  await page.click('.god-mir-name');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  check(`[${tag}] Esc in the miracle's name closes it`, await page.$eval('.god-card', (e) => e.hidden));
+  await page.keyboard.press('KeyM');
+  await page.waitForSelector('.god-mir-make', { timeout: 5000 });
   const camM = await ev(() => window.__game.camera.x);
   await page.click('.god-mir-make');
   await page.waitForTimeout(300);
