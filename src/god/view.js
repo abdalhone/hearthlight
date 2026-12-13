@@ -195,7 +195,7 @@ export class GodView {
     });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
-    for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read']) g.bus.on(ev, () => {
+    for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read', 'god_answer', 'god_told']) g.bus.on(ev, () => {
       this.refresh();
       if (this.card && !this.choose && !this._speaking && !this.typingInCard()) this.renderCard();
     });
@@ -381,7 +381,8 @@ export class GodView {
     setText(this.powerText, `${god.pool - given}% left to give · ${given}% in people (of ${god.pool}%)`);
     const fol = god.faith.followers().length;
     const bel = god.faith.believers().length;
-    setText(this.faithText, fol || bel ? `${fol} follower${fol === 1 ? '' : 's'} · ${bel} who believe` : 'Nobody believes in you yet.');
+    const felt = [...god.faith.people.values()].filter((r) => r.faith > 0).length;
+    setText(this.faithText, felt ? `${fol} follower${fol === 1 ? '' : 's'} · ${bel} believe · ${felt} have felt you` : 'Nobody has felt you yet.');
     clear(this.prayerList);
     const prayers = god.prayers.slice(-3).reverse();
     this.prayersBox.hidden = !prayers.length;

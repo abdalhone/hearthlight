@@ -213,6 +213,59 @@ async function run(w, h) {
   const back = await ev((id) => ({ god: window.__game.god.active, gift: window.__game.god.giftOf(id), opening: !!document.querySelector('.god-opening'), hidden: !!window.__game.player.hidden }), who);
   check(`[${tag}] Continue brings the god's game back with its gift`, back.god && back.gift?.power === 'ward' && !back.opening && back.hidden, JSON.stringify(back));
   await shot('10-continued');
+  // Step 2: a dream through the card at night, read at waking; words at the shrine.
+  if (w === 1280) {
+    const sleeper = await ev(() => {
+      const g = window.__game;
+      g.clock.skipTo(23.5);
+      const e = g.god.people().find((p) => p.state === 'sleep' && g.god.dreams.canDream(p).ok);
+      if (!e) return null;
+      g.god.paused = true;
+      g.godView.openPerson(e);
+      return e.id;
+    });
+    check(`[${tag}] someone asleep at night can be sent a dream`, !!sleeper, String(sleeper));
+    if (sleeper) {
+      await page.waitForSelector('.god-dream-input', { timeout: 5000 });
+      await page.fill('.god-dream-input', 'A light in the old wood, and a voice that means no harm.');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      await shot('11-dream');
+      const sent = await ev((id) => window.__game.god.dreams.pending.has(id), sleeper);
+      check(`[${tag}] the dream is sent through the card`, sent);
+      await ev(() => {
+        window.__read = [];
+        window.__game.bus.on('god_dream_read', (p) => window.__read.push(p));
+        window.__game.clock.skipTo(8.5);
+        window.__game.god.paused = false;
+      });
+      await page.waitForFunction(() => window.__read.length > 0, null, { timeout: 20000 }).catch(() => {});
+      const read = await ev(() => window.__read);
+      check(`[${tag}] they wake with it`, read.length > 0 && !!read[0].wake, JSON.stringify(read[0] || null));
+    }
+    // Words at the shrine, typed into the card.
+    const pilgrim = await ev(() => {
+      const g = window.__game;
+      const e = g.god.people().find((p) => p.id !== 'lyra' && g.god.faith.can(p) && !p.dead);
+      const s = g.god.shrine;
+      e.x = s.x + 12;
+      e.y = s.y - 6;
+      e.walker?.stop?.();
+      g.god.paused = true;
+      g.god.cam.centerOn(s.x, s.y);
+      g.godView.openPerson(e);
+      return e.id;
+    });
+    await page.waitForSelector('.god-talk-input', { timeout: 5000 });
+    await page.click('.god-talk-input');
+    await page.keyboard.type('Do not be afraid. I want to keep your village safe.');
+    const camBefore = await ev(() => window.__game.camera.x);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction((id) => window.__game.god.talks.some((t) => t.id === id && t.from === 'them'), pilgrim, { timeout: 25000 }).catch(() => {});
+    const talk = await ev((id) => ({ answers: window.__game.god.talks.filter((t) => t.id === id).length, faith: window.__game.god.faith.of(id).faith, cam: window.__game.camera.x }), pilgrim);
+    check(`[${tag}] words at the shrine are answered (typing W A S D did not pan)`, talk.answers >= 2 && talk.faith > 0 && Math.abs(talk.cam - camBefore) < 1, JSON.stringify(talk));
+    await shot('12-shrine-words');
+  }
   // Tester's finding 4: the stranger's quest says nothing in a god game.
   const before = await page.$$eval('.toast', (t) => t.length);
   await ev(() => window.__game.bus.emit('quest', { stage: 'ask_aveline', title: 'The Candle in the Window', text: 'Ask Sister Aveline about Maren.' }));
