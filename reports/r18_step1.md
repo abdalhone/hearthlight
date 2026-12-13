@@ -75,7 +75,7 @@ Before the tester, my own screenshots showed these, which I also fixed:
 
 | Check | Result |
 |---|---|
-| `npm test` | FINAL_TESTS |
+| `npm test` | **1863/1863 pass** (1854 before this round, + 25 new in `tests/r18_god.test.mjs`; `tests/menu.test.mjs` updated) |
 | `tests/r18_god.test.mjs` (new) | 25/25: the new start without a body; focus follows the eye; camera keys, edges, drag, zoom limits and zoom toward the mouse; pause and x1/x2/x4; give within the pool, never a child, one gift a person, take part or all; death returns the gift; the share scaling harm, size and how often (100% hits more than twice as hard as 10%); a real villager casting lightning on a wolf; standing to fight; healing, sight in the dark; raids; reactions offline and with a stand-in Claude (and failing, and hanging); saves (including a tampered save giving a child power or overdrawing); the mark; the 9 tester findings |
 | `npm run build` | ok: `dist/index.html` 4787 KB |
 | `node scripts/smoke.mjs` | PASSED. Updated: a new **god** pass (the title's New game, Skip, pan, zoom, a gift, save `mode: 'god'`) before the stranger's pass (kept: old saves continue it) |
