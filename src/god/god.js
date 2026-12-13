@@ -123,7 +123,8 @@ export class God {
     if (e === g.player || e.presence) return { ok: false, reason: 'self' };
     if (!isPerson(e)) return { ok: false, reason: 'not_person' };
     if (isMinor(g, e)) return { ok: false, reason: 'child' };
-    if (e.dead || (e.hp ?? 1) <= 0) return { ok: false, reason: 'dead' };
+    // Down is not dead (they may yet be carried to Mira): a gift may still be laid on them.
+    if (e.dead || safe(() => this.game.murder?.isDead?.(e.id), false)) return { ok: false, reason: 'dead' };
     return { ok: true };
   }
 
@@ -179,7 +180,15 @@ export class God {
       : `You took all of ${name}'s ${what} back.`;
     this.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text, kind });
     if (this.log.length > 60) this.log.shift();
-    safe(() => this.game.ui?.toast?.(text, kind.startsWith('take') ? 'warn' : 'good'));
+    // One notice at a time: quick changes in a row say only the last (the log keeps them all).
+    const now = Date.now();
+    clearTimeout(this._toastTimer);
+    const say = () => {
+      this._toastAt = Date.now();
+      safe(() => this.game.ui?.toast?.(text, kind.startsWith('take') ? 'warn' : 'good'));
+    };
+    if (now - (this._toastAt || 0) > 1500) say();
+    else this._toastTimer = setTimeout(say, 900);
   }
 
   // What a gift does to the body while it is held (speed); weaves are cast by use.js.
@@ -188,13 +197,35 @@ export class God {
     if (!rec) return;
     e.gift = rec;
     if (rec.power === 'speed') {
-      if (!Number.isFinite(e._godBaseSpeed)) e._godBaseSpeed = e.speed;
-      e.speed = e._godBaseSpeed * bodyEffect('speed', rec.share).speedMul;
+      const S = this.game.stats;
+      if (S?.isManaged?.(e)) {
+        // Lyra's pace is the stat pipeline's (it rewrites speed): the gift is a source there.
+        this._speedSource();
+        S.refresh(e);
+      } else {
+        if (!Number.isFinite(e._godBaseSpeed)) e._godBaseSpeed = e.speed;
+        e.speed = e._godBaseSpeed * bodyEffect('speed', rec.share).speedMul;
+      }
     }
+  }
+
+  _speedSource() {
+    const S = this.game.stats;
+    if (!S?.addSource || this._speedSrc) return;
+    this._speedSrc = true;
+    S.addSource('god_gift', 'A gift', (a) => {
+      const r = a?.gift;
+      if (!r || r.power !== 'speed' || !this.active) return null;
+      return { add: {}, pct: { speed: bodyEffect('speed', r.share).speedMul - 1 } };
+    }, 60);
   }
 
   _unapply(e) {
     if (!e) return;
+    if (e.gift?.power === 'speed' && this.game.stats?.isManaged?.(e)) {
+      e.gift = null;
+      this.game.stats.refresh(e);
+    }
     if (Number.isFinite(e._godBaseSpeed)) {
       e.speed = e._godBaseSpeed;
       e._godBaseSpeed = undefined;
@@ -226,10 +257,15 @@ export class God {
   update(dt) {
     if (!this.active) return;
     const g = this.game;
-    // People who died or left lose their gift back to the pool.
-    for (const [id] of this.gifts) {
+    // People who died or left lose their gift back to the pool (and the view hears of it).
+    for (const [id, rec] of this.gifts) {
       const e = g.entities.get(id);
-      if (!e || e.removed || e.dead) this.gifts.delete(id);
+      if (!e || e.removed || e.dead) {
+        this.gifts.delete(id);
+        if (e) this._unapply(e);
+        this.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id, text: `${e ? shortName(e) : id} is gone; your ${POWERS[rec.power]?.name || 'power'} came back to you.`, kind: 'lost' });
+        g.bus?.emit('god_take', { id, power: rec.power, share: 0, was: rec.share, lost: true });
+      }
     }
     this.use.update(dt);
     this.raids.update(dt);

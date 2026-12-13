@@ -58,7 +58,7 @@ export function bodyEffect(id, share) {
     case 'strength':
       return { damageMul: 1 + 2.5 * s, knockMul: 1 + 2 * s };
     case 'speed':
-      return { speedMul: 1 + 0.7 * s };
+      return { speedMul: 1.15 + 0.6 * s }; // 5%: +18%, 10%: +21%, 100%: +75%
     case 'darksight':
       return { sightMul: 1 + 1.5 * s };
     case 'healing':

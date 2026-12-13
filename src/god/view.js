@@ -177,7 +177,10 @@ export class GodView {
       { passive: false },
     );
     g.bus.on('god_gift', () => this.refresh());
-    g.bus.on('god_take', () => this.refresh());
+    g.bus.on('god_take', () => {
+      this.refresh();
+      if (this.card && !this.choose) this.renderCard();
+    });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
   }
@@ -475,6 +478,7 @@ export class GodView {
       return;
     }
     el.hidden = false;
+    el.classList.remove('choosing');
     const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeCard() });
     close.append(h('span', { text: '✕' }));
     el.dataset.kind = c.kind;
@@ -534,6 +538,8 @@ export class GodView {
     if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
     appendAll(el, [rows, giftEl, thought, actions]);
     if (gift) el.append(this.takeRow(e, gift));
+    // Choosing: the card shows only the person and the chooser, so it fits a 720-line screen.
+    el.classList.toggle('choosing', !!(this.choose && can.ok));
     if (this.choose && can.ok) el.append(this.chooser(e, gift));
   }
 

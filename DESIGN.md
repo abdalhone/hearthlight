@@ -5372,8 +5372,8 @@ finished and playable; this section is the contract later steps build on. Code: 
   drag, not a click); zoom with the wheel toward the mouse (or + and -). The zoom is the
   renderer's whole-pixel scale, `SCALE_MIN` 1 to `SCALE_MAX` 6 (`viewMetrics`' `forceScale`):
   at 1 a 1920x1080 screen sees 120 x 67 tiles, the whole village. The view stays in the
-  world (`camera.clampToMap`). Follow a person (card's Follow or F; any pan lets go); H goes
-  back to the shrine (Home; H stays the game's Notices). It runs on real time, so a paused world still pans. Saved: scale and
+  world (`camera.clampToMap`). Follow a person (card's Follow or F; any pan lets go); Home goes
+  back to the shrine (H stays the game's Notices, V Hearthvale today). It runs on real time, so a paused world still pans. Saved: scale and
   the point looked at.
 - The ground cache holds 72 chunks (`map.js MAX_CHUNKS`): the farthest view needs 54, and
   a cache smaller than the view rebuilt the ground every frame (250 ms a frame before).
@@ -5424,9 +5424,10 @@ finished and playable; this section is the contract later steps build on. Code: 
   Bram, Hobb: `AWE`) in awe, the superstitious (Corran, Petra: `FEAR`) afraid, everyone else
   startled, Lyra wary (it is no Weave of hers); losing it all is a loss (relief for the
   fearful and for Lyra). A start (an icon), a line aloud, and a new gift is told to the
-  nearest awake grown person within ~9 tiles. With Claude reachable, **one** call
+  nearest awake grown person (never a child) within ~9 tiles. With Claude reachable, **one** call
   (`brain.providers.current().complete`, schema `{ thought, say }`, tier quick) writes what
-  they think and say; without it, or if the call fails, their offline lines. The card shows
+  they think and say; without it, if the call fails, or with no answer after `REACT_LIMIT_MS`
+  (20 s), their offline lines. The card shows
   the thought (marked "(Claude)" when Claude wrote it). `god.thoughts` keeps the last one.
 
 ### 43.4 Powers in use
@@ -5437,7 +5438,8 @@ finished and playable; this section is the contract later steps build on. Code: 
   `0.6 x share`, every `scale.gap` seconds, never asleep; a ward is cast on themselves when a
   foe is within 80 px; healing closes their wounds and mends the hurt within its radius;
   sight in the dark calls out a foe at night from 150 px x its reach. Speed is in the legs
-  (`god._apply`: `speed` x `speedMul`, restored when taken).
+  (`god._apply`: `speed` x `speedMul`, restored when taken; for an actor the stat pipeline
+  manages, Lyra, through its source `god_gift`, since the pipeline rewrites `speed`).
 - `npc.js` reads three helpers: `giftFightsThreat` (a fighting gift makes a villager who
   would run stand and `startFight` the threat, leash 240), `giftHoldsRange` (a weave gift
   stands and casts from range instead of walking in), `giftMeleeMul` (strength: harder blows,
@@ -5445,9 +5447,12 @@ finished and playable; this section is the contract later steps build on. Code: 
   never the presence, never a waiting boss.
 - **Night raids** (`src/god/raids.js`, `god.raids`): at 21:00 and 1:30 each night a small
   pack (wolves most nights, slimes or skeletons now and then) comes out of the dark ~110 px
-  from someone awake out of doors, an empowered person first, else the watch, else anyone.
-  Raiders (`creature.raider`) may walk into the village (`creature_ai` reads it beside
-  `villager`); at dawn the ones nobody watches slink off. `raids.raid({ target, species, n })`
+  from someone awake out of doors (`isIndoors`: under a roof, by tile), an empowered person
+  first, else the watch, else anyone. With nobody out of doors (the small hours) the pack
+  `prowl`s the village lanes instead, so a night's raid is never lost. Raiders
+  (`creature.raider`) may walk into the village (`creature_ai` reads it beside `villager`);
+  at daylight every raider lets go of its prey (`leaving`), heads back where it came from,
+  and is gone once out of the god's sight. `raids.raid({ target, species, n })`
   starts one now (tests and checks).
 
 ### 43.5 Saves

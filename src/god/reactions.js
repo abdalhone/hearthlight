@@ -11,6 +11,10 @@
 
 import { POWERS } from './powers.js';
 import { COMPANION_ID } from '../core/constants.js';
+import { isMinor } from '../core/people.js';
+
+// How long a reaction waits for Claude before their own lines answer.
+export const REACT_LIMIT_MS = 20000;
 
 export const AWE = new Set(['aveline', 'wenna', 'bram', 'hobb']);
 export const FEAR = new Set(['corran', 'petra']);
@@ -76,7 +80,7 @@ function confidant(game, e) {
   let bd = 140 * 140;
   for (const a of list) {
     if (a === e || a.type !== 'actor' || a.species || a.removed || a.dead || a.presence || a.state === 'sleep') continue;
-    if (!(a.profile || a.id === COMPANION_ID)) continue;
+    if (!(a.profile || a.id === COMPANION_ID) || isMinor(game, a)) continue;
     const d2 = (a.x - e.x) ** 2 + (a.y - e.y) ** 2;
     if (d2 < bd) {
       bd = d2;
@@ -111,7 +115,8 @@ export async function claudeThought(game, e, o) {
   const task = `You are ${who}. Something unseen and old (you do not know what; you have never met it) has touched you: ${what}. Feeling by your nature: ${feelingOf(game, e, o.kind)}. Write what you think to yourself, and the few words you say aloud.`;
   const schema = { type: 'object', properties: { thought: { type: 'string' }, say: { type: 'string' } }, required: ['thought', 'say'], additionalProperties: false };
   try {
-    const raw = await provider.complete({ rules, task, schema, tier: 'quick' });
+    const call = provider.complete({ rules, task, schema, tier: 'quick' });
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
     const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
     const thought = String(r?.thought || '').trim().slice(0, 240);
     const say = String(r?.say || '').trim().slice(0, 140);

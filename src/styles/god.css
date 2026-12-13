@@ -418,3 +418,12 @@
 .god-mode .toasts {
   top: calc(var(--sa-t) + 74px);
 }
+
+/* Choosing a gift: only the person's name and the chooser, so "Give" is always in sight. */
+.god-card.choosing .god-facts,
+.god-card.choosing .god-thought,
+.god-card.choosing .god-gift,
+.god-card.choosing .god-take,
+.god-card.choosing > .god-actions {
+  display: none;
+}

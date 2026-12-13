@@ -462,3 +462,147 @@ test('the gift shows: a ring under them and a light over them', () => {
   assert.ok(calls.includes('fillRect'));
   void makePresence;
 });
+
+// ---------------------------------------------------------------- the tester's findings (round 18)
+
+import { isIndoors } from '../src/god/raids.js';
+import { REACT_LIMIT_MS } from '../src/god/reactions.js';
+
+function indoorTile(g) {
+  const b = g.map.buildings.find((x) => x.w >= 3 && x.h >= 3);
+  return { x: (b.x + Math.floor(b.w / 2)) * 16 + 8, y: (b.y + Math.floor(b.h / 2)) * 16 + 8 };
+}
+
+test('finding 1: a raid never comes for someone under a roof, nor spawns under one', () => {
+  const g = world({ hour: 21.1 });
+  const god = begin(g);
+  const at = indoorTile(g);
+  assert.equal(isIndoors(g, at.x, at.y), true, 'the tile test sees the roof');
+  assert.equal(isIndoors(g, VX, VY - 2000), false);
+  const bram = person(g, 'bram');
+  bram.x = at.x;
+  bram.y = at.y;
+  bram.state = 'idle';
+  god.give(bram, 'fire', 10);
+  const rowan = person(g, 'rowan', 0, 40);
+  rowan.state = 'idle';
+  assert.equal(isIndoors(g, rowan.x, rowan.y), false, 'Rowan stands outside');
+  const r = god.raids.raid();
+  assert.ok(r.ok);
+  assert.equal(r.target, rowan, 'not the gifted one inside: the one out of doors');
+  for (const c of r.pack) assert.equal(isIndoors(g, c.x, c.y), false);
+});
+
+test('finding 2: with nobody out of doors the night raid prowls the lanes, never lost', () => {
+  const g = world({ hour: 1.5 });
+  const god = begin(g);
+  const p = person(g, 'rowan');
+  p.state = 'sleep';
+  god.raids.update(1.1);
+  assert.equal(god.raids.count, 1, 'the 1:30 raid came');
+  const c = [...god.raids.raiders][0];
+  assert.ok(c.raider && c.villager, 'it prowls the village');
+  god.raids.update(1.1);
+  assert.equal(god.raids.count, 1, 'once');
+});
+
+test('finding 3: at daylight raiders let go of their prey and leave', () => {
+  const g = world({ hour: 21.1 });
+  const god = begin(g);
+  const rowan = person(g, 'rowan');
+  rowan.state = 'idle';
+  const r = god.raids.raid({ target: rowan });
+  assert.ok(r.pack.every((c) => c.target === rowan));
+  g.clock.hour = 9;
+  g.camera.inView = () => true; // watched: they turn away, not vanish
+  god.raids.update(1.1);
+  assert.ok(r.pack.every((c) => !c.target && c.leaving && c.aggroRadius === 0));
+  g.camera.inView = () => false;
+  god.raids.update(1.1);
+  assert.ok(r.pack.every((c) => c.removed), 'out of sight they are gone');
+});
+
+test('finding 6: the speed gift reaches Lyra through the stat pipeline', () => {
+  const g = world();
+  const god = begin(g);
+  const L = g.entities.add(new NPC(g, NPC_PROFILES.find((p) => p.id === 'mira'), { x: VX, y: VY }));
+  L.id = 'mira';
+  g.stats.manage(L);
+  g.stats.refresh(L);
+  const before = L.speed;
+  god.give(L, 'speed', 10);
+  g.stats.refresh(L);
+  assert.ok(L.speed > before * 1.15, `${before} -> ${L.speed}`);
+  god.take(L, 0);
+  g.stats.refresh(L);
+  assert.equal(L.speed, before);
+  assert.ok(bodyEffect('speed', 5).speedMul >= 1.15, '5% is felt');
+});
+
+test('finding 7: a new gift is never told to a child', () => {
+  const g = world();
+  const god = begin(g);
+  const elda = person(g, 'elda');
+  const pip = person(g, 'pip', 10);
+  pip.state = 'idle';
+  const told = [];
+  g.bus.on('god_told', (p) => told.push(p));
+  god.give(elda, 'fire', 5);
+  const rec = god.thoughts.get('elda');
+  assert.notEqual(rec.told, 'pip');
+});
+
+test('finding 8: a gifted person who dies gives it back, and the view hears of it', () => {
+  const g = world();
+  const god = begin(g);
+  const garrick = person(g, 'garrick');
+  god.give(garrick, 'fire', 10);
+  const heard = [];
+  g.bus.on('god_take', (p) => heard.push(p));
+  garrick.dead = true;
+  god.update(0.1);
+  assert.equal(god.given(), 0);
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].lost, true);
+  assert.equal(garrick.gift, null);
+});
+
+test('finding 9: someone down (not dead) may still be given a gift', () => {
+  const g = world();
+  const god = begin(g);
+  const hess = person(g, 'hess');
+  hess.hp = 0;
+  hess.downed = true;
+  assert.equal(god.canEmpower(hess).ok, true);
+  hess.dead = true;
+  assert.equal(god.canEmpower(hess).reason, 'dead');
+});
+
+test('finding 13: a Claude call that never answers falls back after the limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const g = world();
+  begin(g);
+  const wenna = person(g, 'wenna');
+  g.brain.providers.current = () => ({ complete: () => new Promise(() => {}) });
+  const p = react(g, wenna, { kind: 'give', power: 'ward', share: 5 });
+  t.mock.timers.tick(REACT_LIMIT_MS + 10);
+  const rec = await p;
+  assert.equal(rec.by, 'offline');
+  assert.equal(rec.pending, false);
+});
+
+test('finding 12: quick changes in a row make one notice, not a pile', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const g = world();
+  const god = begin(g);
+  const toasts = [];
+  g.ui = { toast: (x) => toasts.push(x) };
+  const rowan = person(g, 'rowan');
+  for (let i = 0; i < 10; i++) {
+    god.give(rowan, 'fire', 5);
+    god.take(rowan, 0);
+  }
+  t.mock.timers.tick(1000);
+  assert.ok(toasts.length <= 2, `${toasts.length} toasts`);
+  assert.ok(god.log.length >= 20, 'the log keeps every change');
+});

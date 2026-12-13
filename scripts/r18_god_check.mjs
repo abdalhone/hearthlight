@@ -51,6 +51,11 @@ async function run(w, h) {
     return { god: g.god.active, hidden: !!g.player.hidden, presence: !!g.player.presence, holder: g.party?.holderId || null, lyra: g.lyra?.mind?.autonomy?.companionship, cutscene: g.state, shrine: !!g.god.shrine };
   });
   check(`[${tag}] new game is the god's, no stranger's body, nobody walks with you`, start.god && start.hidden && start.presence && !start.holder && start.shrine, JSON.stringify(start));
+  // Tester's finding 5: nothing opens over the opening (V, H, Tab), and Esc skips it at once.
+  for (const k of ['KeyV', 'KeyH', 'Tab', 'KeyN']) await page.keyboard.press(k);
+  await page.waitForTimeout(200);
+  const over = await ev(() => window.__game.ui.stack.length);
+  check(`[${tag}] no panel opens over the opening`, over === 0, String(over));
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press('Space');
     await page.waitForTimeout(250);
@@ -98,7 +103,7 @@ async function run(w, h) {
   await page.waitForTimeout(300);
   const who = await ev(() => {
     const g = window.__game;
-    const out = g.god.people().filter((e) => e.id !== 'lyra' && e.state !== 'sleep' && !g.map.buildingAt?.(e.x, e.y) && g.god.canEmpower(e).ok && e.y > 0);
+    const out = g.god.people().filter((e) => e.id !== 'lyra' && e.state !== 'sleep' && !g.map.buildingAt?.(Math.floor(e.x / 16), Math.floor(e.y / 16)) && g.god.canEmpower(e).ok && e.y > 0);
     out.sort((a, b) => (b.isGuard ? 1 : 0) - (a.isGuard ? 1 : 0));
     const e = out[0];
     if (!e) return null;
@@ -129,6 +134,13 @@ async function run(w, h) {
   check(`[${tag}] 100% is more than the pool allows`, disabled100);
   await page.click('.god-share[data-share="10"]');
   await shot('5-chooser');
+  // Tester's finding 10: Give is in sight without scrolling the card.
+  const fit = await page.evaluate(() => {
+    const card = document.querySelector('.god-card').getBoundingClientRect();
+    const b = document.querySelector('.god-confirm').getBoundingClientRect();
+    return { ok: b.bottom <= card.bottom && b.bottom <= window.innerHeight, b: Math.round(b.bottom), card: Math.round(card.bottom) };
+  });
+  check(`[${tag}] the chooser's Give button is in sight`, fit.ok, JSON.stringify(fit));
   await page.click('.god-confirm');
   await page.waitForTimeout(400);
   const gift = await ev((id) => window.__game.god.giftOf(id), who);
@@ -201,6 +213,12 @@ async function run(w, h) {
   const back = await ev((id) => ({ god: window.__game.god.active, gift: window.__game.god.giftOf(id), opening: !!document.querySelector('.god-opening'), hidden: !!window.__game.player.hidden }), who);
   check(`[${tag}] Continue brings the god's game back with its gift`, back.god && back.gift?.power === 'ward' && !back.opening && back.hidden, JSON.stringify(back));
   await shot('10-continued');
+  // Tester's finding 4: the stranger's quest says nothing in a god game.
+  const before = await page.$$eval('.toast', (t) => t.length);
+  await ev(() => window.__game.bus.emit('quest', { stage: 'ask_aveline', title: 'The Candle in the Window', text: 'Ask Sister Aveline about Maren.' }));
+  await page.waitForTimeout(200);
+  const questToast = await page.$$eval('.toast', (t) => t.some((x) => /Candle in the Window|Aveline about Maren/.test(x.textContent)));
+  check(`[${tag}] no stranger's quest notice`, !questToast, `${before} toasts before`);
   const perf = await ev(() => ({ fps: window.__game.loop.fps }));
   results.push({ label: `[${tag}] fps at the end`, ok: true, detail: String(perf.fps) });
   await ctx.close();

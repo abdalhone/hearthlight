@@ -28,6 +28,11 @@ function safe(fn, fallback = null) {
   }
 }
 
+// Under a roof (map.buildingAt takes tiles; a point in world px).
+export function isIndoors(g, x, y) {
+  return !!safe(() => g.map?.buildingAt?.(Math.floor(x / TILE), Math.floor(y / TILE)), false);
+}
+
 function inNightWindow(h, at) {
   // At or after `at`, within two hours (a night step may jump at x4).
   const d = (h - at + 24) % 24;
@@ -57,8 +62,13 @@ export class Raids {
       RAID_HOURS.forEach((at, i) => {
         const key = `${nightDay}:${i}`;
         if (!this.done[key] && inNightWindow(h, at)) {
-          this.done[key] = true;
-          this.raid();
+          // Someone awake out of doors if there is anyone; in the small hours nobody is, and
+          // the pack prowls the village lanes instead (never lost: DESIGN §43.4).
+          const r = this.raid();
+          if (r.ok || !this.pickTarget()) {
+            if (!r.ok) this.prowl();
+            this.done[key] = true;
+          }
         }
       });
       // Daylight: the pack goes back where it came from.
@@ -74,7 +84,7 @@ export class Raids {
   pickTarget() {
     const g = this.game;
     // Awake and out of doors (a pack does not come through walls).
-    const indoors = (e) => !!safe(() => g.map?.buildingAt?.(e.x, e.y), false);
+    const indoors = (e) => isIndoors(g, e.x, e.y);
     const awake = (e) => e && !e.removed && !e.dead && alive(e) && e.state !== 'sleep' && !e.presence && !indoors(e);
     for (const id of this.god.gifts.keys()) {
       const e = g.entities.get(id);
@@ -100,7 +110,7 @@ export class Raids {
         if (g.map?.inBounds && !g.map.inBounds(tx, ty)) continue;
         if (g.map?.isWater?.(tx, ty)) continue;
         if (g.isBlockedTile?.(tx, ty, null)) continue;
-        if (g.map?.buildingAt?.(sx, sy)) continue;
+        if (isIndoors(g, sx, sy)) continue;
       } catch {
         continue;
       }
@@ -144,13 +154,52 @@ export class Raids {
     return { ok: pack.length > 0, pack, target: t, species: kind.species };
   }
 
+  // No one awake out of doors: the pack comes into the village lanes and prowls there; whoever
+  // steps out meets it (creature_ai finds them: raiders may walk in the village).
+  prowl() {
+    const g = this.game;
+    const r = safe(() => g.locations?.get?.('town_square')?.center, null);
+    const at = r ? { x: r.x, y: r.y } : { x: 80 * TILE, y: 60 * TILE };
+    const spot = this.spotNear(at.x, at.y, 180) || this.spotNear(at.x, at.y, 120);
+    if (!spot) return { ok: false, reason: 'no_room' };
+    const kind = PACKS[0];
+    const pack = [];
+    for (let i = 0; i < kind.n; i++) {
+      try {
+        const c = spawnCreature(g, kind.species, spot.x + (Math.random() - 0.5) * 24, spot.y + (Math.random() - 0.5) * 18, { night: true });
+        c.raider = true;
+        c.villager = true; // it wanders the village's lanes
+        c.leashRadius = Math.max(c.leashRadius || 0, 420);
+        c.aggroRadius = Math.max(c.aggroRadius || 0, 130);
+        this.raiders.add(c);
+        pack.push(c);
+      } catch (err) {
+        console.warn('[god] a raider could not come', err);
+      }
+    }
+    this.count++;
+    g.bus?.emit('god_raid', { species: kind.species, n: pack.length, target: null, prowl: true, x: spot.x, y: spot.y });
+    return { ok: pack.length > 0, pack, target: null, species: kind.species, prowl: true };
+  }
+
+  // Daylight: the pack lets go of whoever it was after and goes back where it came from;
+  // out of the god's sight it is gone.
   dawn() {
     for (const c of this.raiders) {
       if (c.removed || c.dead) {
         this.raiders.delete(c);
         continue;
       }
-      if (c.target || this.game.camera?.inView?.(c.x, c.y, 32)) continue;
+      if (!c.leaving) {
+        c.leaving = true;
+        c.target = null;
+        c.villager = false;
+        c.aggroRadius = 0;
+        c.provokedBy = null;
+        safe(() => setAI(c, 'return', 0));
+        safe(() => c.walker?.goTo?.(c.home.x, c.home.y));
+      }
+      if (this.game.camera?.inView?.(c.x, c.y, 32)) continue;
       c.removed = true;
       this.raiders.delete(c);
     }

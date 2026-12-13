@@ -208,6 +208,8 @@ export class UI {
           e.stopPropagation();
           return;
         }
+        // The god's opening (round 18): nothing opens over it; its own keys go on or skip.
+        if (this.game.godView?.opening) return;
         // Tab toggles Lyra's mind in play; inside other panels it moves focus as usual.
         if (e.code === 'Tab' && this.game.state === 'playing' && !isTextTarget(t)) {
           const top = this.top();
@@ -418,6 +420,7 @@ export class UI {
     bus.on('fallen', (p) => p?.entity === g.player && this.closeNotices());
 
     bus.on('quest', (q) => {
+      if (g.god?.active) return; // the stranger's quest is not the god's (round 18)
       const text = q?.text || '';
       this.hud?.setQuest(text);
       const done = q?.stage === 'waygate' || q?.stage === 6;
