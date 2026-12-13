@@ -189,6 +189,18 @@ async function run(w, h) {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   check(`[${tag}] Esc closes the card`, await page.$eval('.god-card', (e) => e.hidden));
+  // Save, reload, Continue: the god's game comes back with its gifts.
+  await ev((id) => window.__game.god.give(window.__game.entities.get(id), 'ward', 5), who);
+  await ev(() => window.__game.save.save('check'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.waitForSelector('.title-continue:not([hidden])', { timeout: 10000 });
+  await page.click('.title-continue');
+  await page.waitForFunction(() => window.__game?.state === 'playing', null, { timeout: 20000 });
+  await page.waitForTimeout(500);
+  const back = await ev((id) => ({ god: window.__game.god.active, gift: window.__game.god.giftOf(id), opening: !!document.querySelector('.god-opening'), hidden: !!window.__game.player.hidden }), who);
+  check(`[${tag}] Continue brings the god's game back with its gift`, back.god && back.gift?.power === 'ward' && !back.opening && back.hidden, JSON.stringify(back));
+  await shot('10-continued');
   const perf = await ev(() => ({ fps: window.__game.loop.fps }));
   results.push({ label: `[${tag}] fps at the end`, ok: true, detail: String(perf.fps) });
   await ctx.close();
