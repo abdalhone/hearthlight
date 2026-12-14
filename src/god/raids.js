@@ -54,6 +54,8 @@ export function isIndoors(g, x, y) {
   return !!safe(() => g.map?.buildingAt?.(Math.floor(x / TILE), Math.floor(y / TILE)), false);
 }
 
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 function inNightWindow(h, at) {
   // At or after `at`, within two hours (a night step may jump at x4).
   const d = (h - at + 24) % 24;
@@ -234,7 +236,7 @@ export class Raids {
       });
     }
     G.what = what;
-    const text = `The ${L.name} took ${what}. Nobody stood against them.`;
+    const text = `${cap(L.name)} took ${what}. Nobody stood against them.`;
     safe(() => g.ui?.toast?.(text, 'warn'));
     this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
     const seer = this.god.people().find((e) => !e.dead && this.god.faith.can(e));
@@ -265,7 +267,7 @@ export class Raids {
     G.outcome = outcome;
     for (const c of G.raiders) this.sendHome(c);
     const L = RAID_LANDS[G.land];
-    const text = outcome === 'stood' ? `The village stood: the ${L.name} are beaten.` : outcome === 'took' ? `The ${L.name} are gone, with ${G.what}.` : `The ${L.name} melted away.`;
+    const text = outcome === 'stood' ? `The village stood against ${L.name}, and won.` : outcome === 'took' ? `${cap(L.name)} went back with ${G.what}.` : `${cap(L.name)} melted away.`;
     safe(() => g.ui?.toast?.(text, outcome === 'stood' ? 'good' : 'warn'));
     this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
     if (outcome === 'stood') this.god.levels?.gain?.(8, 'raid', { might: 4 });

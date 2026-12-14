@@ -41,6 +41,18 @@ const WHY_NOT = {
 function bossName(id) {
   return BOSSES[id]?.name || id;
 }
+// Mid-sentence: "the Mother of Slimes", not "The Mother of Slimes" (tester, step 4).
+function midName(id) {
+  return String(bossName(id)).replace(/^The /, 'the ');
+}
+
+// The HUD's hunts: every hunt in hand (a soul waiting on your word first), then the last two
+// that ended (tester, step 4: only the newest four showed, and a soul prompt was lost).
+export function huntRows(H, now) {
+  const live = H.list.filter((x) => !x.done).reverse().sort((a, b) => (b.soul?.open ? 1 : 0) - (a.soul?.open ? 1 : 0));
+  const ended = H.list.filter((x) => x.done && now - (x.homeSince ?? x.t) < 120).slice(-2).reverse();
+  return [...live, ...ended];
+}
 
 export const Step4View = {
   mountStep4() {
@@ -71,14 +83,14 @@ export const Step4View = {
     if (!force && key === this._s4Key) return;
     this._s4Key = key;
     const H = this.god.hunts;
-    const list = H.list.filter((x) => !x.done || (this.game.clock?.t ?? 0) - (x.homeSince ?? x.t) < 120).slice(-4).reverse();
+    const list = huntRows(H, this.game.clock?.t ?? 0);
     this.huntBox.hidden = !list.length;
     clear(this.huntList);
     for (const hu of list) {
       const lead = this.game.entities.get(hu.leader);
       const row = h('div', { class: `god-hunt-row${hu.soul?.open ? ' soul' : ''}` });
       const look = button('', { cls: 'god-prayer god-hunt-look', title: 'Open the hunt', onClick: () => this.openBoss(hu.boss) });
-      look.append(h('b', { text: `${lead ? shortName(lead) : hu.leader}${hu.members.length > 1 ? ` +${hu.members.length - 1}` : ''} → ${bossName(hu.boss)}` }), h('small', { text: ` · ${hu.done ? OUTCOME[hu.outcome] || 'over' : PHASE[hu.phase] || hu.phase}` }));
+      look.append(h('b', { text: `${lead ? shortName(lead) : hu.leader}${hu.members.length > 1 ? ` +${hu.members.length - 1}` : ''} → ${midName(hu.boss)}` }), h('small', { text: ` · ${hu.done ? OUTCOME[hu.outcome] || 'over' : PHASE[hu.phase] || hu.phase}` }));
       row.append(look);
       if (hu.soul?.open) {
         const who = this.game.entities.get(hu.soul.who);
@@ -132,13 +144,13 @@ export const Step4View = {
     if (v.kills || this.god.giftOf(e)) {
       const fill = h('div', { class: 'god-vessel-fill' });
       fill.style.width = `${v.vessel}%`;
-      const souls = v.souls.map(bossName).join(', ');
-      el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(bossName).join(', ')}${souls ? ` · souls: ${souls}` : ''}` : 'No great one yet.' })));
+      const souls = v.souls.map(midName).join(', ');
+      el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(midName).join(', ')}${souls ? ` · souls: ${souls}` : ''}` : 'No great one yet.' })));
     }
     if (e.dead) return;
     const hu = H.huntOf(e);
     if (hu) {
-      el.append(h('div', { class: 'god-actions' }, button(`The hunt: ${bossName(hu.boss)}`, { cls: 'god-btn god-open-hunt', onClick: () => this.openBoss(hu.boss) })));
+      el.append(h('div', { class: 'god-actions' }, button(`The hunt: ${midName(hu.boss)}`, { cls: 'god-btn god-open-hunt', onClick: () => this.openBoss(hu.boss) })));
       return;
     }
     if (!this.god.giftOf(e)) return;
@@ -147,7 +159,7 @@ export const Step4View = {
     const row = h('div', { class: 'god-shares god-send-row' });
     for (const id of known) {
       const r = H.canSend(e, id);
-      const b = button(`${bossName(id)} · ${BOSSES[id].level}`, { cls: 'god-share god-send', disabled: !r.ok, title: r.ok ? `Urge them against ${bossName(id)} (a great one of level ${BOSSES[id].level}). They choose whether to go.` : WHY_NOT[r.reason] || r.reason, onClick: () => {
+      const b = button(`${bossName(id)} · ${BOSSES[id].level}`, { cls: 'god-share god-send', disabled: !r.ok, title: r.ok ? `Urge them against ${midName(id)} (a great one of level ${BOSSES[id].level}). They choose whether to go.` : WHY_NOT[r.reason] || r.reason, onClick: () => {
         const s = H.send(e, id, 'card');
         if (!s.ok) this.game.ui?.toast?.(WHY_NOT[s.reason] || 'They cannot go.', 'warn');
         this.renderCard();
@@ -166,16 +178,19 @@ export const Step4View = {
     const B = this.game.bosses;
     const st = B?.status?.(id) || 'hidden';
     const b = B?.get?.(id);
-    el.append(close, h('h2', { class: 'god-card-title', text: def.name }), h('p', { class: 'god-card-sub', text: `${def.title} · a great one of level ${def.level}` }));
+    el.append(close, h('h2', { class: 'god-card-title', text: def.name }), h('p', { class: 'god-card-sub god-boss-sub', text: `${def.title} · a great one of level ${def.level}` }));
     const facts = h('dl', { class: 'god-facts' });
-    const hp = h('span', { text: b && !b.removed ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—' });
-    facts.append(h('dt', { text: 'Now' }), h('dd', { text: st === 'defeated' ? 'Dead' : st === 'fighting' ? 'Fighting' : st === 'hidden' ? 'Out of sight' : 'Waiting in its place' }), h('dt', { text: 'Health' }), h('dd', {}, hp));
+    const beaten = st === 'defeated';
+    // Varek is a person: beaten, he yielded and walked off; only a taken soul killed him.
+    const walked = beaten && !!def.yields && !this.game.flags?.varek_killed && !B?.data?.[id]?.soul;
+    const hp = h('span', { text: b && !b.removed && !beaten ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—' });
+    facts.append(h('dt', { text: 'Now' }), h('dd', { text: walked ? 'Beaten: he yielded and walked off' : beaten ? 'Dead' : st === 'fighting' ? 'Fighting' : st === 'hidden' ? 'Out of sight' : 'Waiting in its place' }), h('dt', { text: 'Health' }), h('dd', {}, hp));
     const truce = H.truces[id];
     if (truce && truce.until >= (this.game.clock?.day ?? 1)) facts.append(h('dt', { text: 'Bargain' }), h('dd', { text: `${truce.kind === 'spare_village' ? 'leaves the village alone' : truce.kind === 'passage' ? 'passage' : 'a truce'} to day ${truce.until}` }));
     el.append(facts);
     const hu = H.list.filter((x) => x.boss === id).slice(-1)[0];
     const keyOf = () => `${hu ? `${hu.phase}${hu.soul?.open ? 'S' : ''}${hu.fled.length}${hu.dead.length}${hu.log.length}` : ''}|${this.god.bossTalk.offers[id]?.kind || ''}|${this.god.bossTalk.canTalk(id).ok}|${B?.status?.(id)}`;
-    this.cardLive = { hp, boss: b, key: keyOf, keyAt: keyOf() };
+    this.cardLive = { hp: beaten ? null : hp, boss: b, key: keyOf, keyAt: keyOf() };
     if (hu) {
       const box = h('div', { class: 'god-hunt-card' });
       const who = h('div', { class: 'god-hunt-who' });
@@ -217,7 +232,7 @@ export const Step4View = {
     const M = BOSS_MINDS[id];
     const lines = h('div', { class: 'god-talk-lines' });
     for (const t of (T.talks[id] || []).slice(-6)) lines.append(h('p', { class: `god-talk-line from-${t.from === 'god' ? 'god' : 'them'}`, text: t.from === 'god' ? `You: ${t.text}` : `${bossName(id)}: ${t.text}` }));
-    const box = h('div', { class: 'god-talk god-boss-talk' }, h('div', { class: 'god-label', text: `Speak to ${bossName(id).replace(/^The /, 'the ')}${M?.bargains?.length ? '' : ' (it makes no bargains)'}` }), lines);
+    const box = h('div', { class: 'god-talk god-boss-talk' }, h('div', { class: 'god-label', text: `Speak to ${midName(id)}${M?.bargains?.length ? '' : ' (it makes no bargains)'}` }), lines);
     const offer = T.offers[id];
     if (offer) {
       const what = offer.kind === 'spare_village' ? 'leave the village alone' : offer.kind === 'passage' ? 'let your people walk away' : 'a truce';

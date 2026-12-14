@@ -56,7 +56,7 @@ export const PREP_SECONDS = 20; // world seconds at home, taking down gear, aski
 export const EDGE_SECONDS = 25; // at the arena's edge before they go in (the god may speak)
 export const DOWN_GRACE = 6; // s a fallen hunter lies in the arena before the great one ends them
 export const FLEE_AT = 0.4; // health share at which they think of running
-export const FIGHT_MAX = 480; // world seconds: a fight that has gone on this long ends; they come home spent
+export const FIGHT_MAX = 300; // world seconds: a fight that has gone on this long ends; they come home spent
 export const GIVE_UP_DAYS = 1.5; // a hunt that never reaches its arena goes home
 export const RETRY_DAYS = 1; // after a refusal or a lost hunt, the same person is not sent again for this long
 export const KILL_SHARE = 12.5; // vessel per great one
@@ -70,17 +70,21 @@ export const BODY = { share: 3, kill: 0.4 }; // health x (1 + 3 x share) on a hu
 export const REGEN = { share: 0.6, kill: 0.5 }; // hp a second in a hunt's fight
 
 // What each one is called in words (for urging by words or a dream).
+// Only their own names, as whole words (tester, step 4: "mother", "lake" and "storm" are
+// everyday words, and "go home to your mother" sent Rowan after the Mother of Slimes).
 export const BOSS_WORDS = {
-  varek: ['varek', 'one-eye', 'one eye', 'bandit chief', 'bandits'],
-  greyjaw: ['greyjaw', 'grey jaw', 'great wolf'],
-  mother_of_slimes: ['mother of slimes', 'mother', 'slimes'],
-  lakes_hum: ["lake's hum", 'lakes hum', 'the hum', 'lake'],
-  bone_warden: ['bone warden', 'warden', 'bones'],
-  hollow_stag: ['hollow stag', 'stag'],
-  storm_echo: ['thundercrown', 'storm', 'bell hill'],
-  iron_shepherd: ['iron shepherd', 'shepherd'],
+  varek: ['varek', 'one-eye', 'one eye', 'bandit chief'],
+  greyjaw: ['greyjaw', 'grey jaw'],
+  mother_of_slimes: ['mother of slimes'],
+  lakes_hum: ["lake's hum", 'lakes hum'],
+  bone_warden: ['bone warden'],
+  hollow_stag: ['hollow stag'],
+  storm_echo: ['thundercrown', 'storm-bell', 'storm bell'],
+  iron_shepherd: ['iron shepherd'],
 };
-const HUNT_VERBS = /\b(kill|slay|face|fight|hunt|go|end|destroy|strike|bring down|defeat|seek)\b/i;
+const HUNT_VERBS = /\b(kill|slay|face|fight|hunt|end|destroy|strike|bring down|defeat|go after|go against|go and)\b/i;
+// "Don't go near Greyjaw", "never fight the Iron Shepherd": a warning, never an urging.
+const WARNING = /\b(don'?t|do not|never|not|no|stay away|keep away|avoid|leave (it|him|them) (be|alone))\b|n't\b/i;
 
 // What each takes from home.
 function gearFor(e) {
@@ -120,11 +124,11 @@ function theNames(id) {
 
 // A great one named in words: the first BOSS_WORDS match (longest names first).
 export function bossInWords(text) {
-  const t = ` ${String(text || '').toLowerCase()} `;
+  const t = ` ${String(text || '').toLowerCase().replace(/[’`]/g, "'")} `;
   let best = null;
   let len = 0;
   for (const [id, words] of Object.entries(BOSS_WORDS)) {
-    for (const w of words) if (t.includes(w) && w.length > len) {
+    for (const w of words) if (new RegExp(`(^|[^a-z'])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z])`).test(t) && w.length > len) {
       best = id;
       len = w.length;
     }
@@ -162,6 +166,9 @@ export class Hunts {
     this.vessels = new Map(); // id -> { kills: [bossId], souls: [bossId] }
     this.refusedAt = {}; // `${id}:${boss}` -> clock t of a refusal or a loss
     this.truces = {}; // boss id -> { until (day), kind, spare } (boss_talk.js)
+    // A person's own health, might and armour before anything of a hunt or a vessel touched them
+    // (tester, step 4: a save keeps maxHp, and adding the vessel again on load grew it each time).
+    this.bases = {}; // id -> { maxHp, atk, def }
     this.n = 0;
     this.t = 0;
     this.rand = () => Math.random();
@@ -326,7 +333,7 @@ export class Hunts {
   // Words at the shrine or a dream that name a great one and an act: an urging.
   heard(e, text, how) {
     const id = bossInWords(text);
-    if (!id || !HUNT_VERBS.test(String(text))) return null;
+    if (!id || !HUNT_VERBS.test(String(text)) || WARNING.test(String(text).replace(/[’`]/g, "'"))) return null;
     if (!this.canSend(e, id).ok) return null;
     return this.send(e, id, how);
   }
@@ -378,6 +385,7 @@ export class Hunts {
         const e = this.game.entities.get(id);
         if (e && standing(e)) this.flee(h, e, 'called');
       }
+      this.lost(h, 'called');
       return { ok: true };
     }
     this.home(h, 'called', `You called ${this.names(h)} home.`);
@@ -503,7 +511,7 @@ export class Hunts {
         h.phase = 'edge';
         h.edgeUntil = now + EDGE_SECONDS;
         this.heardOf = { ...(this.heardOf || {}), [h.boss]: true };
-        this.say(h, `${this.names(h)} ${this.verb(h, 'stands', 'stand')} at the edge of ${theNames(h.boss)} ground. You can speak to it now, or let them go in.`, 'warn');
+        this.say(h, `${this.names(h)} ${this.verb(h, 'stands', 'stand')} at the edge of ${theNames(h.boss)} ground. You can speak to ${BOSSES[h.boss]?.yields ? 'him' : 'it'} now, or let them go in.`, 'warn');
         this.emit(h);
       } else if (now - (h.travelSince ?? now) > GIVE_UP_DAYS * DAY_SECONDS) this.home(h, 'lost_way', `${this.names(h)} never found ${theNames(h.boss)} lair and turned for home.`);
       return;
@@ -554,7 +562,15 @@ export class Hunts {
     safe(() => e.startFight?.(b, { anchor: { x: a.x, y: a.y }, leash: a.r + 220 }));
   }
 
+  // Their own numbers, once, before the first bonus (saved: a load starts from them).
+  base(e) {
+    if (!e?.id) return null;
+    if (!this.bases[e.id]) this.bases[e.id] = { maxHp: (e.maxHp || 0) - (e._vessel?.hp || 0) - (e._huntBody?.add || 0), atk: (e.atk || 0) - (e._vessel?.atk || 0) - (e.huntGear?.atk || 0), def: (e.def || 0) - (e._vessel?.def || 0) - (e.huntGear?.def || 0) };
+    return this.bases[e.id];
+  }
+
   gear(e, on) {
+    if (on) this.base(e);
     if (on && !e.huntGear) {
       const gear = gearFor(e);
       e.huntGear = gear;
@@ -616,6 +632,7 @@ export class Hunts {
 
   // The champion's body for the hunt: health x (1 + BODY.share x share) while it lasts.
   body(e, on) {
+    if (on) this.base(e);
     if (on && !e._huntBody) {
       const s = (this.god.giftOf(e)?.share || 0) / 100;
       const mul = 1 + BODY.share * s;
@@ -676,6 +693,11 @@ export class Hunts {
     // Nobody standing: lost. Too long: they are spent, and come home.
     if (!fighters.some(standing)) this.lost(h, 'down');
     else if (now - (h.fightSince ?? now) > FIGHT_MAX) {
+      // A great one that shrugs off the gift (the Thundercrown and lightning): said plainly.
+      if (b.hp / b.maxHp > 0.65) {
+        const gp = this.members(h, standing).map((e) => this.god.giftOf(e)?.power).find(Boolean);
+        this.say(h, `${cap(theName(h.boss))} shrugs off ${gp ? `your ${this.god.powerOf?.(gp)?.name?.toLowerCase() || 'power'}` : 'their blows'}: it would take more than this.`, 'warn');
+      }
       for (const e of this.members(h, standing)) if (!h.fled.includes(e.id)) this.flee(h, e, 'spent');
       this.lost(h, 'spent');
     }
@@ -751,8 +773,7 @@ export class Hunts {
     g.bus?.emit('god_hunt_dead', { n: h.n, id: e.id, boss: h.boss });
     safe(() => this.god.gossip?.('god_hunt_dead', e.id, { beast: bossName(h.boss) }));
     // Their family grieve and fear what sent them; the faithful doubt a little.
-    const fam = e.profile?.family || {};
-    const kin = [...(fam.child || []), ...(fam.spouse || []), ...(fam.parent || []), ...(fam.sibling || []), ...(fam.ward || [])];
+    const kin = this.kinOf(e);
     for (const id of kin) {
       const k = g.entities.get(id);
       if (!k || k.dead || !this.god.faith.can(k)) continue;
@@ -761,10 +782,18 @@ export class Hunts {
       this.god.minds?.think?.(k, { kind: 'grief', feeling: 'fear', offline: { thought: `${name} went to face ${theName(h.boss)} for that thing in the stones, and now ${name} is dead.`, say: `${name}… It sent ${name} to die.` }, prompt: `${name}, your family, died fighting ${theName(h.boss)}; they went because the old power in the stones urged them.` });
     }
     for (const p of this.god.people()) {
-      if (p === e || kin.includes(p.id) || !this.god.faith.can(p) || p.dead) continue;
+      if (p === e || kin.has(p.id) || !this.god.faith.can(p) || p.dead) continue;
       const fr = this.god.faith.peek(p.id);
       if (fr && fr.faith > 0) this.god.faith.add(p, -4, 'hunt_death');
     }
+  }
+
+  // Family on either side of the bond (tester, step 4: many grown people's own lists are empty).
+  kinOf(e) {
+    const fam = e?.profile?.family || {};
+    const kin = new Set([...(fam.child || []), ...(fam.spouse || []), ...(fam.parent || []), ...(fam.sibling || []), ...(fam.ward || [])]);
+    for (const p of this.god.people()) if (p !== e && safe(() => p.isKinOf?.(e.id), false)) kin.add(p.id);
+    return kin;
   }
 
   // Round 17's soul: under SOUL_AT its flame shows; the god says take it (or not); silent, the one
@@ -786,8 +815,9 @@ export class Hunts {
     if (yes == null) {
       // Their own choice: ambition and faith; the faithful will not take a man's soul.
       const fr = e ? this.god.faith.of(e.id) : null;
+      // A person's soul is never taken without the god's word (tester, step 4: that is a killing).
       const person = !!BOSSES[h.boss]?.yields;
-      yes = !!e && !!fr && !FEAR.has(e.id) && !(person && AWE.has(e.id)) && fr.faith >= (person ? 80 : 60);
+      yes = !person && !!e && !!fr && !FEAR.has(e.id) && fr.faith >= 60;
     }
     h.soul.taken = !!yes && !!e && standing(e);
     h.soul.by = by;
@@ -839,12 +869,14 @@ export class Hunts {
       this.god.faith.add(e, 10, 'hunt_won');
       if (e.downed) safe(() => g.combat?.revive?.(e, e, 0.3));
       g.bus?.emit('god_vessel', { id: e.id, vessel: this.vesselOf(e.id).vessel, boss: h.boss });
-      this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'awe', offline: { thought: `${bossName(h.boss)} is dead, and I am still standing. I can feel more of it in me now.`, say: `It's done. ${bossName(h.boss)} is done.` }, prompt: `You and ${killers.length > 1 ? 'the others' : 'nobody else'} just killed ${theName(h.boss)} with the power of the old stones in your hands${h.soul?.taken && h.soul.who === e.id ? ', and you pulled its soul into yourself' : ''}. What do you think, now it is over?` });
+      const yielded = !!BOSSES[h.boss]?.yields && !h.soul?.taken;
+      this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'awe', offline: yielded ? { thought: `${bossName(h.boss)} went down on one knee and walked off his hill. I beat him. I can feel more of it in me now.`, say: `Go, then. And stay gone, ${bossName(h.boss)}.` } : { thought: `${bossName(h.boss)} is dead, and I am still standing. I can feel more of it in me now.`, say: `It's done. ${bossName(h.boss)} is done.` }, prompt: `You and ${killers.length > 1 ? 'the others' : 'nobody else'} just ${yielded ? 'beat (he yielded and walked away alive)' : 'killed'} ${theName(h.boss)} with the power of the old stones in your hands${h.soul?.taken && h.soul.who === e.id ? ', and you pulled its soul into yourself' : ''}. What do you think, now it is over?` });
     }
     this.god.levels?.gain?.(30, 'hunt', { might: 10 });
     const lead = killers[0];
     if (lead) safe(() => this.god.gossip?.('god_hunt_won', lead.id, { beast: bossName(h.boss) }));
-    this.say(h, `${this.names(h)} killed ${theName(h.boss)}${h.soul?.taken ? ' and took its soul' : ''}.`, 'good');
+    const person = !!BOSSES[h.boss]?.yields;
+    this.say(h, person && !h.soul?.taken ? `${this.names(h)} beat ${theName(h.boss)}. He yielded and walked off.` : `${this.names(h)} killed ${theName(h.boss)}${h.soul?.taken ? ` and took ${person ? 'his' : 'its'} soul` : ''}.`, 'good');
     g.bus?.emit('god_hunt_won', { n: h.n, boss: h.boss, members: killers.map((e) => e.id), soul: !!h.soul?.taken });
     this.home(h, 'won', null);
   }
@@ -852,17 +884,27 @@ export class Hunts {
   lost(h, why) {
     if (h.phase !== 'fight') return;
     const g = this.game;
-    // The fallen left behind: the great one ends them.
-    for (const e of this.members(h)) if (!h.fled.includes(e.id) && (e.downed || e.mode === 'downed')) this.die(h, e);
+    const called = why === 'called';
+    // The fallen left behind: the great one ends them; called home, the others carry them out.
+    for (const e of this.members(h)) {
+      if (!(e.downed || e.mode === 'downed') || e.dead) continue;
+      if (why === 'called' && this.members(h, standing).length) safe(() => this.game.combat?.revive?.(e, e, 0.25));
+      else if (!h.fled.includes(e.id)) this.die(h, e);
+    }
     if (g.bosses?.active?.hunt === h) safe(() => g.bosses.lose('hunt'));
     for (const e of this.members(h)) {
       this.body(e, false);
-      this.refusedAt[`${e.id}:${h.boss}`] = this.now;
-      if (!e.dead) this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'fear', offline: { thought: `${bossName(h.boss)} was too much. The stones asked too much of me.`, say: 'We should never have gone.' }, prompt: `You fought ${theName(h.boss)} for the old power in the stones, and lost${h.dead.length ? ', and someone died' : ''}. You are walking home hurt. What do you think?`, quiet: true });
+      if (!called) this.refusedAt[`${e.id}:${h.boss}`] = this.now; // called home is no defeat
+      if (e.dead) continue;
+      if (called) this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'surprise', offline: { thought: `The stones called me back from ${theName(h.boss)}. Why, when I was still standing?`, say: 'It wants us home. Fall back.' }, quiet: true });
+      else this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'fear', offline: { thought: `${bossName(h.boss)} was too much. The stones asked too much of me.`, say: 'We should never have gone.' }, prompt: `You fought ${theName(h.boss)} for the old power in the stones, and ${why === 'spent' ? 'could not bring it down before you were spent' : 'lost'}${h.dead.length ? ', and someone died' : ''}. You are walking home. What do you think?`, quiet: true });
     }
     g.bus?.emit('god_hunt_lost', { n: h.n, boss: h.boss, why, dead: h.dead.slice() });
-    this.say(h, h.dead.length ? `The hunt for ${theName(h.boss)} is lost.` : `${this.names(h)} lost against ${theName(h.boss)} and ${this.verb(h, 'goes', 'go')} home wounded.`, 'warn');
-    this.home(h, 'lost', null);
+    void called;
+    const hurt = this.members(h).some((e) => !e.dead && e.maxHp > 0 && e.hp / e.maxHp < 0.6);
+    const how = hurt ? `${this.verb(h, 'goes', 'go')} home wounded` : `${this.verb(h, 'turns', 'turn')} for home`;
+    this.say(h, h.dead.length ? `The hunt for ${theName(h.boss)} is lost.` : called ? `${this.names(h)} came away from ${theName(h.boss)} at your call.` : why === 'spent' ? `${this.names(h)} could not bring ${theName(h.boss)} down, and ${how}.` : `${this.names(h)} lost against ${theName(h.boss)} and ${how}.`, 'warn');
+    this.home(h, called ? 'called' : why === 'spent' ? 'spent' : 'lost', null);
   }
 
   home(h, outcome, text) {
@@ -896,13 +938,14 @@ export class Hunts {
   // the boosts of the souls they hold.
   applyVessel(e) {
     if (!e) return;
+    this.base(e);
     const v = this.vesselOf(e.id);
     if (e._vessel) {
       e.maxHp -= e._vessel.hp;
       e.atk = (e.atk || 0) - e._vessel.atk;
       e.def = (e.def || 0) - e._vessel.def;
     }
-    const baseHp = e.maxHp;
+    const baseHp = this.bases[e.id]?.maxHp ?? e.maxHp;
     let hp = Math.round(baseHp * BODY.kill * v.kills);
     let atk = 2 * v.kills;
     let def = 0;
@@ -944,6 +987,7 @@ export class Hunts {
       refusedAt: { ...this.refusedAt },
       truces: { ...this.truces },
       heardOf: { ...(this.heardOf || {}) },
+      bases: Object.fromEntries(Object.entries(this.bases).map(([k, v]) => [k, { ...v }])),
     };
   }
 
@@ -982,10 +1026,26 @@ export class Hunts {
     if (d.refusedAt && typeof d.refusedAt === 'object') Object.assign(this.refusedAt, d.refusedAt);
     if (d.truces && typeof d.truces === 'object') for (const [k, v] of Object.entries(d.truces)) if (BOSSES[k] && v) this.truces[k] = { ...v };
     if (d.heardOf && typeof d.heardOf === 'object') for (const k of Object.keys(d.heardOf)) if (BOSSES[k]) this.heardOf[k] = true;
+    for (const [k, v] of Object.entries(d.bases || {})) {
+      const n = (x) => (Number.isFinite(Number(x)) ? Number(x) : null);
+      if (v && n(v.maxHp) > 0) this.bases[k] = { maxHp: n(v.maxHp), atk: n(v.atk) ?? 0, def: n(v.def) ?? 0 };
+    }
   }
 
   // At begin (and after a load): vessels into bodies, gear back on the road.
   afterBegin() {
+    // Back to their own numbers first (whatever a save kept), then the vessel and the road's gear.
+    for (const [id, b] of Object.entries(this.bases)) {
+      const e = this.game.entities.get(id);
+      if (!e) continue;
+      e.maxHp = b.maxHp;
+      e.atk = b.atk;
+      e.def = b.def;
+      e.hp = Math.min(e.hp || 0, e.maxHp);
+      e._vessel = null;
+      e._huntBody = null;
+      e.huntGear = null;
+    }
     for (const [id] of this.vessels) this.applyVessel(this.game.entities.get(id));
     for (const h of this.active()) if (h.phase === 'travel' || h.phase === 'edge') for (const e of this.members(h)) this.gear(e, true);
   }

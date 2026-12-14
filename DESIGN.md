@@ -5830,12 +5830,12 @@ Step 4 builds what §43.7 and §45.7 promised for it. Code: `src/god/hunts.js` (
   the minds); everyone else who believed loses 4. News `god_hunt_dead`. Bus `god_hunt_dead`.
 - **The soul** (round 17): under `SOUL_AT` 15% its flame shows; the hunt's row and card ask
   "Take its soul (Rowan)" or "Let it be" for 8 s while the hunters hold their blows; silent,
-  the nearest decides (faith 60+, 80+ for a person; never the fearful; the faithful never take
-  a man's soul). Taken: `boss.soulTaken`, `beginDefeat(hunter)`.
+  the nearest decides (faith 60+, never the fearful); a person's soul (Varek's) is never taken
+  without the god's word. Taken: `boss.soulTaken`, `beginDefeat(hunter)`.
 - **Varek is a person**: beaten without his soul he yields and walks off, as ever; his soul
   taken, `soulTake.killPerson` kills him through the murder system with the hunter as the
   killer (everything rounds 14b and 17 built for killing a person holds).
-- `FIGHT_MAX` 480 s: they are spent and come home. Lost: the boss goes home whole (`lose`).
+- `FIGHT_MAX` 300 s: they are spent and come home (a great one that shrugs off the gift, under 35% harm, is said so). Lost: the boss goes home whole (`lose`).
 - **Won** (`boss_defeated` during the hunt): each who did not flee gets the kill; renown +30,
   might +10; faith +10 each; a thought (Claude through the minds); news `god_hunt_won`. The
   god's stranger XP stands down (`progression.giveXp` returns in a god game).
@@ -5909,3 +5909,21 @@ deciding is a refusal. A step 1, 2 or 3 save has none of it and loads with no hu
 Step 5 (hidden warnings, betrayal, the temple destroyed) can read deaths on hunts, fear from
 raids and hurts, refusals and bargains. Step 6 (possession) reads `vesselOf(id).vessel`: a body
 that has held eight great ones can hold the god.
+
+### 46.10 After the step 4 tester
+
+- Their own numbers are kept (`hunts.bases`: health, might, armour before any hunt or vessel,
+  saved): a load sets them back and adds the vessel and the road's gear again, so nothing grows
+  with saves and loads (a mid-fight body is never kept).
+- Words urge only by a great one's own name, as whole words (`BOSS_WORDS`: no "mother", "lake",
+  "storm"), with an act ("kill", "face", "go after"…), and never in a warning ("don't", "never",
+  "stay away"…).
+- The HUD lists every hunt in hand, a soul waiting on the god's word first (`huntRows`).
+- Called back is no defeat: outcome `called`, no day's rest from sending, the fallen carried out;
+  "wounded" only for the hurt. Spent likewise.
+- Varek beaten without his soul "yielded and walked off" (log, thought, card: "Beaten"); his soul
+  is "his". Silent, nobody takes a man's soul.
+- Raids' words: "Greyjaw's pack melted away", never "The the…".
+- Family on either side of the bond (`kinOf`).
+- Long words wrap in the talk; a great one's card in sentence case; "the Mother of Slimes"
+  mid-sentence; "speak to him" for Varek; the raid box in two lines.

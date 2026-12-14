@@ -738,10 +738,10 @@ canvas.god-targeting {
 }
 
 .god-raid-box {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 4px 6px;
+  gap: 2px 6px;
   margin: 0 0 6px;
   padding: 4px 6px;
   border: 1px solid var(--ember-hot);
@@ -757,14 +757,16 @@ canvas.god-targeting {
 }
 
 .god-raid-box span {
-  flex: 1 1 auto;
+  grid-column: 1 / -1;
+  grid-row: 2;
   min-width: 0;
 }
 
 .god-raid-box .god-btn {
   padding: 1px 8px;
   font-size: var(--fs-s);
-  margin-left: auto;
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .god-vessel {
@@ -801,4 +803,17 @@ canvas.god-targeting {
 .god-offer-line {
   margin: 4px 0;
   color: var(--arcane-pale);
+}
+
+.god-hunt-list {
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.god-talk-line {
+  overflow-wrap: anywhere;
+}
+
+.god-card-sub.god-boss-sub {
+  text-transform: none;
 }

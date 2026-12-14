@@ -15,6 +15,7 @@ import { GO_AT, KILL_SHARE, bossInWords, SOUL_AT } from '../src/god/hunts.js';
 import { BOSS_MINDS, offlineBossAnswer, askedFor, TRUCE_DAYS, SPARE_DAYS } from '../src/god/boss_talk.js';
 import { RAID_LANDS, greatChance, greatSize, WARN_SECONDS, TAKE_SECONDS } from '../src/god/raids.js';
 import { GOD_RUMORS } from '../src/god/gossip.js';
+import { readFileSync } from 'node:fs';
 import { RUMOR_KINDS } from '../src/ai/social/rumors.js';
 
 const T = 16;
@@ -157,7 +158,8 @@ test('setting out: Claude decides within the game\'s bounds (a stand-in)', async
 test('setting out: words at the stones and a dream that name a great one urge them', () => {
   assert.equal(bossInWords('Go and kill the Mother of Slimes'), 'mother_of_slimes');
   assert.equal(bossInWords('face Varek One-Eye'), 'varek');
-  assert.equal(bossInWords('I love the lake'), 'lakes_hum');
+  assert.equal(bossInWords('I love the lake'), null, 'an everyday word is not its name');
+  assert.equal(bossInWords("The Lake's Hum"), 'lakes_hum');
   const g = world();
   const rowan = person(g, 'rowan');
   assert.equal(g.god.hunts.heard(rowan, 'The weather is fine', 'words'), null);
@@ -547,4 +549,117 @@ test('saves: step 4 round-trips; saves from steps 1-3 load with no hunts', () =>
     assert.equal(g3.god.hunts.vessels.size, 0);
     assert.equal(g3.god.raids.plan, null);
   }
+});
+
+// ---------------------------------------------------------------- the step 4 tester's findings
+
+test('finding 1: health, might and armour are the same after any number of saves and loads (vessel, mid-fight body)', () => {
+  const g = world();
+  const rowan = person(g, 'rowan', { share: 100, kills: ['varek'] });
+  const want = { maxHp: rowan.maxHp, atk: rowan.atk, def: rowan.def };
+  g.god.hunts.body(rowan, true); // mid-fight: the champion's body is on
+  let saved = JSON.parse(JSON.stringify(g.god.serialize()));
+  let kept = { maxHp: rowan.maxHp, atk: rowan.atk, def: rowan.def }; // what a save of the villager keeps
+  for (let i = 0; i < 3; i++) {
+    const g2 = world();
+    const r2 = person(g2, 'rowan', { share: 100 });
+    Object.assign(r2, kept);
+    g2.god.deserialize(saved);
+    g2.god.hunts.afterBegin();
+    assert.deepEqual({ maxHp: r2.maxHp, atk: r2.atk, def: r2.def }, want, `load ${i + 1}`);
+    saved = JSON.parse(JSON.stringify(g2.god.serialize()));
+    kept = { maxHp: r2.maxHp, atk: r2.atk, def: r2.def };
+  }
+});
+
+test('finding 2: a warning or an everyday word is never an urging', () => {
+  const g = world();
+  const rowan = person(g, 'rowan');
+  for (const t of ["Don't go near Greyjaw.", 'Go home to your mother tonight.', 'Go to the lake and fish.', 'Never fight the Iron Shepherd, it is too strong.', 'Stay away from Varek.', 'The storm is coming, go inside.']) assert.equal(g.god.hunts.heard(rowan, t, 'words'), null, t);
+  assert.ok(g.god.hunts.heard(rowan, 'Go and kill the Mother of Slimes.', 'words')?.ok);
+});
+
+test('finding 3: the HUD lists every hunt in hand, a waiting soul first', async () => {
+  const { huntRows } = await import('../src/god/view4.js');
+  const list = Array.from({ length: 6 }, (_, i) => ({ n: i + 1, done: false, soul: i === 0 ? { open: true } : null, t: 0 }));
+  list.push({ n: 7, done: true, homeSince: 0, t: 0 }, { n: 8, done: true, homeSince: 0, t: 0 }, { n: 9, done: true, homeSince: 0, t: 0 });
+  const rows = huntRows({ list }, 10);
+  assert.equal(rows.filter((r) => !r.done).length, 6, 'all six');
+  assert.equal(rows[0].n, 1, 'the soul prompt first');
+  assert.equal(rows.filter((r) => r.done).length, 2);
+});
+
+test('finding 4: called back mid-fight is no defeat (no lockout, no "wounded" for the unhurt); the fallen are carried out', () => {
+  const g = world();
+  const rowan = person(g, 'rowan', { share: 100 });
+  const h = fightNow(g, 'varek', [rowan]);
+  for (let t = 0; t < 4 && h.phase !== 'fight'; t += DT) {
+    simStep(g, DT);
+    g.god.update(DT);
+  }
+  assert.equal(h.phase, 'fight');
+  rowan.hp = rowan.maxHp;
+  g.god.hunts.callBack(h.n);
+  assert.equal(h.outcome, 'called');
+  assert.equal(g.god.hunts.refusedAt['rowan:varek'], undefined, 'he can be sent again');
+  assert.ok(!h.log.some((l) => /wounded|lost against/.test(l.text)), h.log.map((l) => l.text).join(' | '));
+  assert.ok(h.log.some((l) => /at your call/.test(l.text)));
+  assert.equal(g.bosses.status('varek'), 'waiting', 'he goes home whole');
+});
+
+test('finding 5 and 6: Varek beaten is spared, not "killed"; silent, nobody takes a man\'s soul', () => {
+  let done = null;
+  for (let i = 0; i < 4 && !done; i++) {
+    const g = world();
+    const rowan = person(g, 'rowan', { share: 100, faith: 100, kills: ['greyjaw', 'lakes_hum'] });
+    const h = fightNow(g, 'varek', [rowan]);
+    run(g, h);
+    if (h.outcome === 'won') done = { g, h };
+  }
+  assert.ok(done, 'won once');
+  const { g, h } = done;
+  assert.equal(h.soul?.taken, false, 'the god said nothing: his soul stays');
+  assert.ok(h.log.some((l) => /yielded and walked off/.test(l.text)), h.log.map((l) => l.text).join(' | '));
+  assert.ok(!h.log.some((l) => /killed Varek/.test(l.text)));
+  assert.doesNotMatch(g.god.thoughts.get('rowan')?.thought || '', /is dead/);
+});
+
+test('finding 7: the raids\' words have no doubled "the"', () => {
+  const g = world();
+  const R = g.god.raids;
+  for (const land of Object.keys(RAID_LANDS)) {
+    R.warnGreat(land, { n: 1 });
+    R.startGreat();
+    R.take(R.great);
+    R.endGreat('took');
+    R.warnGreat(land, { n: 1 });
+    R.startGreat();
+    R.endGreat('faded');
+  }
+  const all = [...g.toasts, ...g.god.log.map((l) => l.text)].join(' | ');
+  assert.doesNotMatch(all, /\b[Tt]he the\b|The Greyjaw|The bandits|The slimes/);
+});
+
+test('finding 8: family on either side of the bond is known (Tobias -> Tansy)', () => {
+  const g = world();
+  const tobias = person(g, 'tobias', { share: 10 });
+  person(g, 'tansy', { share: 0, faith: 0, stance: 'unaware', x: 70 * T });
+  assert.ok(g.god.hunts.kinOf(tobias).has('tansy'));
+});
+
+test('finding 9 and 10: long words wrap in the talk, the great one\'s card is in sentence case, the raid box has room', async () => {
+  const css = readFileSync(new URL('../src/styles/god.css', import.meta.url), 'utf8');
+  assert.match(css, /\.god-talk-line \{\s*overflow-wrap: anywhere;/);
+  assert.match(css, /\.god-card-sub\.god-boss-sub \{\s*text-transform: none;/);
+  assert.match(css, /\.god-raid-box \{\s*display: grid;/);
+  const v4 = readFileSync(new URL('../src/god/view4.js', import.meta.url), 'utf8');
+  assert.match(v4, /→ \$\{midName\(hu\.boss\)\}/);
+  const g = world();
+  const rowan = person(g, 'rowan');
+  const h = fightNow(g, 'varek', [rowan]);
+  h.phase = 'travel';
+  rowan.x = g.god.hunts.edgeSpot(h, rowan).x;
+  rowan.y = g.god.hunts.edgeSpot(h, rowan).y;
+  g.god.hunts.step(h);
+  assert.match(g.toasts.join(' '), /speak to him now/);
 });
