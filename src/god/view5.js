@@ -69,32 +69,46 @@ export const Step5View = {
     const P = G.betrayal.fight();
     const U = G.uprising.active();
     const C = !P ? this.turnedPlot() : null;
-    clear(this.dangerBox);
     if (C) {
       const e = this.game.entities.get(C.id);
       const nm = e ? shortName(e) : C.id;
       const going = G.betrayal.chases.filter((c) => c.target === C.id && c.phase === 'going').map((c) => shortName(this.game.entities.get(c.id) || { id: c.id }));
       const F = C.fight;
-      this.dangerBox.hidden = false;
-      this.dangerBox.append(h('b', { text: C.stage === 'rousing' ? `${nm} is telling the village what you are` : `${nm} is coming for your stones` }), h('span', { text: `${F ? `${nm} ${Math.round((100 * F.hp) / F.hpMax)}% · ` : ''}${going.length ? `${going.join(', ')} going after ${nm}` : `send your people after ${nm} (their card)`}` }), this.dangerActs(e));
+      this.setDanger(C.stage === 'rousing' ? `${nm} is telling the village what you are` : `${nm} is coming for your stones`, `${F ? `${nm} ${Math.round((100 * F.hp) / F.hpMax)}% · ` : ''}${going.length ? `${going.join(', ')} going after ${nm}` : `send your people after ${nm} (their card)`}`, e);
     } else if (P) {
       const e = this.game.entities.get(P.id);
       const F = P.fight;
       const allies = P.allies.filter((id) => !F.fled.includes(id)).map((id) => shortName(this.game.entities.get(id) || { id }));
-      this.dangerBox.hidden = false;
-      this.dangerBox.append(h('b', { text: `${e ? shortName(e) : P.id} at your stones` }), h('span', { text: `The stones hold: ${Math.round((100 * F.hold) / F.holdMax)}% · ${e ? shortName(e) : ''} ${Math.round((100 * F.hp) / F.hpMax)}%${allies.length ? ` · with ${allies.join(', ')}` : ''} · ${F.defenders.length ? `${F.defenders.length} stand for you` : 'nobody stands for you'}` }), this.dangerActs(e));
+      this.setDanger(`${e ? shortName(e) : P.id} at your stones`, `The stones hold: ${Math.round((100 * F.hold) / F.holdMax)}% · ${e ? shortName(e) : ''} ${Math.round((100 * F.hp) / F.hpMax)}%${allies.length ? ` · with ${allies.join(', ')}` : ''} · ${F.defenders.length ? `${F.defenders.length} stand for you` : 'nobody stands for you'}`, e);
     } else if (U) {
       const n = U.crowd.length - U.left.length;
       const lead = this.game.entities.get(U.leader);
-      this.dangerBox.hidden = false;
       const what = U.phase === 'gather' ? `${n} gathering at the chapel with torches, ${lead ? shortName(lead) : ''} at their head` : U.phase === 'march' ? `${n} marching up the Crown path with torches` : `The stones: ${Math.round(U.stones)}% · ${n} breaking and burning them${U.defenders?.length ? ` · ${U.defenders.length} stand for you` : ''}`;
-      this.dangerBox.append(h('b', { text: U.phase === 'burn' ? 'They are burning your stones' : 'They mean to burn your stones' }), h('span', { text: what }), this.dangerActs(lead));
+      this.setDanger(U.phase === 'burn' ? 'They are burning your stones' : 'They mean to burn your stones', what, lead);
     } else this.dangerBox.hidden = true;
     // A god with no shrine: said under the power bar.
     if (this.nowhere) {
       this.nowhere.hidden = !G.shrineless && !G.seat;
       this.nowhere.textContent = G.shrineless ? 'No shrine: held at level 2, no signs, dreams only' : G.seat ? `Worshipped at ${G.seat.kind === 'altar' ? 'a new altar' : 'a claimed statue'}` : '';
     }
+  },
+
+  // The danger box: only its words change while the same danger goes on, so Look and Call your
+  // people are never pulled from under the mouse (step 6: a click lost to a redraw mid-fight).
+  setDanger(title, text, e) {
+    const B = this.dangerBox;
+    B.hidden = false;
+    const who = e?.id || '';
+    if (!this._danger || this._danger.who !== who || !B.contains(this._danger.acts)) {
+      clear(B);
+      const tEl = h('b');
+      const sEl = h('span');
+      const acts = this.dangerActs(e);
+      B.append(tEl, sEl, acts);
+      this._danger = { who, tEl, sEl, acts };
+    }
+    if (this._danger.tEl.textContent !== title) this._danger.tEl.textContent = title;
+    if (this._danger.sEl.textContent !== text) this._danger.sEl.textContent = text;
   },
 
   // Step 6: one who threw the god out and is on their way (or rousing the village first).

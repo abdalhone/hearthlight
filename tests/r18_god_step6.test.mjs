@@ -620,3 +620,9 @@ test('offline, a quiet week in a body: no errors, no prompts, the body keeps its
   assert.ok(g.player.hp > 0);
   assert.equal(g.god.ended, null);
 });
+
+test('the danger box keeps its buttons while the same danger goes on (a click lost to a redraw mid-fight)', () => {
+  const v5 = readFileSync(new URL('../src/god/view5.js', import.meta.url), 'utf8');
+  assert.match(v5, /setDanger\(title, text, e\)/);
+  assert.doesNotMatch(v5, /dangerBox\.append\(/, 'nothing rebuilds the box but setDanger');
+});
