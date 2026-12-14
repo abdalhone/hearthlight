@@ -111,7 +111,7 @@ Fixed before the tester, from my own screenshots and runs:
 
 | Check | Result |
 |---|---|
-| `npm test` | **2007/2008** on the last full run (1973 after step 5, + 35 in the new `tests/r18_god_step6.test.mjs`). The one failure is a step 5 chance flake (see below); the run before failed a different old flake (round 16's Leech weave), which passed 3 of 3 on its own |
+| `npm test` | **2008/2008** on the last full run (1973 after step 5, + 35 in the new `tests/r18_god_step6.test.mjs`). Two earlier full runs each failed one old flaky test (see below), neither in step 6 code |
 | `tests/r18_god_step6.test.mjs` (new) | 35/35 |
 | `npm run build` | ok, `dist/index.html` 5088 KB |
 | `node scripts/smoke.mjs` | PASSED |
