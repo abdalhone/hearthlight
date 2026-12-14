@@ -14,6 +14,7 @@ const WHY_NOT_TAKE = Object.freeze({
   busy: 'They are out on a hunt.',
   hurt: 'They are down.',
   danger: 'Not while your stones are under attack.',
+  turned: 'They threw you out. They will never hold you now.',
   taken: 'You already live in a body.',
   pouring: 'You are already pouring yourself out.',
   dead: 'Gone.',
@@ -70,7 +71,7 @@ export const Step6View = {
     const P = G.possession;
     const v = G.hunts.vesselOf(e.id);
     if (!e.dead && G.faith.can(e) && (v.kills || G.giftOf(e))) {
-      if (v.vessel >= FULL_VESSEL) {
+      if (v.vessel >= FULL_VESSEL && P.canTake(e).reason !== 'turned') {
         const can = P.canTake(e);
         el.append(h('p', { class: 'god-card-note god-full-vessel', text: 'A full vessel: their body could hold all of you. You can enter only if they believe in you wholly and nothing they carry wards them. If not, you will be thrown out, and they will know what you are.' }));
         const b = button('Take this body', { cls: 'god-btn god-give god-take-body', disabled: !can.ok, title: can.ok ? `Pour yourself into ${shortName(e)} and live as them` : WHY_NOT_TAKE[can.reason] || 'Not now', onClick: () => {

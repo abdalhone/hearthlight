@@ -396,7 +396,7 @@ test('cast out: the power ripped back at once, they know now and turn (to the st
   assert.equal(plot.stage, 'moving');
   assert.ok(g.god.log.some((l) => l.kind === 'cast_out'));
   // Never again: the god cannot try them twice.
-  assert.equal(P.canTake(e).reason, 'taken'.length ? P.canTake(e).reason : '', 'still a full vessel, but…');
+  assert.equal(P.canTake(e).reason, 'turned', 'still a full vessel, but never again (finding: the card offered it after a cast-out)');
   assert.ok(P.judge(e).causes.includes('plot'));
   // Their entry: walking to the stones.
   const en = g.god.betrayal.entryFor(e, null, 12);

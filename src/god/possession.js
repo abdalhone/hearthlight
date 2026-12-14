@@ -150,6 +150,8 @@ export class Possession {
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
     if (G.ended) return { ok: false, reason: 'ended' };
     if (this.taken) return { ok: false, reason: 'taken' };
+    // One who threw the god out, or turned on it, will never hold it.
+    if (this.castOuts.some((c) => c.id === e.id) || G.betrayal?.exposed?.[e.id] || G.betrayal?.plotOf?.(e)?.castOut) return { ok: false, reason: 'turned' };
     if (this.attempting) return { ok: false, reason: 'pouring' };
     if (e.presence || e === g.player) return { ok: false, reason: 'self' };
     if (isMinor(g, e)) return { ok: false, reason: 'child' }; // never a child, whatever happens
@@ -445,6 +447,7 @@ export class Possession {
     e.draw = () => {};
     e.drawShadow = () => {};
     e.say = () => {};
+    safe(() => this.game.bubbles?.clear?.(e)); // nothing they were saying hangs over the body
     e.canInteract = () => false;
     e.getLight = () => null;
   }

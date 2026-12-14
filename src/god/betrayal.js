@@ -592,11 +592,12 @@ export class Betrayal {
   // ---------------------------------------------------------------- the move and the fight
 
   // Where the god is to be struck at: the stones, or a seat won back (step 5), or nowhere.
+  // With no seat won back, the god still lingers in its broken stones (step 5's ending stands).
   target() {
     const s = this.god.shrine;
     if (s && !s.broken) return s;
     const q = this.god.seatPoint?.();
-    return q ? { x: q.x, y: q.y, seat: true } : null;
+    return q ? { x: q.x, y: q.y, seat: true } : s || null;
   }
 
   entryFor(npc, base, hour) {
@@ -616,7 +617,7 @@ export class Betrayal {
       const i = p.id === npc.id ? 0 : 1 + p.allies.indexOf(npc.id);
       const ang = Math.PI / 2 + (i - 1) * 0.6;
       const r = p.id === npc.id ? 14 : 40;
-      return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * r, y: s.y + Math.sin(ang) * r }, face: { x: s.x, y: s.y }, vl: `god-betray-${p.n}`, doing: p.id === npc.id ? 'walking into the wood in the night' : `walking into the wood with ${shortName(this.game.entities.get(p.id) || { id: p.id })}` };
+      return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * r, y: s.y + Math.sin(ang) * r }, face: { x: s.x, y: s.y }, vl: `god-betray-${p.n}`, doing: p.id === npc.id ? (p.castOut ? 'going up to the old stones to break them' : 'walking into the wood in the night') : `walking into the wood with ${shortName(this.game.entities.get(p.id) || { id: p.id })}` };
     }
     // Talk with others: the evening of the gathering day, they call on the people they mean to bring.
     if (p.id === npc.id && p.stage === 'gathering' && p.gatherDay === this.today && hour >= 18 && hour < 20) {

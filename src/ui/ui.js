@@ -696,7 +696,7 @@ export class UI {
     this.root.classList.add('in-game');
     this.hud?.show(true);
     this.hotkeyGrace = 0.3;
-    safe(() => this.hud?.setQuest(`Live as ${g.god?.living?.name || 'them'}. Nobody must know.`));
+    safe(() => this.hud?.setQuest(`Live as ${String(g.god?.living?.name || 'them').split(' ').filter((w) => !/^(Captain|Mother|Sister|Brother|Old|Master)$/.test(w))[0] || 'them'}. Nobody must know.`));
     safe(() => this.hud?.refreshCompanion?.(true));
     this.syncInputEnabled();
   }

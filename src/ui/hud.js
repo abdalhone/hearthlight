@@ -931,7 +931,7 @@ export class Hud {
     toggleClass(this.ui.root, 'player-down', !!p.downed);
     toggleClass(this.ui.root, 'quest-off', s.showQuestLine === false);
 
-    setText(this.pName, s.playerName || p.name || 'Traveler');
+    setText(this.pName, (g.god?.living ? p.name : s.playerName) || p.name || 'Traveler'); // step 6: the name you wear
     setText(this.pLevel, `Lv ${p.level ?? 1}`);
     this.pHp.set(frac(p.hp, p.maxHp), hpText(p.hp, p.maxHp));
     toggleClass(this.pHp.el, 'low', frac(p.hp, p.maxHp) < 0.3);

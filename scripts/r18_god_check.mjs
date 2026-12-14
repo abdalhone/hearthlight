@@ -890,6 +890,7 @@ async function run6(w, h) {
     g.godView.openPerson(r);
     return { vessel: g.god.hunts.vesselOf('rowan').vessel };
   });
+  await page.waitForTimeout(800);
   await page.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
   const cardT = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
   const hud = await page.$eval('.god-vessel-line', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
@@ -968,6 +969,7 @@ async function run6(w, h) {
     const g = window.__game;
     const P = g.god.possession;
     const mira = g.entities.get('mira');
+    g.clock.skipTo(8);
     for (let d = 0; d < 4; d++) {
       g.clock.day++;
       P.day = null;
