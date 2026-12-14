@@ -227,7 +227,7 @@ export const greyjawBrain = {
             if (w) {
               b.adds.add(w);
               const p = g.player;
-              w.target = p && alive(p) ? p : b.target;
+              w.target = p && alive(p) && !p.presence ? p : b.target;
               if (w.ai) {
                 w.ai.state = 'notice';
                 w.ai.t = 0;

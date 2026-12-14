@@ -150,6 +150,16 @@ export class BossManager {
         if (!(a > 0)) return 0;
         amount = a;
       }
+      // The god game, step 4 (DESIGN §46.3): a follower on a hunt is the god's champion.
+      const H = this.game?.god?.hunts;
+      if (H && target) {
+        try {
+          amount *= H.damageMul(source && source.type === 'projectile' ? source.owner || source : source, target);
+        } catch (err) {
+          console.error('[bosses] hunt hook failed', err);
+        }
+        if (!(amount > 0)) return 0;
+      }
       return orig.call(this, source, target, amount, opts);
     };
     combat._bossHook = true;
@@ -459,6 +469,29 @@ export class BossManager {
     void introPlayed;
   }
 
+  // The god game, step 4 (DESIGN §46): the god's followers walk into its arena and fight it.
+  // No intro, no Lyra, no camera: the god watches from above. -> the boss, or null.
+  beginHunt(id, hunt) {
+    const g = this.game;
+    if (this.active) return this.active.id === id && this.active.god ? this.active.boss : null;
+    const b = this.list.get(id);
+    if (!b || b.removed || this.isDefeated(id)) return null;
+    if (b.mode === 'hidden') b.setVeiled(false);
+    b.hp = b.maxHp;
+    b.mode = 'fight';
+    b.t = 0;
+    b.faction = b.baseFaction;
+    this.active = { id, boss: b, t: 0, outT: 0, god: true, hunt, lyra: 'absent', lyraSelf: 'absent', lyraSaw: false, lyraHit: false, told: false };
+    try {
+      b.brain?.start?.(b);
+    } catch (err) {
+      console.error('[bosses] start failed', err);
+    }
+    g.bus?.emit?.('boss_started', { id, boss: b, name: b.info.name, hunt: hunt?.n ?? null });
+    this.sfx.sting('intro', id);
+    return b;
+  }
+
   updateFight(dt) {
     const g = this.game;
     const A = this.active;
@@ -469,6 +502,16 @@ export class BossManager {
       return;
     }
     this.ui?.update?.(b, dt);
+    // A god's hunt (step 4, DESIGN §46): followers fight it; the hunt says when it is lost.
+    if (A.god) {
+      if (b.mode === 'defeat') return;
+      try {
+        g.god?.hunts?.fightTick?.(A, dt);
+      } catch (err) {
+        console.error('[bosses] hunt tick failed', err);
+      }
+      return;
+    }
     this.frameCamera(b, dt);
     this.watchLyra(A);
     if (b.mode === 'defeat') return;

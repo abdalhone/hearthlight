@@ -241,7 +241,7 @@ export const wardenBrain = {
       cooldown: (b) => (b.phase >= 2 ? 13 : 17),
       anim: { windup: 'lantern', active: 'lantern', recover: 'idle' },
       begin(b, m) {
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         const n = b.phase >= 2 ? 3 : 2;
         m.spots = [];
         for (let i = 0; i < n; i++) {
@@ -261,7 +261,7 @@ export const wardenBrain = {
             const k = spawnCreature(g, 'skeleton', s.x, s.y, { spawnZone: `boss:${b.bossId}`, home: { x: b.arena.x, y: b.arena.y }, hpMul: 0.45 });
             if (k) {
               b.adds.add(k);
-              k.target = g.player && alive(g.player) ? g.player : b.target;
+              k.target = g.player && alive(g.player) && !g.player.presence ? g.player : b.target;
               if (k.ai) {
                 k.ai.state = 'notice';
                 k.ai.t = 0;

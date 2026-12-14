@@ -236,7 +236,7 @@ export const varekBrain = {
             const c = spawnCreature(g, species, spot.x, spot.y, { spawnZone: `boss:${b.bossId}`, home: { x: b.arena.x, y: b.arena.y } });
             if (c) {
               b.adds.add(c);
-              c.target = p && alive(p) ? p : b.target;
+              c.target = p && alive(p) && !p.presence ? p : b.target;
               if (c.ai) {
                 c.ai.state = 'notice';
                 c.ai.t = 0;

@@ -44,6 +44,8 @@ import { Miracles } from './miracles.js';
 import { Minds } from './minds.js';
 import { placeStatues } from './statues.js';
 import { TILE } from '../core/constants.js';
+import { Hunts } from './hunts.js';
+import { BossTalk } from './boss_talk.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -95,6 +97,9 @@ export class God {
     this.statues = [];
     this.well = null;
     this._statueState = null;
+    // Step 4 (DESIGN §46): followers hunt the great ones; vessels; talking to the bosses.
+    this.hunts = new Hunts(this);
+    this.bossTalk = new BossTalk(this);
   }
 
   powerOf(id) {
@@ -127,6 +132,8 @@ export class God {
     });
     this.offerings.listen();
     this.miracles.listen();
+    this.hunts.listen();
+    this.raids.listen?.();
   }
 
   // ---------------------------------------------------------------- start
@@ -151,6 +158,7 @@ export class God {
     if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life', silent: true }));
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
+    safe(() => this.hunts.afterBegin());
     this.cam.start(loaded ? null : this.shrine);
     g.bus?.emit('god_begin', { loaded });
   }
@@ -385,6 +393,7 @@ export class God {
     this.levels.update(dt);
     this.signs.update(dt);
     this.offerings.update(dt);
+    this.hunts.update(dt);
     this.minds.pump();
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
@@ -441,6 +450,8 @@ export class God {
       signs: this.signs.serialize(),
       offerings: this.offerings.serialize(),
       miracles: this.miracles.serialize(),
+      hunts: this.hunts.serialize(),
+      bossTalk: this.bossTalk.serialize(),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -456,6 +467,8 @@ export class God {
     this.offerings.deserialize(d.offerings);
     this._statueState = d.statues && typeof d.statues === 'object' ? d.statues : null;
     this.dreams.deserialize(d.dreams);
+    this.hunts.deserialize(d.hunts);
+    this.bossTalk.deserialize(d.bossTalk);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));

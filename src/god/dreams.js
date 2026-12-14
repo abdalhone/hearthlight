@@ -157,6 +157,12 @@ export class Dreams {
     if (this.read.length > 40) this.read.shift();
     this.god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.wake, by, kind: 'dream', t: g.clock?.t ?? 0 });
     g.bus?.emit('god_dream_read', out);
+    // Step 4: a dream that names a great one and asks it of them is an urging (DESIGN §46.1).
+    try {
+      this.god.hunts?.heard?.(e, p.text, 'dream');
+    } catch {
+      /* the dream still stands */
+    }
     return out;
   }
 

@@ -14,6 +14,27 @@ import { setAI } from '../entities/creature_ai.js';
 import { alive } from '../entities/creature_util.js';
 
 const RAID_HOURS = [21, 1.5]; // when a night's raids come (game hours)
+
+// Step 4 (DESIGN §46.5): the great raids. A few times a week, more with the god's level and the
+// village's fear, a raid comes out of a great one's land (bandits from the hills, things from the
+// ruins, slimes from the quarry pools, the packs from the deep wood), by day or by night, with a
+// warning first (a horn, a dog, a watchman's shout) and a fight the whole village sees. It goes
+// for something (the Kettle's stores, the fields, the hens); if nobody stands, it takes it.
+export const RAID_LANDS = Object.freeze({
+  varek: { name: 'bandits from the hills', species: ['bandit', 'bandit', 'bandit_archer'], from: [138, 22], prize: 'ember_kettle', takes: 'food', warn: 'horn', warnText: 'A horn on the north-east road! Bandits from the hills!' },
+  bone_warden: { name: 'the dead from the ruins', species: ['skeleton'], from: [25, 97], prize: 'farmhouse', takes: 'wound', warn: 'shout', warnText: 'The watch is shouting: bones walking up from the ruins!' },
+  mother_of_slimes: { name: 'slimes from the quarry pools', species: ['slime'], from: [17, 16], prize: 'reed_farm', takes: 'crops', warn: 'dog', warnText: "A dog won't stop barking at the north-west fields: slimes!" },
+  greyjaw: { name: "Greyjaw's pack", species: ['wolf'], from: [99, 7], prize: 'town_square', takes: 'hen', warn: 'dog', warnText: 'Every dog in the village is howling. Wolves out of the deep wood!' },
+});
+export const WARN_SECONDS = 22; // world seconds between the warning and the raid
+export const TAKE_SECONDS = 12; // at the prize with nobody standing against them: they take it
+export const GREAT_HOURS = [9, 23]; // when a great raid may come
+export function greatChance(level, fear) {
+  return Math.min(0.75, 0.12 + 0.08 * (level || 1) + (fear || 0) / 250);
+}
+export function greatSize(level, fear) {
+  return Math.min(9, 2 + (level || 1) + Math.floor((fear || 0) / 25));
+}
 const PACKS = [
   { species: 'wolf', n: 3, w: 6 },
   { species: 'slime', n: 3, w: 2 },
@@ -47,6 +68,265 @@ export class Raids {
     this.raiders = new Set();
     this.count = 0;
     this.t = 0;
+    // Step 4: the great raids.
+    this.plan = null; // { day, hour, land } the day's great raid, when one is coming
+    this.rolled = {}; // day -> true
+    this.great = null; // the raid on: { land, n, raiders, prize, warnAt, at, phase, saved: {}, hurt: {}, outcome }
+    this.history = []; // the last few: { day, land, outcome, n }
+    this.rand = () => Math.random();
+  }
+
+  listen() {
+    if (this._listening) return;
+    this._listening = true;
+    const g = this.game;
+    g.bus?.on('death', (p) => safe(() => this.onDeath(p)));
+    g.bus?.on('damage', (p) => safe(() => this.onDamage(p)));
+  }
+
+  // The village's fear of the god, on average among grown people who have felt it.
+  villageFear() {
+    const recs = [...(this.god.faith?.people?.values?.() || [])];
+    if (!recs.length) return 0;
+    return recs.reduce((s, r) => s + (r.fear || 0), 0) / recs.length;
+  }
+
+  lands() {
+    const g = this.game;
+    return Object.keys(RAID_LANDS).filter((id) => g.bosses?.status?.(id) !== 'defeated' && !this.god.bossTalk?.spares?.(id));
+  }
+
+  // Each day, once: will a great raid come, and when.
+  rollDay() {
+    const c = this.game.clock;
+    const day = c.day;
+    if (this.rolled[day]) return;
+    this.rolled[day] = true;
+    const keys = Object.keys(this.rolled);
+    if (keys.length > 10) for (const k of keys.slice(0, keys.length - 10)) delete this.rolled[k];
+    const lands = this.lands();
+    if (!lands.length || day < 2) return; // the first day is quiet
+    if (this.rand() >= greatChance(this.god.levels?.level, this.villageFear())) return;
+    const hour = GREAT_HOURS[0] + this.rand() * (GREAT_HOURS[1] - GREAT_HOURS[0]);
+    if (hour < c.hour) return; // the day is too far gone
+    this.plan = { day, hour, land: lands[Math.floor(this.rand() * lands.length)] };
+  }
+
+  // A great raid from a land: the warning now, the raiders WARN_SECONDS later.
+  warnGreat(land = null, { n = null } = {}) {
+    const g = this.game;
+    if (this.great && this.great.phase !== 'over') return { ok: false, reason: 'on' };
+    const id = land && RAID_LANDS[land] ? land : this.lands()[0];
+    if (!id) return { ok: false, reason: 'no_land' };
+    const L = RAID_LANDS[id];
+    const size = n || greatSize(this.god.levels?.level, this.villageFear());
+    this.great = { land: id, n: size, raiders: [], prize: null, warnAt: this.t, at: this.t + WARN_SECONDS, phase: 'warned', saved: {}, seen: {}, hurt: {}, outcome: null, day: g.clock?.day ?? 1, prizeT: 0 };
+    // Who raises it: a watchman, else anyone awake; a dog has no line of its own.
+    const people = this.god.people().filter((e) => !e.dead && !e.downed && e.state !== 'sleep');
+    const crier = people.find((e) => e.isGuard) || people[0];
+    if (crier && L.warn !== 'dog') safe(() => crier.say?.(L.warn === 'horn' ? 'The horn! To the square!' : 'To arms! Up from the ruins!', { kind: 'shout' }));
+    safe(() => g.audio?.play?.(L.warn === 'horn' ? 'horn' : L.warn === 'dog' ? 'dog_bark' : 'alarm'));
+    safe(() => g.ui?.toast?.(L.warnText, 'warn', { key: 'god_raid_warn', title: 'A raid is coming' }));
+    this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text: L.warnText, kind: 'raid' });
+    g.bus?.emit('god_raid_warn', { land: id, n: size, warn: L.warn, text: L.warnText, in: WARN_SECONDS });
+    return { ok: true, land: id, n: size };
+  }
+
+  // The raiders come out at the village's edge toward their land and make for the prize.
+  startGreat() {
+    const G = this.great;
+    const g = this.game;
+    if (!G) return null;
+    const L = RAID_LANDS[G.land];
+    const sq = safe(() => g.locations?.get?.('town_square')?.center, null) || { x: 80 * TILE, y: 60 * TILE };
+    const fx = L.from[0] * TILE;
+    const fy = L.from[1] * TILE;
+    const d = Math.hypot(fx - sq.x, fy - sq.y) || 1;
+    const k = Math.min(1, 520 / d);
+    const ex = sq.x + (fx - sq.x) * k;
+    const ey = sq.y + (fy - sq.y) * k;
+    const spot = this.spotNear(ex, ey, 30) || this.spotNear(ex, ey, 70) || this.spotNear(sq.x, sq.y, 300);
+    if (!spot) {
+      G.phase = 'over';
+      G.outcome = 'none';
+      return null;
+    }
+    const prize = safe(() => g.locations?.get?.(L.prize)?.center, null) || sq;
+    G.prize = { x: prize.x, y: prize.y };
+    G.from = spot;
+    for (let i = 0; i < G.n; i++) {
+      try {
+        const sp = L.species[i % L.species.length];
+        const c = spawnCreature(g, sp, spot.x + (this.rand() - 0.5) * 30, spot.y + (this.rand() - 0.5) * 24, { night: true, home: { x: spot.x, y: spot.y } });
+        c.raider = true;
+        c.greatRaid = G.land;
+        c.villager = true; // it walks into the village
+        c.leashRadius = Math.max(c.leashRadius || 0, 900);
+        c.aggroRadius = Math.max(c.aggroRadius || 0, 110);
+        c.home = { x: G.prize.x, y: G.prize.y };
+        safe(() => c.walker?.goTo?.(G.prize.x, G.prize.y));
+        safe(() => setAI(c, 'return', 0));
+        this.raiders.add(c);
+        G.raiders.push(c);
+      } catch (err) {
+        console.warn('[god] a raider could not come', err);
+      }
+    }
+    G.phase = 'on';
+    G.startT = this.t;
+    this.count++;
+    g.bus?.emit('god_raid', { species: L.species[0], n: G.raiders.length, great: true, land: G.land, x: spot.x, y: spot.y });
+    return G;
+  }
+
+  updateGreat() {
+    const G = this.great;
+    if (!G || G.phase === 'over') return;
+    const g = this.game;
+    if (G.phase === 'warned') {
+      if (this.t >= G.at) this.startGreat();
+      return;
+    }
+    const left = G.raiders.filter((c) => !c.removed && !c.dead && alive(c) && !c.leaving);
+    // Those not fighting keep making for the prize.
+    for (const c of left) {
+      if (c.target && alive(c.target)) continue;
+      if (Math.hypot(c.x - G.prize.x, c.y - G.prize.y) > 40 && !c.walker?.active) safe(() => c.walker?.goTo?.(G.prize.x, G.prize.y));
+    }
+    if (!left.length) return this.endGreat(G.taken ? 'took' : 'stood');
+    // At the prize with nobody standing against them: they take it.
+    const atPrize = left.filter((c) => Math.hypot(c.x - G.prize.x, c.y - G.prize.y) < 90);
+    if (atPrize.length && !G.taken) {
+      const defenders = this.god.people().filter((e) => !e.dead && !e.downed && (e.isGuard || this.god.giftOf(e) || e.mode === 'fight') && Math.hypot(e.x - G.prize.x, e.y - G.prize.y) < 160);
+      if (defenders.length) G.prizeT = 0;
+      else G.prizeT += 1;
+      if (G.prizeT >= TAKE_SECONDS) this.take(G);
+    }
+    // A raid lasts at most a few game hours.
+    if (this.t - (G.startT ?? this.t) > 240) this.endGreat(G.taken ? 'took' : 'faded');
+  }
+
+  // Nobody stood: the raid takes what it came for. Never a child.
+  take(G) {
+    const g = this.game;
+    const L = RAID_LANDS[G.land];
+    G.taken = L.takes;
+    let what = '';
+    if (L.takes === 'hen') {
+      const hen = (g.entities.all?.() || []).find((e) => e.species === 'chicken' && !e.dead && !e.removed);
+      if (hen) {
+        hen.removed = true;
+        what = 'a hen from the coop';
+      } else what = 'what was left in the coop';
+    } else if (L.takes === 'wound') {
+      const adults = this.god.people().filter((e) => !e.dead && !e.downed && this.god.faith.can(e) && Math.hypot(e.x - G.prize.x, e.y - G.prize.y) < 260);
+      const v = adults[0];
+      if (v) {
+        v.hp = Math.max(1, Math.round(v.maxHp * 0.35));
+        what = `${v.name}, wounded`;
+        G.wounded = v.id;
+      } else what = 'a fright, and the farm\'s gate';
+    } else if (L.takes === 'crops') what = 'a field of turnips, trampled and eaten';
+    else {
+      what = 'the Kettle\'s stores: bread, ale and a sack of meal';
+      safe(() => {
+        if (g.flags) g.flags.god_raid_food = (g.flags.god_raid_food || 0) + 1;
+      });
+    }
+    G.what = what;
+    const text = `The ${L.name} took ${what}. Nobody stood against them.`;
+    safe(() => g.ui?.toast?.(text, 'warn'));
+    this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
+    const seer = this.god.people().find((e) => !e.dead && this.god.faith.can(e));
+    if (seer) safe(() => this.god.gossip?.('god_raid_took', seer.id, {}));
+    g.bus?.emit('god_raid_took', { land: G.land, what, wounded: G.wounded || null });
+    // Done, they go home.
+    for (const c of G.raiders) this.sendHome(c);
+  }
+
+  sendHome(c) {
+    if (!c || c.removed || c.dead) return;
+    c.leaving = true;
+    c.target = null;
+    c.villager = false;
+    c.aggroRadius = 0;
+    c.provokedBy = null;
+    const G = this.great;
+    if (G?.from) c.home = { ...G.from };
+    safe(() => setAI(c, 'return', 0));
+    safe(() => c.walker?.goTo?.(c.home.x, c.home.y));
+  }
+
+  endGreat(outcome) {
+    const G = this.great;
+    if (!G || G.phase === 'over') return;
+    const g = this.game;
+    G.phase = 'over';
+    G.outcome = outcome;
+    for (const c of G.raiders) this.sendHome(c);
+    const L = RAID_LANDS[G.land];
+    const text = outcome === 'stood' ? `The village stood: the ${L.name} are beaten.` : outcome === 'took' ? `The ${L.name} are gone, with ${G.what}.` : `The ${L.name} melted away.`;
+    safe(() => g.ui?.toast?.(text, outcome === 'stood' ? 'good' : 'warn'));
+    this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
+    if (outcome === 'stood') this.god.levels?.gain?.(8, 'raid', { might: 4 });
+    this.history.push({ day: G.day, land: G.land, outcome, n: G.n, saved: Object.keys(G.saved).length, hurt: Object.keys(G.hurt).length, what: G.what || null });
+    if (this.history.length > 8) this.history.shift();
+    g.bus?.emit('god_raid_over', { land: G.land, outcome, saved: Object.keys(G.saved), hurt: Object.keys(G.hurt) });
+  }
+
+  // A raider killed by someone carrying the god's power: those near saw the power save them.
+  onDeath(p) {
+    const c = p?.entity;
+    if (!c?.raider) return;
+    const g = this.game;
+    let k = p.killer;
+    if (k?.type === 'projectile') k = k.owner;
+    if (k && !g.entities.get(k.id)) k = null;
+    const gifted = k && this.god.giftOf(k) ? k : null;
+    if (!gifted) return;
+    const day = g.clock?.day ?? 1;
+    if (this._nightSaved?.day !== day) this._nightSaved = { day, saved: {}, seen: {} };
+    const G = this.great?.phase === 'on' ? this.great : this._nightSaved;
+    const was = c._lastTarget || c.target;
+    for (const e of this.god.people()) {
+      if (e === gifted || e.dead || e.state === 'sleep' || !this.god.faith.can(e)) continue;
+      const d = Math.hypot(e.x - c.x, e.y - c.y);
+      if (was === e || (was && was.id === e.id)) {
+        if (!G.saved[e.id]) {
+          G.saved[e.id] = 1;
+          this.god.faith.add(e, 12, 'raid_saved');
+          this.god.minds?.think?.(e, { kind: 'raid', feeling: 'awe', offline: { thought: `It was on me, and ${e === gifted ? 'I' : gifted.name.split(' ')[0]} struck it down with that light. Whatever is in the stones saved my life.`, say: `${gifted.name.split(' ')[0]}! You saved me!` }, prompt: `A raider was on you, and ${gifted.name} killed it with a power from the old stones.` });
+        }
+      } else if (d < 170 && !G.seen[e.id]) {
+        G.seen[e.id] = 1;
+        this.god.faith.add(e, 6, 'raid_seen');
+      }
+    }
+    if (!G.newsSaved && Object.keys(G.saved).length) {
+      G.newsSaved = true;
+      safe(() => this.god.gossip?.('god_raid_saved', gifted.id, {}));
+    }
+  }
+
+  // Someone hurt by a follower's power (a weave gone astray): fear, and less faith.
+  onDamage(ev) {
+    if (!ev || !(ev.amount > 0)) return;
+    const s = ev.source;
+    const by = s && (s.type === 'projectile' ? s.owner : s.caster || s.owner || s);
+    const t = ev.target;
+    if (!by || !t || by === t || !this.god.giftOf(by)) return;
+    if (!this.god.faith.can(t) || t.raider || t.species) return;
+    const G = this.great?.phase === 'on' ? this.great : null;
+    const key = `${t.id}:${this.game.clock?.day ?? 1}`;
+    this._hurtSeen = this._hurtSeen || {};
+    if (this._hurtSeen[key]) return;
+    this._hurtSeen[key] = 1;
+    this.god.faith.addFear?.(t, 12);
+    this.god.faith.add(t, -5, 'raid_hurt');
+    if (G) G.hurt[t.id] = by.id;
+    this.god.minds?.think?.(t, { kind: 'raid', feeling: 'fear', offline: { thought: `${by.name.split(' ')[0]}'s power hit me. It doesn't care who it burns.`, say: `Watch it, ${by.name.split(' ')[0]}! That hit me!` }, quiet: false });
+    safe(() => this.god.gossip?.('god_raid_hurt', by.id, {}));
+    this.game.bus?.emit('god_raid_hurt', { id: t.id, by: by.id });
   }
 
   update(dt) {
@@ -71,6 +351,14 @@ export class Raids {
           }
         }
       });
+      // Step 4: the great raids (a few a week; by the level and the village's fear).
+      safe(() => this.rollDay());
+      if (this.plan && this.plan.day === clock.day && clock.hour >= this.plan.hour && !(this.great && this.great.phase !== 'over')) {
+        const land = this.plan.land;
+        this.plan = null;
+        if (this.lands().includes(land)) this.warnGreat(land);
+      }
+      safe(() => this.updateGreat());
       // Daylight: the pack goes back where it came from.
       if (!clock.isNight && clock.hour > 6) this.dawn();
       // Forget old nights.
@@ -190,6 +478,7 @@ export class Raids {
         this.raiders.delete(c);
         continue;
       }
+      if (c.greatRaid && this.great?.phase !== 'over' && this.great?.raiders?.includes(c)) continue; // a great raid keeps its own time
       if (!c.leaving) {
         c.leaving = true;
         c.target = null;
@@ -206,11 +495,16 @@ export class Raids {
   }
 
   serialize() {
-    return { done: { ...this.done }, count: this.count };
+    return { done: { ...this.done }, count: this.count, plan: this.plan ? { ...this.plan } : null, rolled: { ...this.rolled }, history: this.history.slice(-8) };
   }
 
   deserialize(d) {
     this.done = d?.done && typeof d.done === 'object' ? { ...d.done } : {};
     this.count = Number(d?.count) || 0;
+    // Step 4. A raid on when the game was saved is not saved (its raiders are not); the plan is.
+    this.plan = d?.plan && RAID_LANDS[d.plan.land] && Number.isFinite(d.plan.hour) ? { day: d.plan.day, hour: d.plan.hour, land: d.plan.land } : null;
+    this.rolled = d?.rolled && typeof d.rolled === 'object' ? { ...d.rolled } : {};
+    this.history = Array.isArray(d?.history) ? d.history.slice(-8) : [];
+    this.great = null;
   }
 }

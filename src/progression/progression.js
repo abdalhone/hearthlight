@@ -94,6 +94,7 @@ export class Progression {
   giveXp(n) {
     const P = this.game.player;
     if (!P || !(n > 0)) return 0;
+    if (this.game.god?.active) return 0; // a god has no levels of a stranger's (DESIGN §43.1)
     const c = this.game.combat;
     if (typeof c?.giveXp === 'function') {
       try {

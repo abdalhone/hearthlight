@@ -105,7 +105,7 @@ export const stormBrain = {
       cooldown: (b) => (b.phase >= 2 ? 4.6 : 6.2),
       anim: { windup: 'telegraph', active: 'attack', recover: 'idle' },
       strike(b) {
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         if (!t) return;
         const count = b.phase >= 2 ? 5 : 3;
         sound(b, 'boss_clang', { pitch: 1.1, volume: 0.7 });

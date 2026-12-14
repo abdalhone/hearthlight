@@ -29,6 +29,15 @@ export const GOD_RUMORS = {
   god_sign_bolt: { text: '{v} saw lightning out of a clear sky split a tree', you: '{v} saw a bolt out of a clear sky', valence: -0.1, severity: 0.65, about: 'village', fear: 2 },
   god_sign_well: { text: '{v} says the dead well by the old stones runs with water again', you: '{v} saw the dead well running', valence: 0.3, severity: 0.7, about: 'village' },
   god_answered: { text: '{v} left an offering at the old stones and asked, and it came true', you: '{v} says the stones answered', valence: 0.4, severity: 0.65, about: 'village' },
+  // Step 4 (DESIGN §46): the hunts, the bargains, the great raids.
+  god_hunt_out: { text: '{v} took down their gear and set out to face {beast}, for the old stones', you: '{v} went after {beast}', valence: 0.1, severity: 0.7, about: 'village' },
+  god_hunt_won: { text: '{v} killed {beast} with the power from the old stones', you: '{v} killed {beast}', valence: 0.5, severity: 0.85, about: 'village' },
+  god_hunt_fled: { text: '{v} came running back from {beast}, bleeding', you: '{v} ran from {beast}', valence: -0.2, severity: 0.55, about: 'village', fear: 1 },
+  god_hunt_dead: { text: '{v} went to face {beast} for the thing in the stones, and died there', you: '{v} died fighting {beast}', valence: -0.6, severity: 0.9, about: 'village', fear: 3 },
+  god_truce: { text: '{v} says {beast} spoke, and the old stones made a bargain with it', you: '{beast} made a bargain', valence: 0.2, severity: 0.7, about: 'village', fear: 1 },
+  god_raid_saved: { text: '{v} stood against the raiders with a power out of nowhere and saved people', you: '{v} saved people from the raiders', valence: 0.5, severity: 0.75, about: 'village' },
+  god_raid_hurt: { text: "{v}'s strange power hurt one of our own in the raid", you: "{v}'s power hurt one of us", valence: -0.4, severity: 0.7, about: 'village', fear: 2 },
+  god_raid_took: { text: 'the raiders took what they came for and nobody stood; {v} saw it', you: 'the raiders took what they wanted', valence: -0.3, severity: 0.6, about: 'village', fear: 1 },
   god_miracle: { text: '{v} used a power nobody has ever seen, a light with no name in any book', you: '{v} used a power no one has seen', valence: 0.2, severity: 0.75, about: 'village', fear: 1 },
 };
 export const GOD_RUMOR_KINDS = Object.freeze(Object.keys(GOD_RUMORS));

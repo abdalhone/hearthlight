@@ -159,7 +159,7 @@ export const stagBrain = {
       cooldown: 7.5,
       anim: { windup: 'raise', active: 'attack', recover: 'idle' },
       strike(b) {
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         if (!t) return;
         sound(b, 'boss_howl', { pitch: 1.3, volume: 0.7 });
         for (let i = 0; i < 6; i++) {

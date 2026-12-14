@@ -329,6 +329,13 @@ export class NPC extends Actor {
       } catch (err) {
         console.warn('[npc] the shrine entry failed', err);
       }
+      // A follower sent against a great one (DESIGN §46): home for gear, the road, its edge.
+      try {
+        const o = g.god.hunts?.entryFor(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the hunt entry failed', err);
+      }
     }
     // A funeral, the Moot, mourning, the watch looking for someone (DESIGN §29).
     if (g.murder?.entryFor) {
@@ -758,6 +765,12 @@ export class NPC extends Actor {
       case 'work':
       case 'farm':
         return this.performWork(dt, tick);
+      case 'hunt':
+        // A follower at a great one's edge (DESIGN §46): they stand and watch its ground.
+        this.moveIntent.x = 0;
+        this.moveIntent.y = 0;
+        if (tick && r.entry?.face) this.faceToward(r.entry.face.x, r.entry.face.y);
+        return;
       case 'patrol':
         if (r.subT > r.subDur) {
           // Walk to the next point, then stand and look around.
@@ -1075,6 +1088,8 @@ export class NPC extends Actor {
     if (this.profile.hunter && this.mode === 'fight') return;
     // A god's gift that fights (DESIGN §43.4): they stand and use it instead of running.
     if (this.gift && this.mode === 'fight' && this.fightTarget && this.fightTarget !== p) return;
+    // On a hunt for a great one (DESIGN §46): they do not run from what they came to fight.
+    if (this.mode === 'fight' && this.fightTarget?.boss && g.god?.hunts?.holds?.(this)) return;
     if (threat && this.state !== 'sleep' && giftFightsThreat(this, threat)) {
       this.post = { x: this.x, y: this.y };
       this.startFight(threat, { leash: 240 });

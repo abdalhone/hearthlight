@@ -165,7 +165,7 @@ export const shepherdBrain = {
       cooldown: 7.5,
       anim: { windup: 'raise', active: 'slam', recover: 'idle' },
       strike(b) {
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         if (!t) return;
         sound(b, 'boss_slam', { pitch: 0.9 });
         for (let i = 0; i < 4; i++) {

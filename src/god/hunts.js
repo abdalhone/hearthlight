@@ -1,0 +1,971 @@
+// Followers hunt the great ones (god game, step 4; DESIGN §46). `god.hunts`.
+//
+// The author: "I can't get into their bodies yet, because they wouldn't be able to handle my
+// power, so I will need them to kill the bosses … some of them would do as I say and continue
+// killing bosses and getting stronger." A follower carrying the god's power can set out after a
+// boss: because the god urged them (a dream, words at the shrine, "Send against…" on their card)
+// and because they choose to (faith, nature, fear, ambition; Claude thinks at that decision,
+// with offline rules, and the game bounds what Claude may choose). They prepare (gear from home,
+// a companion if someone will go), walk the real roads to the arena (never moved while the god
+// looks: the villagers' own routine walks them, `vl:god-hunt`), wait at its edge (the god may
+// speak to the boss: boss_talk.js), and fight it by the game's combat rules (the bosses' own
+// manager, `bosses.beginHunt`), their own kit plus the gift. They win, flee wounded, or die.
+//
+// The champion (`damageMul`, `regenOf`): a follower on a hunt holds some of the god in their
+// body. Blows of the boss (and its adds) land at TAKEN by the share, the vessel and the boss's
+// level, softer still with friends standing (GROUP_GUARD); their harm on it grows with friends
+// (GROUP_HARM) and the vessel, and shrinks against the higher great ones (HARM_LEVEL); the gift
+// mends them a little each second. Measured headless (reports/r18_step4.md): one follower at 10%
+// is down in seconds; one at 100% wins against the lower great ones about half the time and
+// loses to the higher; three at 50/25/25 beat the Mother or Varek about half the time; a vessel
+// of three great ones at 100% beats the Bone Warden and the Iron Shepherd.
+//
+// Vessels: each great one a follower helps kill adds to their vessel (`vesselOf`: kills x 12.5,
+// 100 at all eight: step 6 reads it), +40% health and +2 might of their own each, and its soul
+// if they take it (the god's word, or theirs when the god is silent): its stat boost and its
+// power, used in their fights (`soulStrike`).
+//
+//   known()                 the great ones the god knows of (reach, or level 4)
+//   canSend(e, id)          -> { ok, reason }
+//   send(e, id, how)        urge: 'card' | 'words' | 'dream' -> { ok, reason, hunt }
+//   heard(e, text, how)     words or a dream that name a great one urge them
+//   go(n) / callBack(n)     at the edge: go in now; call the hunt home
+//   takeSoul(n, yes)        the god's word when the great one's soul shows
+//   entryFor(npc, base, h)  the hunt in their day (npc.currentEntry)
+//   holds(npc)              they do not run from what they came to fight
+//   damageMul(src, tgt)     the boss manager's damage hook
+//   fightTick(A, dt)        the manager, during a hunt's fight
+//   vesselOf(id)            { kills, souls, vessel 0..100 }
+//
+// Bus: god_hunt { n, boss, phase, outcome? }, god_hunt_decided { n, id, go, by },
+// god_hunt_won, god_hunt_lost, god_hunt_dead { id, boss }, god_vessel { id, vessel },
+// god_hunt_soul { n, boss, who, open }.
+
+import { BOSSES, BOSS_IDS } from '../bosses/defs.js';
+import { POWERS as SOUL_POWERS, SOUL_BOOSTS } from '../bosses/soul_powers.js';
+import { TILE, COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
+import { isMinor } from '../core/people.js';
+import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
+import { shortName } from './names.js';
+import { reachPx } from './levels.js';
+
+export const SOUL_AT = 0.15; // as round 17 (soul_take.js)
+export const GO_AT = 0.75; // the offline will to set out
+export const CLAUDE_BAND = [0.45, 1.1]; // Claude decides between these; the game outside them
+export const PREP_SECONDS = 20; // world seconds at home, taking down gear, asking a friend
+export const EDGE_SECONDS = 25; // at the arena's edge before they go in (the god may speak)
+export const DOWN_GRACE = 6; // s a fallen hunter lies in the arena before the great one ends them
+export const FLEE_AT = 0.4; // health share at which they think of running
+export const GIVE_UP_DAYS = 1.5; // a hunt that never reaches its arena goes home
+export const RETRY_DAYS = 1; // after a refusal or a lost hunt, the same person is not sent again for this long
+export const KILL_SHARE = 12.5; // vessel per great one
+// The champion (measured: reports/r18_step4.md).
+export const TAKEN = { base: 0.55, share: 0.35, kill: 0.04, floor: 0.12, lv0: 0.2, lv1: 0.15 };
+export const GROUP_GUARD = 0.2; // each other hunter standing: blows on you land this much softer (to 0.6)
+export const GROUP_HARM = 0.4; // each other hunter standing: your harm this much more
+export const HARM_LEVEL = [1.3, 0.07]; // harm x (a - b x level)
+export const KILL_HARM = 0.3; // harm per great one in the vessel
+export const BODY = { share: 3, kill: 0.4 }; // health x (1 + 3 x share) on a hunt; +40% each kill (always)
+export const REGEN = { share: 0.6, kill: 0.5 }; // hp a second in a hunt's fight
+
+// What each one is called in words (for urging by words or a dream).
+export const BOSS_WORDS = {
+  varek: ['varek', 'one-eye', 'one eye', 'bandit chief', 'bandits'],
+  greyjaw: ['greyjaw', 'grey jaw', 'great wolf'],
+  mother_of_slimes: ['mother of slimes', 'mother', 'slimes'],
+  lakes_hum: ["lake's hum", 'lakes hum', 'the hum', 'lake'],
+  bone_warden: ['bone warden', 'warden', 'bones'],
+  hollow_stag: ['hollow stag', 'stag'],
+  storm_echo: ['thundercrown', 'storm', 'bell hill'],
+  iron_shepherd: ['iron shepherd', 'shepherd'],
+};
+const HUNT_VERBS = /\b(kill|slay|face|fight|hunt|go|end|destroy|strike|bring down|defeat|seek)\b/i;
+
+// What each takes from home.
+function gearFor(e) {
+  const id = e.id;
+  if (e.isGuard) return { atk: 3, def: 2, text: "the watch's spear and a leather coat" };
+  if (e.profile?.hunter) return { atk: 3, def: 1, text: 'her bow and a full quiver' };
+  if (id === 'bram') return { atk: 4, def: 1, text: 'his forge hammer' };
+  if (id === 'tobias') return { atk: 2, def: 1, text: 'a hay fork and a thick coat' };
+  if (id === COMPANION_ID) return { atk: 1, def: 1, text: 'her satchel and a lantern' };
+  return { atk: 2, def: 1, text: 'a cudgel and a thick coat' };
+}
+
+function safe(fn, fallback = null) {
+  try {
+    const v = fn();
+    return v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+const living = (e) => !!e && !e.removed && !e.dead && !(e.hp <= 0 && !e.downed);
+const standing = (e) => living(e) && !e.downed && e.mode !== 'downed' && e.state !== 'downed';
+
+export function bossName(id) {
+  return BOSSES[id]?.name || id;
+}
+function theName(id) {
+  return String(bossName(id)).replace(/^The /, 'the ');
+}
+// "the Mother of Slimes'" / "Greyjaw's"
+function theNames(id) {
+  const n = theName(id);
+  return /s$/.test(n) ? `${n}'` : `${n}'s`;
+}
+
+// A great one named in words: the first BOSS_WORDS match (longest names first).
+export function bossInWords(text) {
+  const t = ` ${String(text || '').toLowerCase()} `;
+  let best = null;
+  let len = 0;
+  for (const [id, words] of Object.entries(BOSS_WORDS)) {
+    for (const w of words) if (t.includes(w) && w.length > len) {
+      best = id;
+      len = w.length;
+    }
+  }
+  return best;
+}
+
+// One decision by Claude, bounded by the game: -> { choice, say, thought } or null.
+export async function askChoice(god, e, { task, choices }) {
+  const provider = god.game.brain?.providers?.current?.() || null;
+  if (!provider) return null;
+  const M = god.minds;
+  if (M && M.budgetLeft() <= 0) return null;
+  M?.started.push(M.now());
+  if (M) M.calls++;
+  const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
+  const rules = 'You decide for one person in the world of Halcyre (a village game), in their own nature. Answer only with JSON. Plain words, no stage directions: one short sentence of thought, at most one short sentence said aloud. You never know for sure what the old power in the stones is.';
+  const schema = { type: 'object', properties: { choice: { type: 'string', enum: choices }, say: { type: 'string' }, thought: { type: 'string' } }, required: ['choice', 'say', 'thought'], additionalProperties: false };
+  try {
+    const call = provider.complete({ rules, task: `You are ${who}. ${task}`, schema, tier: 'quick' });
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
+    const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!choices.includes(j?.choice)) return null;
+    return { choice: j.choice, say: String(j.say || '').trim().slice(0, 140), thought: String(j.thought || '').trim().slice(0, 240) };
+  } catch {
+    return null;
+  }
+}
+
+export class Hunts {
+  constructor(god) {
+    this.god = god;
+    this.game = god.game;
+    this.list = []; // hunts in hand (and the last few done)
+    this.vessels = new Map(); // id -> { kills: [bossId], souls: [bossId] }
+    this.refusedAt = {}; // `${id}:${boss}` -> clock t of a refusal or a loss
+    this.truces = {}; // boss id -> { until (day), kind, spare } (boss_talk.js)
+    this.n = 0;
+    this.t = 0;
+    this.rand = () => Math.random();
+    this._listening = false;
+  }
+
+  listen() {
+    if (this._listening) return;
+    this._listening = true;
+    this.game.bus?.on('boss_defeated', (p) => safe(() => this.onDefeated(p)));
+  }
+
+  get now() {
+    return this.game.clock?.t ?? 0;
+  }
+  get day() {
+    return this.game.clock?.day ?? 1;
+  }
+
+  // ---------------------------------------------------------------- who and what
+
+  status(id) {
+    return this.game.bosses?.status?.(id) || 'hidden';
+  }
+  arena(id) {
+    const B = this.game.bosses;
+    return B?.arenas?.[id] || safe(() => B?.arenaFor?.(id)) || null;
+  }
+
+  // The great ones the god knows of: within its reach (from the shrine) plus a margin, or all at
+  // level 4; and any a hunt or a raid has already brought it word of. Not the beaten.
+  known() {
+    const out = [];
+    const L = this.god.levels?.level || 1;
+    const s = this.god.shrine;
+    const reach = reachPx(L) + 40 * TILE;
+    for (const id of BOSS_IDS) {
+      if (this.status(id) === 'defeated' || !this.game.bosses?.list?.has?.(id)) continue;
+      const a = this.arena(id);
+      if (!a) continue;
+      const near = !s || L >= 4 || Math.hypot(a.x - s.x, a.y - s.y) <= reach;
+      if (near || this.heardOf?.[id]) out.push(id);
+    }
+    return out;
+  }
+
+  huntOf(e) {
+    const id = typeof e === 'string' ? e : e?.id;
+    return (id && this.list.find((h) => !h.done && h.members.includes(id))) || null;
+  }
+  get(n) {
+    return this.list.find((h) => h.n === Number(n)) || null;
+  }
+  active() {
+    return this.list.filter((h) => !h.done);
+  }
+
+  vesselOf(id) {
+    const v = this.vessels.get(typeof id === 'string' ? id : id?.id);
+    const kills = v?.kills?.length || 0;
+    return { kills, souls: v?.souls?.slice() || [], list: v?.kills?.slice() || [], vessel: Math.min(100, kills * KILL_SHARE) };
+  }
+
+  canSend(e, id) {
+    const g = this.game;
+    if (!e || e.removed) return { ok: false, reason: 'nobody' };
+    if (!this.god.faith.can(e) || isMinor(g, e)) return { ok: false, reason: isMinor(g, e) ? 'child' : 'not_person' };
+    if (e.dead) return { ok: false, reason: 'dead' };
+    if (!BOSSES[id]) return { ok: false, reason: 'no_boss' };
+    if (this.status(id) === 'defeated') return { ok: false, reason: 'beaten' };
+    if (!this.known().includes(id)) return { ok: false, reason: 'unknown' };
+    if (this.truces[id] && this.truces[id].until >= this.day) return { ok: false, reason: 'truce' };
+    if (!this.god.giftOf(e)) return { ok: false, reason: 'no_gift' };
+    const st = this.god.faith.peek(e.id)?.stance;
+    if (st !== 'follower' && st !== 'believer') return { ok: false, reason: 'not_follower' };
+    if (this.huntOf(e)) return { ok: false, reason: 'busy' };
+    if (this.active().some((h) => h.boss === id)) return { ok: false, reason: 'taken' };
+    if (e.state === 'sleep') return { ok: false, reason: 'asleep' };
+    if (e.downed) return { ok: false, reason: 'hurt' };
+    const r = this.refusedAt[`${e.id}:${id}`];
+    if (r != null && this.now - r < RETRY_DAYS * DAY_SECONDS) return { ok: false, reason: 'recent' };
+    return { ok: true };
+  }
+
+  // Their own will to go (offline): faith, the share they carry, what they have already killed,
+  // their nature, their fear of the god, their wounds, and the great one's dread.
+  will(e, id, how = 'card') {
+    const fr = this.god.faith.of(e.id);
+    const gift = this.god.giftOf(e);
+    const v = this.vesselOf(e.id);
+    const lv = BOSSES[id]?.level || 6;
+    let s = fr.faith / 100 + ((gift?.share || 0) / 100) * 0.8 + v.kills * 0.12;
+    if (AWE.has(e.id)) s += 0.15;
+    if (FEAR.has(e.id)) s -= 0.25;
+    if (e.isGuard || e.profile?.hunter) s += 0.15;
+    const traits = (e.profile?.traits || []).join(' ');
+    if (/brave|stubborn|proud|ambitious|bold|fierce/i.test(traits)) s += 0.1;
+    if (/timid|cautious|gentle|worrier|nervous/i.test(traits)) s -= 0.1;
+    if (fr.stance !== 'follower') s -= 0.15;
+    s -= (fr.fear || 0) / 150;
+    if (e.maxHp > 0 && e.hp / e.maxHp < 0.6) s -= 0.3;
+    s -= Math.max(0, lv - 4 - v.kills * 1.5) * 0.05;
+    if (how === 'words') s += 0.1;
+    if (how === 'dream') s += 0.05;
+    if (e.id === COMPANION_ID) s -= 0.15; // Lyra goes only if she means it
+    return Math.round(s * 100) / 100;
+  }
+
+  // ---------------------------------------------------------------- urging
+
+  send(e, id, how = 'card') {
+    const can = this.canSend(e, id);
+    if (!can.ok) return can;
+    const hunt = { n: ++this.n, boss: id, leader: e.id, members: [e.id], how, phase: 'deciding', day: this.day, t: this.now, since: this.now, log: [], fled: [], dead: [], downAt: {}, fleeAsked: {}, soul: null, soulAsked: false, edgeUntil: 0, prepUntil: 0, done: false, outcome: null };
+    this.list.push(hunt);
+    this.say(hunt, `You urged ${shortName(e)} against ${theName(id)}${how === 'dream' ? ' in a dream' : how === 'words' ? ' from the stones' : ''}.`);
+    this.emit(hunt);
+    const score = this.will(e, id, how);
+    hunt.score = score;
+    const offline = score >= GO_AT;
+    const fixed = score < CLAUDE_BAND[0] || score > CLAUDE_BAND[1];
+    const finish = (r, by) => {
+      if (hunt.phase !== 'deciding') return;
+      let go = offline;
+      if (r && !fixed) go = r.choice === 'go';
+      this.decided(hunt, e, go, r && by === 'claude' ? r : null, by);
+    };
+    const task = `Something old in the stones, a power that put ${this.god.giftOf(e)?.share || 0}% of itself into your hands, wants you to go and face ${theName(id)} (${BOSSES[id]?.title || 'a great one of the land'}) at its lair${how === 'dream' ? ' (it came to you in a dream)' : how === 'words' ? ' (it spoke from the old stones)' : ''}. ${this.vesselOf(e.id).kills ? `You have already helped kill ${this.vesselOf(e.id).kills} of the great ones. ` : ''}Your faith in it: ${Math.round(this.god.faith.of(e.id).faith)} of 100. Will you go ("go") or refuse ("refuse")?`;
+    const p = askChoice(this.god, e, { task, choices: ['go', 'refuse'] });
+    if (!this.game.brain?.providers?.current?.()) finish(null, 'offline');
+    else p.then((r) => finish(r, r ? 'claude' : 'offline'), () => finish(null, 'offline'));
+    // Never wait forever.
+    hunt.decideBy = this.now + 1;
+    return { ok: true, hunt };
+  }
+
+  decided(hunt, e, go, r, by) {
+    const id = hunt.boss;
+    const name = shortName(e);
+    const off = go
+      ? { thought: `If the stones want ${theName(id)} dead, I will go. I can feel it in my hands.`, say: `I'll go. ${bossName(id)}… I'll face it.` }
+      : { thought: `Face ${theName(id)}? Not for any voice in the stones. Not yet.`, say: 'No. Not that. Ask me something else.' };
+    const rec = { id: e.id, feeling: go ? 'awe' : 'fear', thought: r?.thought || off.thought, say: r?.say || off.say, by: r ? 'claude' : 'offline', kind: 'hunt', t: this.now };
+    this.god.thoughts.set(e.id, rec);
+    safe(() => (typeof e.say === 'function' ? e.say(rec.say, { kind: 'say' }) : null));
+    this.game.bus?.emit('god_hunt_decided', { n: hunt.n, id: e.id, boss: id, go, by: rec.by });
+    if (!go) {
+      this.refusedAt[`${e.id}:${id}`] = this.now;
+      this.end(hunt, 'refused', `${name} would not go against ${theName(id)}.`);
+      return;
+    }
+    hunt.phase = 'prepare';
+    hunt.prepUntil = this.now + PREP_SECONDS;
+    this.say(hunt, `${name} will go against ${theName(id)}. They go home first, for their gear.`, 'good');
+    safe(() => this.god.gossip?.('god_hunt_out', e.id, { beast: bossName(id) }));
+    this.findCompanion(hunt, e);
+    this.emit(hunt);
+  }
+
+  // Words at the shrine or a dream that name a great one and an act: an urging.
+  heard(e, text, how) {
+    const id = bossInWords(text);
+    if (!id || !HUNT_VERBS.test(String(text))) return null;
+    if (!this.canSend(e, id).ok) return null;
+    return this.send(e, id, how);
+  }
+
+  // Someone who will go with them: a grown follower or a strong believer, up and about, the
+  // gifted and the watch first. They choose by their own faith and nerve.
+  findCompanion(hunt, e) {
+    const g = this.game;
+    const cands = this.god.people().filter((p) => p !== e && this.god.faith.can(p) && !isMinor(g, p) && standing(p) && p.state !== 'sleep' && !this.huntOf(p) && p.id !== COMPANION_ID);
+    const score = (p) => {
+      const fr = this.god.faith.peek(p.id);
+      if (!fr) return -1;
+      let s = fr.faith / 100 + (this.god.giftOf(p) ? 0.3 : 0) + (p.isGuard || p.profile?.hunter ? 0.2 : 0) + (AWE.has(p.id) ? 0.1 : 0) - (FEAR.has(p.id) ? 0.3 : 0) - (fr.fear || 0) / 150;
+      if (fr.stance !== 'follower' && fr.stance !== 'believer') s -= 0.4;
+      return s;
+    };
+    const best = cands.map((p) => [p, score(p)]).sort((a, b) => b[1] - a[1])[0];
+    if (!best || best[1] < 0.55) {
+      hunt.alone = true;
+      return null;
+    }
+    const [p, s] = best;
+    const yes = s >= 0.75 || this.rand() < (s - 0.55) * 2;
+    if (!yes) {
+      this.god.minds?.think?.(p, { kind: 'hunt', feeling: 'fear', offline: { thought: `${shortName(e)} asked me to go with them. I couldn't.`, say: `I can't, ${shortName(e)}. I'm sorry.` }, quiet: true });
+      hunt.alone = true;
+      return null;
+    }
+    hunt.members.push(p.id);
+    this.god.minds?.think?.(p, { kind: 'hunt', feeling: 'awe', offline: { thought: `${shortName(e)} won't go alone. Not while I can stand.`, say: `I'm coming with you, ${shortName(e)}.` }, prompt: `${shortName(e)} is going to face ${theName(hunt.boss)} for the old power in the stones, and asked you to come. You said yes.` });
+    this.say(hunt, `${shortName(p)} goes with ${shortName(e)}.`);
+    return p;
+  }
+
+  // ---------------------------------------------------------------- the god's hand
+
+  go(n) {
+    const h = this.get(n);
+    if (!h || h.phase !== 'edge') return { ok: false, reason: 'not_ready' };
+    h.edgeUntil = this.now;
+    return { ok: true };
+  }
+
+  callBack(n) {
+    const h = this.get(n);
+    if (!h || h.done) return { ok: false, reason: 'none' };
+    if (h.phase === 'fight') {
+      for (const id of h.members) {
+        const e = this.game.entities.get(id);
+        if (e && standing(e)) this.flee(h, e, 'called');
+      }
+      return { ok: true };
+    }
+    this.home(h, 'called', `You called ${this.names(h)} home.`);
+    return { ok: true };
+  }
+
+  takeSoul(n, yes) {
+    const h = this.get(n);
+    if (!h?.soul?.open) return { ok: false, reason: 'none' };
+    this.resolveSoul(h, !!yes, 'god');
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- days
+
+  entryFor(npc, base, hour) {
+    const h = this.huntOf(npc);
+    if (!h || h.done) return null;
+    void hour;
+    if (h.fled.includes(npc.id) || h.phase === 'home' || h.phase === 'prepare') {
+      return { activity: h.phase === 'prepare' ? 'rest' : 'rest', at: npc.profile?.home, vl: `god-hunt-home-${h.n}`, doing: h.phase === 'prepare' ? `getting ready to face ${theName(h.boss)}` : `coming home from ${theName(h.boss)}` };
+    }
+    if (h.phase === 'deciding') return null;
+    const spot = this.edgeSpot(h, npc);
+    if (!spot) return null;
+    const doing = h.phase === 'travel' ? `on the road to ${theName(h.boss)}` : h.phase === 'edge' ? `at the edge of ${theNames(h.boss)} ground` : `fighting ${theName(h.boss)}`;
+    const a = this.arena(h.boss);
+    return { activity: 'hunt', at: npc.profile?.home, spot, face: a ? { x: a.x, y: a.y } : null, vl: `god-hunt-${h.n}`, doing };
+  }
+
+  // A walkable point outside the arena, toward the vale (each member a step apart).
+  edgeSpot(h, npc) {
+    h.spots = h.spots || {};
+    if (h.spots[npc.id]) return h.spots[npc.id];
+    const a = this.arena(h.boss);
+    if (!a) return null;
+    const g = this.game;
+    const vx = 80 * TILE;
+    const vy = 60 * TILE;
+    const base = Math.atan2(vy - a.y, vx - a.x);
+    const i = h.members.indexOf(npc.id);
+    for (let k = 0; k < 24; k++) {
+      const ang = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.22 + i * 0.12;
+      const r = a.r + 34 + (k > 12 ? 24 : 0);
+      const x = a.x + Math.cos(ang) * r;
+      const y = a.y + Math.sin(ang) * r;
+      const tx = Math.floor(x / TILE);
+      const ty = Math.floor(y / TILE);
+      const bad = safe(() => (g.map?.inBounds && !g.map.inBounds(tx, ty)) || g.map?.isWater?.(tx, ty) || g.isBlockedTile?.(tx, ty, npc), true);
+      if (!bad) return (h.spots[npc.id] = { x, y });
+    }
+    return (h.spots[npc.id] = { x: a.x + Math.cos(base) * (a.r + 34), y: a.y + Math.sin(base) * (a.r + 34) });
+  }
+
+  holds(npc) {
+    const h = this.huntOf(npc);
+    return !!h && (h.phase === 'fight' || h.phase === 'edge' || h.phase === 'travel') && !h.fled.includes(npc.id);
+  }
+
+  members(h, filter = living) {
+    return h.members.map((id) => this.game.entities.get(id)).filter((e) => e && filter(e));
+  }
+  verb(h, one, many) {
+    return h.members.length > 1 ? many : one;
+  }
+  names(h) {
+    const list = h.members.map((id) => this.game.entities.get(id)).filter(Boolean).map(shortName);
+    return list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || 'them';
+  }
+
+  update(dt) {
+    this.t += dt;
+    if ((this._tick = (this._tick || 0) + dt) < 0.5) return;
+    this._tick = 0;
+    for (const h of this.list) {
+      if (h.done) continue;
+      safe(() => this.step(h));
+    }
+    // Keep the list short: the last eight that are done.
+    const done = this.list.filter((h) => h.done);
+    if (done.length > 8) this.list = this.list.filter((h) => !h.done || done.slice(-8).includes(h));
+  }
+
+  step(h) {
+    const g = this.game;
+    const now = this.now;
+    // Everyone gone: it is over.
+    if (!this.members(h).length && h.phase !== 'fight') return this.end(h, h.dead.length ? 'dead' : 'gone', `${this.names(h)}: the hunt is over.`);
+    if (h.phase === 'deciding') {
+      if (now > (h.decideBy ?? 0) + REACT_LIMIT_MS / 1000 + 2) {
+        const e = g.entities.get(h.leader);
+        if (e) this.decided(h, e, (h.score ?? 0) >= GO_AT, null, 'offline');
+      }
+      return;
+    }
+    if (h.phase === 'prepare') {
+      if (now >= h.prepUntil) {
+        for (const e of this.members(h)) this.gear(e, true);
+        h.phase = 'travel';
+        h.travelSince = now;
+        this.say(h, `${this.names(h)} set out for ${theName(h.boss)}.`);
+        this.emit(h);
+        for (const e of this.members(h)) if (e.r) e.r.key = null; // their day turns to the road now
+      }
+      return;
+    }
+    if (h.phase === 'travel') {
+      const up = this.members(h, standing);
+      const there = up.filter((e) => {
+        const sp = this.edgeSpot(h, e);
+        return sp && Math.hypot(e.x - sp.x, e.y - sp.y) < 56;
+      });
+      if (up.length && there.length === up.length) {
+        // Greyjaw keeps the dark: they wait for dusk.
+        const b = g.bosses?.get?.(h.boss);
+        if (BOSSES[h.boss]?.night && b?.mode === 'hidden') {
+          if (!h.waitSaid) {
+            h.waitSaid = true;
+            this.say(h, `${this.names(h)} ${this.verb(h, 'waits', 'wait')} at ${theNames(h.boss)} den for dusk.`);
+          }
+          return;
+        }
+        h.phase = 'edge';
+        h.edgeUntil = now + EDGE_SECONDS;
+        this.heardOf = { ...(this.heardOf || {}), [h.boss]: true };
+        this.say(h, `${this.names(h)} ${this.verb(h, 'stands', 'stand')} at the edge of ${theNames(h.boss)} ground. You can speak to it now, or let them go in.`, 'warn');
+        this.emit(h);
+      } else if (now - (h.travelSince ?? now) > GIVE_UP_DAYS * DAY_SECONDS) this.home(h, 'lost_way', `${this.names(h)} never found ${theNames(h.boss)} lair and turned for home.`);
+      return;
+    }
+    if (h.phase === 'edge') {
+      if (h.truce) return this.home(h, 'truce', `${this.names(h)} ${this.verb(h, 'turns', 'turn')} for home: ${theName(h.boss)} made a bargain.`);
+      if (now >= h.edgeUntil) this.startFight(h);
+      return;
+    }
+    if (h.phase === 'fight') {
+      const A = g.bosses?.active;
+      if (!A || !A.god || A.hunt !== h) {
+        // The fight ended without us (a load, a reset): home.
+        if (!h.won) this.lost(h, 'ended');
+      }
+      return;
+    }
+    if (h.phase === 'home') {
+      const back = this.members(h).every((e) => {
+        const hm = safe(() => g.locations?.get?.(e.profile?.home)?.center);
+        return !hm || Math.hypot(e.x - hm.x, e.y - hm.y) < 160;
+      });
+      if (back || now - (h.homeSince ?? now) > DAY_SECONDS / 2) this.end(h, h.outcome || 'home', null);
+    }
+  }
+
+  startFight(h) {
+    const g = this.game;
+    const up = this.members(h, standing);
+    if (!up.length) return this.home(h, 'gone', null);
+    const b = g.bosses?.beginHunt?.(h.boss, h);
+    if (!b) {
+      if (g.bosses?.active) {
+        h.edgeUntil = this.now + 5; // another fight is on somewhere: wait
+        return;
+      }
+      return this.home(h, 'gone', `${theName(h.boss)} is not there.`);
+    }
+    h.phase = 'fight';
+    h.fightSince = this.now;
+    for (const e of up) this.engage(h, e, b);
+    this.say(h, `${this.names(h)} ${this.verb(h, 'goes', 'go')} in against ${theName(h.boss)}.`, 'warn');
+    this.emit(h);
+  }
+
+  engage(h, e, b) {
+    const a = this.arena(h.boss) || b.arena;
+    safe(() => e.startFight?.(b, { anchor: { x: a.x, y: a.y }, leash: a.r + 220 }));
+  }
+
+  gear(e, on) {
+    if (on && !e.huntGear) {
+      const gear = gearFor(e);
+      e.huntGear = gear;
+      e.atk = (e.atk || 0) + gear.atk;
+      e.def = (e.def || 0) + gear.def;
+    } else if (!on && e.huntGear) {
+      e.atk = (e.atk || 0) - e.huntGear.atk;
+      e.def = (e.def || 0) - e.huntGear.def;
+      e.huntGear = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- the fight
+
+  hunterIn(e) {
+    if (!e || e.type !== 'actor') return null;
+    const A = this.game.bosses?.active;
+    const h = A?.god ? A.hunt : null;
+    if (!h || h.phase !== 'fight' || !h.members.includes(e.id) || h.fled.includes(e.id)) return null;
+    return h;
+  }
+
+  // Champion numbers (see the head of this file). -> a multiplier on the blow.
+  damageMul(source, target) {
+    const A = this.game.bosses?.active;
+    if (!A?.god || !A.hunt) return 1;
+    const b = A.boss;
+    const h = A.hunt;
+    const lv = b.info?.level || 6;
+    const up = this.members(h, standing).filter((e) => !h.fled.includes(e.id)).length;
+    // A blow of the great one (or its brood) on a hunter.
+    if (this.hunterIn(target) && source && (source === b || b.adds?.has?.(source) || source.owner === b)) {
+      const s = (this.god.giftOf(target)?.share || 0) / 100;
+      const k = this.vesselOf(target.id).kills;
+      const base = Math.max(TAKEN.floor, TAKEN.base - TAKEN.share * s - TAKEN.kill * k);
+      return base * (TAKEN.lv0 + TAKEN.lv1 * lv) * Math.max(0.6, 1 - GROUP_GUARD * (up - 1));
+    }
+    // A hunter's blow on the great one.
+    if (target === b && this.hunterIn(source)) {
+      if (h.soul?.open) return 0; // they wait for your word
+      const k = this.vesselOf(source.id).kills;
+      return (1 + GROUP_HARM * (up - 1)) * (1 + KILL_HARM * k) * Math.max(0.3, HARM_LEVEL[0] - HARM_LEVEL[1] * lv);
+    }
+    return 1;
+  }
+
+  regenOf(e) {
+    const s = (this.god.giftOf(e)?.share || 0) / 100;
+    return REGEN.share * s + REGEN.kill * this.vesselOf(e.id).kills;
+  }
+
+  // The champion's body for the hunt: health x (1 + BODY.share x share) while it lasts.
+  body(e, on) {
+    if (on && !e._huntBody) {
+      const s = (this.god.giftOf(e)?.share || 0) / 100;
+      const mul = 1 + BODY.share * s;
+      e._huntBody = { add: Math.round(e.maxHp * (mul - 1)) };
+      e.maxHp += e._huntBody.add;
+      e.hp += e._huntBody.add;
+    } else if (!on && e._huntBody) {
+      e.maxHp -= e._huntBody.add;
+      e.hp = Math.min(e.hp, e.maxHp);
+      e._huntBody = null;
+    }
+  }
+
+  fightTick(A, dt) {
+    const h = A.hunt;
+    if (!h || h.done) return;
+    const g = this.game;
+    const b = A.boss;
+    const a = this.arena(h.boss) || b.arena;
+    h.acc = (h.acc || 0) + dt;
+    // Each step: the gift mends them; the body holds.
+    for (const e of this.members(h, standing)) {
+      if (h.fled.includes(e.id)) continue;
+      this.body(e, true);
+      const r = this.regenOf(e);
+      if (r > 0 && e.hp > 0) e.hp = Math.min(e.maxHp, e.hp + r * dt);
+    }
+    if (h.acc < 0.5) return;
+    h.acc = 0;
+    const now = this.now;
+    const fighters = this.members(h).filter((e) => !h.fled.includes(e.id));
+    for (const e of fighters) {
+      if (standing(e)) {
+        delete h.downAt[e.id];
+        if (e.mode !== 'fight' || e.fightTarget !== b) this.engage(h, e, b);
+        this.soulStrike(h, e, b);
+        // Wounded: stand or run (their nature; Claude when it answers in time).
+        if (e.maxHp > 0 && e.hp / e.maxHp < FLEE_AT && !h.fleeAsked[e.id]) this.askFlee(h, e, b);
+        else if (h.fleeAsked[e.id] === 'pending' && e.hp / e.maxHp < FLEE_AT * 0.5) this.fleeDecide(h, e, null);
+        continue;
+      }
+      // Fallen in the arena: an ally standing keeps the great one off them; alone, it ends them.
+      if (e.downed || e.mode === 'downed') {
+        h.downAt[e.id] = h.downAt[e.id] ?? now;
+        const covered = fighters.some((o) => o !== e && standing(o) && Math.hypot(o.x - e.x, o.y - e.y) < a.r + 60);
+        if (!covered && now - h.downAt[e.id] >= DOWN_GRACE) this.die(h, e);
+      }
+    }
+    // The soul shows.
+    if (!h.soulAsked && b.hp / b.maxHp <= SOUL_AT && b.mode === 'fight') this.openSoul(h, b);
+    if (h.soul?.open && now >= h.soul.until) this.resolveSoul(h, null, 'them');
+    // Nobody standing: lost.
+    if (!fighters.some(standing)) this.lost(h, 'down');
+  }
+
+  askFlee(h, e, b) {
+    h.fleeAsked[e.id] = 'pending';
+    const others = this.members(h, standing).filter((o) => o !== e && !h.fled.includes(o.id)).length;
+    const task = `You are fighting ${theName(h.boss)} for the old power in the stones, and you are badly hurt (${Math.round((e.hp / e.maxHp) * 100)}% of your strength). ${others ? `${others} still fight beside you.` : 'You are alone.'} The great one has ${Math.round((b.hp / b.maxHp) * 100)}% of its strength. Do you run for home ("flee") or stand ("stand")?`;
+    if (!this.game.brain?.providers?.current?.()) return this.fleeDecide(h, e, null);
+    askChoice(this.god, e, { task, choices: ['flee', 'stand'] }).then((r) => {
+      if (h.fleeAsked[e.id] === 'pending' && !h.done && standing(e)) this.fleeDecide(h, e, r);
+    }, () => this.fleeDecide(h, e, null));
+  }
+
+  fleeWill(h, e) {
+    const fr = this.god.faith.of(e.id);
+    const b = this.game.bosses?.active?.boss;
+    let s = fr.faith / 100 + ((this.god.giftOf(e)?.share || 0) / 100) * 0.5 + this.vesselOf(e.id).kills * 0.1;
+    if (AWE.has(e.id)) s += 0.2;
+    if (FEAR.has(e.id)) s -= 0.3;
+    if (this.members(h, standing).some((o) => o !== e && !h.fled.includes(o.id))) s += 0.15;
+    if (b && b.hp / b.maxHp < 0.3) s += 0.25;
+    s -= (fr.fear || 0) / 200;
+    return s;
+  }
+
+  fleeDecide(h, e, r) {
+    if (h.fleeAsked[e.id] !== 'pending') return;
+    const s = this.fleeWill(h, e);
+    const offlineStand = s >= 1.0;
+    let stand = offlineStand;
+    if (r && s >= 0.6 && s <= 1.4) stand = r.choice === 'stand';
+    if (e.hp / e.maxHp < 0.12 && s < 1.4) stand = false; // nobody stands at the very end but the bravest
+    h.fleeAsked[e.id] = stand ? 'stand' : 'flee';
+    const off = stand ? { thought: 'Not yet. Not while it still bleeds.', say: 'I\'m not done!' } : { thought: 'I can\'t. I can\'t hold it.', say: 'Fall back! I have to get out!' };
+    this.god.thoughts.set(e.id, { id: e.id, feeling: stand ? 'awe' : 'fear', thought: r?.thought || off.thought, say: r?.say || off.say, by: r ? 'claude' : 'offline', kind: 'hunt', t: this.now });
+    safe(() => e.say?.(r?.say || off.say, { kind: 'shout' }));
+    if (!stand) this.flee(h, e, 'wounded');
+  }
+
+  flee(h, e, why) {
+    if (h.fled.includes(e.id)) return;
+    h.fled.push(e.id);
+    safe(() => e.endFight?.(e.fightTarget));
+    if (e.r) e.r.key = null;
+    this.body(e, false);
+    this.say(h, why === 'called' ? `${shortName(e)} heard you and turned back from ${theName(h.boss)}.` : `${shortName(e)} fled ${theName(h.boss)}, wounded.`, 'warn');
+    this.game.bus?.emit('god_hunt_fled', { n: h.n, id: e.id, boss: h.boss, why });
+    safe(() => this.god.gossip?.('god_hunt_fled', e.id, { beast: bossName(h.boss) }));
+  }
+
+  // Death is real (the village's own: murder.die, a death nobody in the village did).
+  die(h, e) {
+    if (h.dead.includes(e.id)) return;
+    h.dead.push(e.id);
+    const g = this.game;
+    this.body(e, false);
+    this.gear(e, false);
+    const rec = safe(() => g.murder?.die?.(e, { cause: `boss:${h.boss}`, silent: false, unmarked: false }), null);
+    if (!rec) {
+      // No murder system (a bare world): they lie dead all the same.
+      e.downed = false;
+      e.dead = true;
+      e.hp = 0;
+      e.mode = 'dead';
+      e.solid = false;
+      safe(() => e.setState?.('dead'));
+      g.bus?.emit('death', { entity: e, killer: g.bosses?.get?.(h.boss) || null });
+    }
+    const name = shortName(e);
+    this.say(h, `${name} died fighting ${theName(h.boss)}.`, 'warn');
+    g.bus?.emit('god_hunt_dead', { n: h.n, id: e.id, boss: h.boss });
+    safe(() => this.god.gossip?.('god_hunt_dead', e.id, { beast: bossName(h.boss) }));
+    // Their family grieve and fear what sent them; the faithful doubt a little.
+    const fam = e.profile?.family || {};
+    const kin = [...(fam.child || []), ...(fam.spouse || []), ...(fam.parent || []), ...(fam.sibling || []), ...(fam.ward || [])];
+    for (const id of kin) {
+      const k = g.entities.get(id);
+      if (!k || k.dead || !this.god.faith.can(k)) continue;
+      this.god.faith.add(k, -18, 'hunt_death');
+      this.god.faith.addFear?.(k, 15);
+      this.god.minds?.think?.(k, { kind: 'grief', feeling: 'fear', offline: { thought: `${name} went to face ${theName(h.boss)} for that thing in the stones, and now ${name} is dead.`, say: `${name}… It sent ${name} to die.` }, prompt: `${name}, your family, died fighting ${theName(h.boss)}; they went because the old power in the stones urged them.` });
+    }
+    for (const p of this.god.people()) {
+      if (p === e || kin.includes(p.id) || !this.god.faith.can(p) || p.dead) continue;
+      const fr = this.god.faith.peek(p.id);
+      if (fr && fr.faith > 0) this.god.faith.add(p, -4, 'hunt_death');
+    }
+  }
+
+  // Round 17's soul: under SOUL_AT its flame shows; the god says take it (or not); silent, the one
+  // nearest decides by their own nature.
+  openSoul(h, b) {
+    h.soulAsked = true;
+    const near = this.members(h, standing).filter((e) => !h.fled.includes(e.id)).sort((x, y) => Math.hypot(x.x - b.x, x.y - b.y) - Math.hypot(y.x - b.x, y.y - b.y))[0];
+    if (!near) return;
+    h.soul = { open: true, who: near.id, until: this.now + 8 };
+    this.say(h, `${cap(theNames(h.boss))} soul shows. Shall ${shortName(near)} take it? (the hunt's card)`, 'warn');
+    this.game.bus?.emit('god_hunt_soul', { n: h.n, boss: h.boss, who: near.id, open: true });
+  }
+
+  resolveSoul(h, yes, by) {
+    if (!h.soul?.open) return;
+    const g = this.game;
+    const e = g.entities.get(h.soul.who);
+    h.soul.open = false;
+    if (yes == null) {
+      // Their own choice: ambition and faith; the faithful will not take a man's soul.
+      const fr = e ? this.god.faith.of(e.id) : null;
+      const person = !!BOSSES[h.boss]?.yields;
+      yes = !!e && !!fr && !FEAR.has(e.id) && !(person && AWE.has(e.id)) && fr.faith >= (person ? 80 : 60);
+    }
+    h.soul.taken = !!yes && !!e && standing(e);
+    h.soul.by = by;
+    g.bus?.emit('god_hunt_soul', { n: h.n, boss: h.boss, who: e?.id || null, open: false, taken: h.soul.taken, by });
+    if (!h.soul.taken) {
+      this.say(h, `${cap(theNames(h.boss))} soul stays in it.`);
+      return;
+    }
+    const b = g.bosses?.get?.(h.boss);
+    if (!b) return;
+    b.soulTaken = true;
+    this.say(h, `${shortName(e)} pulls the soul out of ${theName(h.boss)}${by === 'god' ? ' at your word' : ''}.`, 'warn');
+    safe(() => b.beginDefeat(e));
+  }
+
+  // A soul power in their hands: its strike, in their fights (round 17's powers, a follower's way).
+  soulStrike(h, e, b) {
+    const souls = this.vesselOf(e.id).souls;
+    if (!souls.length || !b || b.mode !== 'fight') return;
+    const P = SOUL_POWERS[souls[souls.length - 1]];
+    if (!P) return;
+    if (this.now < (e._soulReady ?? 0)) return;
+    if (Math.hypot(e.x - b.x, e.y - b.y) > 90) return;
+    e._soulReady = this.now + P.cd * 1.5;
+    const harm = (e.atk || 8) * 2.2;
+    safe(() => this.game.combat?.damage?.(e, b, harm, { kind: 'magic', magic: true, knockback: 120, heavy: true }));
+    safe(() => this.game.particles?.emit?.('spark', b.x, b.y - 12, { count: 14, color: P.color, speed: 80, life: 0.5 }));
+    safe(() => e.say?.(`${P.name}!`, { kind: 'shout' }));
+    this.game.bus?.emit('god_soul_strike', { id: e.id, power: P.id, boss: h.boss });
+  }
+
+  onDefeated(p) {
+    const h = this.list.find((x) => !x.done && x.phase === 'fight' && x.boss === p?.id);
+    if (!h) return;
+    this.won(h, !!p.soul);
+  }
+
+  won(h, soul) {
+    const g = this.game;
+    h.won = true;
+    const killers = this.members(h).filter((e) => !h.fled.includes(e.id));
+    for (const e of killers) {
+      const v = this.vessels.get(e.id) || { kills: [], souls: [] };
+      if (!v.kills.includes(h.boss)) v.kills.push(h.boss);
+      if (soul && h.soul?.taken && h.soul.who === e.id && !v.souls.includes(h.boss)) v.souls.push(h.boss);
+      this.vessels.set(e.id, v);
+      this.body(e, false);
+      this.applyVessel(e);
+      this.god.faith.add(e, 10, 'hunt_won');
+      if (e.downed) safe(() => g.combat?.revive?.(e, e, 0.3));
+      g.bus?.emit('god_vessel', { id: e.id, vessel: this.vesselOf(e.id).vessel, boss: h.boss });
+      this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'awe', offline: { thought: `${bossName(h.boss)} is dead, and I am still standing. I can feel more of it in me now.`, say: `It's done. ${bossName(h.boss)} is done.` }, prompt: `You and ${killers.length > 1 ? 'the others' : 'nobody else'} just killed ${theName(h.boss)} with the power of the old stones in your hands${h.soul?.taken && h.soul.who === e.id ? ', and you pulled its soul into yourself' : ''}. What do you think, now it is over?` });
+    }
+    this.god.levels?.gain?.(30, 'hunt', { might: 10 });
+    const lead = killers[0];
+    if (lead) safe(() => this.god.gossip?.('god_hunt_won', lead.id, { beast: bossName(h.boss) }));
+    this.say(h, `${this.names(h)} killed ${theName(h.boss)}${h.soul?.taken ? ' and took its soul' : ''}.`, 'good');
+    g.bus?.emit('god_hunt_won', { n: h.n, boss: h.boss, members: killers.map((e) => e.id), soul: !!h.soul?.taken });
+    this.home(h, 'won', null);
+  }
+
+  lost(h, why) {
+    if (h.phase !== 'fight') return;
+    const g = this.game;
+    // The fallen left behind: the great one ends them.
+    for (const e of this.members(h)) if (!h.fled.includes(e.id) && (e.downed || e.mode === 'downed')) this.die(h, e);
+    if (g.bosses?.active?.hunt === h) safe(() => g.bosses.lose('hunt'));
+    for (const e of this.members(h)) {
+      this.body(e, false);
+      this.refusedAt[`${e.id}:${h.boss}`] = this.now;
+      if (!e.dead) this.god.minds?.think?.(e, { kind: 'hunt', feeling: 'fear', offline: { thought: `${bossName(h.boss)} was too much. The stones asked too much of me.`, say: 'We should never have gone.' }, prompt: `You fought ${theName(h.boss)} for the old power in the stones, and lost${h.dead.length ? ', and someone died' : ''}. You are walking home hurt. What do you think?`, quiet: true });
+    }
+    g.bus?.emit('god_hunt_lost', { n: h.n, boss: h.boss, why, dead: h.dead.slice() });
+    this.say(h, h.dead.length ? `The hunt for ${theName(h.boss)} is lost.` : `${this.names(h)} lost against ${theName(h.boss)} and ${this.verb(h, 'goes', 'go')} home wounded.`, 'warn');
+    this.home(h, 'lost', null);
+  }
+
+  home(h, outcome, text) {
+    if (text) this.say(h, text, outcome === 'won' ? 'good' : 'warn');
+    if (h.phase === 'fight' && this.game.bosses?.active?.hunt === h && outcome !== 'won') safe(() => this.game.bosses.lose('hunt'));
+    h.phase = 'home';
+    h.outcome = h.outcome || outcome;
+    h.homeSince = this.now;
+    for (const e of this.members(h)) {
+      safe(() => e.mode === 'fight' && e.endFight?.(e.fightTarget));
+      this.body(e, false);
+      if (e.r) e.r.key = null;
+    }
+    this.emit(h);
+  }
+
+  end(h, outcome, text) {
+    if (text) this.say(h, text, outcome === 'won' ? 'good' : 'warn');
+    for (const e of this.members(h)) {
+      this.gear(e, false);
+      this.body(e, false);
+      if (e.r) e.r.key = null;
+    }
+    h.done = true;
+    h.phase = 'done';
+    h.outcome = h.outcome || outcome;
+    this.emit(h);
+  }
+
+  // A vessel's own strength (always, not only on a hunt): health and might per great one, and
+  // the boosts of the souls they hold.
+  applyVessel(e) {
+    if (!e) return;
+    const v = this.vesselOf(e.id);
+    if (e._vessel) {
+      e.maxHp -= e._vessel.hp;
+      e.atk = (e.atk || 0) - e._vessel.atk;
+      e.def = (e.def || 0) - e._vessel.def;
+    }
+    const baseHp = e.maxHp;
+    let hp = Math.round(baseHp * BODY.kill * v.kills);
+    let atk = 2 * v.kills;
+    let def = 0;
+    for (const s of v.souls) {
+      const add = SOUL_BOOSTS[s]?.add || {};
+      hp += add.maxHp || 0;
+      atk += add.atk || 0;
+      def += add.def || 0;
+    }
+    e._vessel = { hp, atk, def };
+    e.maxHp += hp;
+    e.atk = (e.atk || 0) + atk;
+    e.def = (e.def || 0) + def;
+    e.hp = Math.min(e.maxHp, (e.hp || 0) + hp);
+  }
+
+  // ---------------------------------------------------------------- telling
+
+  say(h, text, kind = 'info') {
+    h.log.push({ t: this.now, text });
+    if (h.log.length > 12) h.log.shift();
+    const g = this.game;
+    this.god.log.push({ t: this.now, day: this.day, id: h.leader, text, kind: 'hunt' });
+    if (this.god.log.length > 60) this.god.log.shift();
+    safe(() => g.ui?.toast?.(text, kind === 'warn' ? 'warn' : kind === 'good' ? 'good' : 'info'));
+  }
+
+  emit(h) {
+    this.game.bus?.emit('god_hunt', { n: h.n, boss: h.boss, phase: h.phase, outcome: h.outcome || null });
+  }
+
+  // ---------------------------------------------------------------- saves
+
+  serialize() {
+    return {
+      n: this.n,
+      list: this.list.slice(-12).map((h) => ({ ...h, spots: undefined, soul: h.soul ? { ...h.soul, open: false } : null, fleeAsked: {} })),
+      vessels: [...this.vessels].map(([id, v]) => ({ id, kills: v.kills.slice(), souls: v.souls.slice() })),
+      refusedAt: { ...this.refusedAt },
+      truces: { ...this.truces },
+      heardOf: { ...(this.heardOf || {}) },
+    };
+  }
+
+  deserialize(d) {
+    this.list = [];
+    this.vessels.clear();
+    this.refusedAt = {};
+    this.truces = {};
+    this.heardOf = {};
+    if (!d || typeof d !== 'object') return;
+    this.n = Number(d.n) || 0;
+    const g = this.game;
+    for (const v of Array.isArray(d.vessels) ? d.vessels : []) {
+      if (!v?.id) continue;
+      const e = g.entities?.get?.(v.id);
+      if (e && isMinor(g, e)) continue; // never a child, whatever a save says
+      const kills = (Array.isArray(v.kills) ? v.kills : []).filter((k) => BOSSES[k]);
+      const souls = (Array.isArray(v.souls) ? v.souls : []).filter((k) => kills.includes(k));
+      this.vessels.set(v.id, { kills: [...new Set(kills)], souls: [...new Set(souls)] });
+    }
+    for (const h of Array.isArray(d.list) ? d.list : []) {
+      if (!h || !BOSSES[h.boss] || !Array.isArray(h.members)) continue;
+      const r = { ...h, log: Array.isArray(h.log) ? h.log : [], fled: h.fled || [], dead: h.dead || [], downAt: {}, fleeAsked: {}, spots: {} };
+      // A hunt saved mid-fight goes on from the edge (the great one is whole again).
+      if (r.phase === 'fight') {
+        r.phase = 'edge';
+        r.edgeUntil = (g.clock?.t ?? 0) + EDGE_SECONDS;
+      }
+      if (r.phase === 'deciding') {
+        r.done = true;
+        r.phase = 'done';
+        r.outcome = 'refused';
+      }
+      this.list.push(r);
+    }
+    if (d.refusedAt && typeof d.refusedAt === 'object') Object.assign(this.refusedAt, d.refusedAt);
+    if (d.truces && typeof d.truces === 'object') for (const [k, v] of Object.entries(d.truces)) if (BOSSES[k] && v) this.truces[k] = { ...v };
+    if (d.heardOf && typeof d.heardOf === 'object') for (const k of Object.keys(d.heardOf)) if (BOSSES[k]) this.heardOf[k] = true;
+  }
+
+  // At begin (and after a load): vessels into bodies, gear back on the road.
+  afterBegin() {
+    for (const [id] of this.vessels) this.applyVessel(this.game.entities.get(id));
+    for (const h of this.active()) if (h.phase === 'travel' || h.phase === 'edge') for (const e of this.members(h)) this.gear(e, true);
+  }
+}

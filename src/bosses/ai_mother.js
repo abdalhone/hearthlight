@@ -113,7 +113,7 @@ function bud(b, n, from = null) {
         s.knock.x += Math.cos(a) * 160;
         s.knock.y += Math.sin(a) * 160;
         s.z = 6;
-        s.target = g.player && alive(g.player) ? g.player : b.target;
+        s.target = g.player && alive(g.player) && !g.player.presence ? g.player : b.target;
         if (s.ai) {
           s.ai.state = 'notice';
           s.ai.t = 0;
@@ -286,7 +286,7 @@ export const motherBrain = {
       cooldown: 9,
       anim: { windup: 'telegraph', active: 'attack', recover: 'idle' },
       strike(b) {
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         if (!t) return;
         sound(b, 'boss_glob', { pitch: 0.8 });
         for (let i = 0; i < 6; i++) {

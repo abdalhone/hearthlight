@@ -24,7 +24,7 @@ function spots(b) {
 
 function nextSpot(b) {
   const list = spots(b);
-  const t = b.target || b.game.player;
+  const t = b.target || (b.game.player?.presence ? null : b.game.player);
   // Somewhere new, not too far from whoever it is hunting.
   let best = null;
   let bs = -Infinity;
@@ -227,7 +227,7 @@ export const lakeBrain = {
             life: 5.5,
             mul: 0.55,
             knockback: 80,
-            target: foes.length ? foes[i % foes.length] : g.player,
+            target: foes.length ? foes[i % foes.length] : g.player?.presence ? null : g.player,
           });
         }
       },
@@ -260,7 +260,7 @@ export const lakeBrain = {
         m.bt = (m.bt || 0) + dt;
         if (m.bt > 0.9) {
           m.bt = 0;
-          const tgt = b.target || g.player;
+          const tgt = b.target || (g.player?.presence ? null : g.player);
           spawnHazard(g, { kind: 'bubble', owner: b, palette: 'water', x: b.x, y: b.y, vx: ux * 40, vy: uy * 40, r: 9, speed: 40, life: 4, mul: 0.5, knockback: 70, target: tgt });
         }
       },
@@ -281,7 +281,7 @@ export const lakeBrain = {
         if (m.n >= count || m.t < m.next) return;
         m.next = m.t + 0.42;
         m.n++;
-        const t = b.target || b.game.player;
+        const t = b.target || (b.game.player?.presence ? null : b.game.player);
         if (!t) return;
         spawnHazard(b.game, { kind: 'eruption', owner: b, palette: 'water', x: t.x, y: t.y, r: 22, delay: 0.85, mul: 1.1, knockback: 140, launch: 120, markColor: '#4fb6f0' });
       },

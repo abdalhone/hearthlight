@@ -150,7 +150,14 @@ export async function speak(game, e, text) {
   if (god.talks.length > 80) god.talks.splice(0, god.talks.length - 80);
   god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.say, by, kind: 'words', t: game.clock?.t ?? 0 });
   game.bus?.emit('god_answer', answer);
-  return { ok: true, ...r, by };
+  // Step 4: words that name a great one and ask it of them are an urging (DESIGN §46.1).
+  let hunt = null;
+  try {
+    hunt = god.hunts?.heard?.(e, words, 'words') || null;
+  } catch {
+    hunt = null;
+  }
+  return { ok: true, ...r, by, hunt };
 }
 
 // ---------------------------------------------------------------- prayers
