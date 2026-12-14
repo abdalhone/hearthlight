@@ -567,6 +567,7 @@ async function step4(page, tag, ev, shot) {
   await ev(() => {
     const g = window.__game;
     g.godView.closeCard();
+    if (g.god.raids.great && g.god.raids.great.phase !== 'over') g.god.raids.endGreat('faded'); // one of its own may be on
     g.god.raids.warnGreat('varek', { n: 4 });
   });
   await page.waitForTimeout(300);
@@ -603,6 +604,12 @@ async function step5(page, tag, ev, shot) {
     const p = W.spotOf('marked_bones');
     const hess = g.entities.get('hess');
     const tob = g.entities.get('tobias');
+    // The living village may have her resting or down (a fever, a wolf): up and well for this.
+    for (const e of [hess, tob]) {
+      if (e.downed) g.combat?.revive?.(e, null, 1);
+      e.wake?.();
+      e.hp = e.maxHp;
+    }
     hess.x = p.x + 20;
     hess.y = p.y + 12;
     tob.x = p.x + 80;
@@ -631,6 +638,7 @@ async function step5(page, tag, ev, shot) {
     for (const e of [hess, tob]) {
       if (e.downed) g.combat?.revive?.(e, null, 1);
       if (e.downed) e.getUp?.();
+      e.wake?.();
       e.hp = e.maxHp;
     }
     hess.x = sq.x;
@@ -638,6 +646,9 @@ async function step5(page, tag, ev, shot) {
     tob.x = sq.x + 30;
     tob.y = sq.y;
     g.god.cam.centerOn(sq.x, sq.y);
+    // The meeting itself: one of the warnings' own once-a-second ticks while they stand together
+    // (the living village walks them apart again within a second or two at x2).
+    g.god.warnings.update(1.1);
   });
   await page.keyboard.press('Space');
   await page.waitForFunction(() => !!window.__game.god.warnings.knows('tobias').marked_bones, null, { timeout: 15000 }).catch(() => {});
@@ -772,7 +783,13 @@ async function step5(page, tag, ev, shot) {
   await page.keyboard.press('Home');
   await page.waitForTimeout(300);
   const vp = page.viewportSize();
-  await page.mouse.click(Math.round(vp.width / 2), Math.round(vp.height / 2));
+  // The crowd may still stand on the stones (a click picks people first): try along the ring.
+  const scale = await ev(() => window.__game.renderer.scale);
+  for (const dx of [0, -18, 18, -9, 9]) {
+    await page.mouse.click(Math.round(vp.width / 2 + dx * scale), Math.round(vp.height / 2 + 6 * scale));
+    await page.waitForTimeout(150);
+    if (await page.$('.god-card:not([hidden]) .god-raise')) break;
+  }
   await page.waitForSelector('.god-card:not([hidden]) .god-raise', { timeout: 5000 }).catch(() => {});
   const sc = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
   const nowhere = await page.$eval('.god-nowhere', (e) => e.textContent).catch(() => '');

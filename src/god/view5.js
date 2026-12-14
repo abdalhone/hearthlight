@@ -25,9 +25,12 @@ export const Step5View = {
     this.power?.append(this.nowhere);
     const again = () => {
       this.refreshStep5(true);
-      if (this.card && !this.choose && !this.typingInCard()) this.renderCard();
+      // Only the cards this news changes are drawn again (a statue's or a person's buttons must
+      // not be pulled from under the mouse by every telling in the village).
+      const k = this.card?.kind;
+      if ((k === 'warning' || k === 'shrine') && !this.choose && !this.typingInCard()) this.renderCard();
     };
-    for (const ev of ['god_warning', 'god_betrayal', 'god_burning', 'god_shrine_fell', 'god_seat', 'god_called']) this.game.bus.on(ev, again);
+    for (const ev of ['god_warning', 'god_warning_told', 'god_betrayal', 'god_burning', 'god_shrine_fell', 'god_seat', 'god_called']) this.game.bus.on(ev, again);
     this.game.bus.on('god_fallen', () => this.showEnding());
     this.refreshStep5(true);
     if (this.god.ended) this.showEnding();
