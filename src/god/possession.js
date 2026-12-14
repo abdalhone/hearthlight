@@ -38,6 +38,7 @@ import { COMPANION_ID, DAY_SECONDS, TILE } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { shortName } from './names.js';
 import { backstoryOf, bentOf } from './backstories.js';
+import { confidants, bondOf } from './kin.js';
 import { powerOf, scaleOf, bodyEffect, weaveFor } from './powers.js';
 import { pronoun, PLACE_PHRASE } from '../ai/village_life/errands_data.js';
 import { REACT_LIMIT_MS } from './reactions.js';
@@ -591,8 +592,12 @@ export class Possession {
     for (const o of this.god.people()) {
       if (o.id === T.id || o.dead || isMinor(g, o) || o.presence) continue;
       let w = 0;
-      if (kin.has(o.id)) w = NOTICE.kin;
-      else if (mine.includes(o.id) || (backstoryOf(o.id)?.trusts || []).includes(T.id)) w = NOTICE.trust;
+      // Step 7: closeness is the bonds': kin and lovers, then whom they confide in either way
+      // (a bond gone cold is not close), then a dear friend.
+      const b = bondOf(this.god, o.id, T.id);
+      if (kin.has(o.id) || b?.kind === 'lover') w = NOTICE.kin;
+      else if (mine.includes(o.id) || confidants(this.god, o.id, 6).includes(T.id) || confidants(this.god, T.id, 6).includes(o.id)) w = NOTICE.trust;
+      else if (b && b.warmth >= 65) w = NOTICE.trust * 0.75;
       else if ((this.god.warnings?.knownCount?.(o.id) || 0) > 0) w = NOTICE.warned;
       if (w) out.set(o.id, w);
     }
@@ -619,7 +624,7 @@ export class Possession {
     if (stage === 'knows') {
       // They know now: afraid, and they tell whom they trust.
       this.god.faith.addFear(o, 20);
-      for (const t of backstoryOf(id)?.trusts || []) if (t !== T.id && this.notice[t]?.stage !== 'knows') this.bump(t, 15);
+      for (const t of confidants(this.god, id)) if (t !== T.id && this.notice[t]?.stage !== 'knows') this.bump(t, 15);
       this.note(`${name} knows you are not ${T.name}.`, id);
     } else if (stage === 'wary') this.note(`${name} watches you too closely now.`, id);
     else if (stage === 'uneasy') this.note(`${name} has begun to wonder about you.`, id);

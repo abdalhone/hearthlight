@@ -323,6 +323,13 @@ export class NPC extends Actor {
     }
     // A god's follower praying at the old shrine, the curious going to look (DESIGN §44).
     if (g.god?.active && g.god.faith) {
+      // Step 7 (DESIGN §49): where their household sleeps now (a child taken under a flame).
+      try {
+        const o = g.god.households?.entryFor?.(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the household entry failed', err);
+      }
       try {
         const o = g.god.faith.entryFor(this, e, hour);
         if (o) e = o;

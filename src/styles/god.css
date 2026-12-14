@@ -949,3 +949,50 @@ canvas.god-targeting {
 .god-living .companion-card { display: none !important; }
 .god-scene-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 30; pointer-events: auto; }
 .god-ui .god-scene { z-index: 31; pointer-events: auto; }
+
+/* Step 7 (DESIGN §49): households, bonds, the village's network. */
+.god-card.talking .god-person-house,
+.god-card.choosing .god-person-house { display: none; }
+.god-house { border-top: 1px solid rgba(244, 234, 215, 0.12); padding-top: 6px; margin-top: 4px; }
+.god-house:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+.god-house-name { font-family: var(--font-display); font-size: var(--fs-l); margin: 4px 0; }
+.god-standing { display: inline-block; padding: 1px 10px; border-radius: 10px; font-family: var(--font-display); font-size: var(--fs-s); margin: 0 0 4px; }
+.god-standing-comfortable { background: rgba(110, 180, 110, 0.25); color: #b7e6a8; }
+.god-standing-getting-by { background: rgba(200, 190, 140, 0.2); color: #e8dca8; }
+.god-standing-struggling { background: rgba(230, 150, 70, 0.25); color: #f2b778; }
+.god-standing-desperate { background: rgba(220, 70, 60, 0.3); color: #ff9c8a; }
+.god-standing-word { background: none !important; padding: 0; }
+.god-house-note { color: var(--parch-dim); font-size: var(--fs-s); }
+.god-house-people, .god-threads, .god-bonds { margin: 0; padding-left: 16px; }
+.god-house-people li { margin: 1px 0; }
+.god-house-role { color: var(--parch-dim); font-size: var(--fs-s); }
+.god-house-kin { color: var(--parch-faint); font-size: var(--fs-s); }
+.god-house-gone { color: var(--parch-dim); font-style: italic; font-size: var(--fs-s); margin: 4px 0; }
+.god-house-needs { font-size: var(--fs-s); color: var(--parch-dim); margin: 2px 0 4px; }
+.god-house-needs.short { color: #f2b778; }
+.god-thread { font-size: var(--fs-s); margin: 2px 0; line-height: 1.3; }
+.god-thread b { font-weight: normal; color: var(--parch); }
+.god-thread span { color: var(--parch-dim); }
+.god-moment { font-size: var(--fs-s); margin: 2px 0; line-height: 1.3; }
+.god-moment small { color: var(--parch-faint); font-style: italic; }
+.god-house-line { font-size: var(--fs-s); }
+.god-bonds { padding-left: 0; list-style: none; }
+.god-bond { display: grid; grid-template-columns: 62px 78px 1fr 92px; align-items: center; gap: 6px; font-size: var(--fs-s); margin: 1px 0; }
+.god-bond .god-link { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.god-bond-kind { color: var(--parch-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.god-bond-bar { position: relative; height: 6px; background: rgba(244, 234, 215, 0.12); border-radius: 3px; display: block; }
+.god-bond-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; display: block; }
+.god-bond-num { color: var(--parch-faint); font-size: var(--fs-2xs); text-align: right; white-space: nowrap; }
+.god-person-threads { font-size: var(--fs-s); color: var(--parch-dim); margin: 4px 0; }
+.god-net-svg { display: block; margin: 4px auto; }
+.god-net-svg .god-net-node { cursor: pointer; }
+.god-net-dot { fill: #e8dcc0; stroke: #2a2018; stroke-width: 1.5; }
+.god-net-dot.poor { fill: #f2b778; }
+.god-net-dot.lyra { fill: #a8c8ff; }
+.god-net-dot.minor { fill: #d8f0c8; }
+.god-net-name { fill: var(--parch); font-size: 12px; font-family: var(--font-body); paint-order: stroke; stroke: rgba(20, 14, 10, 0.85); stroke-width: 3px; }
+.god-net-svg.small .god-net-name { font-size: 10.5px; }
+.god-net-node:hover .god-net-dot, .god-net-node:focus .god-net-dot { stroke: var(--ember-hot); stroke-width: 2.5; }
+.god-net { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 16px 12px; z-index: 8; background: rgba(24, 18, 14, 0.94); border: 1px solid rgba(244, 234, 215, 0.25); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); }
+.god-net-legend { display: flex; gap: 14px; justify-content: center; font-size: var(--fs-s); color: var(--parch-dim); }
+.god-net-legend > span { display: inline-flex; gap: 5px; align-items: center; }

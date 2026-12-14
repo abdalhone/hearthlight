@@ -50,6 +50,7 @@ import { Warnings } from './warnings.js';
 import { Betrayal } from './betrayal.js';
 import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
 import { Possession } from './possession.js';
+import { Households } from './households.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -113,6 +114,8 @@ export class God {
     this.ended = null; // { by, how, day } once a betrayer has killed it: the game is over
     // Step 6 (DESIGN §48): taking a full vessel's body, living as them, or being cast out.
     this.possession = new Possession(this);
+    // Step 7 (DESIGN §49): houses and households, families and their threads, the bond network.
+    this.households = new Households(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -156,6 +159,7 @@ export class God {
     this.warnings.listen();
     this.betrayal.listen();
     this.uprising.listen();
+    this.households.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -182,6 +186,7 @@ export class God {
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
+    safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
     this.cam.start(loaded ? null : this.shrine);
     // Step 6: a save made in a body goes on in it; an attempt saved mid-pour is decided as it was.
     if (this.possession.living) safe(() => this.possession.wear());
@@ -450,6 +455,7 @@ export class God {
     if (this.living) {
       this.use.update(dt);
       safe(() => this.possession.update(dt));
+      safe(() => this.households.update(dt)); // the village's houses go on living
       this._t += dt;
       if (this._t >= 1) {
         this._t = 0;
@@ -480,6 +486,7 @@ export class God {
     safe(() => this.warnings.update(dt));
     safe(() => this.betrayal.update(dt));
     safe(() => this.uprising.update(dt));
+    safe(() => this.households.update(dt));
     this.minds.pump();
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
@@ -551,6 +558,7 @@ export class God {
       seat: this.seat,
       ended: this.ended,
       possession: this.possession.serialize(),
+      households: this.households.serialize(),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -581,6 +589,8 @@ export class God {
     this.ended = d.ended && typeof d.ended === 'object' ? { by: typeof d.ended.by === 'string' ? d.ended.by : null, how: d.ended.how === 'cast_out' ? 'cast_out' : 'betrayal', allies: [], day: Number(d.ended.day) || 1 } : null;
     // Step 6. A step 1–5 save has none of it: no body taken, nobody cast out.
     this.possession.deserialize(d.possession);
+    // Step 7. A step 1–6 save has no households: the village's own are seeded at begin.
+    this.households.deserialize(d.households);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));

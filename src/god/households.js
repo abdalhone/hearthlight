@@ -1,0 +1,728 @@
+// Houses and families (god game, step 7; DESIGN §49). `god.households`.
+//
+// Every grown person belongs to one household that lives in a real house in the vale (LORE
+// §5's family flames), and so does every child. A household has a head, members (children,
+// the old and the sick are its dependants), a shared purse and larder, and what the house
+// needs. Each morning, by offline rules: the house eats and burns its firewood, its work
+// brings in a little coin (step 8's work and trade will fill and empty the purse instead),
+// it buys what it is short of, the roof wears; how it is getting by follows from that
+// (comfortable, getting by, struggling, desperate). Hard times heat its quarrels and may send
+// someone to the stones.
+//
+// Families act like families (§49.2): a gift to one changes how their kin see them and the
+// god; a death grieves the house (and a head's death passes the flame; children left with no
+// grown kin are taken under someone's flame); a follower's choice can divide a family; a
+// child's illness drives a parent to the stones. Each household carries a few family threads
+// (threads.js) that flare and mend; Claude thinks at the turning points, one call each.
+//
+//   of(id)                 the household a person belongs to
+//   byHouse(locId)         the households living in a house (two flames may share a roof)
+//   members(hid)           the living members (entities); dependants(hid)
+//   roleOf(id)             head | spouse | partner | child | ward | dependant | member | lodger
+//   standing(hid)          'comfortable' | 'getting by' | 'struggling' | 'desperate'
+//   needs(hid)             what the house needs now: [{ kind, text }]
+//   deposit / spend / stock / draw     the purse and the larder (seams for step 8)
+//   fallIll(id, days)      someone sick (a child's illness drives a parent to the stones)
+//   moments                the family moments, newest last (the card, the log)
+
+import { HOUSEHOLDS, THREADS, FRAIL, STANDING, EMPTY_HOUSES } from './households_data.js';
+import { COMPANION_ID } from '../core/constants.js';
+import { isMinor } from '../core/people.js';
+import { shortName } from './names.js';
+import { bondOf, adjust, kinIds, mourners, confidants } from './kin.js';
+import { Threads } from './threads.js';
+import { FEAR } from './reactions.js';
+import { Bonds } from '../ai/social/bonds.js';
+
+export const FOOD_PRICE = 1; // coin for a day's meals for one
+export const WOOD_PRICE = 1; // coin for a day's firewood for the house
+export const REPAIR_COST = 18; // coin to mend a roof by REPAIR_MEND
+export const REPAIR_MEND = 30;
+export const WEEK = 7;
+export const SICK_CHANCE = 0.03; // a child or a frail elder, each morning
+export const SICK_DAYS = [3, 5];
+export const GRIEF_DEATH = 85; // a death's grief in those who held them dear
+
+function safe(fn, fallback = null) {
+  try {
+    const v = fn();
+    return v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const r1 = (v) => Math.round(v * 10) / 10;
+
+function freshHouse(d) {
+  return {
+    id: d.id,
+    flame: d.flame,
+    house: d.house,
+    tenure: d.tenure,
+    head: d.head,
+    members: [...d.members],
+    sleeps: { ...(d.sleeps || {}) },
+    kin: [...(d.kin || [])],
+    store: { coin: d.store.coin, food: d.store.food, firewood: d.store.firewood, repair: d.store.repair, tools: [...d.store.tools], things: [...d.store.things] },
+    income: d.income,
+    note: d.note,
+    gone: [], // { id, name, day } who died under this flame
+    joined: [], // flames joined into this one
+    lean: 0, // days in a row of going short
+  };
+}
+
+export class Households {
+  constructor(god) {
+    this.god = god;
+    this.game = god.game;
+    this.houses = new Map();
+    for (const d of HOUSEHOLDS) this.houses.set(d.id, freshHouse(d));
+    this.sick = {}; // id -> { until (day), since (day) }
+    this.moments = []; // { day, t, house, thread?, kind, text, who, by }
+    this.threads = new Threads(this);
+    this.threads.seed(THREADS);
+    this._day = null;
+    this._t = 0;
+    this._listening = false;
+    this.rand = Math.random;
+  }
+
+  get today() {
+    return this.game.clock?.day ?? 1;
+  }
+
+  entity(id) {
+    return this.game.entities?.get?.(id) || null;
+  }
+
+  // ---------------------------------------------------------------- who lives where
+
+  all() {
+    return [...this.houses.values()];
+  }
+
+  get(hid) {
+    return this.houses.get(hid) || null;
+  }
+
+  of(id) {
+    const pid = typeof id === 'string' ? id : id?.id;
+    if (!pid) return null;
+    for (const h of this.houses.values()) if (h.members.includes(pid)) return h;
+    return null;
+  }
+
+  byHouse(locId) {
+    return this.all().filter((h) => h.house === locId);
+  }
+
+  emptyHouse(locId) {
+    return EMPTY_HOUSES[locId] || null;
+  }
+
+  alive(e) {
+    return !!e && !e.dead && !e.removed && !safe(() => this.game.murder?.isDead?.(e.id), false);
+  }
+
+  members(hid) {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h) return [];
+    return h.members.map((id) => this.entity(id)).filter((e) => this.alive(e));
+  }
+
+  minor(e) {
+    return !!e && safe(() => isMinor(this.game, e), false);
+  }
+
+  grown(hid) {
+    return this.members(hid).filter((e) => !this.minor(e));
+  }
+
+  children(hid) {
+    return this.members(hid).filter((e) => this.minor(e));
+  }
+
+  dependants(hid) {
+    return this.members(hid).filter((e) => this.minor(e) || FRAIL.has(e.id) || this.isSick(e.id));
+  }
+
+  // Where a member sleeps (Wys bunks at the guardhouse; a child taken under a flame moves in).
+  sleepsAt(id) {
+    const h = this.of(id);
+    if (!h) return null;
+    return h.sleeps[id] || h.house;
+  }
+
+  roleOf(id) {
+    const h = this.of(id);
+    if (!h) return null;
+    if (h.head === id) return 'head';
+    const e = this.entity(id);
+    if (h.tenure === 'lodges' && h.members.length === 1) return 'lodger';
+    const head = h.head;
+    const b = head ? bondOf(this.god, head, id) : null;
+    if (b?.label === 'spouse') return 'spouse';
+    if (b?.label === 'partner') return 'partner';
+    if (this.minor(e) && b?.label === 'under their flame') return 'ward';
+    if (this.minor(e)) return h.adopted?.includes(id) ? 'ward' : 'child';
+    if (FRAIL.has(id) || this.isSick(id)) return 'dependant';
+    if (b?.label === 'child') return 'grown child';
+    if (b?.label === 'parent') return 'parent';
+    return 'member';
+  }
+
+  neighbours(a, b) {
+    const ha = this.of(a);
+    const hb = this.of(b);
+    if (!ha || !hb) return false;
+    if (ha === hb || ha.house === hb.house) return true;
+    const pa = this.housePoint(ha.house);
+    const pb = this.housePoint(hb.house);
+    return !!pa && !!pb && Math.hypot(pa.x - pb.x, pa.y - pb.y) < 14 * 16;
+  }
+
+  housePoint(locId) {
+    const L = safe(() => this.game.locations?.get?.(locId));
+    return L?.center || null;
+  }
+
+  // Every grown person in one household, and every child (a new villager, an old save).
+  ensure() {
+    const g = this.game;
+    for (const e of safe(() => this.god.people(), []) || []) {
+      if (e.presence || !this.alive(e) || this.of(e.id)) continue;
+      const home = e.id === COMPANION_ID ? 'chandlery' : e.profile?.home;
+      let h = null;
+      if (this.minor(e)) {
+        // A child goes with a parent or whoever's flame they are under.
+        for (const k of kinIds(this.god, e.id)) {
+          const kh = this.of(k);
+          if (kh) {
+            h = kh;
+            break;
+          }
+        }
+      }
+      if (!h && home) h = this.byHouse(home).find((x) => x.tenure !== 'lodges') || null;
+      if (!h) {
+        const hid = `own_${e.id}`;
+        h = freshHouse({ id: hid, flame: String(e.name || e.id).split(' ').pop(), house: home || 'town_square', tenure: 'rents', head: e.id, members: [], store: { coin: 15, food: 7, firewood: 5, repair: 60, tools: [], things: [] }, income: 2, note: 'A household of their own.' });
+        this.houses.set(hid, h);
+      }
+      h.members.push(e.id);
+      if (!h.head && !this.minor(e)) h.head = e.id;
+    }
+    // A head who is gone or a child hands the flame on.
+    for (const h of this.houses.values()) this.fixHead(h);
+    void g;
+  }
+
+  fixHead(h) {
+    const headE = h.head && this.entity(h.head);
+    if (h.head && h.members.includes(h.head) && (!headE || (this.alive(headE) && !this.minor(headE)))) return h.head;
+    if (h.head && !headE && h.members.includes(h.head)) return h.head; // a bare world: keep it
+    const grown = this.grown(h).filter((e) => e.id !== COMPANION_ID);
+    const was = h.head;
+    // The spouse first, then the eldest grown member; Lyra only if nobody else is left.
+    const spouse = was ? grown.find((e) => bondOf(this.god, was, e.id)?.label === 'spouse') : null;
+    const eldest = grown.sort((x, y) => (y.profile?.age || 0) - (x.profile?.age || 0))[0];
+    const lyra = this.grown(h).find((e) => e.id === COMPANION_ID);
+    h.head = spouse?.id || eldest?.id || lyra?.id || (h.kin.length ? null : null);
+    return h.head;
+  }
+
+  // A debt between two people, either way: { from (who owes), to, owed } | null.
+  debtBetween(a, b) {
+    const t = this.threads.list.find((x) => x.kind === 'debt' && x.owed > 0 && ((x.a === a && x.b === b) || (x.a === b && x.b === a)));
+    return t ? { from: t.a, to: t.b, owed: t.owed } : null;
+  }
+
+  // ---------------------------------------------------------------- the purse and the larder
+
+  eaters(h) {
+    let n = 0;
+    for (const e of this.members(h)) n += this.minor(e) ? 0.6 : FRAIL.has(e.id) ? 0.8 : 1;
+    // Background kin under the flame eat too (Nan Pike and the girls; the Holloways).
+    n += h.kin.length * (h.members.length ? 0.9 : 1);
+    return Math.max(0.6, n);
+  }
+
+  deposit(hid, coin, why = '') {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h || !(coin > 0)) return 0;
+    h.store.coin = r1(h.store.coin + coin);
+    this.game.bus?.emit('god_household', { id: h.id, what: 'coin', n: coin, why });
+    return coin;
+  }
+
+  spend(hid, coin, why = '') {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h || !(coin > 0) || h.store.coin < coin) return 0;
+    h.store.coin = r1(h.store.coin - coin);
+    this.game.bus?.emit('god_household', { id: h.id, what: 'coin', n: -coin, why });
+    return coin;
+  }
+
+  stock(hid, what, n) {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h || !(n > 0) || !['food', 'firewood'].includes(what)) return 0;
+    h.store[what] = r1(h.store[what] + n);
+    return n;
+  }
+
+  draw(hid, what, n) {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h || !(n > 0) || !['food', 'firewood'].includes(what)) return 0;
+    const took = Math.min(h.store[what], n);
+    h.store[what] = r1(h.store[what] - took);
+    return took;
+  }
+
+  // Days of food left for the house.
+  foodDays(h) {
+    return h.store.food / this.eaters(h);
+  }
+
+  needs(hid) {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h) return [];
+    const out = [];
+    const fd = this.foodDays(h);
+    if (fd < WEEK) out.push({ kind: 'food', text: fd < 2 ? 'Food: almost none left' : `Food for the week (${Math.floor(fd)} days in)` });
+    if (h.store.firewood < 4) out.push({ kind: 'firewood', text: h.store.firewood < 1.5 ? 'Firewood: the hearth is nearly out' : 'Firewood' });
+    if (h.store.repair < 50) out.push({ kind: 'repair', text: h.store.repair < 30 ? 'The roof leaks: repairs' : 'Repairs' });
+    for (const e of this.members(h)) if (this.isSick(e.id)) out.push({ kind: 'sick', text: `${shortName(e)} is sick` });
+    if (h.store.coin < 5) out.push({ kind: 'coin', text: 'Coin' });
+    return out;
+  }
+
+  standing(hid) {
+    const h = typeof hid === 'string' ? this.get(hid) : hid;
+    if (!h) return null;
+    const s = h.store;
+    const fd = this.foodDays(h);
+    const sick = this.members(h).some((e) => this.isSick(e.id));
+    let i;
+    if (fd < 1.5 || (s.coin < 2 && fd < 3) || (s.firewood < 0.5 && s.coin < 2)) i = 3;
+    else if (fd < 4 || s.firewood < 2 || s.repair < 35 || s.coin < 6) i = 2;
+    else if (fd >= WEEK && s.coin >= 40 && s.repair >= 65 && s.firewood >= 5) i = 0;
+    else i = 1;
+    if (sick && i < 2 && s.coin < 20) i++;
+    return STANDING[i];
+  }
+
+  // One morning of a house's life, by the rules (no Claude).
+  keep(h) {
+    const s = h.store;
+    if (!h.members.length && !h.kin.length) return;
+    const w = this.game.clock?.weather;
+    const cold = w && (w.type === 'rain' || w.type === 'snow' || w.type === 'storm');
+    s.food = r1(Math.max(0, s.food - this.eaters(h)));
+    s.firewood = r1(Math.max(0, s.firewood - (cold ? 1.5 : 1)));
+    s.repair = r1(Math.max(0, s.repair - (w?.type === 'storm' ? 2 : 0.6)));
+    // The work they do now (a seam for step 8): a grown worker earns; the sick and grieving less.
+    const workers = this.grown(h).filter((e) => !this.isSick(e.id));
+    const grieving = this.threads.list.some((t) => t.house === h.id && t.kind === 'grief' && t.heat >= 60);
+    const earn = (h.members.length ? (workers.length ? h.income : 0) : h.income) * (grieving ? 0.5 : 1);
+    if (earn > 0) this.deposit(h, earn, 'work');
+    // Buy what they are short of: a hearth for a few days, food for the week, more firewood, the roof.
+    const low = Math.max(0, 3 - s.firewood);
+    if (low > 0) {
+      const can = Math.min(low, Math.floor(s.coin / WOOD_PRICE));
+      if (can > 0 && this.spend(h, can * WOOD_PRICE, 'firewood')) s.firewood = r1(s.firewood + can);
+    }
+    const want = Math.max(0, this.eaters(h) * WEEK - s.food);
+    if (want > 0) {
+      const can = Math.min(want, Math.floor(s.coin / FOOD_PRICE));
+      if (can > 0 && this.spend(h, can * FOOD_PRICE, 'food')) s.food = r1(s.food + can);
+    }
+    const wood = Math.max(0, 6 - s.firewood);
+    if (wood > 0) {
+      const can = Math.min(wood, Math.floor(s.coin / WOOD_PRICE));
+      if (can > 0 && this.spend(h, can * WOOD_PRICE, 'firewood')) s.firewood = r1(s.firewood + can);
+    }
+    if (s.repair < 55 && s.coin >= REPAIR_COST + 10 && this.spend(h, REPAIR_COST, 'repairs')) s.repair = Math.min(100, s.repair + REPAIR_MEND);
+    const st = this.standing(h);
+    h.lean = st === 'struggling' || st === 'desperate' ? h.lean + 1 : 0;
+    h.was = h.st;
+    h.st = st;
+    if (h.was && st !== h.was && STANDING.indexOf(st) >= 2 && STANDING.indexOf(h.was) < STANDING.indexOf(st)) {
+      this.moment(h, null, 'standing', st === 'desperate' ? `The ${h.flame} house is desperate: ${this.needs(h).map((n) => n.text.toLowerCase()).slice(0, 2).join(', ') || 'nothing left'}.` : `The ${h.flame} house is struggling.`, h.head);
+    }
+    // Desperate days send the head to the stones to ask (a believer or the desperate kind).
+    if (st === 'desperate' && h.lean >= 2) this.toTheStones(this.entity(h.head), 'want');
+  }
+
+  // ---------------------------------------------------------------- the sick
+
+  isSick(id) {
+    const s = this.sick[id];
+    return !!s && s.until >= this.today;
+  }
+
+  fallIll(id, days = null) {
+    const e = this.entity(id);
+    if (!e || !this.alive(e) || this.isSick(id)) return false;
+    const n = days ?? SICK_DAYS[0] + Math.floor(this.rand() * (SICK_DAYS[1] - SICK_DAYS[0] + 1));
+    this.sick[id] = { since: this.today, until: this.today + n };
+    const h = this.of(id);
+    if (!h) return true;
+    // A child's illness drives a parent (the one who loves them most) to the stones.
+    const minor = this.minor(e);
+    const carers = this.grown(h).filter((p) => p.id !== id && p.id !== COMPANION_ID);
+    const carer = carers.sort((a, b) => (bondOf(this.god, b.id, id)?.warmth || 0) - (bondOf(this.god, a.id, id)?.warmth || 0))[0] || null;
+    const name = shortName(e);
+    this.moment(h, null, 'sick', minor ? `${name} is sick, and ${carer ? shortName(carer) : 'nobody'} sits up with ${minor ? 'the child' : 'them'}.` : `${name} has taken to bed, sick.`, id);
+    if (carer && (minor || bondOf(this.god, carer.id, id)?.warmth >= 70)) {
+      this.toTheStones(carer, 'sick', id);
+      safe(() => this.god.minds?.think?.(carer, {
+        kind: 'family',
+        about: id,
+        feeling: FEAR.has(carer.id) ? 'fear' : 'hope',
+        offline: { thought: `${name} is burning up. If anything up there in the stones can hear, I will ask it.`, say: `Hold on, ${name}. I'll be back by noon.` },
+        prompt: `${name}${minor ? ', a child in your house,' : ', in your house,'} is sick with a fever. You mean to go up to the old stones in Whisperwood and ask for help.`,
+        quiet: true,
+      }));
+    }
+    this.game.bus?.emit('god_family', { house: h.id, kind: 'sick', id });
+    return true;
+  }
+
+  heal(id, by = 'time') {
+    if (!this.sick[id]) return false;
+    delete this.sick[id];
+    const h = this.of(id);
+    const e = this.entity(id);
+    if (h && e) this.moment(h, null, 'well', by === 'god' ? `${shortName(e)}'s fever broke the hour the stones were asked. The house remembers that.` : `${shortName(e)} is well again.`, id);
+    if (by === 'god' && h) for (const m of this.grown(h)) if (this.god.faith?.can?.(m)) safe(() => this.god.faith.add(m, 6, 'family_healed'));
+    return true;
+  }
+
+  // Someone goes up to the stones tomorrow morning (or this one), to look and to ask.
+  toTheStones(e, why, about = null) {
+    if (!e || !this.alive(e) || this.minor(e) || e.id === COMPANION_ID || !this.god.faith?.can?.(e)) return false;
+    const r = this.god.faith.of(e.id);
+    if (!r || r.stance === 'refused') return false;
+    const hour = this.game.clock?.hour ?? 12;
+    r.seekDay = hour < 10 ? this.today : this.today + 1;
+    r.seekWhy = why;
+    if (about) r.seekFor = about;
+    this.game.bus?.emit('god_family', { house: this.of(e.id)?.id, kind: 'to_stones', id: e.id, why, about });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- family moments
+
+  moment(h, thread, kind, text, who = null, by = 'offline', extra = {}) {
+    const m = { day: this.today, t: this.game.clock?.t ?? 0, house: h?.id || null, thread: thread?.id || null, kind, text, who, by, ...extra };
+    this.moments.push(m);
+    if (this.moments.length > 60) this.moments.splice(0, this.moments.length - 60);
+    this.god.log.push({ t: m.t, day: m.day, id: who, text, kind: 'family' });
+    if (this.god.log.length > 60) this.god.log.shift();
+    if (!this.god.living) {
+      clearTimeout(this._toastTimer);
+      const say = () => safe(() => this.game.ui?.toast?.(text, kind === 'death' || kind === 'flare' || kind === 'out' ? 'warn' : 'info'));
+      if (Date.now() - (this._toastAt || 0) > 1500) {
+        this._toastAt = Date.now();
+        say();
+      } else this._toastTimer = setTimeout(say, 900);
+    }
+    this.game.bus?.emit('god_family', { house: m.house, kind, thread: m.thread, text });
+    return m;
+  }
+
+  momentsOf(hid, n = 4) {
+    return this.moments.filter((m) => m.house === hid).slice(-n);
+  }
+
+  // ---------------------------------------------------------------- what happens to one touches the others
+
+  listen() {
+    if (this._listening) return;
+    this._listening = true;
+    const bus = this.game.bus;
+    if (!bus?.on) return;
+    bus.on('god_gift', (p) => safe(() => this.onGift(p)));
+    bus.on('god_take', (p) => safe(() => this.onTake(p)));
+    bus.on('god_faith', (p) => safe(() => this.onFaith(p)));
+    for (const ev of ['death', 'villager_killed', 'villager_died']) bus.on(ev, (p) => safe(() => this.onDeath(p?.entity || this.entity(p?.id), p?.cause || ev)));
+    bus.on('god_warning_told', (p) => safe(() => adjust(this.god, p.to, p.from, { trust: 3, warmth: 2 }, 'shared a warning')));
+    bus.on('god_hunt_won', (p) => safe(() => this.onFoughtTogether(p?.members || [], p?.boss)));
+    bus.on('god_hunt_fled', (p) => safe(() => this.onFled(p)));
+    bus.on('god_betrayal', (p) => safe(() => p?.phase === 'turned' && this.onTurned(p.id)));
+    bus.on('god_chase', (p) => safe(() => p?.id && p?.target && p.go !== false && adjust(this.god, p.target, p.id, { warmth: -20, trust: -15 }, 'came after them')));
+    bus.on('god_sign', (p) => safe(() => p?.sign === 'mend' && p.about && this.isSick(p.about) && this.heal(p.about, 'god')));
+  }
+
+  // A gift to one changes how their kin see them, and the god.
+  onGift(p) {
+    if (!p?.id || p.kind === 'shrink') return;
+    const e = this.entity(p.id);
+    if (!e) return;
+    const h = this.of(e.id);
+    const name = shortName(e);
+    const kin = [...kinIds(this.god, e.id)].map((k) => this.entity(k)).filter((k) => this.alive(k));
+    if (!kin.length) return;
+    const proud = [];
+    const afraid = [];
+    for (const k of kin) {
+      const fr = this.god.faith?.peek?.(k.id);
+      const fearful = FEAR.has(k.id) || (fr?.fear || 0) >= 30 || fr?.stance === 'refused' || (this.god.warnings?.knownCount?.(k.id) || 0) > 0;
+      if (fearful) {
+        afraid.push(k);
+        adjust(this.god, k.id, e.id, { warmth: -4, trust: -3 }, 'the gift frightens them');
+        if (this.god.faith?.can?.(k)) safe(() => this.god.faith.addFear(k, 4));
+      } else {
+        proud.push(k);
+        adjust(this.god, k.id, e.id, { warmth: 5, trust: 2 }, 'proud of the gift');
+        if (this.god.faith?.can?.(k)) safe(() => this.god.faith.add(k, 3, 'kin_gift'));
+      }
+    }
+    if (p.kind !== 'give' && p.kind !== 'change') return;
+    const one = proud[0] || afraid[0];
+    const text = afraid.length && !proud.length
+      ? `${name}'s family look at ${name} differently since the gift: ${afraid.map(shortName).join(' and ')} ${afraid.length > 1 ? 'are' : 'is'} afraid of what gave it.`
+      : afraid.length
+        ? `The gift divides ${name}'s house: ${proud.map(shortName).join(' and ')} proud, ${afraid.map(shortName).join(' and ')} afraid.`
+        : `${proud.map(shortName).join(' and ')} ${proud.length > 1 ? 'are' : 'is'} proud of ${name}. Something in the stones chose ${name}.`;
+    this.moment(h, null, 'gift', text, e.id);
+    if (afraid.length && proud.length && h) this.threads.divide(h, afraid[0].id, e.id, 'the gift from the stones');
+    if (one) safe(() => this.god.minds?.think?.(one, {
+      kind: 'family',
+      about: e.id,
+      feeling: afraid.includes(one) ? 'fear' : 'awe',
+      offline: afraid.includes(one) ? { thought: `${name} came home with something in ${name === 'Lyra' ? 'her' : 'them'} that is not ours.`, say: `${name}… what did that thing give you?` } : { thought: `My ${bondOf(this.god, one.id, e.id)?.label || 'own'}, chosen. I always knew.`, say: `Look at you, ${name}.` },
+      prompt: `Someone in your family, ${name}, has been given power by the old forgotten thing in the stones of Whisperwood. You are ${afraid.includes(one) ? 'afraid of it' : 'proud'}.`,
+      quiet: true,
+    }));
+  }
+
+  onTake(p) {
+    if (!p?.id || p.lost || p.share) return;
+    const e = this.entity(p.id);
+    if (!e) return;
+    for (const k of kinIds(this.god, e.id)) {
+      const ke = this.entity(k);
+      if (!this.alive(ke)) continue;
+      const fr = this.god.faith?.peek?.(k);
+      if ((fr?.fear || 0) >= 30 || FEAR.has(k)) adjust(this.god, k, e.id, { warmth: 3 }, 'glad it was taken back');
+      else if (this.god.faith?.can?.(ke)) safe(() => this.god.faith.add(ke, -3, 'kin_taken'));
+    }
+  }
+
+  // A follower's choice divides a family; two who choose alike draw closer.
+  onFaith(p) {
+    if (!p?.id || p.stance === p.was || !p.stance) return;
+    const e = this.entity(p.id);
+    const h = this.of(p.id);
+    if (!e || !h) return;
+    for (const k of kinIds(this.god, e.id)) {
+      const ke = this.entity(k);
+      if (!this.alive(ke) || this.minor(ke)) continue;
+      const kr = this.god.faith?.peek?.(k);
+      const against = kr && (kr.stance === 'refused' || kr.stance === 'lapsed' || (kr.fear || 0) >= 35);
+      if (p.stance === 'follower' && against) this.threads.divide(this.of(k) === h ? h : this.of(k) || h, k, e.id, 'following the old stones');
+      else if (p.stance === 'refused' && kr?.stance === 'follower') this.threads.divide(h, e.id, k, 'turning from the old stones');
+      else if (p.stance === 'follower' && kr?.stance === 'follower') adjust(this.god, k, e.id, { warmth: 3, trust: 2 }, 'they follow it together');
+    }
+  }
+
+  // A death grieves the house and everyone who held them dear; the flame passes on.
+  onDeath(e, cause = '') {
+    if (!e?.id || !this.of(e.id)) return;
+    if (!e.dead && !safe(() => this.game.murder?.isDead?.(e.id), false) && cause !== 'test') return;
+    const h = this.of(e.id);
+    if (h.gone.some((x) => x.id === e.id)) return;
+    const name = shortName(e);
+    h.members = h.members.filter((m) => m !== e.id);
+    if (h.sleeps[e.id]) delete h.sleeps[e.id];
+    delete this.sick[e.id];
+    h.gone.push({ id: e.id, name: e.name || name, day: this.today });
+    if (h.gone.length > 8) h.gone.shift();
+    const wasHead = h.head === e.id;
+    if (wasHead) h.head = null;
+    this.fixHead(h);
+    const who = [...mourners(this.god, e.id)].map((k) => this.entity(k)).filter((k) => this.alive(k));
+    for (const k of who) this.threads.grieve(k.id, e.id, GRIEF_DEATH * (kinIds(this.god, e.id).has(k.id) ? 1 : 0.6));
+    // The house's purse pays for the burying; the larder for the wake.
+    this.spend(h, Math.min(h.store.coin, 6), 'burial');
+    const widow = who.find((k) => bondOf(this.god, k.id, e.id)?.label === 'spouse' || bondOf(this.god, k.id, e.id)?.label === 'partner');
+    const text = widow
+      ? `${name} is dead. ${shortName(widow)} is widowed${wasHead && h.head ? `, and the ${h.flame} flame passes to ${shortName(this.entity(h.head))}` : ''}.`
+      : `${name} is dead. ${who.length ? `${who.slice(0, 3).map(shortName).join(', ')} grieve${who.length === 1 ? 's' : ''}.` : 'The house is quiet.'}${wasHead && h.head ? ` The ${h.flame} flame passes to ${shortName(this.entity(h.head))}.` : ''}`;
+    this.moment(h, null, 'death', text, e.id);
+    // Children left with no grown kin under the flame are taken under someone's.
+    if (!this.grown(h).length) for (const c of this.children(h)) this.takeIn(c, h);
+  }
+
+  // An orphan goes under the flame of whoever loves them best among the grown (never Lyra, who
+  // lives for herself; never a house that is desperate), as Pip went under Elda's.
+  takeIn(child, from) {
+    const cands = [];
+    for (const o of safe(() => this.god.people(), []) || []) {
+      if (o === child || !this.alive(o) || this.minor(o) || o.id === COMPANION_ID || o.presence) continue;
+      const oh = this.of(o.id);
+      if (!oh || oh === from || this.standing(oh) === 'desperate') continue;
+      const b = bondOf(this.god, o.id, child.id);
+      const kin = kinIds(this.god, child.id).has(o.id);
+      cands.push([o, (b?.warmth || 0) + (kin ? 60 : 0) + (b?.trust || 0) / 4]);
+    }
+    cands.sort((a, b) => b[1] - a[1]);
+    const to = cands[0]?.[0];
+    if (!to) return null;
+    const th = this.of(to.id);
+    from.members = from.members.filter((m) => m !== child.id);
+    th.members.push(child.id);
+    (th.adopted ||= []).push(child.id);
+    th.sleeps[child.id] = th.house;
+    adjust(this.god, to.id, child.id, { warmth: 10, trust: 5 }, 'took them under their flame');
+    adjust(this.god, child.id, to.id, { warmth: 10, trust: 10 }, 'was taken under their flame');
+    this.moment(th, null, 'taken_in', `${shortName(to)} has taken ${shortName(child)} under the ${th.flame} flame.`, child.id);
+    return th;
+  }
+
+  onFoughtTogether(ids, boss) {
+    const live = ids.filter((id) => this.alive(this.entity(id)));
+    for (const a of live) for (const b of live) if (a !== b) adjust(this.god, a, b, { warmth: 8, trust: 8 }, `fought ${boss || 'a great one'} together`);
+    for (const id of live) for (const k of kinIds(this.god, id)) adjust(this.god, k, id, { warmth: 4 }, 'came home from a great one');
+  }
+
+  onFled(p) {
+    const H = this.god.hunts?.get?.(p?.n);
+    if (!H || !p?.id) return;
+    for (const m of H.members || []) if (m !== p.id && !(H.fled || []).includes(m)) adjust(this.god, m, p.id, { warmth: -6, trust: -10 }, 'ran from the fight');
+  }
+
+  // One who turned on the god divides their family: the faithful among their kin.
+  onTurned(id) {
+    const e = this.entity(id);
+    const h = this.of(id);
+    if (!e || !h) return;
+    for (const k of kinIds(this.god, id)) {
+      const kr = this.god.faith?.peek?.(k);
+      if (kr?.stance === 'follower' && (kr.faith || 0) >= 50) this.threads.divide(this.of(k) || h, k, id, 'turning on the stones');
+      else adjust(this.god, k, id, { warmth: 2, trust: 3 }, 'stands by them');
+    }
+  }
+
+  // ---------------------------------------------------------------- time
+
+  update(dt) {
+    this._t += dt;
+    if (this._t < 1) return;
+    this._t = 0;
+    const day = this.today;
+    const hour = this.game.clock?.hour ?? 12;
+    if (this._day == null) this._day = day;
+    if (day !== this._day && hour >= 6) {
+      this._day = day;
+      this.morning();
+    }
+    // The sick get well on their own (never fatal: children are never harmed by this).
+    for (const id of Object.keys(this.sick)) if (this.sick[id].until < day) this.heal(id, 'time');
+    // Deaths the bus did not carry (a bare world, an old save).
+    for (const h of this.houses.values()) for (const id of [...h.members]) {
+      const e = this.entity(id);
+      if (e && (e.dead || safe(() => this.game.murder?.isDead?.(id), false))) this.onDeath(e, 'found');
+    }
+    this.threads.pump();
+  }
+
+  morning() {
+    this.ensure();
+    for (const h of this.houses.values()) safe(() => this.keep(h));
+    // Illness: a child or a frail elder, now and then (never more than one sick in a house).
+    for (const h of this.houses.values()) {
+      if (this.members(h).some((e) => this.isSick(e.id))) continue;
+      for (const e of this.members(h)) {
+        if (!(this.minor(e) || FRAIL.has(e.id))) continue;
+        if (this.rand() < SICK_CHANCE) {
+          this.fallIll(e.id);
+          break;
+        }
+      }
+    }
+    this.threads.morning();
+  }
+
+  // ---------------------------------------------------------------- npc days
+
+  // A member who sleeps away from their schedule's house (a child taken under a flame, two
+  // who joined flames).
+  entryFor(npc, base) {
+    if (!base || (base.activity !== 'sleep' && base.activity !== 'rest')) return null;
+    const h = this.of(npc.id);
+    const at = h?.sleeps?.[npc.id] || null;
+    if (!at || at === base.at || !this.game.locations?.get?.(at)) return null;
+    return { ...base, at };
+  }
+
+  // ---------------------------------------------------------------- saves
+
+  serialize() {
+    const houses = {};
+    for (const h of this.houses.values()) {
+      houses[h.id] = { flame: h.flame, house: h.house, tenure: h.tenure, head: h.head, members: [...h.members], sleeps: { ...h.sleeps }, kin: [...h.kin], store: { ...h.store, tools: [...h.store.tools], things: [...h.store.things] }, income: h.income, note: h.note, gone: h.gone.slice(-8), joined: [...h.joined], lean: h.lean, adopted: [...(h.adopted || [])], st: h.st || null };
+    }
+    return { v: 1, day: this._day, houses, sick: { ...this.sick }, moments: this.moments.slice(-40), threads: this.threads.serialize(), bonds: this._bonds ? this._bonds.serialize() : null };
+  }
+
+  // A step 1–6 save has no households: the village's own are seeded and everyone is placed.
+  deserialize(d) {
+    if (!d || typeof d !== 'object' || !d.houses) return;
+    const known = new Map(HOUSEHOLDS.map((x) => [x.id, x]));
+    this.houses.clear();
+    const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? clamp(v, lo, hi) : dflt);
+    for (const [id, x] of Object.entries(d.houses)) {
+      if (!x || typeof x !== 'object') continue;
+      const base = known.get(id);
+      const h = freshHouse(base || { id, flame: String(x.flame || id), house: String(x.house || 'town_square'), tenure: 'rents', head: null, members: [], store: { coin: 10, food: 7, firewood: 5, repair: 60, tools: [], things: [] }, income: 2, note: '' });
+      h.flame = typeof x.flame === 'string' ? x.flame.slice(0, 40) : h.flame;
+      h.house = typeof x.house === 'string' ? x.house : h.house;
+      h.tenure = ['owns', 'rents', 'keeps', 'post', 'lodges'].includes(x.tenure) ? x.tenure : h.tenure;
+      h.members = Array.isArray(x.members) ? [...new Set(x.members.filter((m) => typeof m === 'string'))] : h.members;
+      h.head = typeof x.head === 'string' && h.members.includes(x.head) ? x.head : null;
+      h.sleeps = x.sleeps && typeof x.sleeps === 'object' ? Object.fromEntries(Object.entries(x.sleeps).filter(([k, v]) => typeof v === 'string' && h.members.includes(k))) : h.sleeps;
+      h.kin = Array.isArray(x.kin) ? x.kin.filter((k) => typeof k === 'string').slice(0, 6) : h.kin;
+      const s = x.store || {};
+      h.store.coin = num(s.coin, 0, 99999, h.store.coin);
+      h.store.food = num(s.food, 0, 9999, h.store.food);
+      h.store.firewood = num(s.firewood, 0, 999, h.store.firewood);
+      h.store.repair = num(s.repair, 0, 100, h.store.repair);
+      if (Array.isArray(s.tools)) h.store.tools = s.tools.filter((t) => typeof t === 'string').slice(0, 8);
+      if (Array.isArray(s.things)) h.store.things = s.things.filter((t) => typeof t === 'string').slice(0, 8);
+      h.income = num(x.income, 0, 100, h.income);
+      h.gone = Array.isArray(x.gone) ? x.gone.filter((g) => g && typeof g.id === 'string').slice(-8) : [];
+      h.joined = Array.isArray(x.joined) ? x.joined.filter((j) => typeof j === 'string') : [];
+      h.adopted = Array.isArray(x.adopted) ? x.adopted.filter((a) => h.members.includes(a)) : [];
+      h.lean = num(x.lean, 0, 999, 0);
+      h.st = typeof x.st === 'string' ? x.st : null;
+      this.houses.set(id, h);
+    }
+    // One household each, whatever a save says.
+    const seen = new Set();
+    for (const h of this.houses.values()) h.members = h.members.filter((m) => (seen.has(m) ? false : (seen.add(m), true)));
+    this.sick = {};
+    for (const [id, s] of Object.entries(d.sick || {})) if (s && Number.isFinite(s.until)) this.sick[id] = { since: Number(s.since) || 1, until: s.until };
+    this.moments = Array.isArray(d.moments) ? d.moments.filter((m) => m && typeof m.text === 'string').slice(-40) : [];
+    this._day = Number.isFinite(d.day) ? d.day : null;
+    this.threads.deserialize(d.threads);
+    if (Array.isArray(d.bonds) && !this.game.village?.bonds) {
+      this._bonds = new Bonds();
+      this._bonds.deserialize(d.bonds);
+    }
+  }
+
+  // After begin: everyone placed (an old save), the threads' people checked.
+  afterBegin() {
+    this.listen();
+    this.ensure();
+    for (const h of this.houses.values()) if (!h.st) h.st = this.standing(h);
+    this.threads.check();
+  }
+}
+
+export { confidants, mourners, kinIds };

@@ -72,6 +72,10 @@ export function askFor(game, e, rng = Math.random) {
   const kin = [...(fam.child || []), ...(fam.ward || []), ...(fam.spouse || []), ...(fam.parent || [])].map(byId).filter(Boolean);
   const hurtKin = kin.find(hurt);
   if (hurtKin) return { kind: 'heal', about: hurtKin.id, text: `Heal ${shortName(hurtKin)}. Please.` };
+  // Step 7: someone sick in their house (a child's fever drives a parent to the stones).
+  const H = game.god?.households;
+  const sickKin = H ? [...new Set([...(H.of(e.id)?.members || []), ...kin.map((k) => k.id)])].map(byId).find((k) => k && k !== e && H.isSick(k.id)) : null;
+  if (sickKin) return { kind: 'heal', about: sickKin.id, text: `${shortName(sickKin)} is burning with fever. Take it from ${H.minor(sickKin) ? 'the child' : 'them'}. Please.` };
   // Their own worries, by who they are.
   const OWN = {
     elda: { kind: 'heal', about: 'pip', text: 'Pip has a cough that will not go. Take it from him.' },

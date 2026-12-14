@@ -25,6 +25,7 @@ import { Step3View } from './view3.js';
 import { Step4View } from './view4.js';
 import { Step5View } from './view5.js';
 import { Step6View } from './view6.js';
+import { Step7View } from './view7.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -127,7 +128,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a place · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · V: bonds · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -137,6 +138,7 @@ export class GodView {
     this.mountStep4();
     this.mountStep5();
     this.mountStep6();
+    this.mountStep7();
     this.bind();
     this.refresh();
   }
@@ -289,6 +291,13 @@ export class GodView {
       e.preventDefault();
       return;
     }
+    // Step 7: the village's bonds close first.
+    if (e.code === 'Escape' && this.netEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeNetwork();
+      return;
+    }
     if (e.code === 'Escape' && (this.card || this.choose)) {
       e.preventDefault();
       e.stopPropagation(); // not the pause menu too
@@ -314,6 +323,7 @@ export class GodView {
     else if (k === 'KeyG') {
       if (this.card?.kind === 'person') this.openChooser();
     } else if (k === 'KeyX') this.toggleSigns();
+    else if (k === 'KeyV') this.openNetwork();
     else if (k === 'KeyM') this.openMiracle(); else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
     else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
   }
@@ -676,6 +686,7 @@ export class GodView {
     if (c.kind === 'statue') return this.statueCard(el, close, c.e);
     if (c.kind === 'well') return this.wellCard(el, close);
     if (c.kind === 'boss') return this.bossCard(el, close);
+    if (c.kind === 'place' && this.isHouse(c.loc)) return this.houseCard(el, close, c.loc); // step 7
     if (c.kind === 'place') {
       const loc = c.loc;
       const people = this.god.people().filter((p) => safe(() => this.game.locations.at(p.x, p.y)?.id) === loc.id);
@@ -749,6 +760,7 @@ export class GodView {
     if (!this.choose) this.personStep4(el, e);
     if (!this.choose) this.personStep5(el, e);
     if (!this.choose) this.personStep6(el, e);
+    if (!this.choose) this.personStep7(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -906,3 +918,4 @@ Object.assign(GodView.prototype, Step3View);
 Object.assign(GodView.prototype, Step4View);
 Object.assign(GodView.prototype, Step5View);
 Object.assign(GodView.prototype, Step6View);
+Object.assign(GodView.prototype, Step7View);

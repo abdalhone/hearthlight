@@ -32,6 +32,7 @@
 import { COMPANION_ID, DAY_SECONDS, TILE } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { backstoryOf, bentOf } from './backstories.js';
+import { confidants, warmth } from './kin.js';
 import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
 import { REACT_LIMIT_MS } from './reactions.js';
@@ -306,12 +307,7 @@ export class Betrayal {
       W.errandAdd(e.id, visit, { from: 10, to: 12, why: `looking at ${WARNINGS[visit].name.toLowerCase()} again` });
       p.visits.push(visit);
     }
-    const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
-    const score = (o) => {
-      const f = this.god.faith.peek(o.id) || { faith: 0, fear: 0 };
-      return (f.fear || 0) / 100 + 0.15 * (W?.knownCount?.(o.id) || 0) + 0.4 * bentOf(o.id, 'ambitious') + ((backstoryOf(e.id)?.trusts || []).includes(o.id) ? 0.2 : 0) - (f.faith || 0) / 150 - 0.3 * bentOf(o.id, 'devout');
-    };
-    const ranked = cands.map((o) => [o, score(o)]).sort((a, b) => b[1] - a[1]);
+    const ranked = this.rankAllies(e); // step 7: by their bonds too
     const offline = ranked.filter(([, s]) => s >= 0.45).slice(0, 2).map(([o]) => o.id);
     const set = (ids, by) => {
       if (p.done) return;
@@ -349,9 +345,12 @@ export class Betrayal {
   rankAllies(e) {
     const W = this.god.warnings;
     const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !this.chaseOf(o) && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
+    // Step 7: who stands with them is their bonds': one they confide in, one who is fond of them;
+    // never one who has fallen out with them.
+    const close = confidants(this.god, e.id, 6);
     const score = (o) => {
       const f = this.god.faith.peek(o.id) || { faith: 0, fear: 0 };
-      return (f.fear || 0) / 100 + 0.15 * (W?.knownCount?.(o.id) || 0) + 0.4 * bentOf(o.id, 'ambitious') + ((backstoryOf(e.id)?.trusts || []).includes(o.id) ? 0.2 : 0) - (f.faith || 0) / 150 - 0.3 * bentOf(o.id, 'devout');
+      return (f.fear || 0) / 100 + 0.15 * (W?.knownCount?.(o.id) || 0) + 0.4 * bentOf(o.id, 'ambitious') + (close.includes(o.id) ? 0.2 : 0) + 0.35 * warmth(this.god, o.id, e.id) - (f.faith || 0) / 150 - 0.3 * bentOf(o.id, 'devout');
     };
     return cands.map((o) => [o, score(o)]).sort((a, b) => b[1] - a[1]);
   }
@@ -483,6 +482,8 @@ export class Betrayal {
     s -= 0.08 * Math.min(4, this.strengthOf(t || { id: targetId }));
     if (t && safe(() => this.god.hunts.kinOf(t).has(e.id), false)) s -= 0.35; // their own kin
     if ((backstoryOf(e.id)?.trusts || []).includes(targetId)) s -= 0.15;
+    s -= 0.3 * Math.max(0, warmth(this.god, e.id, targetId)); // step 7: going against a friend is hard
+    s += 0.25 * Math.max(0, -warmth(this.god, e.id, targetId)); // and easy against an enemy
     if (e.maxHp > 0 && e.hp / e.maxHp < 0.6) s -= 0.3;
     return Math.round(s * 100) / 100;
   }

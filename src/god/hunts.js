@@ -48,6 +48,7 @@ import { isMinor } from '../core/people.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
 import { shortName } from './names.js';
 import { reachPx } from './levels.js';
+import { kinIds, mourners, warmth } from './kin.js';
 
 export const SOUL_AT = 0.15; // as round 17 (soul_take.js)
 export const GO_AT = 0.75; // the offline will to set out
@@ -349,6 +350,8 @@ export class Hunts {
       if (!fr) return -1;
       let s = fr.faith / 100 + (this.god.giftOf(p) ? 0.3 : 0) + (p.isGuard || p.profile?.hunter ? 0.2 : 0) + (AWE.has(p.id) ? 0.1 : 0) - (FEAR.has(p.id) ? 0.3 : 0) - (fr.fear || 0) / 150;
       if (fr.stance !== 'follower' && fr.stance !== 'believer') s -= 0.4;
+      // Step 7: who comes is whose bond it is: kin and friends go with them, an enemy will not.
+      s += 0.45 * warmth(this.god, p.id, e.id) + (kinIds(this.god, e.id).has(p.id) ? 0.1 : 0);
       return s;
     };
     const best = cands.map((p) => [p, score(p)]).sort((a, b) => b[1] - a[1])[0];
@@ -782,10 +785,15 @@ export class Hunts {
       this.god.faith.addFear?.(k, 15);
       this.god.minds?.think?.(k, { kind: 'grief', feeling: 'fear', offline: { thought: `${name} went to face ${theName(h.boss)} for that thing in the stones, and now ${name} is dead.`, say: `${name}… It sent ${name} to die.` }, prompt: `${name}, your family, died fighting ${theName(h.boss)}; they went because the old power in the stones urged them.` });
     }
+    // Step 7: the friends who held them dear grieve too, and blame what sent them.
+    const dear = safe(() => mourners(this.god, e.id), new Set()) || new Set();
     for (const p of this.god.people()) {
       if (p === e || kin.has(p.id) || !this.god.faith.can(p) || p.dead) continue;
       const fr = this.god.faith.peek(p.id);
-      if (fr && fr.faith > 0) this.god.faith.add(p, -4, 'hunt_death');
+      if (dear.has(p.id)) {
+        this.god.faith.add(p, -9, 'hunt_death');
+        this.god.faith.addFear?.(p, 6);
+      } else if (fr && fr.faith > 0) this.god.faith.add(p, -4, 'hunt_death');
     }
   }
 
@@ -794,6 +802,7 @@ export class Hunts {
     const fam = e?.profile?.family || {};
     const kin = new Set([...(fam.child || []), ...(fam.spouse || []), ...(fam.parent || []), ...(fam.sibling || []), ...(fam.ward || [])]);
     for (const p of this.god.people()) if (p !== e && safe(() => p.isKinOf?.(e.id), false)) kin.add(p.id);
+    for (const id of safe(() => kinIds(this.god, e.id), []) || []) kin.add(id); // step 7: the household and the bonds
     return kin;
   }
 

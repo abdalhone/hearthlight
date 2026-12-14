@@ -36,6 +36,7 @@ import { TILE, COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { Entity } from '../entities/entity.js';
 import { backstoryOf, bentOf } from './backstories.js';
+import { confidants } from './kin.js';
 import { shortName } from './names.js';
 import { tone } from './talk.js';
 
@@ -577,7 +578,9 @@ export class Warnings {
       if (t.until < this.now) continue;
       const from = this.game.entities.get(t.from);
       if (!awake(from)) continue;
-      for (const tid of backstoryOf(t.from)?.trusts || []) {
+      // Step 7: whom they would tell is their bonds' (their trusted few, and kin and friends
+      // they trust; never one they have fallen out with).
+      for (const tid of confidants(this.god, t.from)) {
         if (t.told.includes(tid)) continue;
         if (this.knows(tid)[t.warn]) {
           t.told.push(tid); // they know it already: nothing to tell
