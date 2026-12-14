@@ -277,7 +277,7 @@ to play ("Warnings, betrayal, and the stones burned") are in step.
 
 ## Final head
 
-See the last line of this section (written in the commit after this report).
+`abcc258c52eb92f1857548a967a061c0f57080a5` (all of step 5 and this report; the commits after it only write this line and the done marker).
 
 ## Still weak
 
