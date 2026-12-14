@@ -817,3 +817,97 @@ canvas.god-targeting {
 .god-card-sub.god-boss-sub {
   text-transform: none;
 }
+
+/* ---------------------------------------------------------------- step 5 (DESIGN §47): warnings, betrayal, the burning, no shrine */
+
+.god-danger-box b {
+  color: #ff9a7a;
+}
+
+.god-danger-acts {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  gap: 4px;
+}
+
+.god-danger-acts .god-btn {
+  padding: 1px 8px;
+  font-size: var(--fs-s);
+}
+
+.god-warns {
+  margin-top: 6px;
+}
+
+.god-warn-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-left: 2px solid #c8503f;
+  padding-left: 6px;
+  margin: 2px 0;
+}
+
+.god-warn-row small {
+  color: var(--parch-faint);
+}
+
+.god-warn-text {
+  font-style: italic;
+}
+
+.god-warn-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 4px;
+}
+
+.god-backstory {
+  margin: 6px 0;
+}
+
+.god-backstory summary {
+  cursor: pointer;
+}
+
+.god-bs-line {
+  margin: 2px 0;
+  font-size: var(--fs-s);
+  color: var(--parch-dim);
+}
+
+.god-ward {
+  color: #e8c7a0;
+}
+
+.god-nowhere {
+  color: #ff9a7a;
+}
+
+.god-ending {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(520px, calc(100% - 32px));
+  height: max-content;
+  padding: 18px 22px;
+  background: rgba(14, 10, 10, 0.94);
+  border: 1px solid #8a3a2e;
+  border-radius: 6px;
+  color: var(--parch);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.7);
+  z-index: 5;
+}
+
+.god-ending-title {
+  margin: 0 0 8px;
+  color: #ff9a7a;
+}
+
+.god-ending .god-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}

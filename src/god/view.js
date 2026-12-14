@@ -23,6 +23,7 @@ import { atShrine, speak, MAX_WORDS } from './talk.js';
 import { MAX_DREAM } from './dreams.js';
 import { Step3View } from './view3.js';
 import { Step4View } from './view4.js';
+import { Step5View } from './view5.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -133,6 +134,7 @@ export class GodView {
     g.uiRoot.append(this.el);
     this.mountStep3();
     this.mountStep4();
+    this.mountStep5();
     this.bind();
     this.refresh();
   }
@@ -257,6 +259,13 @@ export class GodView {
       this.cancelTarget();
       return;
     }
+    // Step 5: the ending closes to look at the world.
+    if (e.code === 'Escape' && this.endingEl && !this.endingEl.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.endingEl.hidden = true;
+      return;
+    }
     if (e.code === 'Escape' && (this.card || this.choose)) {
       e.preventDefault();
       e.stopPropagation(); // not the pause menu too
@@ -318,6 +327,11 @@ export class GodView {
     // Step 3: a statue, the dead well (before the shrine they stand beside).
     for (const st of this.god.statues || []) if (st.hit(w.x, w.y)) return { kind: 'statue', e: st, w };
     if (this.god.well?.hit?.(w.x, w.y)) return { kind: 'well', e: this.god.well, w };
+    // Step 5: a warning once found (before that the god does not know what it is looking at).
+    for (const id of Object.keys(this.god.warnings?.found || {})) {
+      const t = g.entities.get(`god_warn_${id}`);
+      if (t?.hit?.(w.x, w.y)) return { kind: 'warning', e: t, id, w };
+    }
     if (this.god.shrine?.hit?.(w.x, w.y)) return { kind: 'shrine', e: this.god.shrine, w };
     const loc = safe(() => g.locations?.at?.(w.x, w.y));
     return loc ? { kind: 'place', loc, w } : null;
@@ -331,6 +345,7 @@ export class GodView {
     if (p.kind === 'person' || p.kind === 'creature' || p.kind === 'statue') this.card = { kind: p.kind, e: p.e };
     else if (p.kind === 'well') this.card = { kind: 'well' };
     else if (p.kind === 'shrine') this.card = { kind: 'shrine' };
+    else if (p.kind === 'warning') this.card = { kind: 'warning', id: p.id, e: p.e };
     else this.card = { kind: 'place', loc: p.loc };
     this.renderCard();
   }
@@ -488,6 +503,7 @@ export class GodView {
     if (this.s4T <= 0) {
       this.s4T = 0.5;
       this.refreshStep4();
+      this.refreshStep5?.();
     }
     this.sleepT = (this.sleepT ?? 0) - dt;
     if (this.sleepT <= 0) {
@@ -616,6 +632,12 @@ export class GodView {
     const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeCard() });
     close.append(h('span', { text: '✕' }));
     el.dataset.kind = c.kind;
+    if (c.kind === 'warning') return this.warningCard(el, close);
+    if (c.kind === 'shrine' && this.god.shrine?.broken) {
+      el.append(close, h('h2', { class: 'god-card-title', text: 'The broken stones' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · burned' }));
+      this.shrineStep5(el);
+      return;
+    }
     if (c.kind === 'shrine') {
       el.append(close, h('h2', { class: 'god-card-title', text: 'The old shrine' }), h('p', { class: 'god-card-sub', text: 'Deep Whisperwood · your home' }), h('p', { class: 'god-card-text', text: `A ring of broken stones under a thousand years of moss. Nobody comes here now. Under the altar slab something old is awake again: you, ${godNameOf(this.game)}. Your presence sits here.` }));
       this.shrineActs(el);
@@ -693,6 +715,7 @@ export class GodView {
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
+    if (!this.choose) this.personStep5(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -848,3 +871,4 @@ export class GodView {
 
 Object.assign(GodView.prototype, Step3View);
 Object.assign(GodView.prototype, Step4View);
+Object.assign(GodView.prototype, Step5View);

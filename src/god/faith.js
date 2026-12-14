@@ -262,7 +262,7 @@ export class Faith {
     if (!follower && !looking && !seeking && !staying) return null;
     // Step 5: with the stones burned and no other place won back, nobody goes up; a new altar
     // or a claimed statue is where they go instead.
-    const place = this.god.uprising?.seatPlace?.() ?? SHRINE_PLACE;
+    const place = this.god.uprising ? this.god.uprising.seatPlace() : SHRINE_PLACE;
     if (!place || !this.game.locations?.get?.(place)) return null;
     const prays = r.stance === 'follower';
     const other = place !== SHRINE_PLACE;

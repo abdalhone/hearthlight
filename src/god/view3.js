@@ -245,6 +245,7 @@ export const Step3View = {
       acts.append(b);
     }
     el.append(acts);
+    this.statueStep5?.(el, st);
     const r = this.god.signs.check('statue_turn', st);
     if (!r.ok && r.reason === 'reach') el.append(h('p', { class: 'god-card-note', text: `Out of your reach. Rise to level ${this.reachLevel(st)} to move it.` }));
   },
