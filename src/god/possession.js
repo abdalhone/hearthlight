@@ -595,7 +595,7 @@ export class Possession {
       // Step 7: closeness is the bonds': kin and lovers, then whom they confide in either way
       // (a bond gone cold is not close), then a dear friend.
       const b = bondOf(this.god, o.id, T.id);
-      if (kin.has(o.id) || b?.kind === 'lover') w = NOTICE.kin;
+      if (kin.has(o.id) || (b?.kind === 'lover' && b.label === 'partner')) w = NOTICE.kin;
       else if (mine.includes(o.id) || confidants(this.god, o.id, 6).includes(T.id) || confidants(this.god, T.id, 6).includes(o.id)) w = NOTICE.trust;
       else if (b && b.warmth >= 65) w = NOTICE.trust * 0.75;
       else if ((this.god.warnings?.knownCount?.(o.id) || 0) > 0) w = NOTICE.warned;

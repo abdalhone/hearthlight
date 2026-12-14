@@ -50,7 +50,7 @@ export const CHOICES = Object.freeze({
 export function stageOf(t) {
   const rows = STAGES[t.kind] || [[0, '']];
   if (t.kind === 'debt') return t.owed > 0 ? 'owed' : 'paid';
-  if (t.kind === 'quarrel' && t.flared && t.heat <= MEND_AT) return 'mended';
+  if (t.kind === 'quarrel' && t.mended && t.heat < 40) return 'mended';
   for (const [at, name] of rows) if (t.heat >= at) return name;
   return rows[rows.length - 1][1];
 }
@@ -204,6 +204,7 @@ export class Threads {
 
   // The crossings that make a turning point.
   turns(t, was) {
+    if (t.mended && t.heat >= 40) t.mended = false;
     t.stage = stageOf(t);
     if (t.pending) return;
     if (t.kind === 'quarrel') {
@@ -307,6 +308,7 @@ export class Threads {
       }
     } else if (turn === 'mend') {
       t.flared = false;
+      t.mended = true;
       adjust(this.god, t.a, t.b, { warmth: 8, trust: 5 }, 'made it up');
       adjust(this.god, t.b, t.a, { warmth: 8, trust: 5 }, 'made it up');
       text = `${A} and ${B} have made it up (${t.about}).`;
@@ -434,7 +436,7 @@ export class Threads {
   pump() {}
 
   serialize() {
-    return this.list.map((t) => ({ id: t.id, house: t.house, kind: t.kind, a: t.a, b: t.b, by: t.by, whom: t.whom, about: t.about, heat: Math.round(t.heat * 10) / 10, owed: t.owed, overdue: t.overdue, flared: t.flared, done: !!t.done, last: t.last, pending: t.pending ? { turn: t.pending.turn, offline: t.pending.offline } : null }));
+    return this.list.map((t) => ({ id: t.id, house: t.house, kind: t.kind, a: t.a, b: t.b, by: t.by, whom: t.whom, about: t.about, heat: Math.round(t.heat * 10) / 10, owed: t.owed, overdue: t.overdue, flared: t.flared, mended: !!t.mended, done: !!t.done, last: t.last, pending: t.pending ? { turn: t.pending.turn, offline: t.pending.offline } : null }));
   }
 
   deserialize(rows) {
@@ -442,7 +444,7 @@ export class Threads {
     const kinds = new Set(['quarrel', 'match', 'debt', 'secret', 'grief']);
     this.list = rows
       .filter((r) => r && typeof r.id === 'string' && kinds.has(r.kind) && typeof r.a === 'string')
-      .map((r) => ({ id: r.id, house: typeof r.house === 'string' ? r.house : null, kind: r.kind, a: r.a, b: typeof r.b === 'string' ? r.b : null, by: typeof r.by === 'string' ? r.by : undefined, whom: typeof r.whom === 'string' ? r.whom.slice(0, 40) : undefined, about: String(r.about || '').slice(0, 160), heat: clamp(Number(r.heat) || 0, 0, 100), owed: Math.max(0, Number(r.owed) || 0), overdue: Math.max(0, Number(r.overdue) || 0), flared: !!r.flared, done: !!r.done, last: r.last && typeof r.last.text === 'string' ? r.last : null, pending: r.pending && typeof r.pending.turn === 'string' ? r.pending : null, stage: '' }));
+      .map((r) => ({ id: r.id, house: typeof r.house === 'string' ? r.house : null, kind: r.kind, a: r.a, b: typeof r.b === 'string' ? r.b : null, by: typeof r.by === 'string' ? r.by : undefined, whom: typeof r.whom === 'string' ? r.whom.slice(0, 40) : undefined, about: String(r.about || '').slice(0, 160), heat: clamp(Number(r.heat) || 0, 0, 100), owed: Math.max(0, Number(r.owed) || 0), overdue: Math.max(0, Number(r.overdue) || 0), flared: !!r.flared, mended: !!r.mended, done: !!r.done, last: r.last && typeof r.last.text === 'string' ? r.last : null, pending: r.pending && typeof r.pending.turn === 'string' ? r.pending : null, stage: '' }));
     for (const t of this.list) t.stage = stageOf(t);
   }
 }

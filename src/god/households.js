@@ -719,6 +719,7 @@ export class Households {
   // After begin: everyone placed (an old save), the threads' people checked.
   afterBegin() {
     this.listen();
+    if (this._day == null) this._day = this.today;
     this.ensure();
     for (const h of this.houses.values()) if (!h.st) h.st = this.standing(h);
     this.threads.check();
