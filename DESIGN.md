@@ -6202,3 +6202,167 @@ per-minute budget; the game decides every outcome.
 `god.serialize()` adds `possession`; `betrayal` adds `chases`. A step 1–5 save has none of it:
 no body taken, nobody cast out, the god's eye open. A child in any of it (the body, a noticer, a
 cast-out, a blessing) is dropped.
+
+## 49. The god game, step 7: houses and families (round 18; the living village, part 1; the author: "Make houses, make families, make relationship networks; people work for something, for a goal. Their goal is to wake up the next day and live"; "change the housing experience and the family dynamics and also the links between villagers"; "A villager's day should run by the game's rules, without AI; the AI is the brain, the thinking pattern, when something goes wrong and when they think")
+
+Steps 7–10 are the living village the god game stands on. Step 7 builds homes, households,
+families and the bond network. Code: `src/god/households.js` (`god.households`),
+`src/god/households_data.js` (the flames, their houses, stores and threads; public words only),
+`src/god/threads.js` (family threads and their turning points), `src/god/kin.js` (the bond
+network over the village's own graph), the view in `src/god/view7.js` (mixed into `GodView`).
+Never a child harmed, empowered, sacrificed or taken by any of it; Lyra is counted under her
+parents' flame and lives for herself (no thread makes her choose; she never takes an orphan in;
+her own side of a bond is her mind's).
+
+### 49.1 Homes and households
+
+- `HOUSEHOLDS` (LORE §5's flames): Ambrel (the chandlery: Hobb head, Wenna, Lyra), Thornbury
+  (the Ember Kettle: Elda, Pip under her flame), Ironhand (smithy), Vale (the guardhouse, the
+  Moot's post), Fennick (herbalist, rented), Reed (farmhouse: Tobias, Tansy), the chapel (kept
+  for the village), Hale (Gale's Goods), Coll (the dye-vats cottage) and Morrow (Hess, lodging
+  there: two flames, one roof), Ashby (Alder head, Petra, Tilly), Dell (the net-shed), Pike
+  (Weavers' Row: Wys, who sleeps at the guardhouse (`sleeps`), with Nan Pike and his sisters as
+  background `kin`), and two background flames with no one the game shows (Holloway, Tolley).
+  The Wayhouse stands empty (`EMPTY_HOUSES`).
+- A household: `head`, `members` (entity ids), `sleeps`, `kin` (named background folk), `tenure`
+  (owns, rents, keeps, post, lodges), `store` (coin, food in days of meals for one, firewood in
+  days, repair 0..100, tools, things), `income` (coin a day from their work now: **a seam for
+  step 8**, whose work and trade fill and empty the purse instead), `gone` (who died under it),
+  `joined` (flames joined into it), `adopted`.
+- `ensure()` (begin, each morning): every grown person in exactly one household (a new villager
+  goes to their home's flame or a new one of their own; a child goes with a parent or whoever's
+  flame they are under); `fixHead` passes a lost head's flame to the spouse, else the eldest grown
+  member (Lyra only if nobody else is left).
+- `roleOf(id)`: head, spouse, partner, child, ward, grown child, parent, dependant (the old in
+  `FRAIL` and the sick), member, lodger. `dependants`, `grown`, `children`.
+- **Each morning** (`keep`, offline): eat (`eaters`: grown 1, frail 0.8, child 0.6, background
+  kin 0.9), burn firewood (1, 1.5 in rain or snow), the roof wears (0.6, 2 in a storm), earn
+  `income` (none with no one fit to work; half while a grief is raw), buy firewood up to 3 days,
+  food up to a week (`FOOD_PRICE` 1), firewood up to 6 (`WOOD_PRICE` 1), and mend the roof
+  (`REPAIR_COST` 18 for +30) when under 55 and the purse allows.
+- `standing(h)`: **desperate** (food under 1.5 days, or no coin and under 3 days, or no fire and
+  no coin), **struggling** (food under 4 days, firewood under 2, the roof under 35, or coin under
+  6), **comfortable** (a week of food, 40+ coin, the roof 65+, firewood 5+), else **getting by**;
+  a sick member with under 20 coin drops it a step. A house that falls to struggling or desperate
+  is a moment; two desperate mornings send the head to the stones (`toTheStones`: faith's
+  `seekDay`). `needs(h)`: food for the week, firewood, repairs, the sick, coin.
+- The seams: `deposit`, `spend`, `stock`, `draw` (food, firewood) and `needs` are what steps 8–9
+  call; the bus says `god_household` for each purse change.
+
+### 49.2 Family dynamics
+
+- **A gift** (`god_gift`): each of the receiver's kin (`kinIds`) is proud (warmth +5, faith +3)
+  or, if they fear the god or know a warning, afraid (warmth -4, trust -3, fear +4). A first gift
+  is a moment ("Tansy is proud of Tobias…", or "The gift divides Alder's house…", which heats a
+  quarrel between them) and one kin thinks about it (the minds, one call). Taking it back: the
+  afraid are glad, the rest lose a little faith.
+- **A death** (`death`, `villager_killed`, `villager_died`, or found dead): the member leaves the
+  household (`gone`), the flame passes (`fixHead`), the burial costs the purse up to 6, everyone
+  who grieves (`mourners`: kin, a lover, friends at warmth 65+) gets a grief thread (`GRIEF_DEATH`
+  85, x0.6 for friends), a moment names the widowed and the new head. Children left with no grown
+  member are taken under a flame (`takeIn`: the grown person who loves them most, kin first;
+  never Lyra, never a desperate house); they sleep there (`entryFor`), a moment says so.
+- **A follower's choice** (`god_faith`): following while kin refuse or fear (35+) divides them
+  (`threads.divide`: their quarrel heats by 22, made if none); refusing while kin follow too; two
+  who follow together draw closer. **One who turned on the stones** (`god_betrayal` turned): the
+  faithful among their kin are divided from them; the rest stand by them.
+- **A hunt won together** (`god_hunt_won`): warmth and trust +8 among those who fought, kin +4.
+  One who ran (`god_hunt_fled`): those who stayed -6 warmth, -10 trust. Sent against (`god_chase`):
+  the target -20 warmth, -15 trust toward the chaser. A warning shared (`god_warning_told`): trust
+  +3.
+- **Illness** (`fallIll`): a child or a frail elder, `SICK_CHANCE` 3% a morning (one sick a house),
+  3–5 days, never fatal. A sick child sends the grown member who loves them most to the stones the
+  next morning (`seekDay`), with a thought (the minds); their offering asks for the child's
+  healing (`askFor`). A healing touch (`god_sign` mend) breaks the fever (faith +6 for the house);
+  else it passes on its own.
+- **Moments** (`moment`): the household's last 60 (`momentsOf`), the god's log (`kind: 'family'`),
+  a toast, bus `god_family`.
+
+### 49.3 Family threads (`threads.js`)
+
+- `THREADS` seeds: quarrels (Wenna and Alder over the stone; Elda and Garrick's bread war; Hess
+  and Rowan over Davin; Alder and Tilly, ledgers against the forge; Petra and Alder; Corran and
+  Hobb's stones score; Wys and Tilly's line in the dirt), matches (Mira and Rowan, Elda's doing;
+  Hess and Sabeth joining flames, Petra's bets), a debt (Tobias owes Garrick 24 coin for seed corn
+  since the sheep were taken), secrets (forty-one years, one thing each has never said; something
+  of June's Tansy keeps from her father, to spare him), griefs (Bram for Hanna, Garrick for Edric).
+  New threads come from what happens (`divide`, `grieve`).
+- **Each morning, offline**: a quarrel's heat += the house's stress (desperate 6, struggling 3,
+  comfortable -1) + chance (±4) - 2 - their mean warmth / 40 (a flared one cools 4 more); a match
+  += 0.8 + 0.55 with a living matchmaker + (mean warmth - 40) / 40 + chance (1.2) - their quarrel
+  / 30 (nothing while either grieves); a debt is paid `PAY_A_DAY` 2 when the debtor's purse has 12+
+  (the coin moves house to house), else overdue; a secret presses 2 + stress + chance; a grief
+  eases 1 (+0.5 with others in the house, +0.5 in comfort, +1.5 while raw).
+- **Turning points**, each once: a quarrel **flares** at `FLARE_AT` 70 and **mends** at `MEND_AT` 25
+  after a flare; a match is **courting** at 50 (both "sweet on") and **spoken for** at 100; a debt
+  is **called** in after `CALL_IN_DAYS` 5 unpaid, or **paid**; a secret comes **out** at 100; a
+  grief **eases** at 20.
+- **The choice** (`CHOICES`): flare: harsh words (warmth -10 both, trust -4), cold silence (warmth
+  -5, trust -8), reach out (warmth -3, heat -25); spoken: join flames (partners; the households
+  merge, `join`: a lodger's flame into the house's, else the smaller into the larger; purses,
+  stores and income together; members sleep there) or wait (back to 85); called: press (the coin
+  the debtor has is taken; a quarrel), forgive (the debt gone, warmth +15, trust +10), wait;
+  out: confess (trust -4, warmth +2) or found out (trust -15, warmth -6, a quarrel at 60). Offline
+  (`offlineChoice`): their nature (`bentOf` proud, ambitious) and the bond decide.
+- **The mind**: with Claude reachable and the minds' budget free (`minds.budgetLeft`, shared with
+  every god call; at most 3 in flight), ONE call per turning point, schema `{ choice (enum), thought,
+  say }`; an answer outside the options is never obeyed (the offline choice stands). The game
+  applies the consequences either way. The thought goes to the card (`god.thoughts`), the words
+  over their head (never Lyra's). A game saved while a call is out decides it offline on load.
+- Moments for mend, courting, paid and eased have no choice (one call for the words, the same way).
+
+### 49.4 The bond network (`kin.js`)
+
+- It stands on `village.bonds` (DESIGN §19.3, LORE §6's map): directed warmth (affinity) and trust,
+  drifting with talk, favours and rumours. A bare world has its own `Bonds`. `bondOf(god, a, b)`
+  names the bond: **kin** (spouse, parent, child, ward, sibling, family), **lover** (partner,
+  spouse's other word, or sweet on), **enemy** (warmth -40 or under), **rival** (rival, grudge),
+  **debtor** (a debt thread), **friend** (friend, teacher, apprentice, or warmth 55+), **neighbour**
+  (the same house or within 14 tiles), else nothing. `adjust` moves it (bus `god_bond`); Lyra's own
+  side is never moved (her mind's).
+- `bondsOf(id, n)`: kin and love first, then the strongest feelings, rivals, enemies and debts
+  kept in view. `kinIds`: profile family, `isKinOf`, kin bonds either way, the household.
+  `confidants(id)`: their backstory's trusted few (unless soured: warmth -30 or under, or trust
+  under 35) and kin and friends with trust 75+ and warmth 45+; never a child or the dead.
+  `mourners(id)`: kin, lovers, and friends at warmth 65+.
+- **Bonds steer the steps already built**:
+  - who is **told a warning** (`warnings.update` tells `confidants`, so a falling-out stops it and a
+    new close friend is told);
+  - who **comes on a hunt** (`hunts.findCompanion`: +0.45 x warmth toward the hunter, +0.1 kin; an
+    enemy will not go);
+  - who **stands with a betrayer** (`betrayal.rankAllies`, also the step 5 gathering: +0.2 a
+    confidant, +0.35 x warmth);
+  - who **goes against** a cast-out (`willAgainst`: -0.3 x warmth toward them, +0.25 x coldness);
+  - who **grieves** (`hunts.die`: kin as before, dear friends -9 faith and +6 fear; the households'
+    grief threads);
+  - who **notices a taken body** (`possession.noticers`: kin and a partner at the kin weight,
+    confidants either way at the trust weight, a dear friend at 0.75 of it; at `knows` they tell
+    their confidants).
+
+### 49.5 The view (`view7.js`)
+
+- **A house click** (a place that `isHouse`): the household card: "The Reed house", the house and
+  its tenure, the standing badge, the note, Lately (the last two moments, with a Claude thought
+  marked), Who lives here (names open their cards; roles, sick, sleeps elsewhere; background kin),
+  Gone, Purse and larder (coin, food days, firewood days, the roof's word, what they keep), Needs,
+  Family threads (kind, who, stage, what about), Their bonds (a small drawing of the house and
+  their nearest outside it), "Village bonds" (B). Two flames under one roof show both. It redraws
+  only when something on it changes (no buttons rebuilt under the mouse).
+- **A person's card** (`personStep7`): Household (the link opens the house; role, head, standing),
+  a sick note, Bonds (up to six: name, what they are, a warmth bar from the middle, the numbers),
+  and the threads they are in. Hidden while speaking at the stones or choosing a gift (720 lines).
+- **B**: the village's network (`openNetwork`): everyone grown and the children in a ring, families
+  side by side; a line per pair that matters (kin, love, friends at 65+, rivals, enemies, debts),
+  thicker for stronger, dashed when cold; a legend; click a name for their card; ✕ and Esc
+  (before the card) close it. V stays Hearthvale today.
+- Computer only: checked at 1920x1080 and 1280x720 (`scripts/r18_god_check.mjs`, `--step7` for
+  step 7 alone).
+
+### 49.6 Saves
+
+`god.serialize()` adds `households` (`v`, the day, each house: flame, house, tenure, head,
+members, sleeps, kin, store, income, note, gone, joined, lean, adopted, standing; the sick, the last
+40 moments, the threads with their pending calls, and a bare world's own bonds). The village's
+bonds are saved by the village (§19.3). A step 1–6 save has no `households`: the flames are seeded
+and everyone is placed at begin. Whatever a save says, a person is in one household only; a call
+out when saved is decided offline on load.

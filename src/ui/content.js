@@ -142,7 +142,7 @@ export const HOW_TO_PLAY = [
     rows: [
       ['W A S D, arrows', 'Look around (or hold the mouse at a screen edge, or drag with any mouse button).'],
       ['Mouse wheel, + and -', 'Zoom in and out.'],
-      ['Click', 'A person: their card (what they are doing, their mood, your gift). A place, or the shrine: what it is and who is there.'],
+      ['Click', 'A person: their card (what they are doing, their mood, your gift, their household and bonds). A house: the family who lives there. A place, or the shrine: what it is and who is there.'],
       ['G', 'Give a power to the person whose card is open (or change it).'],
       ['X', 'Signs: choose one, then click where it falls (a statue, a person, a place) inside the ring of your reach. Esc cancels.'],
       ['M', 'A miracle of your own (at the highest level).'],
@@ -151,6 +151,7 @@ export const HOW_TO_PLAY = [
       ['Home', 'Back to the shrine.'],
       ['H', 'Notices: everything the game told you, newest first.'],
       ['V', 'Hearthvale today: who is missing, who has a problem, everyone\'s errands.'],
+      ['B', 'The village\'s bonds: who is close to whom and who is at odds (click a name for their card).'],
       ['Space', 'Pause, and go on.'],
       ['1, 2, 3', 'Time at x1, x2 and x4.'],
       ['Esc', 'Close the card; with nothing open, the menu.'],
@@ -185,6 +186,12 @@ export const HOW_TO_PLAY = [
     title: 'Taking a body',
     text:
       'This is what you wanted all along, and nobody must know it: to take a living body and live as them. Only a full vessel can hold you: someone who has helped kill all eight great ones (the gold Vessel bar on their card at 100%; the line under your power names them). Their card then says what that means and offers "Take this body". You pour yourself into them (the world holds still for a moment) and the game decides: you get in only if they believe in you wholly (they follow you, their faith is whole, they are not afraid of you, the warnings have put no doubt in them, they mean you no harm) and nothing they carry wards them (a betrayer\'s iron and salt, a charm a sharp follower sews into a hem once they know what the stones are, Mother Aveline\'s blessing; their card shows it under Carries). If you get in, you watch the dawn come up in their home, and then "Live as them": you wake in their body with the old controls (W A S D to walk, a click or J to swing, 1 for the gift you gave them, now at your full strength, C for the sheet, T to talk). The god\'s view and powers are gone and the shrine is quiet. Their family and friends notice over the days, the ones who know the warnings soonest: they say so to your face, and talk to you as the one you wear. If they do not believe wholly, or something wards them, you are thrown out: you tear your power back out of them at once, they know what you are now, and they come for your stones (or first tell the village what you are, and the village may come with torches). Call your people, send your followers after them from their card (each decides whether to go), and use the signs within reach (a bolt on the road counts too). If they break the stones with you in them, your story ends. Children are never taken, sent or drawn in.',
+  },
+  {
+    id: 'god_houses',
+    title: 'Houses and families',
+    text:
+      'Everyone in Hearthvale lives under a family flame, in a real house: click a house to see its household. You see who lives there and what they are to each other (the head of the house, a spouse, a child, someone taken under their flame as Pip is under Elda\'s, the old and the sick who depend on the rest), what the house has (its purse, food in the larder, firewood, the roof) and what it needs this week, and how they are getting by: comfortable, getting by, struggling or desperate. Each morning a house eats, burns its wood, earns a little from its work and buys what it is short of; a desperate house sends someone up to the stones to ask. Families feel things together: give a father power and his wife and children are proud of him, or afraid of what gave it; a death grieves the house and everyone who loved them, the flame passes on, and a child left with no grown kin is taken under someone else\'s flame; one who follows you while their kin fear you divides the family; a sick child sends a parent to the stones to ask for healing (a healing touch answers it). Every house carries a few family threads (a quarrel, a match being made, a debt, a secret, a grief): they heat and cool by themselves, and at the turning points (a quarrel flares or mends, two join flames, a debt is called in, a secret comes out) someone chooses, and you hear of it. A person\'s card shows their household and their bonds (kin, love, friends, rivals, enemies, debts: how warm, how much trust). Press B for the whole village\'s bonds. Bonds decide whom people tell a warning, who goes with them on a hunt, who stands with a betrayer, who grieves, and who would notice if someone they love were not themselves.',
   },
   { id: 'controls', title: "Controls in the stranger's story (old saves)", controls: true },
   {
