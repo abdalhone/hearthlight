@@ -105,7 +105,7 @@ export const Step4View = {
       const n = G.raiders.filter((c) => !c.dead && !c.removed).length;
       clear(this.raidBox);
       this.raidBox.hidden = false;
-      this.raidBox.append(h('b', { text: G.phase === 'warned' ? 'A raid is coming' : 'A raid' }), h('span', { text: G.phase === 'warned' ? ` · ${L.name}, ${G.n} of them` : ` · ${L.name}: ${n} left${G.taken ? ' (they took what they came for)' : ''}` }), button('Look', { cls: 'god-btn god-raid-look', title: 'Look at the raid', onClick: () => {
+      this.raidBox.append(h('b', { text: G.phase === 'warned' ? 'A raid is coming' : 'A raid' }), h('span', { text: G.phase === 'warned' ? `${L.name}, ${G.n} of them` : `${L.name}: ${n} left${G.taken ? ' (they took what they came for)' : ''}` }), button('Look', { cls: 'god-btn god-raid-look', title: 'Look at the raid', onClick: () => {
         const c = G.raiders.find((x) => !x.dead && !x.removed);
         const at = c || G.prize || G.from || null;
         if (c) this.god.cam.setFollow(c);
