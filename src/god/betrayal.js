@@ -54,9 +54,12 @@ const WARD = 'a charm of iron and salt at the neck';
 // Step 6 (DESIGN §48.4): followers the god sends against a person (a cast-out betrayer).
 export const CHASE_GO_AT = 0.6; // the offline will at which they go
 export const CHASE_BAND = Object.freeze([0.35, 0.95]); // Claude decides between these
-export const CHASE_HARM = 1.6; // a chaser's harm is a defender's, x this (they came to fight)
+export const CHASE_HARM = 2; // a chaser's harm is a defender's, x this (they came to fight)
 export const ROUSE_HOURS = 1; // game hours a betrayer spends rousing the village first
-export const HIT_BACK = 2.2; // the betrayer's blows on a chaser near them (x their strike, a second)
+export const HIT_BACK = 0.5; // the betrayer's blows on a chaser near them (x their strike, a second)
+// Thrown out of a body, they are shaken: the god's pouring and its tearing-back leave the
+// growth of the great ones in them half spent for that fight (DESIGN §48.4).
+export const SHAKEN = 0.5;
 const Hr = DAY_SECONDS / 24;
 
 function safe(fn, fallback = null) {
@@ -607,6 +610,8 @@ export class Betrayal {
     if (p.stage === 'rousing' && p.id === npc.id) return { activity: 'hunt', at: npc.profile?.home, spot: this.greenSpot(), vl: `god-rouse-${p.n}`, doing: 'shouting on the green about the stones' };
     const s = this.target();
     if (!s) return null;
+    // On the road, those sent after them hold them where they meet (they stand and fight).
+    if (p.stage === 'moving' && p.id === npc.id && p.heldAt && this.now - p.heldAt < 2) return { activity: 'hunt', at: npc.profile?.home, spot: { x: npc.x, y: npc.y }, vl: `god-betray-${p.n}-held`, doing: 'fighting those sent after them' };
     if (p.stage === 'moving' || p.stage === 'fight') {
       const i = p.id === npc.id ? 0 : 1 + p.allies.indexOf(npc.id);
       const ang = Math.PI / 2 + (i - 1) * 0.6;
@@ -664,6 +669,7 @@ export class Betrayal {
         // Followers sent against them catch them on the road: the fight starts where they meet.
         else if (this.chasersNear(p, e).length) {
           if (!p.fight) this.openFight(p, e);
+          p.heldAt = this.now;
           this.fightTick(p, e, step);
         }
       }
@@ -693,17 +699,17 @@ export class Betrayal {
     const gift = this.god.giftOf(e);
     const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0, souls: [] };
     const allies = p.allies.map((id) => this.game.entities.get(id)).filter((o) => standing(o) && !p.fled?.includes(o.id)).length;
-    return STRIKE.base + STRIKE.share * ((gift?.share || 0) / 100) + STRIKE.kill * v.kills + STRIKE.soul * (v.souls?.length || 0) + (p.ward ? STRIKE.ward : 0) + STRIKE.ally * allies;
+    return STRIKE.base + STRIKE.share * ((gift?.share || 0) / 100) + STRIKE.kill * v.kills * (p.castOut ? SHAKEN : 1) + STRIKE.soul * (v.souls?.length || 0) + (p.ward ? STRIKE.ward : 0) + STRIKE.ally * allies;
   }
 
-  fightHpOf(e) {
+  fightHpOf(e, p = null) {
     const gift = this.god.giftOf(e);
     const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0 };
-    return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.25 * v.kills));
+    return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.25 * v.kills * (p?.castOut ? SHAKEN : 1)));
   }
 
   openFight(p, e) {
-    const F = (p.fight = { hold: 0, holdMax: this.holdMax(), t: 0, stun: 0, hpMax: this.fightHpOf(e), hp: 0, struck: 0, defenders: [], fled: [] });
+    const F = (p.fight = { hold: 0, holdMax: this.holdMax(), t: 0, stun: 0, hpMax: this.fightHpOf(e, p), hp: 0, struck: 0, defenders: [], fled: [] });
     F.hold = F.holdMax;
     F.hp = F.hpMax;
     p.fled = F.fled;
@@ -773,7 +779,7 @@ export class Betrayal {
     if (!F || !s) return;
     F.t += dt;
     // Their health in this fight follows what they still carry of you (taking it back shrinks it).
-    const hpMax = this.fightHpOf(e);
+    const hpMax = this.fightHpOf(e, p);
     if (hpMax !== F.hpMax) {
       F.hp = Math.min(F.hp, Math.round(F.hp * (hpMax / F.hpMax)));
       F.hpMax = hpMax;
@@ -820,7 +826,8 @@ export class Betrayal {
 
   // A sign within reach of the fight: the game decides what it does to them.
   onSign(sig) {
-    const p = this.fight();
+    // At the stones, or on the road where those sent after them caught them (step 6).
+    const p = this.fight() || this.plots.find((q) => !q.done && q.fight && q.stage === 'moving') || null;
     if (!p || !sig) return;
     const e = this.game.entities.get(p.id);
     if (!e) return;
