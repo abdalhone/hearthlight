@@ -10,6 +10,7 @@
 
 import { RUMOR_KINDS } from '../ai/social/rumors.js';
 import { WARNINGS } from './warnings.js';
+import { isMinor } from '../core/people.js';
 
 export const GOD_RUMORS = {
   god_gift: { text: '{v} says something old put a power in their hands, out of nowhere', you: '{v} says something gave them a power', valence: 0.1, severity: 0.6, about: 'village' },
@@ -41,12 +42,12 @@ export const GOD_RUMORS = {
   god_raid_took: { text: 'the raiders took what they came for and nobody stood; {v} saw it', you: 'the raiders took what they wanted', valence: -0.3, severity: 0.6, about: 'village', fear: 1 },
   god_miracle: { text: '{v} used a power nobody has ever seen, a light with no name in any book', you: '{v} used a power no one has seen', valence: 0.2, severity: 0.75, about: 'village', fear: 1 },
   // Step 5 (DESIGN §47): the warnings (built from WARNINGS below), a betrayal, the burning.
-  god_betrayed: { text: '{v} went up to the old stones in the night to break them, and was beaten off', you: '{v} tried to break the old stones', valence: -0.5, severity: 0.9, about: 'village', fear: 3, faith: -2 },
-  god_shrine_burned: { text: '{v} led the village up the Crown path and they broke and burned the old stones', you: 'the old stones were burned', valence: -0.3, severity: 0.95, about: 'village', fear: -2, faith: -3 },
-  god_burn_failed: { text: '{v} led a crowd with torches to the old stones, and they lost their nerve and came home', you: 'the crowd came home from the stones', valence: -0.2, severity: 0.8, about: 'village', fear: 2, faith: 1 },
+  god_betrayed: { text: '{v} went up to the old stones in the night to break them, and was beaten off', you: '{v} tried to break the old stones', valence: -0.5, severity: 0.9, about: 'village', fear: 3, faith: -2, adultsOnly: true },
+  god_shrine_burned: { text: '{v} led the village up the Crown path and they broke and burned the old stones', you: 'the old stones were burned', valence: -0.3, severity: 0.95, about: 'village', fear: -2, faith: -3, adultsOnly: true },
+  god_burn_failed: { text: '{v} led a crowd with torches to the old stones, and they lost their nerve and came home', you: 'the crowd came home from the stones', valence: -0.2, severity: 0.8, about: 'village', fear: 2, faith: 1, adultsOnly: true },
 };
 // Each hidden warning is news of its own: it frightens, and it costs a little faith.
-for (const [id, W] of Object.entries(WARNINGS)) GOD_RUMORS[`god_warn_${id}`] = { text: W.rumor.text, you: W.rumor.you, valence: -0.6, severity: 0.75 + 0.05 * W.weight, about: 'village', fear: 2 + 2 * W.weight, faith: -(1 + W.weight), warn: id };
+for (const [id, W] of Object.entries(WARNINGS)) GOD_RUMORS[`god_warn_${id}`] = { text: W.rumor.text, you: W.rumor.you, valence: -0.6, severity: 0.75 + 0.05 * W.weight, about: 'village', fear: 2 + 2 * W.weight, faith: -(1 + W.weight), warn: id, adultsOnly: true };
 export const GOD_RUMOR_KINDS = Object.freeze(Object.keys(GOD_RUMORS));
 export const HEARD_FAITH = 3; // faith from hearing one piece of god-news
 
@@ -64,6 +65,12 @@ function safe(fn, fallback = null) {
 function rumor(god, kind, id, { witnesses = [], beast = null } = {}) {
   const v = god.game.village;
   if (!v?.addRumor || !id) return null;
+  // Step 5: news of what the god is (the warnings, a betrayal, the burning) is never passed to
+  // a child by this game (`adultsOnly`).
+  if (GOD_RUMORS[kind]?.adultsOnly) witnesses = witnesses.filter((w) => {
+    const e = god.game.entities?.get?.(w);
+    return !(e && isMinor(god.game, e));
+  });
   return safe(() => v.addRumor(kind, { victim: id, beast, witnesses: [id, ...witnesses], saw: witnesses, source: id }));
 }
 

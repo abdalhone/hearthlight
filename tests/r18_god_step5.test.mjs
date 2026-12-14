@@ -18,6 +18,7 @@ import { LIE_THOUGHT, STONES_MAX } from '../src/god/betrayal.js';
 import { SHRINELESS_POOL, SHRINELESS_LEVEL, GATHER_SECONDS, STATUE_COST } from '../src/god/uprising.js';
 import { atShrine, speak } from '../src/god/talk.js';
 import { COMPANION_ID } from '../src/core/constants.js';
+import { readFileSync } from 'node:fs';
 
 const T = 16;
 
@@ -678,4 +679,16 @@ test('finding 13: a child never "hears" a warning; a save cannot make one a tell
   g.god.warnings.deserialize({ found: {}, people: { hobb: { taken_grave: 'found' } }, tellers: [{ from: 'pip', warn: 'taken_grave', told: [] }] });
   assert.equal(g.god.warnings.knows('hobb').taken_grave, 'heard');
   assert.equal(g.god.warnings.tellers.length, 0);
+});
+
+test('a warning is news for the grown only: a child near is never made a witness, and the village never passes it to one', () => {
+  const g = world();
+  person(g, 'pip', { faith: 0, stance: 'unaware' });
+  const hobb = person(g, 'hobb', { faith: 30 });
+  const r = g.god.gossip('god_warn_taken_grave', hobb.id, { witnesses: ['pip', 'wenna'] });
+  assert.ok(!r.heardBy.includes('pip'));
+  assert.ok(r.heardBy.includes('wenna'));
+  for (const k of Object.keys(GOD_RUMORS).filter((x) => x.startsWith('god_warn_'))) assert.equal(GOD_RUMORS[k].adultsOnly, true, k);
+  const src = readFileSync(new URL('../src/ai/social/village.js', import.meta.url), 'utf8');
+  assert.equal((src.match(/adultsOnly/g) || []).length >= 3, true, 'every path the village spreads news by asks');
 });

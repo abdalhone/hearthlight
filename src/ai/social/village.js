@@ -344,8 +344,11 @@ export class Village {
     if (rumor) {
       const teller = ex.teller === b ? b : a;
       const listener = teller === a ? b : a;
-      this.rumors.hear(rumor, listener, teller, this.rng());
-      this.onHeard(listener, rumor, teller);
+      // News only for the grown (the god game's warnings) is not passed to a child.
+      if (!RUMOR_KINDS[rumor.kind]?.adultsOnly || !isMinor(this.game, listener)) {
+        this.rumors.hear(rumor, listener, teller, this.rng());
+        this.onHeard(listener, rumor, teller);
+      }
       rumorText = this.rumorForPlayer(rumor);
     }
     // Lines written elsewhere (Claude) still pass on what they carry.
@@ -807,7 +810,9 @@ export class Village {
     for (const r of grave) {
       const tellers = people.filter((e) => r.heardBy.includes(e.id) && this.conscious(e));
       if (r.heardBy.includes('lyra') && this.lyraFree({ passing: true })) tellers.push(this.game.companion);
-      const hearers = people.filter((e) => !r.heardBy.includes(e.id) && r.victim !== e.id && this.conscious(e));
+      // A kind marked adultsOnly (the god game's warnings, DESIGN §47) never reaches a child.
+      const adults = !!RUMOR_KINDS[r.kind]?.adultsOnly;
+      const hearers = people.filter((e) => !r.heardBy.includes(e.id) && r.victim !== e.id && this.conscious(e) && !(adults && isMinor(this.game, e)));
       const L = this.game?.companion;
       if (L && !r.heardBy.includes('lyra') && r.about !== 'lyra' && this.conscious(L)) hearers.push(L);
       if (!tellers.length || !hearers.length) continue;
@@ -1201,6 +1206,7 @@ export class Village {
         for (const kin of VILLAGERS) {
           if (kin === id || r.heardBy.includes(kin) || r.victim === kin) continue;
           if (!this.isFamily(id, kin)) continue;
+          if (RUMOR_KINDS[r.kind]?.adultsOnly && isMinor(this.game, kin)) continue;
           this.rumors.hear(r, kin, id, this.rng());
           this.onHeard(kin, r, id);
         }

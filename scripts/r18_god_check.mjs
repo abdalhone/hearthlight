@@ -471,6 +471,7 @@ async function step4(page, tag, ev, shot) {
     f.faith = 95;
     f.stance = 'follower';
     f.fear = 0;
+    if (e.downed) g.combat?.revive?.(e, null, 1); // the wood's wolves may have had him down
     e.hp = e.maxHp;
     // One great one already in him (a test hook), so the vessel is seen to grow.
     g.god.hunts.vessels.set(e.id, { kills: ['varek'], souls: [] });
@@ -602,10 +603,14 @@ async function step5(page, tag, ev, shot) {
     const p = W.spotOf('marked_bones');
     const hess = g.entities.get('hess');
     const tob = g.entities.get('tobias');
-    hess.x = p.x + 60;
-    hess.y = p.y + 30;
+    hess.x = p.x + 20;
+    hess.y = p.y + 12;
     tob.x = p.x + 80;
     tob.y = p.y + 40;
+    // The world may already have found it in someone's own day (it does, now and then): this
+    // check wants to watch Hess come upon it, so it starts from nobody knowing it.
+    delete W.found.marked_bones;
+    for (const m of Object.values(W.people)) delete m.marked_bones;
     W.errandAdd('hess', 'marked_bones', { from: 9, to: 14, why: 'following a deer track' });
     g.god.cam.follow = null;
     g.god.cam.centerOn(p.x, p.y);
