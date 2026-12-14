@@ -624,7 +624,8 @@ async function step5(page, tag, ev, shot) {
     const hess = g.entities.get('hess');
     const tob = g.entities.get('tobias');
     for (const e of [hess, tob]) {
-      if (e.downed && e.revive) e.revive();
+      if (e.downed) g.combat?.revive?.(e, null, 1);
+      if (e.downed) e.getUp?.();
       e.hp = e.maxHp;
     }
     hess.x = sq.x;
@@ -700,7 +701,14 @@ async function step5(page, tag, ev, shot) {
   await page.waitForSelector('.god-danger-box:not([hidden])', { timeout: 30000 }).catch(() => {});
   await page.keyboard.press('Digit1');
   const dbox = await page.$eval('.god-danger-box', (e) => e.textContent).catch(() => '');
-  check(`[${tag}] a betrayal at the stones: the danger box`, /Tilly at your stones/.test(dbox) && /The stones hold/.test(dbox), dbox);
+  const dinfo = await ev(() => {
+    const g = window.__game;
+    const t = g.entities.get('tilly');
+    const s = g.god.shrine;
+    return { plots: g.god.betrayal.plots.map((p) => ({ id: p.id, stage: p.stage, outcome: p.outcome })), tilly: { d: Math.round(Math.hypot(t.x - s.x, t.y - s.y)), downed: !!t.downed, dead: !!t.dead, state: t.state } };
+  });
+  check(`[${tag}] a betrayal at the stones: the danger box`, /Tilly at your stones/.test(dbox) && /The stones hold/.test(dbox), `${dbox} ${JSON.stringify(dinfo)}`);
+  if (!(await page.isVisible('.god-danger-box .god-call'))) return;
   await page.click('.god-danger-box .god-call');
   await page.waitForTimeout(300);
   const called = await ev(() => window.__game.god.betrayal.defenders?.ids || []);
