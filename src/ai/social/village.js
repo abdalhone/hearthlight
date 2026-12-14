@@ -1330,6 +1330,9 @@ export class Village {
       owed.owned = true;
       local.lines = [owedLine(owed, this.name(owed.to === 'lyra' ? 'lyra' : owed.to)), ...local.lines].slice(0, 3);
     }
+    // The god game, step 6 (DESIGN §48.3): you wear someone's body; those who know them notice.
+    const wear = !asleep && !fear ? safe(() => this.game?.god?.possession?.talkNote?.(e), null) : null;
+    if (wear?.line && !ask && !owed) local.lines = [wear.line, ...(local.lines || [])].slice(0, 2);
     let reply = { lines: local.lines, mood: local.mood, delta: local.delta, told: local.told || [], mentioned: local.mentioned || [], source: 'local', action: local.action || null };
     // Heard, and they may choose to say nothing (DESIGN §23.3): offline, someone cold to
     // the player who has just answered them coldly lets the next line go unanswered; pressed
@@ -1345,6 +1348,7 @@ export class Village {
       if (owed && !ask) brief.owed = owed.text;
       if (actsOut?.brief) brief.acts = actsOut.brief;
       if (opts.aloud) brief.aloud = opts.aloud;
+      if (wear?.brief) brief.wearing = wear.brief;
       const r = await this.askClaude(provider, e.profile?.mind?.rules || VILLAGER_RULES, buildSayTask(brief), SAY_SCHEMA, 'say', meta);
       const c = coerceSay(r);
       if (c) {

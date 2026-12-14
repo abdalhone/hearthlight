@@ -49,6 +49,7 @@ import { BossTalk } from './boss_talk.js';
 import { Warnings } from './warnings.js';
 import { Betrayal } from './betrayal.js';
 import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
+import { Possession } from './possession.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -110,6 +111,13 @@ export class God {
     this.shrineless = false; // the stones broken and burned, and no other place won back yet
     this.seat = null; // { kind: 'altar'|'statue', x, y, by?, key? } where it is worshipped instead
     this.ended = null; // { by, how, day } once a betrayer has killed it: the game is over
+    // Step 6 (DESIGN §48): taking a full vessel's body, living as them, or being cast out.
+    this.possession = new Possession(this);
+  }
+
+  // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
+  get living() {
+    return this.possession?.living || null;
   }
 
   powerOf(id) {
@@ -175,6 +183,9 @@ export class God {
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
     this.cam.start(loaded ? null : this.shrine);
+    // Step 6: a save made in a body goes on in it; an attempt saved mid-pour is decided as it was.
+    if (this.possession.living) safe(() => this.possession.wear());
+    else if (this.possession.attempting) safe(() => this.possession.resolve());
     g.bus?.emit('god_begin', { loaded });
   }
 
@@ -277,6 +288,7 @@ export class God {
     const g = this.game;
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
     if (this.ended) return { ok: false, reason: 'ended' }; // step 5: the god is gone
+    if (this.living) return { ok: false, reason: 'living' }; // step 6: the god is in a body
     if (e === g.player || e.presence) return { ok: false, reason: 'self' };
     if (!isPerson(e)) return { ok: false, reason: 'not_person' };
     if (isMinor(g, e)) return { ok: false, reason: 'child' };
@@ -432,6 +444,20 @@ export class God {
   update(dt) {
     if (!this.active || this.ended) return;
     const g = this.game;
+    // Step 6: in a body, the god's eye and powers are gone and the shrine is quiet. Only the
+    // gifts others still carry go on working, and those who know the one you wear notice.
+    if (this.living) {
+      this.use.update(dt);
+      safe(() => this.possession.update(dt));
+      this._t += dt;
+      if (this._t >= 1) {
+        this._t = 0;
+        safe(() => credit(this));
+      }
+      this.minds.pump();
+      return;
+    }
+    safe(() => this.possession.update(dt));
     // People who died or left lose their gift back to the pool (and the view hears of it).
     for (const [id, rec] of this.gifts) {
       const e = g.entities.get(id);
@@ -486,7 +512,7 @@ export class God {
     }
     // The presence keeps its seat.
     const p = g.player;
-    if (p && this.shrine) {
+    if (p && this.shrine && p.presence) {
       p.x = this.shrine.x;
       p.y = this.shrine.y + 4;
     }
@@ -523,6 +549,7 @@ export class God {
       shrineless: this.shrineless,
       seat: this.seat,
       ended: this.ended,
+      possession: this.possession.serialize(),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -550,7 +577,9 @@ export class God {
     this.seat = seat && (seat.kind === 'altar' || seat.kind === 'statue') && Number.isFinite(seat.x) && Number.isFinite(seat.y) ? { kind: seat.kind, x: seat.x, y: seat.y, by: typeof seat.by === 'string' ? seat.by : undefined, key: typeof seat.key === 'string' ? seat.key : undefined } : null;
     const shrineless = !!d.shrineless && !this.seat;
     if (shrineless) this._shrineBroken = true;
-    this.ended = d.ended && typeof d.ended === 'object' ? { by: typeof d.ended.by === 'string' ? d.ended.by : null, how: 'betrayal', allies: [], day: Number(d.ended.day) || 1 } : null;
+    this.ended = d.ended && typeof d.ended === 'object' ? { by: typeof d.ended.by === 'string' ? d.ended.by : null, how: d.ended.how === 'cast_out' ? 'cast_out' : 'betrayal', allies: [], day: Number(d.ended.day) || 1 } : null;
+    // Step 6. A step 1–5 save has none of it: no body taken, nobody cast out.
+    this.possession.deserialize(d.possession);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));

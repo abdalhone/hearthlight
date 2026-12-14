@@ -931,3 +931,16 @@ canvas.god-targeting {
   top: 6px;
   right: 6px;
 }
+
+/* Step 6 (DESIGN §48): the pouring, the dawn, the cast-out, the full vessel. */
+.god-scene { max-height: calc(100% - 32px); overflow: auto; }
+.god-taken { border-color: #c9a24a; background: rgba(18, 14, 8, 0.95); }
+.god-taken .god-ending-title { color: #f2cf7a; }
+.god-pour { border-color: #b9a6ff; }
+.god-pour .god-ending-title { color: #cdbcff; }
+.god-pour-track { margin-top: 10px; }
+.god-pour-fill { height: 100%; width: 0; background: linear-gradient(90deg, #6a54c9, #e8dcff); }
+.god-cast { border-color: #8a3a2e; }
+.god-vessel-line { color: #f2cf7a; }
+.god-full-vessel { color: #f2cf7a; }
+.god-take-body { margin-top: 4px; }

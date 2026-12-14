@@ -1,3 +1,4 @@
+import { godEye } from '../god/focus.js';
 import { TARGET_VIRTUAL_MIN, TILE } from '../core/constants.js';
 import { viewMetrics } from './text_layout.js';
 import { TitleScene } from './title_scene.js';
@@ -85,7 +86,7 @@ export class Renderer {
     const c = this.canvas;
     const cssW = c.clientWidth || window.innerWidth || 1;
     const cssH = c.clientHeight || window.innerHeight || 1;
-    const god = this.game.god?.active && this.game.god.cam?.started ? this.game.god.cam.scale : null;
+    const god = godEye(this.game) && this.game.god.cam?.started ? this.game.god.cam.scale : null;
     const m = viewMetrics(cssW, cssH, window.devicePixelRatio || 1, this.game.settings?.zoom || 1, TARGET_VIRTUAL_MIN, god);
     if (c.width !== m.cw) c.width = m.cw;
     if (c.height !== m.ch) c.height = m.ch;

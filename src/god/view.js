@@ -24,6 +24,7 @@ import { MAX_DREAM } from './dreams.js';
 import { Step3View } from './view3.js';
 import { Step4View } from './view4.js';
 import { Step5View } from './view5.js';
+import { Step6View } from './view6.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -135,6 +136,7 @@ export class GodView {
     this.mountStep3();
     this.mountStep4();
     this.mountStep5();
+    this.mountStep6();
     this.bind();
     this.refresh();
   }
@@ -219,12 +221,12 @@ export class GodView {
 
   live() {
     const g = this.game;
-    return !!g.god?.active && g.state === 'playing' && !(g.ui?.stack?.length > 0);
+    return !!g.god?.active && !g.god.living && g.state === 'playing' && !(g.ui?.stack?.length > 0) && !this.pourEl;
   }
 
   onKey(e, down) {
     const g = this.game;
-    if (!g.god?.active || g.state !== 'playing') return;
+    if (!g.god?.active || g.god.living || g.state !== 'playing') return;
     // Esc in a card's box (words, a dream, a miracle's name) closes the card at once (tester, step 3).
     if (typing(e.target)) {
       if (down && e.code === 'Escape' && this.card && this.cardEl?.contains(e.target)) {
@@ -257,6 +259,22 @@ export class GodView {
       e.preventDefault();
       e.stopPropagation();
       this.cancelTarget();
+      return;
+    }
+    // Step 6: the pouring holds every key; Esc on the dawn lives as them, on the cast-out closes it.
+    if (this.pourEl) {
+      e.preventDefault();
+      return;
+    }
+    if (e.code === 'Escape' && (this.takenEl || this.castEl)) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.takenEl?.querySelector('.god-close')?.click();
+      this.castEl?.querySelector('.god-close')?.click();
+      return;
+    }
+    if (this.takenEl) {
+      e.preventDefault();
       return;
     }
     // Step 5: the ending closes to look at the world.
@@ -473,6 +491,10 @@ export class GodView {
 
   update(dt) {
     if (!this.el || !this.game.god?.active) return;
+    if (this.game.god.living) {
+      if (!this.el.hidden) this.hideForLiving();
+      return;
+    }
     const g = this.game;
     const c = g.clock;
     const paused = this.god.paused ? ' · paused' : '';
@@ -509,6 +531,7 @@ export class GodView {
       this.s4T = 0.5;
       this.refreshStep4();
       this.refreshStep5?.();
+      this.refreshStep6?.();
     }
     this.sleepT = (this.sleepT ?? 0) - dt;
     if (this.sleepT <= 0) {
@@ -616,7 +639,7 @@ export class GodView {
 
   // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
   cardState(e) {
-    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}`;
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}${this.god.betrayal?.quarry?.().join('') || ''}${this.god.possession?.wardsOf?.(e).length || ''}`;
   }
 
   placeName(e) {
@@ -692,8 +715,9 @@ export class GodView {
       h('dt', { text: 'Health' }), h('dd', {}, hp),
     );
     // Step 5: a ward carried at the neck is something the god can see (a tell; never the plan).
-    const ward = this.god.betrayal?.wardOf?.(e.id);
-    if (ward) rows.append(h('dt', { text: 'Carries' }), h('dd', { class: 'god-ward', text: ward }));
+    // Step 6: a sharp follower's own charm and Mother Aveline's blessing ward them too.
+    const wards = this.god.possession?.wardsOf?.(e) || [];
+    if (wards.length) rows.append(h('dt', { text: 'Carries' }), h('dd', { class: 'god-ward', text: wards.join('; ') }));
     const p = gift && powerOf(gift.power);
     const giftEl = h('div', { class: 'god-gift' });
     if (gift) {
@@ -724,6 +748,7 @@ export class GodView {
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
     if (!this.choose) this.personStep5(el, e);
+    if (!this.choose) this.personStep6(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -880,3 +905,4 @@ export class GodView {
 Object.assign(GodView.prototype, Step3View);
 Object.assign(GodView.prototype, Step4View);
 Object.assign(GodView.prototype, Step5View);
+Object.assign(GodView.prototype, Step6View);

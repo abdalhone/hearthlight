@@ -4,6 +4,7 @@
 // every gain, cost and weakness running now. Opens with C, a tap on the player's card,
 // or the pause menu. One column on a phone held upright, two when there is room.
 
+import { godEye } from '../god/focus.js';
 import { h, button, clear, setText, toggleClass } from './dom.js';
 import { makePanel } from './modal.js';
 import { itemIconUrl } from './art.js';
@@ -469,7 +470,7 @@ function addPauseEntry(ui, view) {
   const top = ui.top?.();
   const menu = top?.el?.querySelector?.('.pause-menu');
   if (!menu || menu.querySelector('.pause-character')) return;
-  if (ui.game?.god?.active) return; // a god has no sheet (round 18, DESIGN §43)
+  if (godEye(ui.game)) return; // a god has no sheet (in a body it has theirs, step 6) (round 18, DESIGN §43)
   const b = button('Character', { icon: 'heart', cls: 'pause-character', key: 'C', onClick: () => {
     ui.closeModal(top, true);
     view.open();

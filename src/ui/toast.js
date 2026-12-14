@@ -10,6 +10,7 @@
 // of the panel's title and close button. The world's news (Lyra leaving, a mission
 // step) never covers a panel's buttons.
 
+import { godEye } from '../god/focus.js';
 import { h, icon, setText } from './dom.js';
 import { placeStack } from './village_view.js';
 import { holderOf } from '../core/party.js';
@@ -397,7 +398,7 @@ export class Toasts {
     const root = ui.root;
     const live = this.items.filter((t) => !t.leaving && !t.queued);
     // A god game (DESIGN §43): notices sit under the god's top bar (god.css).
-    if (g?.god?.active && !ui.stack?.length) {
+    if (godEye(g) && !ui.stack?.length) {
       this.unplace();
       return;
     }

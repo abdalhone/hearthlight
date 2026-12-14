@@ -41,7 +41,9 @@ export const Step5View = {
     const B = this.god.betrayal.fight();
     const U = this.god.uprising.active();
     const R = this.god.uprising.raise;
-    return `${Object.keys(W.found).join(',')}|${Object.keys(W.found).map((w) => Object.values(W.people).filter((m) => m[w]).length).join('.')}|${B ? `${B.id}${Math.round(B.fight.hold)}${Math.round(B.fight.hp)}${B.fight.defenders.length}` : ''}|${U ? `${U.phase}${Math.round(U.stones)}${U.crowd.length - U.left.length}` : ''}|${this.god.shrineless}${this.god.seat?.kind || ''}|${R ? Math.floor(R.progress) : ''}`;
+    const C = this.turnedPlot();
+    const ch = this.god.betrayal.chases.filter((c) => c.phase === 'going').length;
+    return `${C ? `${C.id}${C.stage}${C.fight ? Math.round(C.fight.hp) : ''}${ch}` : ''}|${Object.keys(W.found).join(',')}|${Object.keys(W.found).map((w) => Object.values(W.people).filter((m) => m[w]).length).join('.')}|${B ? `${B.id}${Math.round(B.fight.hold)}${Math.round(B.fight.hp)}${B.fight.defenders.length}` : ''}|${U ? `${U.phase}${Math.round(U.stones)}${U.crowd.length - U.left.length}` : ''}|${this.god.shrineless}${this.god.seat?.kind || ''}|${R ? Math.floor(R.progress) : ''}`;
   },
 
   refreshStep5(force = false) {
@@ -63,11 +65,19 @@ export const Step5View = {
       row.append(h('b', { text: WARNINGS[id].name }), h('small', { text: ` · ${by ? shortName(by) : r.by}, day ${r.day} · ${knowers} know${knowers === 1 ? 's' : ''}` }));
       this.warnList.append(row);
     }
-    // The danger at the stones: a betrayer, a crowd.
+    // The danger at the stones: a betrayer, a crowd; step 6: one who turned, on their way.
     const P = G.betrayal.fight();
     const U = G.uprising.active();
+    const C = !P ? this.turnedPlot() : null;
     clear(this.dangerBox);
-    if (P) {
+    if (C) {
+      const e = this.game.entities.get(C.id);
+      const nm = e ? shortName(e) : C.id;
+      const going = G.betrayal.chases.filter((c) => c.target === C.id && c.phase === 'going').map((c) => shortName(this.game.entities.get(c.id) || { id: c.id }));
+      const F = C.fight;
+      this.dangerBox.hidden = false;
+      this.dangerBox.append(h('b', { text: C.stage === 'rousing' ? `${nm} is telling the village what you are` : `${nm} is coming for your stones` }), h('span', { text: `${F ? `${nm} ${Math.round((100 * F.hp) / F.hpMax)}% · ` : ''}${going.length ? `${going.join(', ')} going after ${nm}` : `send your people after ${nm} (their card)`}` }), this.dangerActs(e));
+    } else if (P) {
       const e = this.game.entities.get(P.id);
       const F = P.fight;
       const allies = P.allies.filter((id) => !F.fled.includes(id)).map((id) => shortName(this.game.entities.get(id) || { id }));
@@ -85,6 +95,11 @@ export const Step5View = {
       this.nowhere.hidden = !G.shrineless && !G.seat;
       this.nowhere.textContent = G.shrineless ? 'No shrine: held at level 2, no signs, dreams only' : G.seat ? `Worshipped at ${G.seat.kind === 'altar' ? 'a new altar' : 'a claimed statue'}` : '';
     }
+  },
+
+  // Step 6: one who threw the god out and is on their way (or rousing the village first).
+  turnedPlot() {
+    return this.god.betrayal.active().find((p) => p.castOut && (p.stage === 'moving' || p.stage === 'rousing')) || null;
   },
 
   dangerActs(e) {
@@ -197,7 +212,7 @@ export const Step5View = {
       this.endingEl.hidden = true;
     } });
     close.append(h('span', { text: '✕' }));
-    this.endingEl = h('div', { class: 'god-ending', role: 'dialog', 'aria-label': 'The end' }, close, h('h2', { class: 'god-ending-title', text: 'The stones are broken' }), h('p', { class: 'god-card-text', text: `${name} came in the night and broke the stones with you in them. What you lent, ${name} keeps; what you were is gone, back into the dark under the moss, and this time nothing will wake it.` }), h('p', { class: 'god-card-note', text: `Day ${E.day}. Your story ends here.` }), h('div', { class: 'god-actions' }, button('Begin again', { cls: 'god-btn god-give god-begin-again', title: 'Back to the title, for a new god', onClick: () => location.reload() }), button('Look at the world', { cls: 'god-btn btn-ghost', onClick: () => (this.endingEl.hidden = true) })));
+    this.endingEl = h('div', { class: 'god-ending', role: 'dialog', 'aria-label': 'The end' }, close, h('h2', { class: 'god-ending-title', text: 'The stones are broken' }), h('p', { class: 'god-card-text', text: E.how === 'cast_out' ? `${name} would not let you in, and knew you after. ${name} came to the stones and broke them with you in them. What you were is gone, back into the dark under the moss, and this time nothing will wake it.` : `${name} came in the night and broke the stones with you in them. What you lent, ${name} keeps; what you were is gone, back into the dark under the moss, and this time nothing will wake it.` }), h('p', { class: 'god-card-note', text: `Day ${E.day}. Your story ends here.` }), h('div', { class: 'god-actions' }, button('Begin again', { cls: 'god-btn god-give god-begin-again', title: 'Back to the title, for a new god', onClick: () => location.reload() }), button('Look at the world', { cls: 'god-btn btn-ghost', onClick: () => (this.endingEl.hidden = true) })));
     this.el.append(this.endingEl);
   },
 };

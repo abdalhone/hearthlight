@@ -87,7 +87,7 @@ const HUNT_VERBS = /\b(kill|slay|face|fight|hunt|end|destroy|strike|bring down|d
 const WARNING = /\b(don'?t|do not|never|not|no|stay away|keep away|avoid|leave (it|him|them) (be|alone))\b|n't\b/i;
 
 // What each takes from home.
-function gearFor(e) {
+export function gearFor(e) {
   const id = e.id;
   if (e.isGuard) return { atk: 3, def: 2, text: "the watch's spear and a leather coat" };
   if (e.profile?.hunter) return { atk: 3, def: 1, text: 'her bow and a full quiver' };

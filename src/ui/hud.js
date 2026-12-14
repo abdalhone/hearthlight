@@ -8,6 +8,7 @@
 // the HUD: nothing of hers is pinned here while she is not beside you.
 
 // The Weave's pieces (DESIGN §22.4): the controller, the aim layer, the Spellbook.
+import { godEye } from '../god/focus.js';
 import { Weaving } from './weaving.js';
 import { AimPreview } from './aim_preview.js';
 import { paintSlot, paintSlotState } from './touch.js';
@@ -131,7 +132,7 @@ export class Hud {
     this.ui.touch?.update?.(dt);
     const inp = g.input;
     // A god game (round 18, DESIGN §43): no Spellbook, no sheet; the keys are the god's.
-    if (g.god?.active) {
+    if (godEye(g)) {
       inp?.consume?.('spellbook');
       inp?.consume?.('character');
       return;

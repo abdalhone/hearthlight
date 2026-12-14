@@ -140,8 +140,12 @@ export function buildSayTask(b) {
   if (samples.length) L.push(`How you talk (your own lines): ${samples.map((s) => `"${s}"`).join(' ')}`);
   L.push(`Where and when: ${b.place || 'Hearthvale'}, ${b.time || ''}${b.weather ? `, ${b.weather}` : ''}${b.today ? `, day ${b.today}` : ''}.`);
   const fam = b.familiarity < 15 ? 'barely' : b.familiarity < 45 ? 'a little' : 'well';
-  L.push(`The player is the stranger found on the Hollowcrown; you call them "${b.stranger || 'the stranger'}" behind their back. Your opinion of them: ${b.opinionLabel} (${Math.round(b.opinion)}/100). You know them ${fam}.`);
-  L.push(b.knownName ? `Their name is ${clip(b.knownName, 20)}: they told you, so you may use it.` : 'You do not know their name: they have not told you. Do not guess it; you may ask.');
+  // The god game, step 6: the player wears a villager's body; to you they are that villager.
+  if (b.wearing) L.push(clip(b.wearing, 500));
+  else {
+    L.push(`The player is the stranger found on the Hollowcrown; you call them "${b.stranger || 'the stranger'}" behind their back. Your opinion of them: ${b.opinionLabel} (${Math.round(b.opinion)}/100). You know them ${fam}.`);
+    L.push(b.knownName ? `Their name is ${clip(b.knownName, 20)}: they told you, so you may use it.` : 'You do not know their name: they have not told you. Do not guess it; you may ask.');
+  }
   if (b.standing) L.push(`Right now: ${clip(b.standing, 300)}`);
   if (b.lyra) L.push(`Lyra: ${b.lyra}`);
   const mem = (b.memories || []).map((m) => clip(m.text, 110)).filter((t) => t && speakable(t));

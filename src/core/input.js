@@ -1,3 +1,4 @@
+import { godEye } from '../god/focus.js';
 // Keyboard, mouse, gamepad and touch input, merged into named actions (DESIGN.md §14,
 // §22.4). The mapping helpers are pure exports so they are unit-tested without a
 // browser; the Input class touches `window` only inside its constructor and methods.
@@ -313,7 +314,7 @@ export class Input {
     if (e.pointerType !== 'mouse') return;
     this._onPointerMove(e);
     // A god game (DESIGN §43): the god's view reads the mouse itself (src/god/view.js).
-    if (!this._isCanvas(e.target) || !this._playing() || this.game?.god?.active) return;
+    if (!this._isCanvas(e.target) || !this._playing() || godEye(this.game)) return;
     if (e.button === 0) {
       e.preventDefault();
       this.mouse.left = true;

@@ -403,7 +403,7 @@ export class Game {
     if (this.state === 'playing' && !this.paused && this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dt);
       this.camera.update(dt);
-    } else if (this.state === 'playing' && !this.paused && this.god?.active) {
+    } else if (this.state === 'playing' && !this.paused && this.god?.active && !this.god.living) {
       // The god's pace (DESIGN §43.2): paused, x1, x2 or x4 world steps a step.
       const n = this.god.stepsPerFrame();
       for (let i = 0; i < n; i++) this.worldStep(dt);

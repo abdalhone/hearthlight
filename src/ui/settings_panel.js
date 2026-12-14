@@ -6,6 +6,7 @@
 // `settings_changed`. The API key is stored only in this browser. Save and Quit live in
 // the menu, the list of keys and buttons in How to play (Controls links there).
 
+import { godEye } from '../god/focus.js';
 import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
 import { saveApiKey, loadApiKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
@@ -77,7 +78,7 @@ export const GOD_LAYOUT = {
 // Which layout: the stranger's only while a stranger's game is in play; from the title a new
 // game is a god's, so a god's Settings.
 export function layoutFor(game) {
-  const stranger = !!game?.map && !game?.god?.active;
+  const stranger = !!game?.map && !godEye(game);
   return stranger ? SETTINGS_LAYOUT : GOD_LAYOUT;
 }
 
@@ -916,6 +917,6 @@ export class SettingsPanel {
   // The keys and buttons themselves are in How to play, for each device.
   howToRow() {
     const b = button('How to play', { icon: 'hand', cls: 'btn-small', onClick: () => this.ui.title?.openHowTo?.('controls') });
-    return h('div', { class: 'set-row set-link' }, h('span', { class: 'set-main' }, h('span', { class: 'set-label', text: 'Keys and buttons' }), h('span', { class: 'set-note', text: this.game?.god?.active || !this.game?.map ? 'Everything a god can do, and every key for it.' : 'Every control for touch, keyboard and gamepad.' })), h('span', { class: 'set-ctl' }, b));
+    return h('div', { class: 'set-row set-link' }, h('span', { class: 'set-main' }, h('span', { class: 'set-label', text: 'Keys and buttons' }), h('span', { class: 'set-note', text: godEye(this.game) || !this.game?.map ? 'Everything a god can do, and every key for it.' : 'Every control for touch, keyboard and gamepad.' })), h('span', { class: 'set-ctl' }, b));
   }
 }

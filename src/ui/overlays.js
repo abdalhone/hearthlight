@@ -1,6 +1,7 @@
 // Small overlays: the menu (pause), sign and diary popups, full-screen fades and the
 // red hit vignette.
 
+import { godEye } from '../god/focus.js';
 import { h, icon, setStyle, setText, toggleClass, button } from './dom.js';
 import { makePanel } from './modal.js';
 import { dayLabel } from './format.js';
@@ -78,13 +79,13 @@ export function pauseItems(game, ui) {
   // A god game (round 18, DESIGN §43): the stranger's places (weaves, bag, errands, the map of
   // their walking, their people, sheet, bed and prologue) are not the god's. Kept: the village
   // today and the Book.
-  if (game?.god?.active) {
+  if (godEye(game)) {
     const GOD_KEEPS = new Set(['resume', 'village', 'book']);
     for (let i = items.length - 1; i >= 0; i--) if (!GOD_KEEPS.has(items[i].id)) items.splice(i, 1);
     const book = items.find((it) => it.id === 'book');
     if (book) book.sub = null;
   }
-  items.push({ id: 'settings', group: 'sys', label: 'Settings', hint: game?.god?.active ? 'Your name, sound, minds' : 'Sound, controls, her mind', key: '', run: () => ui.openSettings?.() });
+  items.push({ id: 'settings', group: 'sys', label: 'Settings', hint: godEye(game) ? 'Your name, sound, minds' : 'Sound, controls, her mind', key: '', run: () => ui.openSettings?.() });
   items.push({ id: 'save', group: 'sys', label: 'Save', hint: 'Save now', key: '', run: (ctx) => ctx.save() });
   items.push({ id: 'quit', group: 'sys', label: 'Quit to title', hint: 'Saves first', key: '', run: () => ui.quitToTitle?.() });
   return items;

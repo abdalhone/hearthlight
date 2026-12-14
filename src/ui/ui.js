@@ -2,6 +2,7 @@
 // open panels, hotkeys and the event listeners that turn game events into HUD
 // updates, toasts and popups. Each screen lives in its own module.
 
+import { godEye } from '../god/focus.js';
 import { h, isTouchDevice, prefersReducedMotion } from './dom.js';
 import { isTextTarget } from '../core/input.js';
 import { Hud } from './hud.js';
@@ -230,7 +231,7 @@ export class UI {
           e.stopPropagation();
         }
         // N: the map of the world (§32.3).
-        if (e.code === 'KeyN' && !this.game.god?.active && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
+        if (e.code === 'KeyN' && !godEye(this.game) && !e.ctrlKey && !e.metaKey && !e.altKey && !isTextTarget(t) && this.game.state === 'playing') {
           const top = this.top();
           if (!top || top === this.worldMap?.panel) {
             e.preventDefault();
@@ -647,6 +648,12 @@ export class UI {
   onGameStart(loaded) {
     const g = this.game;
     this.title?.hide();
+    if (g.god?.active && g.god.living) {
+      // Step 6 (DESIGN §48): a save made in a body goes on in it, with the stranger's HUD.
+      this.onLiving();
+      if (loaded) this.toast(`You wake in ${g.god.living.name}'s body. ${g.clock?.fullString?.() || ''}`.trim(), 'info');
+      return;
+    }
     if (g.god?.active) {
       // The god's screen is its own (src/god/view.js): no stranger's HUD, chat or welcome.
       this.root.classList.add('in-game', 'god-mode');
@@ -677,6 +684,20 @@ export class UI {
     }
     this.hud?.refreshCompanion(true);
     this.chat.setGone(state === 'gone');
+    this.syncInputEnabled();
+  }
+
+  // Step 6 (DESIGN §48): the god lives in a body now. The stranger's HUD, keys and panels
+  // come back, in their skin; the god's own screen is gone (view.js hides it).
+  onLiving() {
+    const g = this.game;
+    this.title?.hide();
+    this.root.classList.remove('god-mode');
+    this.root.classList.add('in-game');
+    this.hud?.show(true);
+    this.hotkeyGrace = 0.3;
+    safe(() => this.hud?.setQuest(`Live as ${g.god?.living?.name || 'them'}. Nobody must know.`));
+    safe(() => this.hud?.refreshCompanion?.(true));
     this.syncInputEnabled();
   }
 
@@ -790,7 +811,7 @@ export class UI {
     if (!inp) return;
     // A god game (DESIGN §43): the god has no body to move or weave with; its own view
     // (src/god/view.js) reads the keys and the mouse.
-    const on = !this.game.god?.active && !this.chat.typing && this.stack.length === 0;
+    const on = !godEye(this.game) && !this.chat.typing && this.stack.length === 0;
     if (inp.enabled !== on) {
       inp.enabled = on;
       if (!on) this.touch?.reset();
@@ -1354,8 +1375,8 @@ export class UI {
       return;
     }
     // A god game (DESIGN §43): the stranger's panels (people, pack, talk, asking) are not
-    // the god's; Esc still opens the menu and closes whatever is open.
-    if (this.game.god?.active) return;
+    // the god's; Esc still opens the menu and closes whatever is open. In a body (step 6) they are.
+    if (godEye(this.game)) return;
     const top = this.top();
     // A panel that can be walked with a gamepad (the menu) gets the pad's presses.
     if (top?.padNav && inp.lastDevice === 'gamepad') top.padNav(inp);

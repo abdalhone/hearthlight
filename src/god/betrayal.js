@@ -51,6 +51,13 @@ export const GUARD = Object.freeze({ base: 0.8, share: 4, kill: 1.5 }); // a def
 export const SIGN_HIT = Object.freeze({ bolt: { stun: 5, hurt: 0.22 }, statue_move: { stun: 2.5 }, statue_turn: { stun: 2 }, wind: { stun: 1.5 }, crows: { stun: 1, scatter: 0.5 }, shrine_light: { stun: 3 }, candles: { stun: 0.5 } });
 
 const WARD = 'a charm of iron and salt at the neck';
+// Step 6 (DESIGN §48.4): followers the god sends against a person (a cast-out betrayer).
+export const CHASE_GO_AT = 0.6; // the offline will at which they go
+export const CHASE_BAND = Object.freeze([0.35, 0.95]); // Claude decides between these
+export const CHASE_HARM = 1.6; // a chaser's harm is a defender's, x this (they came to fight)
+export const ROUSE_HOURS = 1; // game hours a betrayer spends rousing the village first
+export const HIT_BACK = 2.2; // the betrayer's blows on a chaser near them (x their strike, a second)
+const Hr = DAY_SECONDS / 24;
 
 function safe(fn, fallback = null) {
   try {
@@ -123,6 +130,7 @@ export class Betrayal {
     this.exposed = {}; // id -> day they came to the stones and failed
     this.grudges = {}; // id -> count (kin dead on a hunt, a gift taken back, hard words)
     this.n = 0;
+    this.chases = []; // step 6: { n, id, target, phase: 'deciding'|'going'|'done', since, outcome, by }
     this.day = null;
     this.rand = () => Math.random();
     this._t = 0;
@@ -220,7 +228,7 @@ export class Betrayal {
         this.end(p, 'gone');
         continue;
       }
-      if (p.stage === 'moving' || p.stage === 'fight') continue;
+      if (p.stage === 'moving' || p.stage === 'fight' || p.stage === 'rousing' || p.castOut) continue;
       const m = this.motiveOf(e).motive;
       if (m < ABANDON_AT) {
         this.end(p, 'abandoned');
@@ -330,6 +338,236 @@ export class Betrayal {
     return p && p.ward ? WARD : null;
   }
 
+
+  // ---------------------------------------------------------------- step 6: cast out
+
+  // The allies a betrayer would ask (the afraid and the ambitious who know, never the devout
+  // faithful), best first: [[entity, score]].
+  rankAllies(e) {
+    const W = this.god.warnings;
+    const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !this.chaseOf(o) && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
+    const score = (o) => {
+      const f = this.god.faith.peek(o.id) || { faith: 0, fear: 0 };
+      return (f.fear || 0) / 100 + 0.15 * (W?.knownCount?.(o.id) || 0) + 0.4 * bentOf(o.id, 'ambitious') + ((backstoryOf(e.id)?.trusts || []).includes(o.id) ? 0.2 : 0) - (f.faith || 0) / 150 - 0.3 * bentOf(o.id, 'devout');
+    };
+    return cands.map((o) => [o, score(o)]).sort((a, b) => b[1] - a[1]);
+  }
+
+  // Thrown out of a body (possession.js): they know now, and they turn on the god at once.
+  // Their move (Claude, one call; offline the rule): go to the stones now ("strike"), or first
+  // rouse the village with what they know ("rouse"; only if warnings are found).
+  turn(e, { causes = [] } = {}) {
+    if (!e || e.dead || !this.can(e)) return null;
+    const p = this.plotOf(e) || this.form(e, 'It tried to get inside me.', 'cast_out', 'It tried to climb inside me. It wanted to wear me.');
+    if (!p) return null;
+    p.castOut = true;
+    p.causes = causes.slice();
+    p.ward = p.ward || !!this.god.possession?.wardsOf?.(e).length;
+    p.allies = this.rankAllies(e).filter(([, sc]) => sc >= 0.45).slice(0, 2).map(([o]) => o.id);
+    p.alliesBy = 'offline';
+    const W = this.god.warnings;
+    const knows = (W?.knownCount?.(e.id) || 0) > 0;
+    const offline = knows && (W?.foundCount?.() || 0) > 0 ? 'rouse' : 'strike';
+    p.choice = offline;
+    p.choiceBy = 'offline';
+    this.choose(p, e, offline);
+    const provider = this.game.brain?.providers?.current?.();
+    if (provider && (W?.foundCount?.() || 0) > 0) {
+      const bs = backstoryOf(e.id);
+      const task = `The old power under the stones in Whisperwood, which made you strong enough to kill the great ones, just tried to climb inside you and wear your body. You threw it out, and it tore its power back out of you. ${bs ? `About you: ${bs.line}` : ''} ${knows ? 'You know the old warnings about it.' : ''} Do you go to the stones now to break them with the thing inside ("strike"), or first go to the green and tell the village what it is, so they come with you ("rouse")?`;
+      const T0 = p.n;
+      askChoice(this.god, e, { task, choices: ['strike', 'rouse'] }).then((r) => {
+        if (!r || p.n !== T0 || p.done) return;
+        p.choiceBy = 'claude';
+        if (r.say) sayOver(e, r.say, 'shout');
+        if (r.thought) this.god.thoughts?.set(e.id, { id: e.id, feeling: 'fear', thought: r.thought, say: r.say, by: 'claude', kind: 'turn', t: this.now });
+        if (r.choice !== p.choice && (p.stage === 'moving' || p.stage === 'rousing') && !p.fight) {
+          p.choice = r.choice;
+          this.choose(p, e, r.choice);
+        }
+      }, () => {});
+    }
+    this.god.minds?.think?.(e, { kind: 'turn', feeling: 'fear', offline: { thought: 'It tried to climb inside me. It wanted to wear me like a coat. I will break those stones with it in them.', say: 'I know what you are now.' }, quiet: true });
+    this.game.bus?.emit('god_betrayal', { id: e.id, phase: 'turned', choice: p.choice });
+    return p;
+  }
+
+  choose(p, e, choice) {
+    if (choice === 'rouse') {
+      p.stage = 'rousing';
+      p.rouseUntil = this.now + ROUSE_HOURS * Hr;
+      safe(() => e.wake?.());
+      this.note(`${shortName(e)} has gone to the green to tell the village what you are.`, e.id, 'bad');
+    } else {
+      this.move(p, e);
+      this.note(`${shortName(e)} is coming for your stones${p.allies.length ? ` with ${p.allies.map((id) => shortName(this.game.entities.get(id) || { id })).join(' and ')}` : ''}.`, e.id, 'bad');
+    }
+  }
+
+  greenSpot() {
+    const c = safe(() => this.game.locations?.get?.('town_square')?.center);
+    return c ? { x: c.x, y: c.y } : { x: 80 * TILE, y: 60 * TILE };
+  }
+
+  // Told on the green: the grown hear every warning the betrayer knows, and fear; then the village
+  // may gather to burn the stones (step 5's burning), and the betrayer goes up at once.
+  roused(p, e) {
+    const W = this.god.warnings;
+    const known = Object.keys(W?.knows?.(e.id) || {});
+    let told = 0;
+    for (const o of this.god.people()) {
+      if (o === e || !this.can(o) || o.dead || isMinor(this.game, o) || o.id === COMPANION_ID) continue;
+      if (Math.hypot(o.x - e.x, o.y - e.y) > 420 && this.rand() < 0.5) continue; // half the far ones hear it later
+      for (const w of known) safe(() => W.heard(o.id, w));
+      const f = this.god.faith.peek(o.id);
+      if (!(f?.stance === 'follower' && (f.faith || 0) >= 60)) this.god.faith.addFear(o, 12);
+      told++;
+    }
+    sayOver(e, 'It tried to crawl inside me! The thing in the stones wants our bodies!', 'shout');
+    safe(() => this.god.gossip?.('god_betrayed', e.id, { witnesses: [] }));
+    const U = this.god.uprising;
+    const crowd = safe(() => U.crowdIds(), []) || [];
+    if (U && !U.active() && !this.god.shrineless && !this.god.shrine?.broken && crowd.length >= 2) {
+      const lead = ['aveline', 'rowan', 'alder'].map((id) => this.game.entities.get(id)).find((o) => o && crowd.includes(o.id)) || this.game.entities.get(crowd[0]);
+      if (lead) safe(() => U.gather(lead, 'roused', { say: `You heard ${shortName(e)}. Torches. Now.` }));
+    }
+    p.told = told;
+    this.move(p, e);
+    this.note(`${shortName(e)} told the village what you are (${told} heard), and is coming for your stones.`, e.id, 'bad');
+  }
+
+  // ---------------------------------------------------------------- step 6: sending against a person
+
+  chaseOf(id) {
+    const pid = typeof id === 'string' ? id : id?.id;
+    return this.chases.find((c) => c.id === pid && c.phase !== 'done') || null;
+  }
+
+  // A person the god can send its people against: one who turned on it and is on their way.
+  quarry() {
+    return this.active().filter((p) => p.castOut || p.stage === 'moving' || p.stage === 'fight' || p.stage === 'rousing').map((p) => p.id);
+  }
+
+  canSendAgainst(e, targetId) {
+    const g = this.game;
+    if (!e || e.removed || e.dead) return { ok: false, reason: 'nobody' };
+    if (this.god.ended) return { ok: false, reason: 'ended' };
+    if (!this.can(e)) return { ok: false, reason: isMinor(g, e) ? 'child' : e.id === COMPANION_ID ? 'lyra' : 'not_person' };
+    if (e.id === targetId) return { ok: false, reason: 'self' };
+    const t = g.entities.get(targetId);
+    if (!t || t.dead || !this.quarry().includes(targetId)) return { ok: false, reason: 'no_target' };
+    const f = this.god.faith.peek(e.id);
+    if (f?.stance !== 'follower') return { ok: false, reason: 'not_follower' };
+    if (this.plotOf(e) || this.allyOf(e)) return { ok: false, reason: 'not_follower' };
+    if (this.god.hunts?.huntOf?.(e)) return { ok: false, reason: 'busy' };
+    if (this.chaseOf(e)) return { ok: false, reason: 'chasing' };
+    if (e.downed || e.state === 'downed') return { ok: false, reason: 'hurt' };
+    const r = this.chases.find((c) => c.id === e.id && c.target === targetId && c.outcome === 'refused');
+    if (r) return { ok: false, reason: 'recent' };
+    return { ok: true };
+  }
+
+  // Their own will to go against someone they know (offline).
+  willAgainst(e, targetId) {
+    const fr = this.god.faith.of(e.id);
+    const gift = this.god.giftOf(e);
+    const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0 };
+    const t = this.game.entities.get(targetId);
+    let s = fr.faith / 100 + ((gift?.share || 0) / 100) * 0.8 + v.kills * 0.12;
+    if (e.isGuard || e.profile?.hunter) s += 0.15;
+    s += 0.15 * bentOf(e.id, 'devout') - 0.25 * bentOf(e.id, 'afraid');
+    s -= (fr.fear || 0) / 150;
+    s -= 0.08 * Math.min(4, this.strengthOf(t || { id: targetId }));
+    if (t && safe(() => this.god.hunts.kinOf(t).has(e.id), false)) s -= 0.35; // their own kin
+    if ((backstoryOf(e.id)?.trusts || []).includes(targetId)) s -= 0.15;
+    if (e.maxHp > 0 && e.hp / e.maxHp < 0.6) s -= 0.3;
+    return Math.round(s * 100) / 100;
+  }
+
+  sendAgainst(e, targetId) {
+    const can = this.canSendAgainst(e, targetId);
+    if (!can.ok) return can;
+    const t = this.game.entities.get(targetId);
+    const ch = { n: ++this.n, id: e.id, target: targetId, phase: 'deciding', since: this.now, outcome: null, by: null };
+    this.chases.push(ch);
+    if (this.chases.length > 24) this.chases = this.chases.filter((c) => c.phase !== 'done' || this.chases.indexOf(c) >= this.chases.length - 16);
+    const score = this.willAgainst(e, targetId);
+    ch.score = score;
+    const offline = score >= CHASE_GO_AT;
+    const fixed = score < CHASE_BAND[0] || score > CHASE_BAND[1];
+    const finish = (r, by) => {
+      if (ch.phase !== 'deciding') return;
+      const go = r && !fixed ? r.choice === 'go' : offline;
+      this.chaseDecided(ch, e, t, go, r && by === 'claude' ? r : null);
+    };
+    const provider = this.game.brain?.providers?.current?.();
+    if (!provider || fixed) finish(null, 'offline');
+    else {
+      const task = `The old power in the stones, which you follow, asks you to go after ${t.name} and stop ${pronoun(t.id, 'him')}: ${shortName(t)} has turned on it and means to break its stones. ${shortName(t)} is very strong (${pronoun(t.id, 'he')} helped kill the great ones). Your faith in the power: ${Math.round(this.god.faith.of(e.id).faith)} of 100. Will you go ("go") or refuse ("refuse")?`;
+      askChoice(this.god, e, { task, choices: ['go', 'refuse'] }).then((r) => finish(r, r ? 'claude' : 'offline'), () => finish(null, 'offline'));
+    }
+    return { ok: true, chase: ch };
+  }
+
+  chaseDecided(ch, e, t, go, r) {
+    ch.by = r ? 'claude' : 'offline';
+    const off = go ? { thought: `If it wants ${shortName(t)} stopped, I will stop ${pronoun(t.id, 'him')}.`, say: `I'll go after ${shortName(t)}.` } : { thought: `Go against ${shortName(t)}? Not for any voice in the stones.`, say: `Not ${shortName(t)}. Ask me anything else.` };
+    const rec = { id: e.id, feeling: go ? 'awe' : 'fear', thought: r?.thought || off.thought, say: r?.say || off.say, by: ch.by, kind: 'chase', t: this.now };
+    this.god.thoughts?.set(e.id, rec);
+    sayOver(e, rec.say);
+    if (!go) {
+      ch.phase = 'done';
+      ch.outcome = 'refused';
+      this.note(`${shortName(e)} would not go against ${shortName(t)}.`, e.id, 'info');
+    } else {
+      ch.phase = 'going';
+      ch.since = this.now;
+      safe(() => e.wake?.());
+      this.note(`${shortName(e)} goes after ${shortName(t)}.`, e.id, 'good');
+    }
+    this.game.bus?.emit('god_chase', { n: ch.n, id: e.id, target: ch.target, go });
+  }
+
+  chasersNear(p, e) {
+    return this.chases.filter((c) => c.phase === 'going' && c.target === p.id).map((c) => this.game.entities.get(c.id)).filter((o) => standing(o) && Math.hypot(o.x - e.x, o.y - e.y) <= DEFEND_REACH);
+  }
+
+  chaseTick(ch) {
+    const e = this.game.entities.get(ch.id);
+    const p = this.plotOf(ch.target);
+    if (!e || e.dead) return this.chaseEnd(ch, 'gone');
+    if (!p) return this.chaseEnd(ch, 'over');
+    if (e.downed || e.state === 'downed' || (e._chaseHp ?? 1) <= 0.35) return this.chaseEnd(ch, 'beaten');
+    if (this.now - ch.since > DAY_SECONDS / 3) return this.chaseEnd(ch, 'lost');
+  }
+
+  // The betrayer turns on whoever came after them: blows that may break a chaser (they run).
+  hitBack(p, e, defs, dt) {
+    const d = defs.slice().sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))[0];
+    if (!d) return;
+    const hit = this.strikeOf(p, e) * HIT_BACK * dt;
+    d._chaseHp = (d._chaseHp ?? 1) - hit / Math.max(30, d.maxHp || 60);
+    if (d.maxHp > 0) d.hp = Math.max(1, Math.round(d.maxHp * Math.max(0.05, d._chaseHp)));
+    if (d._chaseHp <= 0.35) {
+      const ch = this.chaseOf(d);
+      if (ch) this.chaseEnd(ch, 'beaten');
+      else if (this.defenders?.ids?.includes(d.id)) this.defenders.ids = this.defenders.ids.filter((x) => x !== d.id);
+      sayOver(d, 'I can\'t— it\'s too strong—', 'shout');
+    }
+  }
+
+  chaseEnd(ch, outcome) {
+    if (ch.phase === 'done') return;
+    ch.phase = 'done';
+    ch.outcome = outcome;
+    const e = this.game.entities.get(ch.id);
+    if (e) e._chaseHp = undefined;
+    const t = this.game.entities.get(ch.target);
+    if (outcome === 'beaten' && e) this.note(`${shortName(e)} was beaten back by ${t ? shortName(t) : 'them'} and ran.`, e.id, 'warn');
+    if (outcome === 'won' && e) this.god.faith.add(e, 6, 'stood');
+    this.game.bus?.emit('god_chase', { n: ch.n, id: ch.id, target: ch.target, outcome });
+  }
+
   // ---------------------------------------------------------------- tells
 
   refuseDream(e) {
@@ -350,10 +588,24 @@ export class Betrayal {
 
   // ---------------------------------------------------------------- the move and the fight
 
+  // Where the god is to be struck at: the stones, or a seat won back (step 5), or nowhere.
+  target() {
+    const s = this.god.shrine;
+    if (s && !s.broken) return s;
+    const q = this.god.seatPoint?.();
+    return q ? { x: q.x, y: q.y, seat: true } : null;
+  }
+
   entryFor(npc, base, hour) {
+    const ch = this.chaseOf(npc);
+    if (ch?.phase === 'going') {
+      const t = this.game.entities.get(ch.target);
+      if (t && !t.dead) return { activity: 'hunt', at: npc.profile?.home, spot: { x: t.x + 14, y: t.y + 6 }, face: { x: t.x, y: t.y }, vl: `god-chase-${ch.n}-${Math.round(t.x / 40)}-${Math.round(t.y / 40)}`, doing: `going after ${shortName(t)}` };
+    }
     const p = this.plotOf(npc) || this.allyOf(npc);
     if (!p) return null;
-    const s = this.god.shrine;
+    if (p.stage === 'rousing' && p.id === npc.id) return { activity: 'hunt', at: npc.profile?.home, spot: this.greenSpot(), vl: `god-rouse-${p.n}`, doing: 'shouting on the green about the stones' };
+    const s = this.target();
     if (!s) return null;
     if (p.stage === 'moving' || p.stage === 'fight') {
       const i = p.id === npc.id ? 0 : 1 + p.allies.indexOf(npc.id);
@@ -402,13 +654,23 @@ export class Betrayal {
       }
       // The night after the ward: they move, between one and four.
       if (p.stage === 'armed' && day > p.armDay - 1 && ((day > p.armDay && hour >= 1 && hour < 4) || p.goNow)) this.move(p, e);
+      if (p.stage === 'rousing' && this.now >= p.rouseUntil) this.roused(p, e);
       if (p.stage === 'moving') {
-        const s = this.god.shrine;
-        if (s && Math.hypot(e.x - s.x, e.y - s.y) <= 120) this.startFight(p, e);
-        else if (this.now - p.movedAt > DAY_SECONDS / 4) this.end(p, 'lost_nerve');
+        const s = this.target();
+        if (!s) this.end(p, 'nowhere');
+        else if (Math.hypot(e.x - s.x, e.y - s.y) <= 120) this.startFight(p, e);
+        else if (!p.castOut && this.now - p.movedAt > DAY_SECONDS / 4) this.end(p, 'lost_nerve');
+        else if (p.castOut && this.now - p.movedAt > DAY_SECONDS / 2) this.end(p, 'lost_nerve');
+        // Followers sent against them catch them on the road: the fight starts where they meet.
+        else if (this.chasersNear(p, e).length) {
+          if (!p.fight) this.openFight(p, e);
+          this.fightTick(p, e, step);
+        }
       }
       if (p.stage === 'fight') this.fightTick(p, e, step);
     }
+    // Those sent against a person: their own decision, their road, their end.
+    for (const ch of this.chases) if (ch.phase === 'going') this.chaseTick(ch);
   }
 
   move(p, e) {
@@ -440,12 +702,18 @@ export class Betrayal {
     return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.25 * v.kills));
   }
 
-  startFight(p, e) {
-    p.stage = 'fight';
+  openFight(p, e) {
     const F = (p.fight = { hold: 0, holdMax: this.holdMax(), t: 0, stun: 0, hpMax: this.fightHpOf(e), hp: 0, struck: 0, defenders: [], fled: [] });
     F.hold = F.holdMax;
     F.hp = F.hpMax;
     p.fled = F.fled;
+    return F;
+  }
+
+  startFight(p, e) {
+    p.stage = 'fight';
+    const F = p.fight || this.openFight(p, e);
+    F.t = 0;
     const name = shortName(e);
     const text = `${name} has come to the stones in the night with ${p.allies.length ? `${p.allies.map((id) => shortName(this.game.entities.get(id) || { id })).join(' and ')}, ` : ''}iron and fire. ${pronoun(e.id, 'He')} ${pronoun(e.id, 'he') === 'they' ? 'mean' : 'means'} to break you and keep your power.`;
     this.note(text, e.id, 'bad');
@@ -495,13 +763,13 @@ export class Betrayal {
     return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * 34, y: s.y + 12 + Math.sin(ang) * 18 }, face: { x: s.x, y: s.y }, vl: `god-defend-${Math.round(this.defenders.at)}`, doing: 'standing at the stones for you' };
   }
 
-  defendersNear(x, y, r) {
-    return this.god.people().filter((o) => this.can(o) && standing(o) && !this.plotOf(o) && !this.allyOf(o) && this.defending(o) && Math.hypot(o.x - x, o.y - y) <= r);
+  defendersNear(x, y, r, p = null) {
+    return this.god.people().filter((o) => this.can(o) && standing(o) && !this.plotOf(o) && !this.allyOf(o) && (this.defending(o) || (p && this.chaseOf(o)?.target === p.id && this.chaseOf(o).phase === 'going')) && Math.hypot(o.x - x, o.y - y) <= r);
   }
 
   fightTick(p, e, dt) {
     const F = p.fight;
-    const s = this.god.shrine;
+    const s = this.target();
     if (!F || !s) return;
     F.t += dt;
     // Their health in this fight follows what they still carry of you (taking it back shrinks it).
@@ -521,8 +789,10 @@ export class Betrayal {
       if ((F.t % 4) < dt) sayOver(e, ['Break!', 'Come out of there!', 'Mine now. All of it.'][Math.floor(this.rand() * 3)], 'shout');
     }
     // Defenders who stand near fight them; an ally standing pins one of them (half the harm).
-    const defs = this.defendersNear(e.x, e.y, DEFEND_REACH);
+    const defs = this.defendersNear(e.x, e.y, DEFEND_REACH, p);
     F.defenders = defs.map((d) => d.id);
+    // Away from the stones, they turn on those who came after them (a chaser may break and run).
+    if (!near && F.stun <= 0 && standing(e) && defs.length) this.hitBack(p, e, defs, dt);
     const allies = p.allies.map((id) => this.game.entities.get(id)).filter((o) => standing(o) && !F.fled.includes(o.id));
     let harm = 0;
     defs.forEach((d, i) => {
@@ -530,6 +800,7 @@ export class Betrayal {
       const v = this.god.hunts?.vesselOf?.(d.id) || { kills: 0 };
       let h = GUARD.base + GUARD.share * ((g?.share || 0) / 100) + GUARD.kill * v.kills;
       if (g?.power === 'strength') h *= 1.3;
+      if (this.chaseOf(d)?.target === p.id) h *= CHASE_HARM;
       const pin = allies[i];
       if (pin) {
         pin._plotHp = (pin._plotHp ?? 1) - (h * 0.5 * dt) / Math.max(30, pin.maxHp || 60);
@@ -544,7 +815,7 @@ export class Betrayal {
     if (e.maxHp > 0) e.hp = Math.max(1, Math.round((F.hp / F.hpMax) * e.maxHp));
     if (F.hold <= 0) return this.win(p, e);
     if (F.hp <= F.hpMax * YIELD_AT) return this.fail(p, e, 'beaten');
-    if (F.t >= STONES_MAX) return this.fail(p, e, 'spent');
+    if (p.stage === 'fight' && F.t >= STONES_MAX) return this.fail(p, e, 'spent');
   }
 
   // A sign within reach of the fight: the game decides what it does to them.
@@ -576,13 +847,14 @@ export class Betrayal {
   win(p, e) {
     p.stage = 'done';
     this.end(p, 'won');
-    this.god.fall?.({ by: e.id, how: 'betrayal', allies: p.allies.slice() });
+    this.god.fall?.({ by: e.id, how: p.castOut ? 'cast_out' : 'betrayal', allies: p.allies.slice() });
   }
 
   fail(p, e, why) {
     const name = shortName(e);
     this.end(p, why === 'spent' ? 'spent' : 'failed');
     this.exposed[e.id] = this.today;
+    for (const ch of this.chases) if (ch.target === e.id && ch.phase === 'going') this.chaseEnd(ch, 'won');
     const r = this.god.faith.of(e.id);
     r.betrayed = true;
     r.stance = 'refused';
@@ -639,7 +911,7 @@ export class Betrayal {
   }
 
   serialize() {
-    return { plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day, defenders: this.defenders && this.defenders.until > this.now ? { ids: this.defenders.ids.slice(), left: this.defenders.until - this.now } : null };
+    return { chases: this.chases.filter((c) => c.phase !== 'deciding').slice(-16).map((c) => ({ ...c })), plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day, defenders: this.defenders && this.defenders.until > this.now ? { ids: this.defenders.ids.slice(), left: this.defenders.until - this.now } : null };
   }
 
   deserialize(d) {
@@ -656,9 +928,14 @@ export class Betrayal {
         q.fight = null;
         this.god.log?.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: q.id, text: 'The one at your stones fell back into the dark. They will come at them again.', kind: 'betrayal' });
       }
-      if (q.stage === 'moving') q.movedAt = this.game.clock?.t ?? 0;
+      if (q.stage === 'moving') {
+        q.movedAt = this.game.clock?.t ?? 0;
+        q.fight = null; // a fight on the road starts again where they meet
+      }
+      if (q.stage === 'rousing') q.rouseUntil = (this.game.clock?.t ?? 0) + 30; // a rousing saved mid-way ends soon after the load
       return q;
     });
+    this.chases = (Array.isArray(d.chases) ? d.chases : []).filter((c) => c && ok(c.id) && ok(c.target) && ['going', 'done'].includes(c.phase)).map((c) => ({ n: Number(c.n) || 0, id: c.id, target: c.target, phase: c.phase, since: this.game.clock?.t ?? 0, outcome: typeof c.outcome === 'string' ? c.outcome : null, by: c.by === 'claude' ? 'claude' : 'offline' }));
     this.exposed = d.exposed && typeof d.exposed === 'object' ? { ...d.exposed } : {};
     this.grudges = d.grudges && typeof d.grudges === 'object' ? { ...d.grudges } : {};
     this.n = Number(d.n) || this.plots.reduce((m, p) => Math.max(m, p.n || 0), 0);
