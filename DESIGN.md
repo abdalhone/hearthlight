@@ -6152,8 +6152,12 @@ the input's mouse, the renderer's zoom, Settings; `village.js` and `village_prom
   `uneasy`, 50 `wary`, 80 `knows` (a toast and a log line; at `knows` fear +20 and +15 noticing to
   those they trust). Talking to them (`talkNote`): offline, a noticer's line first; Claude's brief
   says who you are to them (`wearing`, never "the stranger") and how you seem. Bus `god_notice`.
-- Saves: `possession` (taken, worn, the ending, noticing, blessings, cast-outs, the body's place
-  and health). A game saved in a body loads in it (`begin` wears it; `ui.onGameStart` →
+- **The body dies** (`bodyDied`, from `survival.die` before the stranger's death modes): the
+  person is dead for good (`murder.die`, cause `god_body`: a body, a funeral, grief), the god is
+  flung back into its stones (the presence again, its screen, its pace, a save); no memorial, no
+  Past lives. It may try another full vessel. Kept in `possession.lost`.
+- Saves: `possession` (taken, worn, the ending, noticing, blessings, cast-outs, the lost, the
+  body's place and health). A game saved in a body loads in it (`begin` wears it; `ui.onGameStart` →
   `onLiving`); saved at the dawn, it loads at the dawn.
 
 ### 48.4 Cast out

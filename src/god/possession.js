@@ -43,6 +43,7 @@ import { pronoun, PLACE_PHRASE } from '../ai/village_life/errands_data.js';
 import { REACT_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
 import { gearFor } from './hunts.js';
+import { makePresence } from './presence.js';
 
 export const FULL_VESSEL = 100; // step 4's vessel (12.5 a great one): all eight
 export const FULL_FAITH = 90;
@@ -452,6 +453,72 @@ export class Possession {
     e.getLight = () => null;
   }
 
+  // The body dies (survival.js asks): the person is dead for good (a body, a funeral, their
+  // family's grief), and the god is flung back into its stones with its eye open again. It may
+  // try another full vessel one day.
+  bodyDied(rec = null) {
+    const T = this.taken;
+    const g = this.game;
+    const G = this.god;
+    if (!T) return null;
+    const e = g.entities.get(T.id);
+    const p = g.player;
+    const at = p ? { x: p.x, y: p.y } : null;
+    this.lost = (this.lost || []).concat([{ id: T.id, day: this.today, cause: rec?.cause || null }]).slice(-6);
+    this.taken = null;
+    this.body = null;
+    this.wornEntity = null;
+    if (e) {
+      for (const k of ['update', 'draw', 'drawShadow', 'say', 'canInteract', 'getLight']) if (Object.prototype.hasOwnProperty.call(e, k)) delete e[k];
+      e.hidden = false;
+      e.solid = e._worn?.solid ?? true;
+      e._worn = null;
+      e.worn = false;
+      if (at) {
+        e.x = at.x;
+        e.y = at.y;
+      }
+      const r = safe(() => g.murder?.die?.(e, { cause: 'god_body', silent: false, unmarked: false }), null);
+      if (!r) {
+        e.dead = true;
+        e.hp = 0;
+        e.solid = false;
+        safe(() => e.setState?.('dead'));
+        g.bus?.emit('death', { entity: e, killer: null });
+      }
+    }
+    // The god's eye again: the presence back at the stones, its screen, its pace.
+    if (p) {
+      p.wearing = null;
+      p.magicPower = undefined;
+      p.dead = false;
+      p.downed = false;
+      p.hp = p.maxHp;
+      safe(() => p.setState?.('idle'));
+    }
+    safe(() => makePresence(g));
+    if (p && G.shrine) {
+      p.x = G.shrine.x;
+      p.y = G.shrine.y + 4;
+    }
+    G.paused = false;
+    safe(() => g.camera?.follow?.(null));
+    safe(() => G.cam.start(G.shrine));
+    const V = g.godView;
+    if (V?.el) {
+      V.el.hidden = false;
+      g.uiRoot?.classList?.add('god-mode');
+      g.root?.classList?.add?.('god-mode');
+    }
+    safe(() => g.ui?.onGameStart?.(false));
+    const name = e ? shortName(e) : 'The one you wore';
+    G.log.push({ t: this.now, day: this.today, id: T.id, text: `${name}'s body died with you in it. You fell back into the stones. ${name} is dead.`, kind: 'lost' });
+    safe(() => g.ui?.toast?.(`${name}'s body died with you in it. You are back in the stones.`, 'warn'));
+    g.bus?.emit('god_possess', { id: T.id, phase: 'lost' });
+    safe(() => g.save?.save?.('lost'));
+    return { lost: T.id };
+  }
+
   // ---------------------------------------------------------------- each step
 
   update(dt) {
@@ -598,6 +665,7 @@ export class Possession {
       taken: this.taken ? { ...this.taken } : null,
       attempting: this.attempting ? { id: this.attempting.id, verdict: this.attempting.verdict } : null,
       castOuts: this.castOuts.slice(-10),
+      lost: this.lost || [],
       notice: this.notice,
       blessed: this.blessed,
       body: this.body,
@@ -616,6 +684,7 @@ export class Possession {
     this.taken = T && ok(T.id) ? { id: T.id, name: String(T.name || g.entities.get(T.id)?.name || T.id), day: Number(T.day) || 1, worn: !!T.worn, dawned: !!T.dawned, kills: Number(T.kills) || 0, souls: Array.isArray(T.souls) ? T.souls : [], power: powerOf(T.power) ? T.power : null, ending: Array.isArray(T.ending) ? T.ending.map(String).slice(0, 14) : null, closing: Array.isArray(T.closing) ? T.closing.map(String).slice(0, 3) : null, endingBy: T.endingBy === 'claude' ? 'claude' : 'offline', weapon: typeof T.weapon === 'string' ? T.weapon : null } : null;
     if (this.taken && !this.taken.ending) this.taken.ending = safe(() => this.endingLines(g.entities.get(this.taken.id)), []);
     this.castOuts = (Array.isArray(d.castOuts) ? d.castOuts : []).filter((c) => c && ok(c.id)).map((c) => ({ id: c.id, day: Number(c.day) || 1, causes: Array.isArray(c.causes) ? c.causes.filter((x) => CAUSE_WORDS[x]) : [] }));
+    this.lost = (Array.isArray(d.lost) ? d.lost : []).filter((x) => x && typeof x.id === 'string').slice(-6);
     this.notice = {};
     for (const [id, k] of Object.entries(d.notice && typeof d.notice === 'object' ? d.notice : {})) if (ok(id)) this.notice[id] = { n: Math.max(0, Math.min(100, Number(k?.n) || 0)), stage: stageOf(Number(k?.n) || 0), day: Number(k?.day) || 0, met: 0 };
     this.blessed = {};

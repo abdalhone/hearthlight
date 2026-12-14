@@ -1110,6 +1110,9 @@ export class Survival {
     }
     if (safe(() => g.prices?.lastStandArmed?.(), false) && this.riseInstead(P, 'death')) return null;
     this.resolveFall(P, 'died');
+    // The god game, step 6 (DESIGN §48.3): the body the god wears dies; the god goes back to its
+    // stones. Not the stranger's death: no memorial, no Past lives.
+    if (g.god?.living && P === g.player) return safe(() => g.god.possession.bodyDied(rec), null);
     const mode = g.settings?.deathMode === 'home' ? 'home' : hasKeptFlame(g) ? 'flame' : 'final';
     rec.savedIds = [...this.saved];
     // Coming back costs everything you carried: the coins stay here, in the embers.

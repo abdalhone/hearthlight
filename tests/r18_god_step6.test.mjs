@@ -626,3 +626,28 @@ test('the danger box keeps its buttons while the same danger goes on (a click lo
   assert.match(v5, /setDanger\(title, text, e\)/);
   assert.doesNotMatch(v5, /dangerBox\.append\(/, 'nothing rebuilds the box but setDanger');
 });
+
+test('the body dies: the person is dead for good, the god falls back into its stones with its eye open; never the stranger\'s death', () => {
+  const g = world();
+  const e = vessel(g, 'rowan');
+  const P = g.god.possession;
+  P.attempt(e);
+  P.resolve();
+  P.live();
+  const r = P.bodyDied({ cause: 'wolf' });
+  assert.deepEqual(r, { lost: 'rowan' });
+  assert.equal(e.dead, true);
+  assert.equal(e.hidden, false, 'the body lies where it fell');
+  assert.equal(g.god.living, null);
+  assert.equal(godEye(g), true);
+  assert.ok(g.player.presence);
+  assert.equal(g.player.x, g.god.shrine.x);
+  assert.ok(g.god.log.some((l) => /body died with you in it/.test(l.text)));
+  // Saved and loaded: still lost, the god free to try another full vessel one day.
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  assert.equal(d.possession.lost[0].id, 'rowan');
+  const hess = vessel(g, 'hess');
+  assert.deepEqual(P.canTake(hess), { ok: true });
+  const surv = readFileSync(new URL('../src/survival/survival.js', import.meta.url), 'utf8');
+  assert.match(surv, /g\.god\?\.living && P === g\.player\) return safe\(\(\) => g\.god\.possession\.bodyDied\(rec\)/);
+});
