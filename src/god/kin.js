@@ -128,7 +128,9 @@ export function bondsOf(god, id, n = 8) {
     if (!b?.kind) continue;
     out.push({ id: o.id, ...b });
   }
-  const rank = (b) => (b.kind === 'kin' ? 300 : b.kind === 'lover' ? 250 : 0) + Math.abs(b.warmth) + b.trust / 4;
+  // Kin and love first; then whoever they feel most strongly about, and those at odds or in debt
+  // are never crowded out by mild friends.
+  const rank = (b) => (b.kind === 'kin' ? 300 : b.kind === 'lover' ? 250 : b.kind === 'enemy' ? 90 : b.kind === 'rival' || b.kind === 'debtor' ? 45 : 0) + Math.abs(b.warmth) + b.trust / 4;
   return out.sort((x, y) => rank(y) - rank(x)).slice(0, n);
 }
 

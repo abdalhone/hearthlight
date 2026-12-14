@@ -997,3 +997,8 @@ canvas.god-targeting {
 .god-net-legend { display: flex; gap: 14px; justify-content: center; font-size: var(--fs-s); color: var(--parch-dim); }
 .god-net-legend > span { display: inline-flex; gap: 5px; align-items: center; }
 .god-net-hit { fill: transparent; pointer-events: all; }
+.god-house-sub, .god-net .god-card-sub { text-transform: none; }
+.god-house-people .god-link, .god-bond .god-link, .god-house-link { min-height: 0; padding: 0; }
+.god-bond-num { font-size: var(--fs-xs); }
+/* The network sits above the hint bar, under the toasts and the clock. */
+.god-net { top: auto; bottom: 48px; transform: translateX(-50%); }

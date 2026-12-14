@@ -1196,6 +1196,7 @@ async function run7(w, h) {
     ash.store.food = 0.5;
     ash.income = 0;
     H.threads.get('ledgers').heat = 69;
+    H.rand = () => 0.5; // the morning's chance held steady for the check
     g.clock.skipTo(5.6);
     const L = g.locations.get('ashby_house');
     g.god.cam.centerOn(L.center.x, L.center.y);

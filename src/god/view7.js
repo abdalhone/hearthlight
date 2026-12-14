@@ -79,6 +79,11 @@ export const Step7View = {
     if (titled) box.append(h('div', { class: 'god-house-name', text: `${x.flame} · ${TENURE_WORDS[x.tenure] || ''}` }));
     box.append(h('div', { class: `god-standing god-standing-${st.replace(/ /g, '-')}`, text: st[0].toUpperCase() + st.slice(1) }));
     if (x.note) box.append(h('p', { class: 'god-card-text god-house-note', text: x.note }));
+    const lately = H.momentsOf(x.id, 2);
+    if (lately.length) {
+      box.append(h('div', { class: 'god-label', text: 'Lately' }));
+      for (const m of lately.reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }, m.thought ? h('small', { text: ` “${m.thought}”${m.by === 'claude' ? ' (Claude)' : ''}` }) : null));
+    }
     // Who lives here.
     box.append(h('div', { class: 'god-label', text: 'Who lives here' }));
     const ul = h('ul', { class: 'god-house-people' });
@@ -114,11 +119,6 @@ export const Step7View = {
       const tl = h('ul', { class: 'god-threads' });
       for (const t of th) tl.append(h('li', { class: `god-thread god-thread-${t.kind}`, 'data-thread': t.id }, h('b', { text: `${KIND_LABEL[t.kind] || t.kind} · ${this.threadWho(t)} · ${t.stage}` }), h('span', { text: t.kind === 'debt' && t.owed > 0 ? ` (${t.owed} coin): ${t.about}` : `: ${t.about}` })));
       box.append(tl);
-    }
-    const lately = H.momentsOf(x.id, 2);
-    if (lately.length) {
-      box.append(h('div', { class: 'god-label', text: 'Lately' }));
-      for (const m of lately.reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }, m.thought ? h('small', { text: ` “${m.thought}”${m.by === 'claude' ? ' (Claude)' : ''}` }) : null));
     }
     // The bonds inside the house (and the nearest outside it).
     const people = H.members(x);
@@ -212,7 +212,7 @@ export const Step7View = {
     const vw = this.game.canvas?.clientWidth || window.innerWidth;
     const vh = this.game.canvas?.clientHeight || window.innerHeight;
     const w = Math.min(860, vw - 80);
-    const ht = Math.min(600, vh - 200);
+    const ht = Math.min(600, vh - 300);
     this.netEl = h('div', { class: 'god-net', role: 'dialog', 'aria-label': 'Village bonds' }, close, h('h2', { class: 'god-card-title', text: 'Who is close to whom' }), h('p', { class: 'god-card-sub', text: 'Lines: how they stand with each other. Thicker is stronger; dashed is cold. Click a name for their card.' }), this.netSvg(order, { w, h: ht }), legend);
     this.el.append(this.netEl);
     this.game.bus?.emit('god_network', { open: true });
@@ -249,7 +249,7 @@ export const Step7View = {
         const b = [ab, ba].filter((x) => x?.kind).sort((x, y) => Math.abs(y.warmth) - Math.abs(x.warmth))[0];
         if (!b) continue;
         if (!small && b.kind === 'neighbour') continue;
-        if (!small && b.kind === 'friend' && b.warmth < 55) continue;
+        if (!small && b.kind === 'friend' && b.warmth < 65) continue;
         const p = pos.get(A.id);
         const q = pos.get(B.id);
         const cold = b.warmth < 0 || b.kind === 'enemy' || b.kind === 'rival';
