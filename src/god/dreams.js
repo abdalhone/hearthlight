@@ -56,6 +56,7 @@ export class Dreams {
     const g = this.game;
     if (!this.god.faith.can(e) || !(e.profile || e.id === COMPANION_ID)) return { ok: false, reason: 'cannot' };
     if (e.dead) return { ok: false, reason: 'dead' };
+    if (this.god.ended) return { ok: false, reason: 'ended' };
     if (!g.clock?.isNight) return { ok: false, reason: 'day' };
     const asleep = e.state === 'sleep' || e.mind?.autonomy?.asleep || e.behavior?.asleep;
     if (!asleep) return { ok: false, reason: 'awake' };

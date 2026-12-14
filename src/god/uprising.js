@@ -373,6 +373,9 @@ export class Uprising {
     this.history.push({ n: B.n, day: this.today, outcome: 'fell', leader: B.leader });
     G.shrineless = true;
     G.seat = null;
+    // Weaker: might held to the lower cap; what lay on the stones burned with them.
+    G.levels.might = Math.min(G.levels.might, G.levels.mightCap());
+    for (const o of G.offerings?.waiting?.() || []) o.status = 'kept';
     if (G.shrine) {
       G.shrine.broken = true;
       G.shrine.burnT = 60;

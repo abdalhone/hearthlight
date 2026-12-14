@@ -276,6 +276,7 @@ export class God {
   canEmpower(e) {
     const g = this.game;
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
+    if (this.ended) return { ok: false, reason: 'ended' }; // step 5: the god is gone
     if (e === g.player || e.presence) return { ok: false, reason: 'self' };
     if (!isPerson(e)) return { ok: false, reason: 'not_person' };
     if (isMinor(g, e)) return { ok: false, reason: 'child' };

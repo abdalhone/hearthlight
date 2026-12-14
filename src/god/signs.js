@@ -415,7 +415,7 @@ export class Signs {
     const def = SIGNS[id];
     if (!def) return { ok: false, reason: 'no_sign' };
     // Step 5: a god with no shrine works no signs (dreams only) until it wins back a place.
-    if (this.god.shrineless) return { ok: false, reason: 'shrine' };
+    if (this.god.shrineless || this.god.ended) return { ok: false, reason: 'shrine' };
     if (this.level() < def.level) return { ok: false, reason: 'level', need: def.level };
     if (def.night && !this.game.clock?.isNight) return { ok: false, reason: 'night' };
     if (id === 'well' && this.wellRuns) return { ok: false, reason: 'done' };

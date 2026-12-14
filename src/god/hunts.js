@@ -235,6 +235,7 @@ export class Hunts {
   canSend(e, id) {
     const g = this.game;
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
+    if (this.god.ended) return { ok: false, reason: 'ended' };
     if (!this.god.faith.can(e) || isMinor(g, e)) return { ok: false, reason: isMinor(g, e) ? 'child' : 'not_person' };
     if (e.dead) return { ok: false, reason: 'dead' };
     // Lyra lives for herself: her days are her own mind's, and nobody sends her anywhere.

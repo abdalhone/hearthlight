@@ -491,6 +491,7 @@ export class Betrayal {
       const hit = this.strikeOf(p, e) * dt;
       F.hold = Math.max(0, F.hold - hit);
       F.struck += hit;
+      s.struckT = 0.6; // the stones flare as they are struck (shrine.js)
       safe(() => this.game.particles?.emit?.('spark', s.x + (this.rand() - 0.5) * 20, s.y - 12, { count: 3 }));
       if ((F.t % 4) < dt) sayOver(e, ['Break!', 'Come out of there!', 'Mine now. All of it.'][Math.floor(this.rand() * 3)], 'shout');
     }

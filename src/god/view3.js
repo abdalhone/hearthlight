@@ -88,7 +88,11 @@ export const Step3View = {
     const L = lv.info;
     const next = lv.next();
     setText(this.levelLine, `Level ${L.n} · ${L.name}`);
-    if (next) {
+    // Step 5: a god with no shrine is held at a lower level than it has risen to.
+    if (this.god.shrineless && lv.level > L.n) {
+      this.levelFill.style.width = '100%';
+      setText(this.levelNext, `Held here with no shrine (you have risen to level ${lv.level}). Win back a place to be worshipped.`);
+    } else if (next) {
       const span = next.at - L.at;
       this.levelFill.style.width = `${Math.max(0, Math.min(100, ((lv.renown - L.at) / span) * 100))}%`;
       setText(this.levelNext, `${Math.floor(lv.renown)} / ${next.at} to level ${next.n}. Next: ${next.brings}`);

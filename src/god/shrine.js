@@ -71,6 +71,7 @@ export class Shrine extends Entity {
 
   update(dt) {
     this.age += dt;
+    if (this.struckT > 0) this.struckT = Math.max(0, this.struckT - dt);
   }
 
   // Is the world point (x, y) on the shrine (for clicks)?
@@ -181,6 +182,7 @@ export class Shrine extends Entity {
   }
 
   getLight(time) {
+    if (!this.broken && this.struckT > 0) return { x: this.x, y: this.y - 10, r: 70, color: '#cfe0ff', intensity: 0.5 + this.struckT, flicker: 0.5, glow: 1 };
     if (!this.broken && this.burnT > 0) return { x: this.x, y: this.y - 8, r: 60, color: '#ff9a4a', intensity: 0.7, flicker: 0.4, glow: 0.8 };
     if (this.broken) return this.burnT > 0 ? { x: this.x, y: this.y - 4, r: 34, color: '#ff9a4a', intensity: 0.45, flicker: 0.4, glow: 0.6 } : null;
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);

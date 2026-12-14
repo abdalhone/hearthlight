@@ -619,15 +619,31 @@ async function step5(page, tag, ev, shot) {
   // Talked about: she tells Tobias, whom she trusts, as they meet; then the HUD row with the mouse.
   await ev(() => {
     const g = window.__game;
+    // Home to the square (the wood has wolves: a downed finder tells nobody), and they meet.
+    const sq = g.locations.get('town_square').center;
     const hess = g.entities.get('hess');
     const tob = g.entities.get('tobias');
-    tob.x = hess.x + 30;
-    tob.y = hess.y;
+    for (const e of [hess, tob]) {
+      if (e.downed && e.revive) e.revive();
+      e.hp = e.maxHp;
+    }
+    hess.x = sq.x;
+    hess.y = sq.y;
+    tob.x = sq.x + 30;
+    tob.y = sq.y;
+    g.god.cam.centerOn(sq.x, sq.y);
   });
   await page.keyboard.press('Space');
   await page.waitForFunction(() => !!window.__game.god.warnings.knows('tobias').marked_bones, null, { timeout: 15000 }).catch(() => {});
   await page.keyboard.press('Space');
-  const told = await ev(() => ({ tob: window.__game.god.warnings.knows('tobias'), news: (window.__game.village?.rumors?.list || []).filter((r) => r.kind === 'god_warn_marked_bones').map((r) => r.heardBy) }));
+  const told = await ev(() => {
+    const g = window.__game;
+    const st = (id) => {
+      const e = g.entities.get(id);
+      return { x: Math.round(e.x), y: Math.round(e.y), state: e.state, downed: !!e.downed, act: e.activity };
+    };
+    return { tob: g.god.warnings.knows('tobias'), news: (g.village?.rumors?.list || []).filter((r) => r.kind === 'god_warn_marked_bones').map((r) => r.heardBy), hess: st('hess'), tobias: st('tobias'), tellers: g.god.warnings.tellers.filter((t) => t.from === 'hess') };
+  });
   check(`[${tag}] she told Tobias, whom she trusts; it is the village's news`, !!told.tob.marked_bones && told.news.length > 0, JSON.stringify(told));
   await page.click('.god-warns .god-warn-row[data-warn="marked_bones"]');
   await page.waitForSelector('.god-card:not([hidden]) .god-warn-text', { timeout: 5000 });
