@@ -339,9 +339,10 @@ export class Possession {
     G.log.push({ t: this.now, day: this.today, id: e.id, text: `${name} threw you out${why.length ? ` (${why.join('; ')})` : ''}. You tore your power back out of ${pronoun(e.id, 'him')}. ${pronoun(e.id, 'He')} know${pronoun(e.id, 'he') === 'they' ? '' : 's'} what you are now.`, kind: 'cast_out' });
     safe(() => this.game.ui?.toast?.(`${name} threw you out. ${pronoun(e.id, 'He')} know${pronoun(e.id, 'he') === 'they' ? '' : 's'} what you are now.`, 'warn'));
     sayOver(e, 'GET OUT OF ME!', 'shout');
-    this.game.bus?.emit('god_possess', { id: e.id, phase: 'cast_out', causes: causes.slice() });
-    // They turn on the god (step 5's night at the stones, with this betrayer, now).
+    // They turn on the god (step 5's night at the stones, with this betrayer, now), before the
+    // scene is drawn, so it says what they really do.
     safe(() => G.betrayal.turn(e, { causes }));
+    this.game.bus?.emit('god_possess', { id: e.id, phase: 'cast_out', causes: causes.slice() });
     return 'cast_out';
   }
 

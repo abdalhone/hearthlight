@@ -894,7 +894,7 @@ async function run6(w, h) {
   await page.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
   const cardT = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
   const hud = await page.$eval('.god-vessel-line', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
-  check(`[${tag}] a full vessel: the card says what it means, Take this body, the HUD line; no faith number in the step 6 lines`, setup.vessel === 100 && /Vessel · 100%/.test(cardT) && /A full vessel: their body could hold all of you/.test(cardT) && /Rowan/.test(hud), `${hud} | ${cardT.slice(0, 120)}`);
+  check(`[${tag}] a full vessel: the card says what it means, Take this body, the HUD line; no faith number in the step 6 lines`, setup.vessel === 100 && /Vessel · 100%/.test(cardT) && /A full vessel: their body could hold all of you/.test(cardT) && /Full vessel: Rowan/.test(hud), `${hud} | ${cardT.slice(0, 120)}`);
   await shot('40-full-vessel');
   await page.click('.god-card .god-take-body');
   await page.waitForSelector('.god-pour', { timeout: 3000 }).catch(() => {});
@@ -1046,7 +1046,7 @@ async function run6(w, h) {
     const p = g.god.betrayal.plotOf('tobias');
     return { text: document.querySelector('.god-cast')?.textContent || '', gift: g.god.giftOf('tobias'), stance: g.god.faith.peek('tobias').stance, plot: p && { stage: p.stage, castOut: p.castOut, choice: p.choice } };
   });
-  check(`[${tag}] cast out: the scene, the power ripped back, Tobias turns and comes`, /Thrown out/.test(cast.text) && /faith is not whole/.test(cast.text) && !cast.gift && cast.stance === 'refused' && cast.plot?.castOut && cast.plot.stage === 'moving', JSON.stringify(cast).slice(0, 300));
+  check(`[${tag}] cast out: the scene, the power ripped back, Tobias turns and comes`, /Thrown out/.test(cast.text) && /faith is not whole/.test(cast.text) && /send them after the one who turned/.test(cast.text) && !cast.gift && cast.stance === 'refused' && cast.plot?.castOut && cast.plot.stage === 'moving', JSON.stringify(cast).slice(0, 300));
   await shot2('47-cast-out');
   await pg.click('.god-cast .god-btn');
   await pg.waitForSelector('.god-card:not([hidden]) .god-chase', { timeout: 5000 }).catch(() => {});

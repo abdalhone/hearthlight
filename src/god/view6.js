@@ -64,7 +64,7 @@ export const Step6View = {
     if (!force && key === this._s6Key) return;
     this._s6Key = key;
     this.vesselLine.hidden = !full.length;
-    this.vesselLine.textContent = full.length ? `A full vessel: ${full.map(shortName).join(', ')}. They could hold you (their card: Take this body).` : '';
+    this.vesselLine.textContent = full.length ? `Full vessel: ${full.map(shortName).join(', ')} (could hold you)` : '';
   },
 
   // A person's card: what a full vessel means, "Take this body", and sending against a person.

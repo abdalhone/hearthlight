@@ -107,7 +107,7 @@ test('take this body: only a full vessel (all eight great ones), never a child, 
 test('the card shows what a full vessel means and the HUD line names them; never the faith number in the step 6 view', () => {
   const src = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
   assert.match(src, /A full vessel: their body could hold all of you/);
-  assert.match(src, /They could hold you \(their card: Take this body\)/);
+  assert.match(src, /Full vessel: \$\{full\.map\(shortName\)\.join\(', '\)\} \(could hold you\)/);
   assert.doesNotMatch(src, /faith\.of\(|\.faith\b\s*\)/, 'the view never prints a faith number');
 });
 
@@ -744,4 +744,16 @@ test('tester 10: the causes and the noticers\' thoughts use the person\'s own pr
   P.notice.mira = { n: 55, stage: 'wary', day: 0, met: 0 };
   P.meet(mira, P.notice.mira);
   assert.match(g.god.thoughts.get('mira').thought, /That is not how he looks at me/);
+});
+
+test('the cast-out scene is drawn after the turn, so it says what they really do', () => {
+  const g = world();
+  const t = vessel(g, 'tobias', { faith: 60 });
+  let plotAtScene = null;
+  g.bus.on('god_possess', (p) => {
+    if (p.phase === 'cast_out') plotAtScene = g.god.betrayal.plotOf('tobias');
+  });
+  g.god.possession.attempt(t);
+  g.god.possession.resolve();
+  assert.ok(plotAtScene?.castOut);
 });
