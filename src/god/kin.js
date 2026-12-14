@@ -100,7 +100,10 @@ export function adjust(god, a, b, d = {}, why = '') {
   if (!Object.keys(ch).length) return {};
   const v = god?.game?.village;
   const out = typeof v?.adjustBond === 'function' && v?.bonds?.adjust ? safe(() => v.adjustBond(a, b, ch, why), {}) : graph(god).adjust(a, b, ch, why);
-  if (out && Object.keys(out).length) god?.game?.bus?.emit?.('god_bond', { a, b, changes: out, why });
+  if (out && Object.keys(out).length) {
+    if (god?._confCache) god._confCache.t = -1;
+    god?.game?.bus?.emit?.('god_bond', { a, b, changes: out, why });
+  }
   return out || {};
 }
 
@@ -157,6 +160,21 @@ export function kinIds(god, id) {
 // Who id would tell a secret to, most trusted first: their backstory's few (unless the bond has
 // soured to enmity), then kin and friends they trust. Never a child, never the dead.
 export function confidants(god, id, n = 4) {
+  // Asked every world step by the warnings' tellers: one look a game second is enough.
+  const now = Math.floor(god?.game?.clock?.t ?? 0);
+  const C = (god._confCache ||= { t: -1, m: new Map() });
+  if (C.t !== now) {
+    C.t = now;
+    C.m.clear();
+  }
+  const key = `${id}|${n}`;
+  if (C.m.has(key)) return C.m.get(key).slice();
+  const out = confidantsNow(god, id, n);
+  C.m.set(key, out);
+  return out.slice();
+}
+
+function confidantsNow(god, id, n) {
   const g = god?.game;
   const own = backstoryOf(id)?.trusts || [];
   const score = new Map();
