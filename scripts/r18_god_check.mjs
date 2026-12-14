@@ -826,8 +826,15 @@ async function step5(page, tag, ev, shot) {
     await page.waitForFunction(() => !!window.__game.god.ended, null, { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(600);
     const end = await ev(() => window.__game.god.ended);
+    const why = await ev(() => {
+      const g = window.__game;
+      const r = g.entities.get('rowan');
+      const p = g.god.betrayal.plots.filter((q) => q.id === 'rowan').pop();
+      const t = g.god.betrayal.target();
+      return { seat: g.god.seat, stage: p?.stage, outcome: p?.outcome, fight: p?.fight && { hold: Math.round(p.fight.hold), hp: Math.round(p.fight.hp) }, d: t ? Math.round(Math.hypot(r.x - t.x, r.y - t.y)) : null, rowan: { dead: !!r.dead, downed: !!r.downed, state: r.state }, hour: g.clock.hour };
+    });
     const et = await page.$eval('.god-ending', (e) => e.textContent).catch(() => '');
-    check(`[${tag}] a strong betrayer broke the stones: the game is over (the ending)`, end?.by === 'rowan' && /The stones are broken/.test(et) && /Rowan/.test(et), JSON.stringify(end));
+    check(`[${tag}] a strong betrayer broke the stones: the game is over (the ending)`, end?.by === 'rowan' && /The stones are broken/.test(et) && /Rowan/.test(et), JSON.stringify(end || why));
     await shot('38-ending');
     // Tester's finding 2: behind the ending, X, M, Space and 3 do nothing.
     for (const k of ['KeyX', 'KeyM', 'Space', 'Digit3']) await page.keyboard.press(k);
