@@ -138,10 +138,38 @@ export class Dreams {
 
   async wake(e, p) {
     const g = this.game;
-    let r = await this.claudeWake(e, p.text);
-    const by = r ? 'claude' : 'offline';
+    // Step 5: someone who means to betray it refuses the dream (a tell): no faith moves.
+    let refused = null;
+    try {
+      refused = this.god.betrayal?.refuseDream?.(e) || null;
+    } catch {
+      refused = null;
+    }
+    let r = refused || (await this.claudeWake(e, p.text));
+    const by = r && !refused ? 'claude' : 'offline';
     if (!r) r = this.offlineWake(e, p.text);
+    if (refused) {
+      this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: e.id, text: `${shortName(e)} woke, and said nothing of your dream.`, kind: 'dream' });
+      const out = { id: e.id, text: p.text, wake: r.wake, thought: r.thought, delta: 0, seek: false, by, night: p.night, refused: true };
+      this.read.push(out);
+      if (this.read.length > 40) this.read.shift();
+      try {
+        if (typeof e.say === 'function') e.say(r.wake, { kind: 'say' });
+      } catch {
+        /* cosmetic */
+      }
+      this.god.thoughts.set(e.id, { id: e.id, feeling: 'wary', thought: 'A dream? No. Nothing. I slept.', say: r.wake, by, kind: 'dream', t: g.clock?.t ?? 0 });
+      g.bus?.emit('god_dream_read', out);
+      return out;
+    }
     this.god.faith.add(e, r.delta, 'dream');
+    // Step 5: a dream pushes back on the warnings (or makes them worse), and may ask for a place.
+    try {
+      this.god.warnings?.onDream?.(e, p.text);
+      this.god.uprising?.onDream?.(e, p.text);
+    } catch {
+      /* the dream still stands */
+    }
     // Even a cold dream is a touch: whoever dreamed it has felt something.
     if (this.god.faith.of(e.id).faith <= 0) this.god.faith.add(e, 1, 'dream');
     const rec = this.god.faith.of(e.id);

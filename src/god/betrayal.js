@@ -1,0 +1,642 @@
+// Betrayal (god game, step 5; DESIGN §47.3). The author: "Maybe he actually has another idea,
+// that he wants to betray me. He wants to find me and kill me to gain more power. Maybe he
+// thinks he can do this. Maybe he can't." And: "a betrayer kills you" is a game over.
+//
+// A grown follower who has grown strong (a share of the god, a vessel of great ones, souls) and
+// who is ambitious, afraid of the god, or has learned the warnings may secretly plan to betray
+// it: to come to the stones and destroy what sleeps there, and keep the power for themselves.
+// The plan is theirs and hidden: the player sees no meter, no stage. A sharp god sees tells:
+//   - a dream refused (they wake and say nothing of it; their faith does not move);
+//   - a lie at the stones (Claude knows the plan and writes the lie in character; the game
+//     decides that nothing they say there is true: no faith moves, no promise holds);
+//   - visits to the warnings (an errand of their own to the grave, the bones, the notes);
+//   - talk with others (calling on the people they mean to bring);
+//   - a ward carried (a charm of iron and salt at the neck, on their card).
+// Then, on a night, they come to the stones with their allies to destroy the god: a fight the
+// god can only meet through other followers (call them; they come and stand) and its power
+// (take back the gift it gave the betrayer; signs within reach: a bolt, a statue, a wind,
+// crows that scatter allies, the light). If the stones' hold breaks while the god is in them,
+// the god dies: the game is over. A weak betrayer tires and fails; a strong one may win.
+//
+//   motiveOf(e)          { motive, strength, parts } (the game's own reckoning, never shown)
+//   morning()            plans form (one call to Claude in the band), plans go on or are dropped
+//   plotOf(id)           the plan a person holds (or null)
+//   refuseDream(e)       a tell: the dream is refused (dreams.js asks)
+//   lie(e)               a plan that lies at the stones (talk.js asks)
+//   callDefenders()      the god calls its loyal followers to the stones
+//   update(dt)           the stages; the move; the fight at the stones
+//
+// Bus: god_plot { id, stage } (tests only: the view never reads it), god_betrayal { id, phase,
+// outcome? }, god_fallen { by, how }.
+
+import { COMPANION_ID, DAY_SECONDS, TILE } from '../core/constants.js';
+import { isMinor } from '../core/people.js';
+import { backstoryOf, bentOf } from './backstories.js';
+import { shortName } from './names.js';
+import { askChoice } from './hunts.js';
+import { REACT_LIMIT_MS } from './reactions.js';
+import { WARNINGS } from './warnings.js';
+
+export const PLOT_AT = 0.6; // the offline motive at which a plan forms
+export const ABANDON_AT = 0.3; // a plan whose motive falls under this is dropped
+export const CLAUDE_BAND = Object.freeze([0.45, 0.8]); // Claude decides between these
+export const STRENGTH_MIN = 0.25; // only someone strong enough plans to kill a god
+export const STONES_MAX = 50; // world seconds a betrayer can strike before they are spent
+export const YIELD_AT = 0.25; // a betrayer beaten to this share of their fight health yields
+export const DEFEND_REACH = 90; // px from the betrayer that a defender fights in
+export const STRIKE = Object.freeze({ base: 0.5, share: 2.5, kill: 1.5, soul: 0.8, ward: 0.7, ally: 0.4 });
+export const HOLD = Object.freeze({ base: 50, level: 30, follower: 5 });
+export const GUARD = Object.freeze({ base: 0.8, share: 4, kill: 1.5 }); // a defender's harm a second
+export const SIGN_HIT = Object.freeze({ bolt: { stun: 5, hurt: 0.22 }, statue_move: { stun: 2.5 }, statue_turn: { stun: 2 }, wind: { stun: 1.5 }, crows: { stun: 1, scatter: 0.5 }, shrine_light: { stun: 3 }, candles: { stun: 0.5 } });
+
+const WARD = 'a charm of iron and salt at the neck';
+
+function safe(fn, fallback = null) {
+  try {
+    const v = fn();
+    return v === undefined ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+const standing = (e) => !!e && !e.dead && !e.removed && !e.downed && e.state !== 'downed';
+function sayOver(e, text, kind = 'say') {
+  if (!text || !e) return;
+  safe(() => (typeof e.say === 'function' ? e.say(text, { kind }) : e.behavior?.say?.(text, { force: true, kind })));
+}
+
+// Offline lies at the stones: smooth, warm, and a little too ready.
+export const LIES = Object.freeze([
+  'I am yours. I always will be. Ask anything of me.',
+  'I came only to be near you. Nothing more.',
+  'Whatever they say in the village, I do not listen. I listen to you.',
+  'Of course. Of course I will. You have given me everything.',
+]);
+export const LIE_THOUGHT = 'Smile. Say the words it wants. It cannot see everything.';
+
+// Claude picks allies among the candidates: one call, bounded to them.
+export async function askAllies(god, e, cands, plot) {
+  const provider = god.game.brain?.providers?.current?.() || null;
+  if (!provider || !cands.length) return null;
+  const M = god.minds;
+  if (M && M.budgetLeft() <= 0) return null;
+  M?.started.push(M.now());
+  if (M) M.calls++;
+  const bs = backstoryOf(e.id);
+  const list = cands.map((c) => `${c.id} (${c.name}${backstoryOf(c.id) ? `: ${backstoryOf(c.id).lean}` : ''}, fear of the stones ${Math.round(god.faith.peek(c.id)?.fear || 0)})`).join('; ');
+  const rules = 'You decide for one person in the world of Halcyre (a village game), in their own nature. Answer only with JSON. Plain words. You never know for sure what the old power in the stones is.';
+  const task = `You are ${e.name}${bs ? ` (${bs.line})` : ''}. You have secretly decided to go to the old stones in Whisperwood and destroy the power that sleeps there, and keep what it gave you. ${plot.why || ''} Who, if anyone, do you ask to come with you? Choose at most two by id from: ${list}. Choose nobody if you trust none of them.`;
+  const schema = { type: 'object', properties: { allies: { type: 'array', items: { type: 'string', enum: cands.map((c) => c.id) }, maxItems: 2 }, thought: { type: 'string' } }, required: ['allies', 'thought'], additionalProperties: false };
+  try {
+    const call = provider.complete({ rules, task, schema, tier: 'quick' });
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
+    const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const ids = (Array.isArray(j?.allies) ? j.allies : []).filter((id) => cands.some((c) => c.id === id)).slice(0, 2);
+    return { allies: [...new Set(ids)], thought: String(j?.thought || '').slice(0, 240) };
+  } catch {
+    return null;
+  }
+}
+
+export class Betrayal {
+  constructor(god) {
+    this.god = god;
+    this.game = god.game;
+    this.plots = []; // { n, id, stage, day, allies, ward, visits, lies, dreamsRefused, why, by, outcome, … }
+    this.exposed = {}; // id -> day they came to the stones and failed
+    this.grudges = {}; // id -> count (kin dead on a hunt, a gift taken back, hard words)
+    this.n = 0;
+    this.day = null;
+    this.rand = () => Math.random();
+    this._t = 0;
+    this._listening = false;
+  }
+
+  get now() {
+    return this.game.clock?.t ?? 0;
+  }
+  get today() {
+    return this.game.clock?.day ?? 1;
+  }
+
+  listen() {
+    if (this._listening) return;
+    this._listening = true;
+    const bus = this.game.bus;
+    bus?.on('god_hunt_dead', (p) => {
+      const dead = this.game.entities.get(p?.id);
+      for (const k of safe(() => this.god.hunts.kinOf(dead), new Set()) || []) this.grudge(k, 1);
+    });
+    bus?.on('god_take', (p) => {
+      if (!p?.lost && !p?.share) this.grudge(p?.id, 1);
+    });
+    bus?.on('god_sign', (p) => safe(() => this.onSign(p)));
+  }
+
+  grudge(id, n) {
+    if (!id) return;
+    this.grudges[id] = (this.grudges[id] || 0) + n;
+  }
+
+  can(e) {
+    return !!e && !e.removed && !e.dead && !e.presence && e.id !== COMPANION_ID && !!e.profile && this.god.faith.can(e) && !isMinor(this.game, e);
+  }
+
+  plotOf(id) {
+    const pid = typeof id === 'string' ? id : id?.id;
+    return this.plots.find((p) => p.id === pid && !p.done) || null;
+  }
+  allyOf(id) {
+    const pid = typeof id === 'string' ? id : id?.id;
+    return this.plots.find((p) => !p.done && p.allies.includes(pid)) || null;
+  }
+  active() {
+    return this.plots.filter((p) => !p.done);
+  }
+  fight() {
+    return this.plots.find((p) => !p.done && p.stage === 'fight') || null;
+  }
+
+  // ---------------------------------------------------------------- the motive (hidden)
+
+  strengthOf(e) {
+    const gift = this.god.giftOf(e);
+    const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0, souls: [] };
+    return (gift?.share || 0) / 100 + 0.25 * v.kills + 0.1 * (v.souls?.length || 0);
+  }
+
+  motiveOf(e) {
+    const f = this.god.faith.peek(e.id) || { faith: 0, fear: 0, stance: 'unaware' };
+    const strength = this.strengthOf(e);
+    const known = this.god.warnings?.knownCount?.(e.id) || 0;
+    const parts = {
+      ambition: 0.55 * bentOf(e.id, 'ambitious'),
+      fear: 0.6 * Math.min(1, (f.fear || 0) / 100) * (0.5 + bentOf(e.id, 'afraid')),
+      warnings: 0.12 * Math.min(4, known),
+      grudge: 0.15 * Math.min(3, this.grudges[e.id] || 0),
+      strength: 0.25 * Math.min(1.5, strength),
+      pride: 0.1 * bentOf(e.id, 'proud'),
+      devotion: -0.5 * bentOf(e.id, 'devout') * ((f.faith || 0) / 100),
+      faith: -0.2 * ((f.faith || 0) / 100),
+    };
+    const motive = Math.round(Object.values(parts).reduce((a, b) => a + b, 0) * 100) / 100;
+    return { motive, strength, parts };
+  }
+
+  // Who may plan it: grown, strong enough, close to the god (they know what it gave them).
+  eligible(e) {
+    if (!this.can(e) || this.exposed[e.id] || this.plotOf(e) || this.allyOf(e)) return false;
+    if (this.god.hunts?.huntOf?.(e)) return false;
+    const st = this.god.faith.peek(e.id)?.stance;
+    if (!['follower', 'believer', 'lapsed'].includes(st)) return false;
+    return this.strengthOf(e) >= STRENGTH_MIN;
+  }
+
+  // ---------------------------------------------------------------- each morning
+
+  morning() {
+    const out = [];
+    // Plans already made go on a stage a day, or are dropped if the reason went away.
+    for (const p of this.active()) {
+      const e = this.game.entities.get(p.id);
+      if (!e || e.dead) {
+        this.end(p, 'gone');
+        continue;
+      }
+      if (p.stage === 'moving' || p.stage === 'fight') continue;
+      const m = this.motiveOf(e).motive;
+      if (m < ABANDON_AT) {
+        this.end(p, 'abandoned');
+        this.god.minds?.think?.(e, { kind: 'plot', feeling: 'awe', offline: { thought: 'Maybe I was wrong about the stones. Maybe.', say: '' }, quiet: true });
+        continue;
+      }
+      if (p.stage === 'brooding' && this.today > p.day) this.gather(p, e);
+      else if (p.stage === 'gathering' && this.today > p.gatherDay) this.arm(p, e);
+    }
+    if (this.active().length) return out;
+    // A new plan: the strongest reason first, one a day at most.
+    const cands = this.god.people().filter((e) => this.eligible(e)).map((e) => ({ e, ...this.motiveOf(e) })).sort((a, b) => b.motive - a.motive);
+    for (const c of cands) {
+      if (c.motive < CLAUDE_BAND[0]) break;
+      const decided = this.decide(c.e, c);
+      out.push({ id: c.e.id, motive: c.motive, decided });
+      break;
+    }
+    return out;
+  }
+
+  decide(e, c) {
+    const fixed = c.motive > CLAUDE_BAND[1] || c.motive < CLAUDE_BAND[0];
+    const offline = c.motive >= PLOT_AT;
+    const why = this.whyOf(e, c);
+    const provider = this.game.brain?.providers?.current?.();
+    if (fixed || !provider) {
+      if (offline) this.form(e, why, 'offline');
+      return offline ? 'betray' : 'stay';
+    }
+    const bs = backstoryOf(e.id);
+    const task = `An old power under the stones in Whisperwood gave you a share of itself${c.strength >= 0.5 ? ' and you have grown strong with it' : ''}. ${why} ${bs ? `About you: ${bs.line} Your good: ${bs.good} Your bad: ${bs.bad} You want: ${bs.want}` : ''} Do you secretly decide to go to the stones one night and destroy what sleeps there, keeping its power for yourself ("betray"), or not ("stay")?`;
+    this._deciding = e.id;
+    askChoice(this.god, e, { task, choices: ['betray', 'stay'] }).then((r) => {
+      this._deciding = null;
+      const go = r ? r.choice === 'betray' : offline;
+      if (go && this.eligible(e)) this.form(e, why, r ? 'claude' : 'offline', r?.thought);
+    }, () => {
+      this._deciding = null;
+      if (offline && this.eligible(e)) this.form(e, why, 'offline');
+    });
+    return 'asking';
+  }
+
+  whyOf(e, c) {
+    const p = c.parts;
+    const bits = [];
+    if (p.ambition >= 0.3) bits.push('You want more than it gives you.');
+    if (p.fear >= 0.2) bits.push('You are afraid of what it is.');
+    if (p.warnings > 0) bits.push(`You know the old warnings about it (${Object.keys(this.god.warnings?.knows?.(e.id) || {}).map((w) => WARNINGS[w]?.name.toLowerCase()).join(', ')}).`);
+    if (p.grudge > 0) bits.push('It has cost you: someone of yours, or what it took back.');
+    return bits.join(' ');
+  }
+
+  form(e, why, by, thought = '') {
+    if (this.plotOf(e)) return null;
+    const p = { n: ++this.n, id: e.id, stage: 'brooding', day: this.today, allies: [], ward: false, visits: [], lies: 0, dreamsRefused: 0, met: [], why, by, thought: thought || `It took what it gave before. I will take it first.`, done: false, outcome: null };
+    this.plots.push(p);
+    if (this.plots.length > 12) this.plots = this.plots.filter((x) => !x.done || this.plots.indexOf(x) >= this.plots.length - 8);
+    this.game.bus?.emit('god_plot', { id: e.id, stage: p.stage });
+    return p;
+  }
+
+  // Day two: they look at the warnings again, and choose who comes with them.
+  gather(p, e) {
+    p.stage = 'gathering';
+    p.gatherDay = this.today;
+    const W = this.god.warnings;
+    const known = Object.keys(W?.knows?.(e.id) || {}).filter((w) => !WARNINGS[w].memory && !WARNINGS[w].atShrine && (!WARNINGS[w].nearBoss || this.game.bosses?.status?.(WARNINGS[w].nearBoss) === 'defeated'));
+    const visit = known[0] || Object.keys(W?.found || {}).find((w) => !WARNINGS[w].memory && !WARNINGS[w].atShrine && !WARNINGS[w].nearBoss);
+    if (visit && W) {
+      W.errandAdd(e.id, visit, { from: 10, to: 12, why: `looking at ${WARNINGS[visit].name.toLowerCase()} again` });
+      p.visits.push(visit);
+    }
+    const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
+    const score = (o) => {
+      const f = this.god.faith.peek(o.id) || { faith: 0, fear: 0 };
+      return (f.fear || 0) / 100 + 0.15 * (W?.knownCount?.(o.id) || 0) + 0.4 * bentOf(o.id, 'ambitious') + ((backstoryOf(e.id)?.trusts || []).includes(o.id) ? 0.2 : 0) - (f.faith || 0) / 150 - 0.3 * bentOf(o.id, 'devout');
+    };
+    const ranked = cands.map((o) => [o, score(o)]).sort((a, b) => b[1] - a[1]);
+    const offline = ranked.filter(([, s]) => s >= 0.45).slice(0, 2).map(([o]) => o.id);
+    const set = (ids, by) => {
+      if (p.done) return;
+      p.allies = ids.filter((id) => {
+        const o = this.game.entities.get(id);
+        return o && this.can(o) && !this.allyOf(o) && !this.plotOf(o);
+      });
+      p.alliesBy = by;
+      this.game.bus?.emit('god_plot', { id: e.id, stage: p.stage, allies: p.allies.slice() });
+    };
+    set(offline, 'offline');
+    const top = ranked.slice(0, 5).map(([o]) => o);
+    if (top.length && this.game.brain?.providers?.current?.()) askAllies(this.god, e, top, p).then((r) => r && set(r.allies, 'claude'), () => {});
+    this.game.bus?.emit('god_plot', { id: e.id, stage: p.stage });
+  }
+
+  // Day three: a ward carried; that night they move.
+  arm(p, e) {
+    p.stage = 'armed';
+    p.ward = true;
+    p.armDay = this.today;
+    this.game.bus?.emit('god_plot', { id: e.id, stage: p.stage });
+  }
+
+  wardOf(id) {
+    const p = this.plotOf(id);
+    return p && p.ward ? WARD : null;
+  }
+
+  // ---------------------------------------------------------------- tells
+
+  refuseDream(e) {
+    const p = this.plotOf(e) || this.allyOf(e);
+    if (!p) return null;
+    if (p.id === e.id) p.dreamsRefused++;
+    return { wake: 'I dreamed nothing. Nothing at all.', thought: 'It came in the night again. I did not let it in.', delta: 0, seek: false };
+  }
+
+  lie(e) {
+    const p = this.plotOf(e);
+    if (!p) return null;
+    p.lies++;
+    return p;
+  }
+
+  // ---------------------------------------------------------------- the move and the fight
+
+  entryFor(npc, base, hour) {
+    const p = this.plotOf(npc) || this.allyOf(npc);
+    if (!p) return null;
+    const s = this.god.shrine;
+    if (!s) return null;
+    if (p.stage === 'moving' || p.stage === 'fight') {
+      const i = p.id === npc.id ? 0 : 1 + p.allies.indexOf(npc.id);
+      const ang = Math.PI / 2 + (i - 1) * 0.6;
+      const r = p.id === npc.id ? 14 : 40;
+      return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * r, y: s.y + Math.sin(ang) * r }, face: { x: s.x, y: s.y }, vl: `god-betray-${p.n}`, doing: p.id === npc.id ? 'walking into the wood in the night' : `walking into the wood with ${shortName(this.game.entities.get(p.id) || { id: p.id })}` };
+    }
+    // Talk with others: the evening of the gathering day, they call on the people they mean to bring.
+    if (p.id === npc.id && p.stage === 'gathering' && p.gatherDay === this.today && hour >= 18 && hour < 20) {
+      const who = p.allies.map((id) => this.game.entities.get(id)).find((o) => o && !p.met.includes(o.id));
+      if (who?.profile?.home) return { activity: 'socialize', at: who.profile.home, vl: `god-plot-meet-${p.n}-${who.id}`, doing: `calling on ${shortName(who)}, quietly` };
+    }
+    return null;
+  }
+
+  update(dt) {
+    this._t += dt;
+    if (this._t < 0.5) return;
+    const step = this._t;
+    this._t = 0;
+    const c = this.game.clock;
+    const day = this.today;
+    if (this.day == null) this.day = day;
+    if (day !== this.day && (c?.hour ?? 12) >= 8) {
+      this.day = day;
+      safe(() => this.morning());
+    }
+    const hour = c?.hour ?? 12;
+    for (const p of this.active()) {
+      const e = this.game.entities.get(p.id);
+      if (!e || e.dead) {
+        this.end(p, 'gone');
+        continue;
+      }
+      // Meeting an ally: a word in private (a tell for whoever is watching).
+      if (p.stage === 'gathering') {
+        for (const id of p.allies) {
+          if (p.met.includes(id)) continue;
+          const o = this.game.entities.get(id);
+          if (o && standing(o) && Math.hypot(o.x - e.x, o.y - e.y) < 70) {
+            p.met.push(id);
+            sayOver(e, `${shortName(o)}. Not here. About the stones.`, 'whisper');
+            sayOver(o, 'Then we do it. Together.', 'whisper');
+          }
+        }
+      }
+      // The night after the ward: they move, between one and four.
+      if (p.stage === 'armed' && day > p.armDay - 1 && ((day > p.armDay && hour >= 1 && hour < 4) || p.goNow)) this.move(p, e);
+      if (p.stage === 'moving') {
+        const s = this.god.shrine;
+        if (s && Math.hypot(e.x - s.x, e.y - s.y) <= 120) this.startFight(p, e);
+        else if (this.now - p.movedAt > DAY_SECONDS / 4) this.end(p, 'lost_nerve');
+      }
+      if (p.stage === 'fight') this.fightTick(p, e, step);
+    }
+  }
+
+  move(p, e) {
+    p.stage = 'moving';
+    p.movedAt = this.now;
+    for (const id of [p.id, ...p.allies]) {
+      const o = this.game.entities.get(id);
+      if (o) safe(() => o.wake?.());
+    }
+    this.game.bus?.emit('god_betrayal', { id: p.id, phase: 'moving' });
+  }
+
+  holdMax() {
+    const lv = this.god.levels?.level || 1;
+    const fol = Math.min(6, this.god.faith.followers().filter((id) => !this.plotOf(id) && !this.allyOf(id)).length);
+    return HOLD.base + HOLD.level * lv + HOLD.follower * fol;
+  }
+
+  strikeOf(p, e) {
+    const gift = this.god.giftOf(e);
+    const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0, souls: [] };
+    const allies = p.allies.map((id) => this.game.entities.get(id)).filter((o) => standing(o) && !p.fled?.includes(o.id)).length;
+    return STRIKE.base + STRIKE.share * ((gift?.share || 0) / 100) + STRIKE.kill * v.kills + STRIKE.soul * (v.souls?.length || 0) + (p.ward ? STRIKE.ward : 0) + STRIKE.ally * allies;
+  }
+
+  fightHpOf(e) {
+    const gift = this.god.giftOf(e);
+    const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0 };
+    return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.25 * v.kills));
+  }
+
+  startFight(p, e) {
+    p.stage = 'fight';
+    const F = (p.fight = { hold: 0, holdMax: this.holdMax(), t: 0, stun: 0, hpMax: this.fightHpOf(e), hp: 0, struck: 0, defenders: [], fled: [] });
+    F.hold = F.holdMax;
+    F.hp = F.hpMax;
+    p.fled = F.fled;
+    const name = shortName(e);
+    const text = `${name} has come to the stones in the night with ${p.allies.length ? `${p.allies.map((id) => shortName(this.game.entities.get(id) || { id })).join(' and ')}, ` : ''}iron and fire. ${e.id === 'rowan' || e.isGuard ? 'He' : 'They'} mean${e.id === 'rowan' || e.isGuard ? 's' : ''} to break you and keep your power.`;
+    this.note(text, e.id, 'bad');
+    sayOver(e, 'You lend and you take back. Not from me. Not any more.', 'shout');
+    // The carving: a betrayer at the stones sees what is cut under the slab.
+    safe(() => this.god.warnings?.atStones?.(e, 0.5));
+    this.game.bus?.emit('god_betrayal', { id: p.id, phase: 'fight' });
+  }
+
+  // The god calls its loyal followers to the stones (they wake, if asleep, and come).
+  callDefenders() {
+    const P = this.fight() || this.active().find((p) => p.stage === 'moving');
+    const U = this.god.uprising?.active?.();
+    const out = [];
+    for (const e of this.god.people()) {
+      if (!this.can(e) || !standing(e) || this.plotOf(e) || this.allyOf(e)) continue;
+      const f = this.god.faith.peek(e.id);
+      if (f?.stance !== 'follower' || (f.faith || 0) < 45) continue;
+      if (U && this.god.warnings?.believes?.(e)) continue;
+      if (this.god.hunts?.huntOf?.(e)) continue;
+      out.push(e.id);
+    }
+    this.defenders = { ids: out, at: this.now, until: this.now + DAY_SECONDS / 6 };
+    for (const id of out) safe(() => this.game.entities.get(id)?.wake?.());
+    this.note(out.length ? `You called ${out.map((id) => shortName(this.game.entities.get(id) || { id })).join(', ')} to the stones.` : 'You called, and nobody who would stand for you could come.', null, out.length ? 'info' : 'warn');
+    this.game.bus?.emit('god_called', { ids: out, for: P ? 'betrayal' : U ? 'burning' : 'none' });
+    return out;
+  }
+
+  defending(id) {
+    const d = this.defenders;
+    return !!d && d.until > this.now && d.ids.includes(typeof id === 'string' ? id : id?.id);
+  }
+
+  defendEntry(npc) {
+    if (!this.defending(npc)) return null;
+    const s = this.god.shrine;
+    if (!s) return null;
+    const i = this.defenders.ids.indexOf(npc.id);
+    const ang = -Math.PI / 2 + i * 0.7;
+    return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * 34, y: s.y + 12 + Math.sin(ang) * 18 }, face: { x: s.x, y: s.y }, vl: `god-defend-${Math.round(this.defenders.at)}`, doing: 'standing at the stones for you' };
+  }
+
+  defendersNear(x, y, r) {
+    return this.god.people().filter((o) => this.can(o) && standing(o) && !this.plotOf(o) && !this.allyOf(o) && this.defending(o) && Math.hypot(o.x - x, o.y - y) <= r);
+  }
+
+  fightTick(p, e, dt) {
+    const F = p.fight;
+    const s = this.god.shrine;
+    if (!F || !s) return;
+    F.t += dt;
+    // Their health in this fight follows what they still carry of you (taking it back shrinks it).
+    const hpMax = this.fightHpOf(e);
+    if (hpMax !== F.hpMax) {
+      F.hp = Math.min(F.hp, Math.round(F.hp * (hpMax / F.hpMax)));
+      F.hpMax = hpMax;
+    }
+    if (F.stun > 0) F.stun = Math.max(0, F.stun - dt);
+    const near = Math.hypot(e.x - s.x, e.y - s.y) <= 60;
+    if (near && F.stun <= 0 && standing(e)) {
+      const hit = this.strikeOf(p, e) * dt;
+      F.hold = Math.max(0, F.hold - hit);
+      F.struck += hit;
+      safe(() => this.game.particles?.emit?.('spark', s.x + (this.rand() - 0.5) * 20, s.y - 12, { count: 3 }));
+      if ((F.t % 4) < dt) sayOver(e, ['Break!', 'Come out of there!', 'Mine now. All of it.'][Math.floor(this.rand() * 3)], 'shout');
+    }
+    // Defenders who stand near fight them; an ally standing pins one of them (half the harm).
+    const defs = this.defendersNear(e.x, e.y, DEFEND_REACH);
+    F.defenders = defs.map((d) => d.id);
+    const allies = p.allies.map((id) => this.game.entities.get(id)).filter((o) => standing(o) && !F.fled.includes(o.id));
+    let harm = 0;
+    defs.forEach((d, i) => {
+      const g = this.god.giftOf(d);
+      const v = this.god.hunts?.vesselOf?.(d.id) || { kills: 0 };
+      let h = GUARD.base + GUARD.share * ((g?.share || 0) / 100) + GUARD.kill * v.kills;
+      if (g?.power === 'strength') h *= 1.3;
+      const pin = allies[i];
+      if (pin) {
+        pin._plotHp = (pin._plotHp ?? 1) - (h * 0.5 * dt) / Math.max(30, pin.maxHp || 60);
+        if (pin._plotHp <= 0.4) this.scatter(p, pin, 'beaten back');
+        h *= 0.5;
+      }
+      harm += h;
+      if ((F.t % 3) < dt) sayOver(d, ['Get away from the stones!', 'Not while I stand.', `Stop this, ${shortName(e)}!`][i % 3], 'shout');
+    });
+    F.hp = Math.max(0, F.hp - harm * dt);
+    // What the body shows: their health follows the fight's.
+    if (e.maxHp > 0) e.hp = Math.max(1, Math.round((F.hp / F.hpMax) * e.maxHp));
+    if (F.hold <= 0) return this.win(p, e);
+    if (F.hp <= F.hpMax * YIELD_AT) return this.fail(p, e, 'beaten');
+    if (F.t >= STONES_MAX) return this.fail(p, e, 'spent');
+  }
+
+  // A sign within reach of the fight: the game decides what it does to them.
+  onSign(sig) {
+    const p = this.fight();
+    if (!p || !sig) return;
+    const e = this.game.entities.get(p.id);
+    if (!e) return;
+    const hit = SIGN_HIT[sig.sign];
+    if (!hit) return;
+    const x = Number.isFinite(sig.x) ? sig.x : this.god.shrine?.x;
+    const y = Number.isFinite(sig.y) ? sig.y : this.god.shrine?.y;
+    if (Math.hypot(x - e.x, y - e.y) > 240) return;
+    const F = p.fight;
+    F.stun = Math.max(F.stun, hit.stun || 0);
+    if (hit.hurt) F.hp = Math.max(0, F.hp - F.hpMax * hit.hurt);
+    if (hit.scatter) for (const id of p.allies) if (!F.fled.includes(id) && this.rand() < hit.scatter) this.scatter(p, this.game.entities.get(id), 'the crows');
+    F.signs = (F.signs || 0) + 1;
+    sayOver(e, sig.sign === 'bolt' ? 'Ah! The sky—' : 'What— what was that?', 'shout');
+  }
+
+  scatter(p, o, why) {
+    if (!o || p.fight?.fled.includes(o.id)) return;
+    p.fight.fled.push(o.id);
+    sayOver(o, why === 'the crows' ? 'Crows! It knows! I\'m going!' : 'I can\'t. I can\'t do this.', 'shout');
+    this.god.faith.addFear(o, 10);
+  }
+
+  win(p, e) {
+    p.stage = 'done';
+    this.end(p, 'won');
+    this.god.fall?.({ by: e.id, how: 'betrayal', allies: p.allies.slice() });
+  }
+
+  fail(p, e, why) {
+    const name = shortName(e);
+    this.end(p, why === 'spent' ? 'spent' : 'failed');
+    this.exposed[e.id] = this.today;
+    const r = this.god.faith.of(e.id);
+    r.betrayed = true;
+    r.stance = 'refused';
+    r.refusedDay = this.today;
+    this.god.faith.add(e, -r.faith, 'betrayed');
+    this.god.recountPool?.();
+    safe(() => this.god.levels?.gain?.(10, 'stood', { might: 5 }));
+    sayOver(e, why === 'spent' ? 'It will not break… why will it not break?' : 'Enough… enough. I yield.', 'shout');
+    this.god.minds?.think?.(e, { kind: 'plot', feeling: 'fear', offline: { thought: why === 'spent' ? 'I struck until my arms gave out, and the stones held. It is still there. It knows.' : 'They stood for it. Against me. And it is still there.', say: '' }, quiet: true, prompt: `You went to the old stones in the night to destroy the power there and keep what it gave you, and you failed (${why === 'spent' ? 'the stones held until your strength gave out' : 'its followers beat you back'}). What do you think now?` });
+    for (const id of p.allies) {
+      const o = this.game.entities.get(id);
+      if (!o) continue;
+      this.god.faith.addFear(o, 10);
+      this.god.faith.add(o, -10, 'betrayed');
+    }
+    this.note(why === 'spent' ? `The stones held. ${name} struck until ${name} had nothing left, and walked away into the dark.` : `Your people stood. ${name} was beaten back from the stones and yielded.`, e.id, 'good');
+    safe(() => this.god.gossip?.('god_betrayed', e.id, { witnesses: [...p.allies, ...(p.fight?.defenders || [])] }));
+    this.game.bus?.emit('god_betrayal', { id: p.id, phase: 'over', outcome: p.outcome });
+  }
+
+  end(p, outcome) {
+    if (p.done) return;
+    p.done = true;
+    p.outcome = outcome;
+    if (p.stage !== 'done') p.endStage = p.stage;
+    p.stage = 'done';
+    for (const id of [p.id, ...p.allies]) {
+      const o = this.game.entities.get(id);
+      if (o) o._plotHp = undefined;
+    }
+    this.game.bus?.emit('god_plot', { id: p.id, stage: 'done', outcome });
+  }
+
+  note(text, id, kind = 'info') {
+    this.god.log.push({ t: this.now, day: this.today, id, text, kind: 'betrayal' });
+    if (this.god.log.length > 60) this.god.log.shift();
+    safe(() => this.game.ui?.toast?.(text, kind === 'bad' ? 'warn' : kind));
+  }
+
+  // Tests and checks: a plan now, at a given stage (never a child, never Lyra).
+  force(e, stage = 'brooding', allies = []) {
+    if (!this.can(e)) return null;
+    const p = this.plotOf(e) || this.form(e, 'forced', 'test');
+    p.stage = stage;
+    p.gatherDay = this.today;
+    p.armDay = this.today;
+    if (stage === 'armed' || stage === 'moving') p.ward = true;
+    p.allies = allies.filter((id) => {
+      const o = this.game.entities.get(id);
+      return o && this.can(o);
+    });
+    if (stage === 'moving') this.move(p, e);
+    return p;
+  }
+
+  serialize() {
+    return { plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day };
+  }
+
+  deserialize(d) {
+    if (!d || typeof d !== 'object') return;
+    const ok = (id) => {
+      const e = this.game.entities?.get?.(id);
+      return typeof id === 'string' && id !== COMPANION_ID && !(e && isMinor(this.game, e));
+    };
+    this.plots = (Array.isArray(d.plots) ? d.plots : []).filter((p) => p && ok(p.id)).map((p) => {
+      const q = { ...p, allies: (Array.isArray(p.allies) ? p.allies : []).filter(ok), visits: Array.isArray(p.visits) ? p.visits : [], met: Array.isArray(p.met) ? p.met : [] };
+      // A fight saved mid-way goes on from the walk to the stones (the stones whole again).
+      if (q.stage === 'fight') {
+        q.stage = 'moving';
+        q.fight = null;
+      }
+      if (q.stage === 'moving') q.movedAt = this.game.clock?.t ?? 0;
+      return q;
+    });
+    this.exposed = d.exposed && typeof d.exposed === 'object' ? { ...d.exposed } : {};
+    this.grudges = d.grudges && typeof d.grudges === 'object' ? { ...d.grudges } : {};
+    this.n = Number(d.n) || this.plots.reduce((m, p) => Math.max(m, p.n || 0), 0);
+    this.day = Number.isFinite(d.day) ? d.day : null;
+  }
+}
+
+void TILE;

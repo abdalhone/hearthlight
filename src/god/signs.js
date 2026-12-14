@@ -414,6 +414,8 @@ export class Signs {
   check(id, target = null) {
     const def = SIGNS[id];
     if (!def) return { ok: false, reason: 'no_sign' };
+    // Step 5: a god with no shrine works no signs (dreams only) until it wins back a place.
+    if (this.god.shrineless) return { ok: false, reason: 'shrine' };
     if (this.level() < def.level) return { ok: false, reason: 'level', need: def.level };
     if (def.night && !this.game.clock?.isNight) return { ok: false, reason: 'night' };
     if (id === 'well' && this.wellRuns) return { ok: false, reason: 'done' };
@@ -569,6 +571,10 @@ export class Signs {
     const ask = m.sign === 'mend' && m.about && m.about !== e.id ? ASKS.mend_seen : ASKS[m.sign];
     this.god.minds.think(e, { kind: 'sign', about: m.sign, feeling, offline: { thought, say }, prompt: m.seers <= 2 ? ask : null, quiet: m.seers > 3 });
     this.game.bus?.emit('god_sign_seen', { id: e.id, sign: m.sign, n: m.n, faith: eff.faith, fear: eff.fear });
+    // Step 5: to someone who knows a warning, an ominous sign proves it; a kind one pushes back.
+    if (k > 0) safe(() => this.god.warnings?.onSign?.(e, !!def.ominous));
+    // Wenna, seeing a sign, may remember the old verse.
+    if (e.id === 'wenna') safe(() => this.god.warnings?.remember?.(e, 0.2));
     // News: the first to see it carries it; those near hear it first.
     if (m.seers === 1) this.god.gossip?.(def.rumor, e.id, { witnesses: this.god.people().filter((a) => a !== e && m.seen[a.id]).map((a) => a.id) });
   }

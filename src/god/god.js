@@ -46,6 +46,9 @@ import { placeStatues } from './statues.js';
 import { TILE } from '../core/constants.js';
 import { Hunts } from './hunts.js';
 import { BossTalk } from './boss_talk.js';
+import { Warnings } from './warnings.js';
+import { Betrayal } from './betrayal.js';
+import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -100,6 +103,13 @@ export class God {
     // Step 4 (DESIGN §46): followers hunt the great ones; vessels; talking to the bosses.
     this.hunts = new Hunts(this);
     this.bossTalk = new BossTalk(this);
+    // Step 5 (DESIGN §47): the hidden warnings, betrayal, the temple destroyed.
+    this.warnings = new Warnings(this);
+    this.betrayal = new Betrayal(this);
+    this.uprising = new Uprising(this);
+    this.shrineless = false; // the stones broken and burned, and no other place won back yet
+    this.seat = null; // { kind: 'altar'|'statue', x, y, by?, key? } where it is worshipped instead
+    this.ended = null; // { by, how, day } once a betrayer has killed it: the game is over
   }
 
   powerOf(id) {
@@ -109,7 +119,8 @@ export class God {
   // The pool: what the god woke with, and five more for each follower (step 2), to POOL_MAX.
   recountPool() {
     this.basePool = this.levels.info.pool; // step 3: the level sets what the god starts from
-    this.pool = Math.min(POOL_MAX, this.basePool + this.faith.poolBonus());
+    // Step 5: a god with no shrine has a smaller pool (and its level is held: levels.js).
+    this.pool = Math.min(this.shrineless ? SHRINELESS_POOL : POOL_MAX, this.basePool + this.faith.poolBonus());
     this.game.bus?.emit('god_pool', { pool: this.pool });
     return this.pool;
   }
@@ -134,6 +145,9 @@ export class God {
     this.miracles.listen();
     this.hunts.listen();
     this.raids.listen?.();
+    this.warnings.listen();
+    this.betrayal.listen();
+    this.uprising.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -146,6 +160,7 @@ export class God {
     makePresence(g);
     this.shrine = placeShrine(g);
     this._placeStep3();
+    this._placeStep5();
     // The presence sits where it woke.
     if (g.player && this.shrine) {
       g.player.x = this.shrine.x;
@@ -196,6 +211,45 @@ export class God {
     } catch (err) {
       console.warn('[god] the statues could not be placed', err);
     }
+  }
+
+  // Step 5: the hidden things in the world; the stones as a save left them; a new altar.
+  _placeStep5() {
+    const g = this.game;
+    safe(() => this.warnings.place());
+    if (this.shrine && this._shrineBroken) {
+      this.shrine.broken = true;
+      this.shrineless = !this.seat;
+    }
+    if (this.seat?.kind === 'altar' && !g.entities.get('god_altar')) safe(() => g.entities.add(new Altar(g, this.seat.x, this.seat.y, this.seat.by)));
+    if (this.seat) safe(() => this.uprising.setSeat(this.seat, ''));
+    this.recountPool();
+  }
+
+  // A betrayer broke the stones with the god in them: the game is over (DESIGN §47.3).
+  fall({ by = null, how = 'betrayal', allies = [] } = {}) {
+    if (this.ended) return this.ended;
+    const g = this.game;
+    this.ended = { by, how, allies, day: g.clock?.day ?? 1, t: g.clock?.t ?? 0 };
+    this.paused = true;
+    const e = by && g.entities.get(by);
+    const text = `${e ? shortName(e) : 'Someone'} broke the stones with you in them. The power you lent is theirs now. You are gone.`;
+    this.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: by, text, kind: 'fallen' });
+    if (this.shrine) this.shrine.broken = true;
+    safe(() => g.camera?.shake?.(8, 1));
+    g.bus?.emit('god_fallen', { by, how });
+    safe(() => g.save?.save?.('fallen'));
+    return this.ended;
+  }
+
+  // Step 5: what takes a person somewhere for the god's story today (npc.currentEntry asks).
+  entryFor5(npc, base, hour) {
+    return this.betrayal.entryFor(npc, base, hour) || this.betrayal.defendEntry(npc) || this.uprising.entryFor(npc, base, hour) || this.warnings.entryFor(npc, base, hour);
+  }
+
+  // Where the god is worshipped now: the stones, a new altar, a claimed statue; null with none.
+  seatPoint() {
+    return this.uprising.seatPoint();
   }
 
   // ---------------------------------------------------------------- rules
@@ -253,6 +307,7 @@ export class God {
     const kind = !had ? 'give' : had.power !== powerId ? 'change' : share > had.share ? 'grow' : 'shrink';
     this.note(e, kind, rec, had);
     this.faith.onGift(e, kind, share);
+    if (kind !== 'shrink') safe(() => this.warnings.onGift(e));
     react(this.game, e, { kind, power: powerId, share, was: had?.share || 0 });
     this.game.bus?.emit('god_gift', { id: e.id, power: powerId, share, kind });
     return { ok: true, kind };
@@ -369,12 +424,12 @@ export class God {
   }
 
   stepsPerFrame() {
-    return this.paused ? 0 : this.speed;
+    return this.paused || this.ended ? 0 : this.speed;
   }
 
   // One world step (called once per world step, so x4 runs it four times).
   update(dt) {
-    if (!this.active) return;
+    if (!this.active || this.ended) return;
     const g = this.game;
     // People who died or left lose their gift back to the pool (and the view hears of it).
     for (const [id, rec] of this.gifts) {
@@ -394,6 +449,9 @@ export class God {
     this.signs.update(dt);
     this.offerings.update(dt);
     this.hunts.update(dt);
+    safe(() => this.warnings.update(dt));
+    safe(() => this.betrayal.update(dt));
+    safe(() => this.uprising.update(dt));
     this.minds.pump();
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
@@ -410,6 +468,9 @@ export class God {
       for (const e of this.people()) {
         if (e.state === 'sleep' || e.dead || e.downed || e.state === 'downed' || !this.faith.can(e) || !atShrine(g, e)) continue;
         if (!this.faith.arrived(e)) continue;
+        // Step 5: kneeling there, they may see what is cut under the slab; Wenna may remember.
+        safe(() => this.warnings.atStones(e));
+        safe(() => this.warnings.remember(e, 0.25));
         const text = prayerFor(g, e);
         safe(() => (typeof e.say === 'function' ? e.say(text, { kind: 'whisper' }) : e.behavior?.say?.(text, { force: true })));
         this.prayers.push({ id: e.id, text, day: g.clock?.day ?? 1, t: g.clock?.t ?? 0 });
@@ -452,6 +513,13 @@ export class God {
       miracles: this.miracles.serialize(),
       hunts: this.hunts.serialize(),
       bossTalk: this.bossTalk.serialize(),
+      warnings: this.warnings.serialize(),
+      betrayal: this.betrayal.serialize(),
+      uprising: this.uprising.serialize(),
+      shrineBroken: !!this.shrine?.broken || !!this._shrineBroken,
+      shrineless: this.shrineless,
+      seat: this.seat,
+      ended: this.ended,
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -469,6 +537,16 @@ export class God {
     this.dreams.deserialize(d.dreams);
     this.hunts.deserialize(d.hunts);
     this.bossTalk.deserialize(d.bossTalk);
+    // Step 5. A step 1–4 save has none of it: no warnings found, no plans, the stones standing.
+    this.warnings.deserialize(d.warnings);
+    this.betrayal.deserialize(d.betrayal);
+    this.uprising.deserialize(d.uprising);
+    this._shrineBroken = !!d.shrineBroken;
+    const seat = d.seat;
+    this.seat = seat && (seat.kind === 'altar' || seat.kind === 'statue') && Number.isFinite(seat.x) && Number.isFinite(seat.y) ? { kind: seat.kind, x: seat.x, y: seat.y, by: typeof seat.by === 'string' ? seat.by : undefined, key: typeof seat.key === 'string' ? seat.key : undefined } : null;
+    const shrineless = !!d.shrineless && !this.seat;
+    if (shrineless) this._shrineBroken = true;
+    this.ended = d.ended && typeof d.ended === 'object' ? { by: typeof d.ended.by === 'string' ? d.ended.by : null, how: 'betrayal', allies: [], day: Number(d.ended.day) || 1 } : null;
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));
@@ -488,5 +566,8 @@ export class God {
     this.openingSeen = !!d.openingSeen;
     this.cam.deserialize(d.cam);
     this.raids.deserialize(d.raids);
+    // Step 5: a god with no shrine keeps the gifts it had out (its pool is smaller now).
+    this.shrineless = shrineless;
+    this.recountPool();
   }
 }

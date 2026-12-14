@@ -79,6 +79,7 @@ export class Shrine extends Entity {
   }
 
   draw(ctx, ox, oy, time) {
+    if (this.broken) return this.drawBroken(ctx, ox, oy, time);
     const x = Math.round(this.x - ox);
     const y = Math.round(this.y - oy);
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
@@ -122,7 +123,51 @@ export class Shrine extends Entity {
     ctx.globalAlpha = 1;
   }
 
+  // Step 5: the stones broken and burned (DESIGN §47.4): fallen, cracked, black with soot.
+  drawBroken(ctx, ox, oy, time) {
+    const x = Math.round(this.x - ox);
+    const y = Math.round(this.y - oy);
+    ctx.fillStyle = '#2a2622';
+    ctx.fillRect(x - 26, y - 7, 52, 14);
+    ctx.fillStyle = '#3a332c';
+    ctx.fillRect(x - 20, y - 9, 40, 4);
+    const fallen = [
+      [-24, -3, 12, 4],
+      [-12, 1, 10, 4],
+      [9, -2, 13, 4],
+      [17, 3, 8, 3],
+      [-4, -8, 9, 3],
+    ];
+    for (const [sx, sy, w, h] of fallen) {
+      ctx.fillStyle = '#4e4f4b';
+      ctx.fillRect(x + sx, y + sy, w, h);
+      ctx.fillStyle = '#1c1b19';
+      ctx.fillRect(x + sx, y + sy, w, 1);
+      ctx.fillRect(x + sx + (w >> 1), y + sy, 1, h);
+    }
+    // One stump still upright, cracked through.
+    ctx.fillStyle = '#55564f';
+    ctx.fillRect(x - 15, y - 14, 5, 11);
+    ctx.fillStyle = '#151412';
+    ctx.fillRect(x - 13, y - 14, 1, 11);
+    ctx.fillStyle = '#4a4b45';
+    ctx.fillRect(x - 6, y - 5, 12, 4); // the altar slab, split
+    ctx.fillStyle = '#111';
+    ctx.fillRect(x, y - 5, 1, 4);
+    if (this.burnT > 0) {
+      const f = 0.5 + 0.5 * Math.sin((time || 0) * 9);
+      ctx.globalAlpha = 0.5 + 0.4 * f;
+      ctx.fillStyle = '#ff8a3a';
+      ctx.fillRect(x - 10, y - 6, 3, 3);
+      ctx.fillRect(x + 6, y - 3, 3, 3);
+      ctx.fillStyle = '#ffd36a';
+      ctx.fillRect(x - 9, y - 7, 1, 1);
+      ctx.globalAlpha = 1;
+    }
+  }
+
   getLight(time) {
+    if (this.broken) return this.burnT > 0 ? { x: this.x, y: this.y - 4, r: 34, color: '#ff9a4a', intensity: 0.45, flicker: 0.4, glow: 0.6 } : null;
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
     return { x: this.x, y: this.y - 8, r: 30 + pulse * 6, color: '#b8d4ff', intensity: 0.3 + 0.2 * pulse, flicker: 0.05, glow: 0.7 };
   }

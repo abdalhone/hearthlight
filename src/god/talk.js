@@ -13,6 +13,15 @@
 
 import { COMPANION_ID } from '../core/constants.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
+import { LIES, LIE_THOUGHT } from './betrayal.js';
+
+function safe5(fn) {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+}
 
 export const SHRINE_REACH = 64; // px from the shrine that counts as "at the shrine"
 export const MAX_WORDS = 280;
@@ -22,7 +31,10 @@ const HARSH = /\b(obey|kneel|worship me|serve me|servant|slave|punish|kill|die|d
 const PROMISE = /\b(i will|i'll|i promise|i shall)\b/i;
 
 export function atShrine(game, e) {
-  const s = game?.god?.shrine;
+  const G = game?.god;
+  // Step 5: where the god is worshipped now (the stones, a new altar, a claimed statue); a god
+  // with no shrine hears nobody "at the stones".
+  const s = G?.seatPoint ? G.seatPoint() : G?.shrine;
   return !!s && !!e && Math.hypot(e.x - s.x, e.y - s.y) <= SHRINE_REACH;
 }
 
@@ -77,7 +89,7 @@ export function offlineAnswer(game, e, text) {
   return { say: pick(set), thought, delta };
 }
 
-export async function claudeAnswer(game, e, text, rec) {
+export async function claudeAnswer(game, e, text, rec, plot = null) {
   const provider = game.brain?.providers?.current?.();
   if (!provider) return null;
   const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
@@ -88,7 +100,8 @@ export async function claudeAnswer(game, e, text, rec) {
     `How much you believe in it: ${rec.faith}/100 (${rec.stance}).${gift ? ` It gave you a power: ${gift.power}, ${gift.share}% of it.` : ''}`,
     `It says: "${String(text).slice(0, MAX_WORDS)}"`,
     'Answer it. faith_change is how this moves your belief in it, from -15 to 15. decision is "follow" only if you now choose to follow it, "leave" if you will never come back, else "none".',
-  ].join('\n');
+    plot ? 'The truth about you: you have secretly decided to come back to these stones one night and destroy the power in them, and keep what it gave you. It must not know. Answer warmly and lie in your own way; your thought may say what you really think.' : '',
+  ].filter(Boolean).join('\n');
   const schema = {
     type: 'object',
     properties: { say: { type: 'string' }, thought: { type: 'string' }, faith_change: { type: 'integer' }, decision: { type: 'string', enum: ['none', 'follow', 'leave'] } },
@@ -119,15 +132,28 @@ export async function speak(game, e, text) {
   const turn = { from: 'god', text: words, t: game.clock?.t ?? 0 };
   god.talks.push({ id: e.id, ...turn });
   game.bus?.emit('god_spoke', { id: e.id, text: words });
-  let r = await claudeAnswer(game, e, words, rec);
+  // Step 5: someone who means to betray it lies (Claude knows the plan and writes the lie in
+  // character; the game decides that nothing they say there moves their faith or holds).
+  const plot = safe5(() => god.betrayal?.lie?.(e));
+  let r = await claudeAnswer(game, e, words, rec, plot);
   const by = r ? 'claude' : 'offline';
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
+  if (plot) {
+    if (by === 'offline') r.say = LIES[Math.floor(Math.random() * LIES.length)];
+    r.thought = LIE_THOUGHT;
+    r.delta = 0;
+    r.decision = 'none';
+  }
   // Gone from the stones, or struck down, before the answer came: it is never given.
   if (!atShrine(game, e) || e.dead || e.downed || e.state === 'downed') {
     game.bus?.emit('god_answer', { id: e.id, from: 'them', text: '', lost: true });
     return { ok: false, reason: 'left' };
   }
-  r.delta = god.faith.addWords(e, r.delta);
+  r.delta = plot ? 0 : god.faith.addWords(e, r.delta);
+  // Step 5: words push back on what the warnings did to them (or make it worse); to someone in
+  // a crowd come to burn the stones, kind words may send them home.
+  if (!plot) safe5(() => god.warnings?.onWords?.(e, words));
+  const crowd = safe5(() => god.uprising?.onWords?.(e, words));
   if (r.decision === 'follow' && rec.faith >= 30 && rec.stance !== 'follower') {
     rec.stance = 'follower';
     rec.since = game.clock?.day ?? 1;
@@ -157,7 +183,7 @@ export async function speak(game, e, text) {
   } catch {
     hunt = null;
   }
-  return { ok: true, ...r, by, hunt };
+  return { ok: true, ...r, by, hunt, crowd };
 }
 
 // ---------------------------------------------------------------- prayers

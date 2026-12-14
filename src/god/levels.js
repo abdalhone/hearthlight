@@ -26,6 +26,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 5, name: 'A power', at: 420, reach: Infinity, maxShare: 100, people: 10, dreams: 7, pool: 100, mightCap: 160, brings: 'Miracles of your own: a power that is in no book. 10 people, 7 dreams a night.' }),
 ]);
 export const MAX_LEVEL = LEVELS.length;
+export const SHRINELESS_LEVEL = 2; // the level a god with no shrine is held at (uprising.js)
 export const MIGHT_START = 10;
 // How much renown each thing brings (and might, where it feeds both).
 export const RENOWN = Object.freeze({
@@ -69,8 +70,9 @@ export class Levels {
     this.deedDay = {}; // id -> day a deed last counted
   }
 
+  // Step 5: a god with no shrine is held at SHRINELESS_LEVEL (its pool, share, people, dreams).
   get info() {
-    return levelInfo(this.level);
+    return levelInfo(this.god?.shrineless ? Math.min(this.level, SHRINELESS_LEVEL) : this.level);
   }
 
   next() {

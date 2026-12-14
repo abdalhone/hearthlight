@@ -197,6 +197,7 @@ export class Faith {
     const r = this.of(e.id);
     const day = this.game.clock?.day ?? 1;
     if (r.stance === 'follower' || r.decidedDay === day) return null;
+    if (r.betrayed) return null; // step 5: they came to the stones to kill it; never again
     if (r.stance === 'refused' && day - r.refusedDay < REFUSE_DAYS) return null;
     const lyra = e.id === COMPANION_ID;
     const need = lyra ? LYRA_DECIDE_AT : DECIDE_AT;
@@ -259,10 +260,14 @@ export class Faith {
     const follower = r.stance === 'follower' && hour >= PRAY_HOURS[0] && hour < PRAY_HOURS[1];
     const looking = !r.looked && (r.stance === 'curious' || r.stance === 'believer') && r.faith >= 20 && hour >= LOOK_HOURS[0] && hour < LOOK_HOURS[1];
     if (!follower && !looking && !seeking && !staying) return null;
-    if (!this.game.locations?.get?.(SHRINE_PLACE)) return null;
+    // Step 5: with the stones burned and no other place won back, nobody goes up; a new altar
+    // or a claimed statue is where they go instead.
+    const place = this.god.uprising?.seatPlace?.() ?? SHRINE_PLACE;
+    if (!place || !this.game.locations?.get?.(place)) return null;
     const prays = r.stance === 'follower';
-    const doing = prays ? 'praying at the old shrine' : 'going to look at the old stones';
-    return { activity: 'pray', at: SHRINE_PLACE, vl: `god-${prays ? 'pray' : 'look'}`, doing };
+    const other = place !== SHRINE_PLACE;
+    const doing = prays ? (other ? 'praying at the new place' : 'praying at the old shrine') : other ? 'going to look at the new place' : 'going to look at the old stones';
+    return { activity: 'pray', at: place, vl: `god-${prays ? 'pray' : 'look'}${other ? '-seat' : ''}`, doing };
   }
 
   // Lyra's own hour at the stones (her life is her mind's, not a villager's schedule): a
@@ -270,8 +275,11 @@ export class Faith {
   // entry for own_life.js, or null. The same object for the same hour, so her day keeps it.
   lyraEntry(a, hour) {
     if (!a || a.id !== COMPANION_ID || !this.can(a)) return null;
+    // Step 5: an errand of her own to something old (the curious find more).
+    const warn = this.god.warnings?.lyraEntry?.(a, hour);
+    if (warn) return warn;
     const r = this.people.get(a.id);
-    if (!r || !this.game.locations?.get?.(SHRINE_PLACE)) return null;
+    if (!r || !this.game.locations?.get?.(SHRINE_PLACE) || this.god.shrineless || this.god.seat) return null;
     const day = this.game.clock?.day ?? 1;
     if (r.seekDay === day && hour >= 9 && hour < 11) return (this._lyraSeek ||= { from: 9, to: 11, activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
     if (r.stance === 'follower' && hour >= LYRA_HOURS[0] && hour < LYRA_HOURS[1]) return (this._lyraGo ||= { from: LYRA_HOURS[0], to: LYRA_HOURS[1], activity: 'visit the old stones', at: SHRINE_PLACE, god: true });

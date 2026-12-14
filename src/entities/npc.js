@@ -336,6 +336,13 @@ export class NPC extends Actor {
       } catch (err) {
         console.warn('[npc] the hunt entry failed', err);
       }
+      // Step 5 (DESIGN §47): a warning come upon, a betrayer's night, the burning, the defenders.
+      try {
+        const o = g.god.entryFor5?.(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the step 5 entry failed', err);
+      }
     }
     // A funeral, the Moot, mourning, the watch looking for someone (DESIGN §29).
     if (g.murder?.entryFor) {
