@@ -53,6 +53,8 @@ export function giftFightsThreat(npc, threat) {
 export function giftHoldsRange(npc, t, d) {
   if (!npc?.gift || !t || !isWeaveFight(npc.gift)) return false;
   if (!foeFor(npc.game, npc, t)) return false;
+  // On a hunt (DESIGN §46): a great one keeps to its ground, so they fight on it, not from outside.
+  if (npc.game.god?.hunts?.outsideArena?.(npc)) return false;
   return d > 26 && d < CAST_RANGE * 0.9 && sightLine(npc.game, npc.x, npc.y - 6, t.x, t.y - 6) !== false;
 }
 

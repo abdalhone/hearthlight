@@ -56,13 +56,14 @@ export const PREP_SECONDS = 20; // world seconds at home, taking down gear, aski
 export const EDGE_SECONDS = 25; // at the arena's edge before they go in (the god may speak)
 export const DOWN_GRACE = 6; // s a fallen hunter lies in the arena before the great one ends them
 export const FLEE_AT = 0.4; // health share at which they think of running
+export const FIGHT_MAX = 480; // world seconds: a fight that has gone on this long ends; they come home spent
 export const GIVE_UP_DAYS = 1.5; // a hunt that never reaches its arena goes home
 export const RETRY_DAYS = 1; // after a refusal or a lost hunt, the same person is not sent again for this long
 export const KILL_SHARE = 12.5; // vessel per great one
 // The champion (measured: reports/r18_step4.md).
 export const TAKEN = { base: 0.55, share: 0.35, kill: 0.04, floor: 0.12, lv0: 0.2, lv1: 0.15 };
-export const GROUP_GUARD = 0.2; // each other hunter standing: blows on you land this much softer (to 0.6)
-export const GROUP_HARM = 0.4; // each other hunter standing: your harm this much more
+export const GROUP_GUARD = 0.25; // each other hunter standing: blows on you land this much softer (to 0.5)
+export const GROUP_HARM = 0.6; // each other hunter standing: your harm this much more
 export const HARM_LEVEL = [1.3, 0.07]; // harm x (a - b x level)
 export const KILL_HARM = 0.3; // harm per great one in the vessel
 export const BODY = { share: 3, kill: 0.4 }; // health x (1 + 3 x share) on a hunt; +40% each kill (always)
@@ -587,7 +588,7 @@ export class Hunts {
       const s = (this.god.giftOf(target)?.share || 0) / 100;
       const k = this.vesselOf(target.id).kills;
       const base = Math.max(TAKEN.floor, TAKEN.base - TAKEN.share * s - TAKEN.kill * k);
-      return base * (TAKEN.lv0 + TAKEN.lv1 * lv) * Math.max(0.6, 1 - GROUP_GUARD * (up - 1));
+      return base * (TAKEN.lv0 + TAKEN.lv1 * lv) * Math.max(0.5, 1 - GROUP_GUARD * (up - 1));
     }
     // A hunter's blow on the great one.
     if (target === b && this.hunterIn(source)) {
@@ -596,6 +597,14 @@ export class Hunts {
       return (1 + GROUP_HARM * (up - 1)) * (1 + KILL_HARM * k) * Math.max(0.3, HARM_LEVEL[0] - HARM_LEVEL[1] * lv);
     }
     return 1;
+  }
+
+  // A hunter standing off the great one's ground: they must close in (use.js giftHoldsRange).
+  outsideArena(e) {
+    const h = this.hunterIn(e);
+    if (!h) return false;
+    const a = this.arena(h.boss);
+    return !!a && Math.hypot(e.x - a.x, e.y - a.y) > a.r * 0.85;
   }
 
   regenOf(e) {
@@ -642,8 +651,14 @@ export class Hunts {
         if (e.mode !== 'fight' || e.fightTarget !== b) this.engage(h, e, b);
         this.soulStrike(h, e, b);
         // Wounded: stand or run (their nature; Claude when it answers in time).
-        if (e.maxHp > 0 && e.hp / e.maxHp < FLEE_AT && !h.fleeAsked[e.id]) this.askFlee(h, e, b);
-        else if (h.fleeAsked[e.id] === 'pending' && e.hp / e.maxHp < FLEE_AT * 0.5) this.fleeDecide(h, e, null);
+        const frac = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+        if (frac < FLEE_AT && !h.fleeAsked[e.id]) this.askFlee(h, e, b);
+        else if (h.fleeAsked[e.id] === 'pending' && frac < FLEE_AT * 0.5) this.fleeDecide(h, e, null);
+        // Near the end, those who stood think again (offline: only the bravest stay).
+        else if (h.fleeAsked[e.id] === 'stand' && frac < FLEE_AT * 0.35 && !h.lastStand?.[e.id]) {
+          (h.lastStand = h.lastStand || {})[e.id] = true;
+          if (this.fleeWill(h, e) < 1.5) this.flee(h, e, 'wounded');
+        }
         continue;
       }
       // Fallen in the arena: an ally standing keeps the great one off them; alone, it ends them.
@@ -656,8 +671,12 @@ export class Hunts {
     // The soul shows.
     if (!h.soulAsked && b.hp / b.maxHp <= SOUL_AT && b.mode === 'fight') this.openSoul(h, b);
     if (h.soul?.open && now >= h.soul.until) this.resolveSoul(h, null, 'them');
-    // Nobody standing: lost.
+    // Nobody standing: lost. Too long: they are spent, and come home.
     if (!fighters.some(standing)) this.lost(h, 'down');
+    else if (now - (h.fightSince ?? now) > FIGHT_MAX) {
+      for (const e of this.members(h, standing)) if (!h.fled.includes(e.id)) this.flee(h, e, 'spent');
+      this.lost(h, 'spent');
+    }
   }
 
   askFlee(h, e, b) {
@@ -702,7 +721,7 @@ export class Hunts {
     safe(() => e.endFight?.(e.fightTarget));
     if (e.r) e.r.key = null;
     this.body(e, false);
-    this.say(h, why === 'called' ? `${shortName(e)} heard you and turned back from ${theName(h.boss)}.` : `${shortName(e)} fled ${theName(h.boss)}, wounded.`, 'warn');
+    this.say(h, why === 'called' ? `${shortName(e)} heard you and turned back from ${theName(h.boss)}.` : why === 'spent' ? `${shortName(e)} is spent and falls back from ${theName(h.boss)}.` : `${shortName(e)} fled ${theName(h.boss)}, wounded.`, 'warn');
     this.game.bus?.emit('god_hunt_fled', { n: h.n, id: e.id, boss: h.boss, why });
     safe(() => this.god.gossip?.('god_hunt_fled', e.id, { beast: bossName(h.boss) }));
   }

@@ -718,3 +718,81 @@ canvas.god-targeting {
   gap: 6px;
   font-size: var(--fs-s);
 }
+
+/* ---------------------------------------------------------------- step 4 (DESIGN §46): hunts, vessels, the great ones, raids */
+
+.god-hunt-row {
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 2px 4px 4px;
+  margin: 3px 0;
+}
+
+.god-hunt-row.soul {
+  border-color: var(--arcane-pale);
+  box-shadow: 0 0 0 1px var(--arcane-deep) inset;
+}
+
+.god-hunt-look small {
+  color: var(--parch-faint);
+}
+
+.god-raid-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 0 0 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--ember-hot);
+  border-radius: 4px;
+  background: rgba(120, 30, 16, 0.55);
+  color: var(--parch);
+  font-size: var(--fs-s);
+}
+
+.god-raid-box b {
+  color: var(--ember-hot);
+}
+
+.god-raid-box .god-btn {
+  padding: 1px 8px;
+  font-size: var(--fs-s);
+  margin-left: auto;
+}
+
+.god-vessel {
+  margin: 6px 0;
+}
+
+.god-vessel-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6b4a12, #ffd36e);
+}
+
+.god-send-row .god-send {
+  font-size: var(--fs-s);
+}
+
+.god-hunt-card {
+  margin: 6px 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+}
+
+.god-hunt-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 2px 0 4px;
+}
+
+.god-hunt-log {
+  max-height: 96px;
+}
+
+.god-offer-line {
+  margin: 4px 0;
+  color: var(--arcane-pale);
+}

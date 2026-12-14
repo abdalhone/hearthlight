@@ -22,6 +22,7 @@ import { shortName } from './names.js';
 import { atShrine, speak, MAX_WORDS } from './talk.js';
 import { MAX_DREAM } from './dreams.js';
 import { Step3View } from './view3.js';
+import { Step4View } from './view4.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -131,6 +132,7 @@ export class GodView {
     this.el = h('div', { class: 'god-ui' }, this.sel, this.hov, this.top, this.people, this.hint, this.cardEl);
     g.uiRoot.append(this.el);
     this.mountStep3();
+    this.mountStep4();
     this.bind();
     this.refresh();
   }
@@ -446,6 +448,7 @@ export class GodView {
       this.peopleList.append(row);
     }
     this.refreshStep3?.();
+    this.refreshStep4?.(true);
   }
 
   update(dt) {
@@ -479,6 +482,12 @@ export class GodView {
         this._s3Key = key;
         this.refreshStep3();
       }
+    }
+    // Step 4: hunts and raids, when they change.
+    this.s4T = (this.s4T ?? 0) - dt;
+    if (this.s4T <= 0) {
+      this.s4T = 0.5;
+      this.refreshStep4();
     }
     this.sleepT = (this.sleepT ?? 0) - dt;
     if (this.sleepT <= 0) {
@@ -564,6 +573,13 @@ export class GodView {
     if (soft && (this.card.kind === 'miracle' || this.typingInCard())) return;
     // A soft refresh (a few times a second) only rewrites the live lines, so buttons
     // under the mouse are not rebuilt.
+    if (soft && this.cardLive?.key) {
+      // A great one's card (step 4): rebuilt only when what it offers changes.
+      if (this.cardLive.key() !== this.cardLive.keyAt) return this.renderCard();
+      const b = this.cardLive.boss;
+      if (this.cardLive.hp) setText(this.cardLive.hp, b && !b.removed ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—');
+      return;
+    }
     if (soft && this.cardLive) {
       const e = this.card.e;
       // Arrived at the shrine, fell asleep at night, woke: the card's actions change.
@@ -579,7 +595,7 @@ export class GodView {
 
   // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
   cardState(e) {
-    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}`;
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}`;
   }
 
   placeName(e) {
@@ -609,6 +625,7 @@ export class GodView {
     if (c.kind === 'miracle') return this.miracleCard(el, close);
     if (c.kind === 'statue') return this.statueCard(el, close, c.e);
     if (c.kind === 'well') return this.wellCard(el, close);
+    if (c.kind === 'boss') return this.bossCard(el, close);
     if (c.kind === 'place') {
       const loc = c.loc;
       const people = this.god.people().filter((p) => safe(() => this.game.locations.at(p.x, p.y)?.id) === loc.id);
@@ -621,6 +638,11 @@ export class GodView {
       return;
     }
     const e = c.e;
+    if (c.kind === 'creature' && e.boss && e.bossId) {
+      this.card = { kind: 'boss', id: e.bossId };
+      el.dataset.kind = 'boss';
+      return this.bossCard(el, close);
+    }
     if (c.kind === 'creature') {
       el.append(close, h('h2', { class: 'god-card-title', text: e.name || e.species }), h('p', { class: 'god-card-sub', text: e.raider ? 'Come out of the dark toward the village' : 'A creature of the land' }), h('p', { class: 'god-card-text', text: `Health ${Math.max(0, Math.round(e.hp))} / ${e.maxHp}. You give power only to people.` }));
       return;
@@ -670,6 +692,7 @@ export class GodView {
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
     if (!this.choose) this.personStep3(el, e);
+    if (!this.choose) this.personStep4(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -824,3 +847,4 @@ export class GodView {
 }
 
 Object.assign(GodView.prototype, Step3View);
+Object.assign(GodView.prototype, Step4View);
