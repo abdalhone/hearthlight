@@ -151,7 +151,7 @@ export const Step3View = {
   },
 
   signsCard(el, close) {
-    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), h('p', { class: 'god-card-sub', text: `Level ${this.god.levels.info.n} · ${Math.floor(this.god.levels.might)} might${this.god.shrineless ? ' · no shrine' : ''}` }));
+    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), h('p', { class: 'god-card-sub god-boss-sub', text: `Level ${this.god.levels.info.n} · ${Math.floor(this.god.levels.might)} might${this.god.shrineless ? ' · no shrine' : ''}` }));
     el.append(h('p', { class: 'god-card-text', text: 'Things you do in the world that people see and talk about. Choose one, then where it falls.' }));
     const list = h('div', { class: 'god-sign-list' });
     for (const id of SIGN_IDS) {
