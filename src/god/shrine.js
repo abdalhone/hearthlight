@@ -116,11 +116,25 @@ export class Shrine extends Entity {
     ctx.fillRect(x - 6, y - 9, 12, 6);
     ctx.fillStyle = '#9aa39a';
     ctx.fillRect(x - 6, y - 9, 12, 1);
+    if (this.burnT > 0) this.drawFlames(ctx, x, y, time);
     ctx.globalAlpha = 0.35 + 0.4 * pulse;
     ctx.fillStyle = '#cfe6ff';
     ctx.fillRect(x - 2, y - 8, 4, 3);
     ctx.fillRect(x - 1, y - 14 - Math.round(pulse * 2), 2, 2);
     ctx.globalAlpha = 1;
+  }
+
+  // Step 5: fire on the stones while a crowd burns them.
+  drawFlames(ctx, x, y, time) {
+    const t = time || 0;
+    for (const [fx, fy, k] of [[-20, -6, 0], [-12, -10, 1.3], [12, -8, 2.1], [19, -4, 3.2], [0, -12, 4.4]]) {
+      const f = 0.5 + 0.5 * Math.sin(t * 11 + k);
+      const hgt = 5 + Math.round(f * 4);
+      ctx.fillStyle = '#ff7a2a';
+      ctx.fillRect(x + fx - 2, y + fy - hgt, 5, hgt);
+      ctx.fillStyle = '#ffd36a';
+      ctx.fillRect(x + fx - 1, y + fy - hgt + 2, 3, hgt - 2);
+    }
   }
 
   // Step 5: the stones broken and burned (DESIGN §47.4): fallen, cracked, black with soot.
@@ -167,6 +181,7 @@ export class Shrine extends Entity {
   }
 
   getLight(time) {
+    if (!this.broken && this.burnT > 0) return { x: this.x, y: this.y - 8, r: 60, color: '#ff9a4a', intensity: 0.7, flicker: 0.4, glow: 0.8 };
     if (this.broken) return this.burnT > 0 ? { x: this.x, y: this.y - 4, r: 34, color: '#ff9a4a', intensity: 0.45, flicker: 0.4, glow: 0.6 } : null;
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 1.3);
     return { x: this.x, y: this.y - 8, r: 30 + pulse * 6, color: '#b8d4ff', intensity: 0.3 + 0.2 * pulse, flicker: 0.05, glow: 0.7 };

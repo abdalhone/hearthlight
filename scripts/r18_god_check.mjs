@@ -451,6 +451,7 @@ async function step3(page, tag, w, h, shot, ev) {
     window.__game.god.paused = false;
   });
   await step4(page, tag, ev, shot);
+  await step5(page, tag, ev, shot);
 }
 
 // Step 4 (DESIGN §46): send a follower against a great one with the mouse, watch the road and the
@@ -585,6 +586,195 @@ async function step4(page, tag, ev, shot) {
     g.god.raids.endGreat('faded');
     g.godView.closeCard();
   });
+}
+
+// Step 5 (DESIGN §47): a warning found and talked about; a betrayer's tell on the card; a weak
+// betrayal at the stones met by calling your people; the village burning the shrine and the god
+// with no shrine; a strong betrayer winning (the ending). Test hooks only to set people where
+// they are needed and to start what would take days; keys and mouse for everything the god does.
+async function step5(page, tag, ev, shot) {
+  // A warning found: Hess on an errand of her own to the bones off the Crown path, Tobias near.
+  await ev(() => {
+    const g = window.__game;
+    g.godView.closeCard();
+    g.clock.skipTo(10);
+    const W = g.god.warnings;
+    const p = W.spotOf('marked_bones');
+    const hess = g.entities.get('hess');
+    const tob = g.entities.get('tobias');
+    hess.x = p.x + 60;
+    hess.y = p.y + 30;
+    tob.x = p.x + 80;
+    tob.y = p.y + 40;
+    W.errandAdd('hess', 'marked_bones', { from: 9, to: 14, why: 'following a deer track' });
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(p.x, p.y);
+  });
+  await page.keyboard.press('Digit2');
+  await page.waitForFunction(() => !!window.__game.god.warnings.found.marked_bones, null, { timeout: 30000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const found = await ev(() => ({ f: window.__game.god.warnings.found.marked_bones, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent) }));
+  check(`[${tag}] a warning found in someone's own day: Hess, the marked bones, with a notice`, found.f?.by === 'hess' && found.toasts.some((t) => /found bones with a mark/i.test(t)), JSON.stringify(found));
+  await shot('30-warning-found');
+  // Talked about: she tells Tobias, whom she trusts, as they meet; then the HUD row with the mouse.
+  await ev(() => {
+    const g = window.__game;
+    const hess = g.entities.get('hess');
+    const tob = g.entities.get('tobias');
+    tob.x = hess.x + 30;
+    tob.y = hess.y;
+  });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => !!window.__game.god.warnings.knows('tobias').marked_bones, null, { timeout: 15000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const told = await ev(() => ({ tob: window.__game.god.warnings.knows('tobias'), news: (window.__game.village?.rumors?.list || []).filter((r) => r.kind === 'god_warn_marked_bones').map((r) => r.heardBy) }));
+  check(`[${tag}] she told Tobias, whom she trusts; it is the village's news`, !!told.tob.marked_bones && told.news.length > 0, JSON.stringify(told));
+  await page.click('.god-warns .god-warn-row[data-warn="marked_bones"]');
+  await page.waitForSelector('.god-card:not([hidden]) .god-warn-text', { timeout: 5000 });
+  const card = await page.$eval('.god-card', (e) => e.textContent);
+  check(`[${tag}] the warning's card: what it says and who knows`, /rusted knife/.test(card) && /Who knows · [2-9]/.test(card) && /Hess/.test(card), card.slice(0, 160));
+  await shot('31-warning-card');
+  // A betrayer's tell: Rowan (strong, afraid, knowing) has a plan (a hook: it would take days);
+  // his card shows the ward, never the plan.
+  await ev(() => {
+    const g = window.__game;
+    const r = g.entities.get('rowan');
+    g.god.warnings.find(r, 'priest_notes', 'by chance');
+    g.god.betrayal.force(r, 'armed');
+    g.godView.closeCard();
+  });
+  await page.click('.god-people-list .god-person-row');
+  await page.waitForTimeout(200);
+  await ev(() => window.__game.godView.openPerson(window.__game.entities.get('rowan')));
+  await page.waitForSelector('.god-card:not([hidden]) .god-ward', { timeout: 5000 }).catch(() => {});
+  const rc = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] a betrayer's tell: the ward on his card, and no plan shown`, /iron and salt/.test(rc) && !/plan|betray|plot/i.test(rc), rc.slice(0, 200));
+  await page.click('.god-backstory summary');
+  await page.waitForTimeout(150);
+  await shot('32-tell-ward');
+  // A weak betrayal at the stones: Tilly, a little power, comes in the night; call your people.
+  await ev(() => {
+    const g = window.__game;
+    g.god.betrayal.end(g.god.betrayal.plotOf('rowan'), 'abandoned');
+    g.godView.closeCard();
+    g.clock.skipTo(1.5);
+    const t = g.entities.get('tilly');
+    const f = g.god.faith.of('tilly');
+    f.faith = 40;
+    f.stance = 'follower';
+    g.god.pool = Math.max(g.god.pool, 300);
+    g.god.give(t, 'fire', 25);
+    const s = g.god.shrine;
+    t.x = s.x + 10;
+    t.y = s.y + 80;
+    for (const id of ['bram', 'hobb', 'aveline']) {
+      const d = g.entities.get(id);
+      const df = g.god.faith.of(id);
+      df.faith = 90;
+      df.stance = 'follower';
+      df.fear = 0;
+      d.x = s.x - 40 + Math.random() * 80;
+      d.y = s.y + 90;
+    }
+    g.god.betrayal.force(t, 'moving');
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(s.x, s.y);
+  });
+  await page.keyboard.press('Digit2');
+  await page.waitForSelector('.god-danger-box:not([hidden])', { timeout: 30000 }).catch(() => {});
+  await page.keyboard.press('Digit1');
+  const dbox = await page.$eval('.god-danger-box', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] a betrayal at the stones: the danger box`, /Tilly at your stones/.test(dbox) && /The stones hold/.test(dbox), dbox);
+  await page.click('.god-danger-box .god-call');
+  await page.waitForTimeout(300);
+  const called = await ev(() => window.__game.god.betrayal.defenders?.ids || []);
+  check(`[${tag}] "Call your people" with the mouse: followers come to stand`, called.includes('bram') && called.includes('hobb'), JSON.stringify(called));
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(3500);
+  await page.keyboard.press('Digit1');
+  await page.click('.god-danger-box .god-danger-look');
+  await page.waitForTimeout(500);
+  await shot('33-betrayal-fight');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => window.__game.god.betrayal.plots.some((p) => p.id === 'tilly' && p.done), null, { timeout: 40000 }).catch(() => {});
+  await page.keyboard.press('Digit1');
+  const tp = await ev(() => ({ p: window.__game.god.betrayal.plots.find((p) => p.id === 'tilly'), ended: window.__game.god.ended }));
+  check(`[${tag}] the weak betrayer failed; the god lives`, tp.p?.done && ['failed', 'spent'].includes(tp.p.outcome) && !tp.ended, JSON.stringify({ outcome: tp.p?.outcome, ended: tp.ended }));
+  await shot('34-betrayal-failed');
+  // The village burns the shrine: they gather (a hook starts what fear and the warnings would),
+  // march up the Crown path and break it; the god with no shrine.
+  await ev(() => {
+    const g = window.__game;
+    g.clock.skipTo(18);
+    const ids = ['aveline', 'alder', 'petra', 'corran', 'elda', 'mira', 'garrick', 'sabeth'];
+    for (const id of ids) {
+      const f = g.god.faith.of(id);
+      f.faith = 15;
+      f.stance = 'curious';
+      f.fear = 70;
+      g.god.warnings.heard(id, 'marked_bones');
+    }
+    g.god.betrayal.defenders = null;
+    g.god.uprising.gather(g.entities.get('aveline'), 'check');
+  });
+  await page.waitForTimeout(400);
+  const ub = await page.$eval('.god-danger-box', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] the village gathers with torches: the warning in the HUD`, /mean to burn your stones/.test(ub) && /gathering at the chapel/.test(ub), ub);
+  await page.click('.god-danger-box .god-danger-look');
+  await page.waitForTimeout(600);
+  await shot('35-burn-gather');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => window.__game.god.uprising.active()?.phase === 'burn', null, { timeout: 90000 }).catch(() => {});
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Digit1');
+  await page.waitForTimeout(1200);
+  await shot('36-burning');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => !window.__game.god.uprising.active(), null, { timeout: 60000 }).catch(() => {});
+  await page.keyboard.press('Digit1');
+  const fell = await ev(() => ({ shrineless: window.__game.god.shrineless, broken: !!window.__game.god.shrine.broken, out: window.__game.god.uprising.history.slice(-1)[0], level: window.__game.god.levels.info.n, pool: window.__game.god.pool }));
+  check(`[${tag}] the stones fell: a god with no shrine (held at level 2, a smaller pool)`, fell.shrineless && fell.broken && fell.level === 2 && fell.pool <= 45, JSON.stringify(fell));
+  // The broken stones' card with the mouse (Home, then a click on them).
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Home');
+  await page.waitForTimeout(300);
+  const vp = page.viewportSize();
+  await page.mouse.click(Math.round(vp.width / 2), Math.round(vp.height / 2));
+  await page.waitForSelector('.god-card:not([hidden]) .god-raise', { timeout: 5000 }).catch(() => {});
+  const sc = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  const nowhere = await page.$eval('.god-nowhere', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] the broken stones' card, and "no shrine" in the HUD`, /The broken stones/.test(sc) && /raise the stones/.test(sc) && /No shrine/.test(nowhere), `${sc.slice(0, 120)} | ${nowhere}`);
+  await shot('37-no-shrine');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  // A strong betrayer: Rowan with three great ones in him comes in the night. Nobody stands.
+  if (tag === '1920x1080' || tag === '1280x720') {
+    await ev(() => {
+      const g = window.__game;
+      g.clock.skipTo(2);
+      const r = g.entities.get('rowan');
+      const f = g.god.faith.of('rowan');
+      f.stance = 'follower';
+      f.faith = 40;
+      g.god.hunts.vessels.set('rowan', { kills: ['varek', 'mother_of_slimes', 'greyjaw'], souls: ['mother_of_slimes'] });
+      const s = g.god.shrine;
+      r.x = s.x;
+      r.y = s.y + 70;
+      g.god.betrayal.force(r, 'moving');
+      g.god.cam.follow = null;
+      g.god.cam.centerOn(s.x, s.y);
+    });
+    await page.keyboard.press('Digit3');
+    await page.waitForFunction(() => !!window.__game.god.ended, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForTimeout(600);
+    const end = await ev(() => window.__game.god.ended);
+    const et = await page.$eval('.god-ending', (e) => e.textContent).catch(() => '');
+    check(`[${tag}] a strong betrayer broke the stones: the game is over (the ending)`, end?.by === 'rowan' && /The stones are broken/.test(et) && /Rowan/.test(et), JSON.stringify(end));
+    await shot('38-ending');
+    await page.keyboard.press('Escape');
+    const hid = await page.$eval('.god-ending', (e) => e.hidden).catch(() => null);
+    check(`[${tag}] the ending closes with Esc to look at the world`, hid === true, String(hid));
+  }
 }
 
 try {

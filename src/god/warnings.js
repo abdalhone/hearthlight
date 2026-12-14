@@ -50,6 +50,7 @@ export const BELIEVE_FEAR = 25; // fear at which someone who knows a warning bel
 
 export const WARNINGS = Object.freeze({
   priest_notes: {
+    found: "a dead priest's notes",
     name: "A dead priest's notes",
     where: 'under a loose flag in the chapel floor, over the old undercroft',
     tile: [84, 52],
@@ -62,8 +63,9 @@ export const WARNINGS = Object.freeze({
     rumor: { text: "{v} found old Brother Anselm's notes under the chapel floor: the old stones want a door, not a worshipper, and whoever it fills, it keeps", you: '{v} found a dead priest\'s warning about the stones' },
   },
   shrine_carving: {
+    found: 'a carving',
     name: 'A carving under the altar slab',
-    where: 'on the underside of the shrine\'s altar stone',
+    where: 'at the old stones, under the altar slab',
     atShrine: true,
     weight: 2,
     route: 'stones',
@@ -73,6 +75,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: '{v} saw what is cut under the altar at the old stones: a faceless thing stepping into a person like a coat', you: '{v} saw a carving under the stones' },
   },
   taken_grave: {
+    found: 'a grave of the taken',
     name: 'A grave of the taken',
     where: 'in the long grass behind the chapel',
     tile: [96, 43],
@@ -95,6 +98,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: "{v} remembered an old song about the stones: give it your hands and it walks home in your shoes", you: '{v} sang an old song about the stones' },
   },
   child_drawing: {
+    found: 'Pip\'s drawing of "the man in the stones"',
     name: 'A child\'s drawing of "the man in the stones"',
     where: 'in Pip\'s hideout behind the chapel woodpile',
     tile: [82, 52],
@@ -106,6 +110,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: "{v} found Pip's drawing of \"the man in the stones\" who wears people; the child had it from an old song", you: "{v} found Pip's drawing" },
   },
   waystone: {
+    found: "a Lanternwright waystone's warning",
     name: 'A Lanternwright waystone',
     where: 'by the way below, where the Bone Warden keeps watch',
     nearBoss: 'bone_warden',
@@ -117,6 +122,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: '{v} read a Lanternwright waystone by the way below: the listeners in old stones take back what they lend, with the hand that held it', you: '{v} read a waystone\'s warning' },
   },
   marked_bones: {
+    found: 'bones with a mark',
     name: 'Bones with a mark',
     where: 'in a hollow off the Crown path in Whisperwood',
     tile: [71, -5],
@@ -394,21 +400,26 @@ export class Warnings {
       prompt: `You just came upon something ${how === 'errand' || how === 'near' ? 'by chance' : how}: ${W.name.toLowerCase()} ${W.where}. It says (or shows): ${W.text} You know an old power under the stones in Whisperwood has been giving people gifts.${bs ? ` About you: ${bs.line} You need: ${bs.need} You want: ${bs.want}` : ''} What do you think, and what do you say aloud?`,
     }));
     // The god sees it found (a notice), and cannot stop it.
-    const where = W.where;
-    const text = `${shortName(e)} found ${W.name.charAt(0).toLowerCase()}${W.name.slice(1)} ${where}.`;
-    this.note(text, e.id);
+    const text = id === 'wenna_verse' ? (e.id === 'wenna' ? 'Wenna remembered an old verse about the stones, and sang it aloud.' : `${shortName(e)} heard old Wenna sing a verse about the stones.`) : `${shortName(e)} found ${W.found} ${W.where}.`;
+    // Those who only heard Wenna sing it are one notice with hers, not one each.
+    if (!(id === 'wenna_verse' && e.id !== 'wenna' && how === 'hearing Wenna sing')) this.note(text, e.id);
     // They tell the people they trust, as they meet them; the village's talk does the rest.
     const r = safe(() => this.god.gossip?.(`god_warn_${id}`, e.id, { witnesses: [] }));
     this.tellers.push({ from: e.id, warn: id, rumor: r?.id || null, told: [], until: this.now + 3 * DAY_SECONDS });
     if (this.tellers.length > 40) this.tellers.shift();
     this.game.bus?.emit('god_warning', { id, by: e.id, how, first });
     // Wenna sings it aloud: whoever stands near hears it too.
-    if (id === 'wenna_verse') {
+    if (id === 'wenna_verse' && e.id === 'wenna') {
+      const heard = [];
       sayOver(e, 'Milk for the listener, bread for the stone…', 'say');
       for (const o of this.god.people()) {
         if (o === e || !this.can(o) || !awake(o) || Math.hypot(o.x - e.x, o.y - e.y) > 140) continue;
-        if (!this.knows(o.id).wenna_verse) this.find(o, 'wenna_verse', 'hearing Wenna sing');
+        if (!this.knows(o.id).wenna_verse) {
+          this.find(o, 'wenna_verse', 'hearing Wenna sing');
+          heard.push(shortName(o));
+        }
       }
+      if (heard.length) this.note(`${heard.join(', ')} heard her sing it.`, e.id);
     }
     return rec;
   }
@@ -566,6 +577,10 @@ export class Warnings {
       if (!awake(from)) continue;
       for (const tid of backstoryOf(t.from)?.trusts || []) {
         if (t.told.includes(tid)) continue;
+        if (this.knows(tid)[t.warn]) {
+          t.told.push(tid); // they know it already: nothing to tell
+          continue;
+        }
         const to = this.game.entities.get(tid);
         if (!to || !this.can(to) || !awake(to) || Math.hypot(to.x - from.x, to.y - from.y) > TELL_REACH) continue;
         t.told.push(tid);

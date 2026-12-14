@@ -686,6 +686,9 @@ export class GodView {
       h('dt', { text: 'Where' }), h('dd', {}, place),
       h('dt', { text: 'Health' }), h('dd', {}, hp),
     );
+    // Step 5: a ward carried at the neck is something the god can see (a tell; never the plan).
+    const ward = this.god.betrayal?.wardOf?.(e.id);
+    if (ward) rows.append(h('dt', { text: 'Carries' }), h('dd', { class: 'god-ward', text: ward }));
     const p = gift && powerOf(gift.power);
     const giftEl = h('div', { class: 'god-gift' });
     if (gift) {

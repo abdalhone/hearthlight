@@ -16,7 +16,7 @@ const lower = (s) => String(s).charAt(0).toLowerCase() + String(s).slice(1);
 
 export const Step5View = {
   mountStep5() {
-    this.dangerBox = h('div', { class: 'god-raid-box god-danger-box', hidden: true, role: 'status' });
+    this.dangerBox = h('div', { class: 'god-danger-box', hidden: true, role: 'status' });
     this.warnList = h('div', { class: 'god-warn-list' });
     this.warnBox = h('div', { class: 'god-warns', hidden: true }, h('div', { class: 'god-label', text: 'Warnings found' }), this.warnList);
     this.people.insertBefore(this.dangerBox, this.people.firstChild);
@@ -117,7 +117,7 @@ export const Step5View = {
     const id = this.card.id;
     const W = WARNINGS[id];
     const r = this.god.warnings.found[id];
-    el.append(close, h('h2', { class: 'god-card-title', text: W.name }), h('p', { class: 'god-card-sub', text: W.where.charAt(0).toUpperCase() + W.where.slice(1) }), h('p', { class: 'god-card-text god-warn-text', text: W.text }));
+    el.append(close, h('h2', { class: 'god-card-title', text: W.name }), h('p', { class: 'god-card-sub god-boss-sub', text: W.where.charAt(0).toUpperCase() + W.where.slice(1) }), h('p', { class: 'god-card-text god-warn-text', text: W.text }));
     if (!r) return;
     const know = Object.entries(this.god.warnings.people).filter(([, m]) => m[id]);
     const list = h('div', { class: 'god-warn-who' });
@@ -140,14 +140,13 @@ export const Step5View = {
       d.append(h('summary', { class: 'god-label', text: `Who they are · ${LEAN_WORDS[bs.lean] || bs.lean}` }), h('p', { class: 'god-card-text', text: bs.line }), h('p', { class: 'god-bs-line', text: `Needs: ${lower(bs.need)} Wants: ${lower(bs.want)}` }), h('p', { class: 'god-bs-line', text: `Good: ${lower(bs.good)} Bad: ${lower(bs.bad)}` }));
       el.append(d);
     }
-    const ward = this.god.betrayal.wardOf(e.id);
+    // The ward (a tell) is with the first facts on the card (view.js); here what they know.
     const exposed = this.god.betrayal.exposed[e.id];
     const known = W.knows(e.id);
     const ids = Object.keys(known);
-    if (!ward && !exposed && !ids.length) return;
+    if (!exposed && !ids.length) return;
     const facts = h('dl', { class: 'god-facts god-facts-5' });
     if (ids.length) facts.append(h('dt', { text: 'Knows' }), h('dd', { text: ids.map((w) => `${lower(WARNINGS[w].name)}${known[w] === 'found' ? ' (found it)' : ''}`).join('; ') }));
-    if (ward) facts.append(h('dt', { text: 'Carries' }), h('dd', { class: 'god-ward', text: ward }));
     if (exposed) facts.append(h('dt', { text: 'Betrayed' }), h('dd', { text: `came to the stones to kill you on day ${exposed}` }));
     el.append(facts);
   },

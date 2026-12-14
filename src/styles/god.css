@@ -737,7 +737,8 @@ canvas.god-targeting {
   color: var(--parch-faint);
 }
 
-.god-raid-box {
+.god-raid-box,
+.god-danger-box {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -751,12 +752,14 @@ canvas.god-targeting {
   font-size: var(--fs-s);
 }
 
-.god-raid-box b {
+.god-raid-box b,
+.god-danger-box b {
   color: var(--ember-hot);
   white-space: nowrap;
 }
 
-.god-raid-box span {
+.god-raid-box span,
+.god-danger-box span {
   grid-column: 1 / -1;
   grid-row: 2;
   min-width: 0;
@@ -824,9 +827,13 @@ canvas.god-targeting {
   color: #ff9a7a;
 }
 
+.god-danger-box {
+  grid-template-columns: 1fr;
+}
+
 .god-danger-acts {
-  grid-column: 2;
-  grid-row: 1;
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
   gap: 4px;
 }

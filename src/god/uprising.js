@@ -263,7 +263,7 @@ export class Uprising {
     const s = this.god.shrine;
     if (s?.burnT > 0) {
       s.burnT = Math.max(0, s.burnT - step);
-      safe(() => this.game.particles?.emit?.('fire', s.x + (this.rand() - 0.5) * 30, s.y - 6, { count: 2 }));
+      safe(() => this.game.particles?.emit?.('ember', s.x + (this.rand() - 0.5) * 30, s.y - 6, { count: 2 }));
     }
   }
 
@@ -296,7 +296,11 @@ export class Uprising {
       B.stones = Math.max(0, B.stones - BURN_RATE * there.length * held * dt);
       B.nerve -= 1.5 * defs.length * dt;
       B.defenders = defs.map((d) => d.id);
-      if (there.length) safe(() => this.game.particles?.emit?.('fire', s.x + (this.rand() - 0.5) * 34, s.y - 8, { count: 2 }));
+      if (there.length) {
+        s.burnT = Math.max(s.burnT || 0, 2); // the stones burn while they are at them
+        safe(() => this.game.particles?.emit?.('ember', s.x + (this.rand() - 0.5) * 34, s.y - 8, { count: 3 }));
+        safe(() => this.game.particles?.emit?.('smoke', s.x + (this.rand() - 0.5) * 20, s.y - 14, { count: 1 }));
+      }
       if ((B.t % 5) < dt) {
         const e = there[Math.floor(this.rand() * there.length)];
         if (e) sayOver(e, ['Break it!', 'Burn it all!', 'For the Hearth!', 'Nobody else gets taken!'][Math.floor(this.rand() * 4)], 'shout');

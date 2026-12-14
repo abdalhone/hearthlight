@@ -467,6 +467,8 @@ export class God {
       }
       for (const e of this.people()) {
         if (e.state === 'sleep' || e.dead || e.downed || e.state === 'downed' || !this.faith.can(e) || !atShrine(g, e)) continue;
+        // Step 5: those who came to break the stones (a crowd, a betrayer and allies) do not pray.
+        if (this.uprising.active()?.crowd.includes(e.id) || this.betrayal.plotOf(e) || this.betrayal.allyOf(e)) continue;
         if (!this.faith.arrived(e)) continue;
         // Step 5: kneeling there, they may see what is cut under the slab; Wenna may remember.
         safe(() => this.warnings.atStones(e));
