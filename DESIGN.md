@@ -5927,3 +5927,158 @@ that has held eight great ones can hold the god.
 - Family on either side of the bond (`kinOf`).
 - Long words wrap in the talk; a great one's card in sentence case; "the Mother of Slimes"
   mid-sentence; "speak to him" for Varek; the raid box in two lines.
+
+## 47. The god game, step 5: warnings, betrayal, the temple destroyed (round 18; the author: "I want some hidden things in the map, in the life, that would tell them that I am danger to them … Maybe not the person I'm talking to, maybe someone else"; "Maybe he actually has another idea, that he wants to betray me … Maybe he thinks he can do this. Maybe he can't"; "Make them with different backstories, with different kinds of needs, wants, good and bad"; how the god loses: "a betrayer kills you" and "the village destroys the temple", but "I'll be a god with no shrine, that's cool")
+
+Step 5 builds what §43.7, §45.7 and §46.9 promised for it. Code: `src/god/backstories.js`,
+`src/god/warnings.js` (`god.warnings`), `src/god/betrayal.js` (`god.betrayal`),
+`src/god/uprising.js` (`god.uprising`, the seat, the altar), the view in `src/god/view5.js`
+(mixed into `GodView`); hooks in `god.js` (`entryFor5`, `fall`, `seatPoint`, the prayer loop),
+`faith.js` (`entryFor` goes to the seat, never to burned stones; `lyraEntry`; a betrayer never
+decides to follow again), `talk.js` (`atShrine` reads the seat; the lie; words to the crowd),
+`dreams.js` (a refused dream; a dream that asks for an altar), `signs.js` (none with no shrine;
+seen signs push the warnings), `gossip.js` (the step 5 news; news with its own faith),
+`levels.js` (`SHRINELESS_LEVEL`), `shrine.js` (flames, the struck flare, the broken stones),
+`npc.js` (`god.entryFor5`). Never a child, whatever happens or a save says.
+
+### 47.1 The hidden warnings
+
+- `WARNINGS` (seven): `priest_notes` (Brother Anselm's notes under the chapel floor, tile 84,52,
+  indoors; route work: Aveline, Hobb, Bram, Mira), `shrine_carving` (under the altar slab; found
+  kneeling at the stones: `atStones`, 12% x (0.5 + curious) a visit, more for a crowd or a
+  betrayer), `taken_grave` (behind the chapel, 96,43; route funeral: each mourner 35% at the bus
+  `funeral`), `wenna_verse` (memory: Wenna remembers on hearing god-news, seeing a sign, at the
+  stones, or a morning's roll; she sings it and whoever stands within 140 px hears it),
+  `child_drawing` (Pip's hideout, 82,52; found by the grown who look after him: Elda, Aveline,
+  Tobias; Pip is never part of it), `waystone` (3.5 tiles outside the Bone Warden's arena toward
+  the vale; found by a hunt at its edge or in its fight; no errand goes there while it lives),
+  `marked_bones` (Whisperwood, 71,-5; route raid: the morning after a night raid, half the time,
+  Wys or Rowan follow the pack's tracks there). Each has `weight` 1–3, `text`, `found` and
+  `where` (the notice), `why` (what took each finder there) and its village news.
+- The things are entities (`WarningThing`, `god_warn_<id>`: small, easy to miss; a red ring once
+  found; clickable once found), never a tile change. The vale keeps its coordinates.
+- **Their days** (`planDay`, each morning from day 2, once anyone has felt the god): for each
+  warning, its finders and the curious (curious 0.6+) roll `LIFE_RATE` 0.07 x (0.5 + curious) x
+  (0.5 + 0.2 x level) (x1.6 a named finder); at most `ERRANDS_A_DAY` 2. An errand is an entry
+  (`entryFor`: the `hunt` activity at its spot, `vl: god-warn-*`, always walked) in a two-hour
+  window; arriving, they find it. Lyra's errand goes to the named place nearest it
+  (`lyraEntry`) and she finds it within 260 px. Anyone standing within `FIND_RADIUS` 30 px (48
+  indoors) may come upon it: `NEAR_RATE` 0.02 a second x (0.5 + curious), Lyra x2.
+- **Finding** (`find(e, id, how)`): fear + `FEAR_FIND` 9 x weight x (1 + 0.8 x afraid) x (1 -
+  0.5 x denial), faith - `FAITH_FIND` 6 x weight x (1 - 0.6 x denial), denial = devout x
+  faith/100; a thought (the minds: their own lines by their lean first, one Claude call); a
+  notice and a log line (`warning`); village news `god_warn_<id>`; and a teller record: for 3
+  days, when they come within `TELL_REACH` 90 px of someone in their `trusts` (awake, grown, not
+  yet knowing it), they tell them (a whisper, the rumor's `heardBy`), bus `god_warning_told`.
+  Then the village's own gossip spreads it by meeting (`village.spreadFast`). Hearing it
+  (`credit`) moves fear +(2 + 2 x weight), faith -(1 + weight), and marks it known ('heard').
+- `villageBelief()`: of the grown (not Lyra), who believes: knows a warning and fears 25+
+  (`BELIEVE_FEAR`), unless a follower of 60+ faith. Bus `god_warning { id, by, how, first }`.
+- **Pushing back** (only for someone who knows one): words at the stones kind -6 fear, harsh +8;
+  a dream kind -5, harsh +8; an ominous sign seen +4, a wonder -3; a gift -5 to the devout, +5 to
+  the afraid. The god never unmakes a warning.
+
+### 47.2 Backstories
+
+`BACKSTORIES` for every grown person and Lyra (none for a child): `line` (from LORE §6),
+`need`, `want`, `good`, `bad`, `lean` (desperate, devout, proud, afraid, ambitious, curious),
+`bent` (each 0..1: how they find, fear, deny, plan, follow) and `trusts` (grown people only).
+The card shows "Who they are · <lean>" (closed by default). Claude's prompts for finding,
+betraying and the burning carry it.
+
+### 47.3 Betrayal
+
+- **The motive** (`motiveOf`, never shown): 0.55 x ambitious + 0.6 x fear/100 x (0.5 + afraid)
+  + 0.12 a warning known (to 4) + 0.15 a grudge (kin dead on a hunt, a gift all taken back; to
+  3) + 0.25 x strength (to 1.5) + 0.1 x proud - 0.5 x devout x faith/100 - 0.2 x faith/100.
+  Strength = share/100 + 0.25 a great one killed + 0.1 a soul; under `STRENGTH_MIN` 0.25 nobody
+  plans it. Only a grown follower, believer or lapsed follower (never Lyra: she lives for
+  herself; never a child), not hunting, not exposed.
+- **Forming** (each morning at 8, one plan at a time): the highest motive at `CLAUDE_BAND`
+  0.45–0.8 asks Claude (`betray|stay`, quick tier, the minds' budget); above it or offline at
+  `PLOT_AT` 0.6, the game forms it. A plan whose motive falls under `ABANDON_AT` 0.3 is dropped.
+- **Stages**: `brooding` (day 1) → `gathering` (day 2: an errand to a warning they know, "looking
+  at … again"; allies chosen: Claude names up to two from the five likeliest, bounded to them;
+  offline the afraid who know, not the devout faithful; that evening they call on them) →
+  `armed` (day 3: `wardOf` "a charm of iron and salt at the neck") → `moving` (that night, 1–4)
+  → `fight` (within 120 px of the shrine) → done (`won`, `failed`, `spent`, `abandoned`,
+  `lost_nerve`, `gone`).
+- **Tells, never a meter**: a dream refused (`refuseDream`: "I dreamed nothing", no faith moves,
+  the log "woke, and said nothing of your dream"); a lie at the stones (`lie`: Claude is told the
+  plan and lies in character; offline `LIES`; the thought shown is `LIE_THOUGHT`; the game moves
+  no faith and takes no decision); the errand to a warning; calling on an ally; the ward on the
+  card. The log and notices never name the plan.
+- **The fight at the stones**: the stones' hold = `HOLD` 50 + 30 x level + 5 a loyal follower
+  (to 6). The betrayer strikes while within 60 px and not stunned: `STRIKE` 0.5 + 2.5 x share +
+  1.5 a kill + 0.8 a soul + 0.7 the ward + 0.4 an ally standing, a second. Their fight health =
+  maxHp x (1 + 1.5 x share + 0.25 a kill) (shrinks at once when the god takes the gift back).
+  Defenders (`callDefenders`: followers of 45+ faith, not plotting, not hunting, woken, walk to
+  the stones: `vl: god-defend-*`) within `DEFEND_REACH` 90 px harm them `GUARD` 0.8 + 4 x share +
+  1.5 a kill a second (x1.3 strength); an ally standing pins one (half the harm; beaten back at
+  40%). Signs within 240 px: `SIGN_HIT` (bolt: 5 s stun and 22% of their health; statue 2–2.5 s;
+  wind 1.5 s; crows 1 s and each ally 50% to flee; the light 3 s; candles 0.5 s).
+  `YIELD_AT` 25% of their health: they yield (`failed`); `STONES_MAX` 50 s: they are spent
+  (`spent`). Either way: exposed (`betrayed`: faith 0, refused, never decides to follow again),
+  allies frightened, renown +10, news `god_betrayed`.
+- **The god's death**: the hold at 0 → `god.fall({ by })`: `god.ended`, the world stops
+  (`stepsPerFrame` 0; `god.update` returns; nothing can be given, sent, dreamed or signed), the
+  shrine broken, a save (`fallen`), bus `god_fallen`, the ending card ("The stones are broken":
+  Begin again, Look at the world; ✕ and Esc close it). A save with `ended` loads to the ending.
+- Measured: see reports/r18_step5.md (a 25% betrayer fails against a level-3 god even alone; a
+  100% vessel of three great ones with a soul breaks a level-4 god in about 25 s unless the gift
+  is taken back and followers stand).
+
+### 47.4 The temple destroyed, and the god with no shrine
+
+- **The evening's question** (`check`, once a day between 17 and 21; `REST_DAYS` 2 after one):
+  with a warning found, `villageBelief().ratio` at `GATHER_RATIO` 0.5+ and the believers' average
+  fear at `GATHER_FEAR` 30+, the leader (Aveline, else Rowan, else Alder, if a believer; else
+  the most afraid) decides: score = ratio + fear/100; Claude in `CLAUDE_BAND` 0.85–1.25
+  (`burn|wait`), else the game at `BURN_AT` 1.05.
+- **The crowd** (`crowdIds`): the believers, grown, never Lyra, not hunting, not plotting; at
+  most 9. **Gather** at the chapel (`GATHER_SECONDS` 50; a notice, the red box with Look and Call
+  your people) → **march** up the Crown path (`vl: god-burn-*`, walked) → **burn** when half are
+  there: the stones - `BURN_RATE` 0.9 a burner a second x max(0.2, 1 - 0.15 a defender); nerve
+  100 - 1.5 a defender a second; signs within 260 px take nerve (`NERVE`: bolt 35, light 25,
+  statue 12–15, crows 12, wind 6, candles 5) and frighten; kind words at the stones to one of them
+  (`onWords`) take 8 nerve and send them home (0.35 + 0.3 devout - 0.2 proud), threats harden.
+  Nerve under `BREAK_AT` 30, or `BURN_MAX` 120 s: they go home (`god_burn_failed`). The crowd
+  does not pray at the stones.
+- **The stones fall**: `god.shrineless`, `shrine.broken` (fallen, cracked, smouldering), might to
+  the lower cap, what lay on the stones burned, the crowd's fear eased and faith down, the
+  followers grieve, news `god_shrine_burned`, bus `god_shrine_fell`. **A god with no shrine**:
+  `levels.info` held at `SHRINELESS_LEVEL` 2 (pool, share, people, dreams, might's cap), the pool
+  at most `SHRINELESS_POOL` 45 (gifts already out are kept), no pilgrims (`faith.entryFor` null),
+  nobody "at the stones" (`atShrine` false: no words), no signs (`reason: 'shrine'`), no
+  offerings; dreams still reach them. The HUD says "No shrine: held at level 2…"; the broken
+  stones' card says how to win a place back. Not a loss: the game goes on.
+- **Winning back a place** (`setSeat`, bus `god_seat`): a **new altar** (`maybeAltar` each
+  morning 7–9: the most devout follower of 55+ faith who does not believe the warnings, 30% +
+  20% x devout, 80% if a dream asked: `onDream` reads altar, raise, build, place, shrine,
+  stones; they work by their door 10–13 and an `Altar` stands, `god_altar`); a **statue claimed**
+  (the green's or the chapel's, `STATUE_COST` 20 might, a follower needed: its card); or the
+  **old stones raised again** (`askRaise` on the broken stones' card: followers of 45+ work there
+  9–17, `RAISE_RATE` 0.25 a worker a second to 100). An altar or a statue is the **seat**: a
+  place `god_seat` where pilgrims pray (`faith.entryFor`), words are heard (`atShrine`), and the
+  limits lift; the raised stones are the shrine again.
+
+### 47.5 The mind
+
+One call each, bounded by the game, offline rules first: a warning found (the minds' thought),
+deciding to betray (`askChoice`), choosing allies (`askAllies`, ids from the list only), the lie
+at the stones (the words; the game decides nothing moves), the village deciding to burn
+(`askChoice`). All go through the minds' per-minute budget.
+
+### 47.6 Saves
+
+`god.serialize()` adds `warnings` (found, who knows what, errands, tellers), `betrayal` (plans,
+the exposed, grudges), `uprising` (the burning, its history, the raising, the altar plan),
+`shrineBroken`, `shrineless`, `seat` and `ended`. A plan saved mid-fight goes on from the walk;
+a burning saved mid-way is over. A step 1–4 save has none of it: no warnings, no plans, the
+stones standing. A child in any of it (a finder, a teller, a plan, an ally, a crowd) is dropped.
+
+### 47.7 What later steps build on
+
+Step 6 (possession) reads `god.ended`, `god.shrineless`/`god.seat` (where the god is), the
+exposed betrayers, and `warnings.knows(id)` (who would know what the god is when it wears
+someone).

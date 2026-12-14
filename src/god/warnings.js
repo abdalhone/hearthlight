@@ -59,7 +59,7 @@ export const WARNINGS = Object.freeze({
     route: 'work',
     finders: ['aveline', 'hobb', 'bram', 'mira'],
     why: { aveline: 'sweeping the chapel', hobb: 'trimming the chapel candles', bram: 'mending the chapel door', mira: 'fetching candles for the sick', any: 'in the chapel' },
-    text: 'Brother Anselm, keeper before Aveline, wrote it and hid it: "They come down from the old stones with light in their hands and they are glad. A season later they are hollow. It does not want worship. It wants a door. Whoever it fills, it keeps. If you read this, do not go up there."',
+    text: 'Brother Anselm, keeper of the chapel before Mother Rhoswen, wrote it and hid it: "They come down from the old stones with light in their hands and they are glad. A season later they are hollow. It does not want worship. It wants a door. Whoever it fills, it keeps. If you read this, do not go up there."',
     rumor: { text: "{v} found old Brother Anselm's notes under the chapel floor: the old stones want a door, not a worshipper, and whoever it fills, it keeps", you: '{v} found a dead priest\'s warning about the stones' },
   },
   shrine_carving: {
