@@ -128,7 +128,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · V: bonds · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -323,7 +323,7 @@ export class GodView {
     else if (k === 'KeyG') {
       if (this.card?.kind === 'person') this.openChooser();
     } else if (k === 'KeyX') this.toggleSigns();
-    else if (k === 'KeyV') this.openNetwork();
+    else if (k === 'KeyB') this.openNetwork(); // step 7: the village's bonds (V is Hearthvale today)
     else if (k === 'KeyM') this.openMiracle(); else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
     else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
   }

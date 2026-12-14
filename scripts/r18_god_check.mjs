@@ -15,6 +15,7 @@ const server = await startServer(0);
 const port = server.address().port;
 const url = `http://localhost:${port}/dist/index.html`;
 const OUT = 'screenshots/r18';
+const ONLY7 = process.argv.includes('--step7');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -1088,11 +1089,172 @@ async function run6(w, h) {
   await ctx2.close();
 }
 
+// Step 7 (DESIGN §49): houses and families. Keys and mouse: click a house (the household card:
+// who lives there, purse and larder, needs, threads, their bonds), click a person in it (the
+// household and bonds on their card), B for the village's bonds (Esc closes), and family moments
+// (a test hook heats a quarrel; fast time brings a morning; a child falls ill).
+async function run7(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} step 7] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} step 7] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  const all = await ev(() => {
+    const g = window.__game;
+    const H = g.god.households;
+    const bad = [];
+    const seen = {};
+    for (const h of H.all()) for (const m of h.members) seen[m] = (seen[m] || 0) + 1;
+    for (const e of g.god.people()) {
+      if (e.presence) continue;
+      if (seen[e.id] !== 1) bad.push(`${e.id}:${seen[e.id] || 0}`);
+      const hh = H.of(e.id);
+      if (hh && !g.locations.get(hh.house)) bad.push(`${e.id}:no house`);
+    }
+    return { bad, n: g.god.people().filter((e) => !e.presence).length, lyra: H.of('lyra')?.id, pip: H.of('pip')?.id };
+  });
+  check(`[${tag}] every grown person and every child in exactly one household in a real house`, !all.bad.length && all.n >= 19 && all.lyra === 'ambrel' && all.pip === 'thornbury', JSON.stringify(all));
+  // Look at the Reed farmhouse and click it.
+  await ev(() => {
+    const g = window.__game;
+    g.god.paused = true;
+    g.clock.skipTo(13);
+    const L = g.locations.get('farmhouse');
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(L.center.x, L.center.y);
+  });
+  await page.waitForTimeout(600);
+  const pt = await ev(() => {
+    const g = window.__game;
+    const L = g.locations.get('farmhouse');
+    const b = L.bounds;
+    // A point on the house that has nobody standing on it.
+    for (const [fx, fy] of [[0.3, 0.3], [0.7, 0.3], [0.5, 0.5], [0.3, 0.7], [0.7, 0.7]]) {
+      const x = (b.x + b.w * fx) * 16;
+      const y = (b.y + b.h * fy) * 16;
+      const near = g.entities.all().some((e) => e.type === 'actor' && !e.hidden && !e.presence && Math.hypot(e.x - x, e.y - 9 - y) < 20);
+      if (!near) return g.renderer.worldToCss(x, y);
+    }
+    return g.renderer.worldToCss(L.center.x, L.center.y);
+  });
+  await page.mouse.click(pt.x, pt.y);
+  await page.waitForTimeout(400);
+  const card = await page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  check(`[${tag}] clicking a house opens its household card: who lives there, purse and larder, needs, threads, bonds`, /The Reed house/.test(card) && /Who lives here/.test(card) && /Tobias/.test(card) && /Tansy/.test(card) && /Purse and larder/.test(card) && /(Needs|nothing pressing)/.test(card) && /Family threads/.test(card) && /Their bonds/.test(card), card.slice(0, 200));
+  const lines = await page.$eval('.god-card .god-net-svg', (s) => Number(s.dataset.lines)).catch(() => 0);
+  check(`[${tag}] the house's bonds are drawn`, lines >= 1, String(lines));
+  await shot('50-house-card');
+  // Click Tobias in the card: his household and bonds.
+  await page.click('.god-card .god-house-people .god-link');
+  await page.waitForTimeout(300);
+  const pc = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  const bonds = await page.$$eval('.god-card .god-bond', (bs) => bs.map((b) => b.dataset.id));
+  check(`[${tag}] a person's card: their household and their bonds`, /Household/.test(pc) && /The Reed house/.test(pc) && bonds.length >= 3 && bonds.includes('tansy'), `${bonds} | ${pc.slice(0, 120)}`);
+  await shot('51-person-bonds');
+  // Back to the house through the card's link, then the village's network with V.
+  await page.click('.god-card .god-house-link');
+  await page.waitForTimeout(200);
+  check(`[${tag}] the household link opens the house again`, /Who lives here/.test(await page.$eval('.god-card', (e) => e.textContent)));
+  await page.keyboard.press('KeyB');
+  await page.waitForTimeout(300);
+  const net = await page.$eval('.god-net', (n) => ({ lines: Number(n.querySelector('svg').dataset.lines), nodes: n.querySelectorAll('.god-net-node').length, box: n.getBoundingClientRect().toJSON() })).catch(() => null);
+  check(`[${tag}] B: the village's bonds, who is close to whom and who is at odds`, net && net.nodes >= 19 && net.lines >= 20 && net.box.right <= w && net.box.bottom <= h && net.box.top >= 0, JSON.stringify(net));
+  await shot('52-network');
+  // A node opens that person's card.
+  const nb = await page.$eval('.god-net .god-net-node[data-id="hess"] circle', (c) => c.getBoundingClientRect().toJSON()).catch(() => null);
+  if (nb) await page.mouse.click(nb.x + nb.width / 2, nb.y + nb.height / 2);
+  await page.waitForTimeout(250);
+  const afterNode = await ev(() => ({ net: !!document.querySelector('.god-net'), card: window.__game.godView.card?.e?.id || null }));
+  check(`[${tag}] clicking a name in the network opens their card`, !afterNode.net && afterNode.card === 'hess', JSON.stringify(afterNode));
+  await page.keyboard.press('KeyB');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const closed = await ev(() => ({ net: !!document.querySelector('.god-net'), card: !!window.__game.godView.card }));
+  check(`[${tag}] Esc closes the network first, the card stays`, !closed.net && closed.card, JSON.stringify(closed));
+  await page.keyboard.press('Escape');
+  // A family moment: the Ashbys' quarrel heats (a hook), and a hard week brings it to a flare at the
+  // next morning, which fast time brings.
+  await ev(() => {
+    const g = window.__game;
+    const H = g.god.households;
+    const ash = H.get('ashby');
+    ash.store.coin = 0;
+    ash.store.food = 0.5;
+    ash.income = 0;
+    H.threads.get('ledgers').heat = 69;
+    g.clock.skipTo(5.6);
+    const L = g.locations.get('ashby_house');
+    g.god.cam.centerOn(L.center.x, L.center.y);
+  });
+  await page.keyboard.press('Space'); // unpause
+  await page.keyboard.press('Digit3'); // x4
+  await page.waitForFunction(() => window.__game.god.households.moments.some((m) => m.thread === 'ledgers'), null, { timeout: 60000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const mo = await ev(() => {
+    const H = window.__game.god.households;
+    const m = H.moments.find((x) => x.thread === 'ledgers');
+    return { m, stage: H.threads.get('ledgers').stage, ashby: H.standing(H.get('ashby')), hour: window.__game.clock.hour };
+  });
+  check(`[${tag}] a family moment at the morning: the Ashbys' quarrel flares in a hard week`, mo.m && mo.m.kind === 'flare' && ['flared', 'simmering'].includes(mo.stage), JSON.stringify(mo));
+  const toast = await page.$$eval('.toast', (ts) => ts.map((t) => t.textContent).join(' | ')).catch(() => '');
+  const L2 = await ev(() => {
+    const g = window.__game;
+    const b = g.locations.get('ashby_house').bounds;
+    for (const [fx, fy] of [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]]) {
+      const x = (b.x + b.w * fx) * 16;
+      const y = (b.y + b.h * fy) * 16;
+      if (!g.entities.all().some((e) => e.type === 'actor' && !e.hidden && !e.presence && Math.hypot(e.x - x, e.y - 9 - y) < 20)) return g.renderer.worldToCss(x, y);
+    }
+    return g.renderer.worldToCss((b.x + b.w / 2) * 16, (b.y + b.h / 2) * 16);
+  });
+  await page.mouse.click(L2.x, L2.y);
+  await page.waitForTimeout(300);
+  const ac = await page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  check(`[${tag}] the Ashby card shows the moment and how they are getting by`, /The Ashby house/.test(ac) && /Lately/.test(ac) && /Alder and Tilly/.test(ac) && /(Struggling|Desperate)/.test(ac), `${toast.slice(0, 120)} | ${ac.slice(0, 160)}`);
+  await shot('53-family-moment');
+  // A child's illness: Pip falls ill (a hook); Elda goes up to the stones; his card says he is sick.
+  const sick = await ev(() => {
+    const g = window.__game;
+    const H = g.god.households;
+    const elda = g.entities.get('elda');
+    const f = g.god.faith.of('elda');
+    f.faith = Math.max(f.faith, 30);
+    if (f.stance === 'curious' || f.stance === 'none' || !f.stance) f.stance = 'believer';
+    H.fallIll('pip', 3);
+    g.godView.openPerson(g.entities.get('pip'));
+    return { sick: H.isSick('pip'), seek: g.god.faith.peek('elda').seekDay, day: g.clock.day, alive: !elda.dead };
+  });
+  await page.waitForTimeout(300);
+  const pip = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] a child's illness: Pip sick on his card, Elda bound for the stones`, sick.sick && sick.seek >= sick.day && /Sick in bed/.test(pip) && /Thornbury/.test(pip), JSON.stringify(sick));
+  await shot('54-sick-child');
+  await page.keyboard.press('Escape');
+  await ctx.close();
+}
+
 try {
-  await run(1920, 1080);
-  await run(1280, 720);
-  await run6(1920, 1080);
-  await run6(1280, 720);
+  if (!ONLY7) {
+    await run(1920, 1080);
+    await run(1280, 720);
+    await run6(1920, 1080);
+    await run6(1280, 720);
+  }
+  await run7(1920, 1080);
+  await run7(1280, 720);
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);
 }

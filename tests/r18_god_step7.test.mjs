@@ -187,7 +187,7 @@ test('a household card for a house click; the household and bonds on each person
   const base = readFileSync(new URL('../src/god/view.js', import.meta.url), 'utf8');
   assert.match(base, /this\.isHouse\(c\.loc\)\) return this\.houseCard/);
   assert.match(base, /personStep7\(el, e\)/);
-  assert.match(base, /KeyV/);
+  assert.match(base, /KeyB/);
   for (const s of ['Who lives here', 'Purse and larder', 'Family threads', 'Their bonds', 'Household', 'Bonds', 'Village bonds']) assert.ok(v.includes(`'${s}'`), s);
   assert.ok(!/alert\(|confirm\(|innerHTML/.test(v), 'no alert, confirm or innerHTML');
 });

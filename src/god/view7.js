@@ -1,7 +1,7 @@
 // The god's screen, step 7 (DESIGN §49): the household card (click a house: who lives there,
 // their roles, how they are getting by, the larder and purse, what the house needs, its family
 // threads, a small drawing of the bonds inside it), the household and bonds on each person's
-// card, and the village's bond network (V, or a card's button). Mixed into GodView (view.js).
+// card, and the village's bond network (B, or a card's button). Mixed into GodView (view.js).
 // Every panel has its ✕ and closes with Esc; text goes in through textContent only.
 
 import { h, button, clear } from '../ui/dom.js';
@@ -67,7 +67,7 @@ export const Step7View = {
       return;
     }
     for (const x of list) el.append(this.householdBox(x, list.length > 1));
-    const acts = h('div', { class: 'god-actions' }, button('Village bonds', { cls: 'god-btn god-net-btn', key: 'V', title: 'Who is close to whom in the village (V)', onClick: () => this.openNetwork() }));
+    const acts = h('div', { class: 'god-actions' }, button('Village bonds', { cls: 'god-btn god-net-btn', key: 'B', title: 'Who is close to whom in the village (B)', onClick: () => this.openNetwork() }));
     el.append(acts);
   },
 
@@ -265,6 +265,7 @@ export const Step7View = {
       const gEl = s('g', { class: 'god-net-node', 'data-id': e.id, transform: `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`, tabindex: 0 });
       const H = this.god.households;
       const st = H?.of(e.id) ? H.standing(H.of(e.id)) : null;
+      gEl.append(s('rect', { x: -26, y: small ? -19 : -24, width: 52, height: small ? 26 : 32, class: 'god-net-hit' })); // a name is easy to click
       gEl.append(s('circle', { r: small ? 5 : 7, class: `god-net-dot${st === 'desperate' || st === 'struggling' ? ' poor' : ''}${e.id === COMPANION_ID ? ' lyra' : ''}${minor ? ' minor' : ''}` }));
       const t = s('text', { y: small ? -8 : -11, 'text-anchor': 'middle', class: 'god-net-name' });
       t.textContent = shortName(e);
