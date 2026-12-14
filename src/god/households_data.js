@@ -105,12 +105,14 @@ export const HOUSEHOLDS = Object.freeze([
     store: { coin: 40, food: 12, firewood: 8, repair: 70, tools: ['the cooper’s adze'], things: ['letters from Bryn'] },
     income: 4, note: 'Coopers. Their Bryn is a scribe in Saltmere now. They still will not sell a barrel to Lyra.',
   },
+  // Step 8 (DESIGN §50.1): the woodcutter's household. Oswin cuts the coppice; Nell, Kit and old
+  // Tolley are background kin under the flame. They rent from the Hales.
   {
-    id: 'tolley', flame: 'Tolley', house: 'tolley_house', tenure: 'owns', head: null, members: [],
-    headKin: 'old Tolley', kinEat: 3,
-    kin: ['the Tolleys, thatchers', 'Nell Tolley, who married in (a Brindlecombe child)'],
-    store: { coin: 25, food: 10, firewood: 6, repair: 60, tools: ['thatching spars'], things: [] },
-    income: 4.5, note: 'Thatchers on Weavers’ Row.',
+    id: 'tolley', flame: 'Tolley', house: 'tolley_house', tenure: 'rents', head: 'oswin', members: ['oswin'],
+    kinEat: 2.4,
+    kin: ['Nell Tolley, his wife (a Brindlecombe child, married in)', 'Kit, their boy', 'old Tolley the thatcher, his father'],
+    store: { coin: 22, food: 12, firewood: 9, repair: 60, tools: ['the felling axe', 'a splitting maul', 'thatching spars'], things: ['Nell’s Brindlecombe shawl', 'old Tolley’s silver buckle'] },
+    income: 4.5, note: 'Woodcutters and thatchers on Weavers’ Row. Oswin cuts the near coppice; they rent the house from Garrick Hale.',
   },
 ]);
 

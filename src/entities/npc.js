@@ -330,6 +330,13 @@ export class NPC extends Actor {
       } catch (err) {
         console.warn('[npc] the household entry failed', err);
       }
+      // Step 8 (DESIGN §50): the step of their working day (the tool, the coppice, the buyer).
+      try {
+        const o = g.god.economy?.entryFor?.(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the work entry failed', err);
+      }
       try {
         const o = g.god.faith.entryFor(this, e, hour);
         if (o) e = o;

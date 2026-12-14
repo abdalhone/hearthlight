@@ -349,24 +349,27 @@ export class Households {
     const grieving = this.threads.list.some((t) => t.house === h.id && t.kind === 'grief' && t.heat >= 60);
     // Nobody the game shows (a background flame) earns its own; a flame whose people died earns
     // only what its background kin can (Nan's loom), and nothing with none.
-    const earn = (h.bg ? h.income : workers.length ? h.income : h.kin.length ? h.income * 0.4 : 0) * (grieving ? 0.5 : 1);
+    // Step 8 (DESIGN §50): a house whose people have a trade earns by their working day (the
+    // economy's chains bring the coin home); other work (Nan's loom) is paid by the economy too.
+    const E = this.god.economy?.running?.() ? this.god.economy : null;
+    const byWork = !!E && (E.earnsFor(h) || E.otherFor(h));
+    const earn = byWork ? 0 : (h.bg ? h.income : workers.length ? h.income : h.kin.length ? h.income * 0.4 : 0) * (grieving ? 0.5 : 1);
     if (earn > 0) this.deposit(h, earn, 'work');
-    // Buy what they are short of: a hearth for a few days, food for the week, more firewood, the roof.
+    // Buy what they are short of: a hearth for a few days, food for the week, more firewood, the
+    // roof. With the economy, from the market at the day's price, while it has stock.
+    const buy = (what, n) => {
+      if (!(n > 0)) return 0;
+      if (E) return E.buy(h, what === 'firewood' ? 'wood' : 'food', n);
+      const price = what === 'firewood' ? WOOD_PRICE : FOOD_PRICE;
+      const can = Math.min(n, Math.floor(s.coin / price));
+      return can > 0 && this.spend(h, can * price, what) ? can : 0;
+    };
     const low = Math.max(0, 3 - s.firewood);
-    if (low > 0) {
-      const can = Math.min(low, Math.floor(s.coin / WOOD_PRICE));
-      if (can > 0 && this.spend(h, can * WOOD_PRICE, 'firewood')) s.firewood = r1(s.firewood + can);
-    }
+    if (low > 0) s.firewood = r1(s.firewood + buy('firewood', low));
     const want = Math.max(0, Math.ceil(this.eaters(h) * (WEEK + 1) - s.food));
-    if (want > 0) {
-      const can = Math.min(want, Math.floor(s.coin / FOOD_PRICE));
-      if (can > 0 && this.spend(h, can * FOOD_PRICE, 'food')) s.food = r1(s.food + can);
-    }
+    if (want > 0) s.food = r1(s.food + buy('food', want));
     const wood = Math.max(0, 6 - s.firewood);
-    if (wood > 0) {
-      const can = Math.min(wood, Math.floor(s.coin / WOOD_PRICE));
-      if (can > 0 && this.spend(h, can * WOOD_PRICE, 'firewood')) s.firewood = r1(s.firewood + can);
-    }
+    if (wood > 0) s.firewood = r1(s.firewood + buy('firewood', wood));
     if (s.repair < 55 && s.coin >= REPAIR_COST + 10 && this.spend(h, REPAIR_COST, 'repairs')) s.repair = Math.min(100, s.repair + REPAIR_MEND);
     const st = this.standing(h);
     h.lean = st === 'struggling' || st === 'desperate' ? h.lean + 1 : 0;
@@ -685,6 +688,8 @@ export class Households {
   }
 
   morning() {
+    // Step 8: the market's morning first (the carters, the day's prices), then the houses shop.
+    safe(() => this.god.economy?.running?.() && this.god.economy.dawn());
     this.ensure();
     for (const h of this.houses.values()) safe(() => this.keep(h));
     // Illness: a child or a frail elder, now and then (never more than one sick in a house).

@@ -51,6 +51,7 @@ import { Betrayal } from './betrayal.js';
 import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
 import { Possession } from './possession.js';
 import { Households } from './households.js';
+import { Economy } from './economy.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -116,6 +117,8 @@ export class God {
     this.possession = new Possession(this);
     // Step 7 (DESIGN §49): houses and households, families and their threads, the bond network.
     this.households = new Households(this);
+    // Step 8 (DESIGN §50): jobs as real tasks, the mind when a step fails, the village economy.
+    this.economy = new Economy(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -160,6 +163,7 @@ export class God {
     this.betrayal.listen();
     this.uprising.listen();
     this.households.listen();
+    this.economy.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -186,7 +190,9 @@ export class God {
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
+    safe(() => this.economy.ensure()); // step 8: the woodcutter walks in the god's game
     safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
+    safe(() => this.economy.afterBegin()); // step 8: the market seeded, today's work planned
     this.cam.start(loaded ? null : this.shrine);
     // Step 6: a save made in a body goes on in it; an attempt saved mid-pour is decided as it was.
     if (this.possession.living) safe(() => this.possession.wear());
@@ -456,6 +462,7 @@ export class God {
       this.use.update(dt);
       safe(() => this.possession.update(dt));
       safe(() => this.households.update(dt)); // the village's houses go on living
+      safe(() => this.economy.update(dt)); // and its work
       this._t += dt;
       if (this._t >= 1) {
         this._t = 0;
@@ -487,6 +494,7 @@ export class God {
     safe(() => this.betrayal.update(dt));
     safe(() => this.uprising.update(dt));
     safe(() => this.households.update(dt));
+    safe(() => this.economy.update(dt));
     this.minds.pump();
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
@@ -559,6 +567,7 @@ export class God {
       ended: this.ended,
       possession: this.possession.serialize(),
       households: this.households.serialize(),
+      economy: this.economy.serialize(),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -591,6 +600,8 @@ export class God {
     this.possession.deserialize(d.possession);
     // Step 7. A step 1–6 save has no households: the village's own are seeded at begin.
     this.households.deserialize(d.households);
+    // Step 8. A step 1–7 save has no economy: the market is seeded and today's work planned.
+    this.economy.deserialize(d.economy);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));
