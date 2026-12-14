@@ -739,7 +739,7 @@ canvas.god-targeting {
 
 .god-raid-box {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 4px 6px;
   margin: 0 0 6px;
@@ -753,6 +753,12 @@ canvas.god-targeting {
 
 .god-raid-box b {
   color: var(--ember-hot);
+  white-space: nowrap;
+}
+
+.god-raid-box span {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .god-raid-box .god-btn {

@@ -450,6 +450,141 @@ async function step3(page, tag, w, h, shot, ev) {
     window.__game.godView.closeCard();
     window.__game.god.paused = false;
   });
+  await step4(page, tag, ev, shot);
+}
+
+// Step 4 (DESIGN §46): send a follower against a great one with the mouse, watch the road and the
+// fight at x4, speak to it, take its soul at the god's word, see the vessel grow; a great raid
+// with its warning.
+async function step4(page, tag, ev, shot) {
+  const who = await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('rowan');
+    if (g.god.giftOf(e)) g.god.take(e, 0);
+    g.god.levels.setLevel(5);
+    g.god.levels.might = 150;
+    g.god.recountPool();
+    g.god.pool = Math.max(g.god.pool, 200);
+    g.god.give(e, 'lightning', 100);
+    const f = g.god.faith.of(e.id);
+    f.faith = 95;
+    f.stance = 'follower';
+    f.fear = 0;
+    e.hp = e.maxHp;
+    // One great one already in him (a test hook), so the vessel is seen to grow.
+    g.god.hunts.vessels.set(e.id, { kills: ['varek'], souls: [] });
+    g.god.hunts.applyVessel(e);
+    g.clock.skipTo(10);
+    g.godView.openPerson(e);
+    window.__h4 = [];
+    g.bus.on('god_hunt', (p) => window.__h4.push(p.phase));
+    return e.id;
+  });
+  await page.waitForSelector('.god-card:not([hidden]) .god-send[data-boss="mother_of_slimes"]', { timeout: 5000 });
+  const v0 = await page.$eval('.god-vessel .god-label', (e) => e.textContent);
+  await shot('20-send');
+  await page.click('.god-send[data-boss="mother_of_slimes"]');
+  await page.waitForTimeout(300);
+  const sent = await ev((id) => {
+    const h = window.__game.god.hunts.huntOf(id);
+    return h ? { phase: h.phase, boss: h.boss } : null;
+  }, who);
+  check(`[${tag}] "Send against…" with the mouse: Rowan chooses to go`, sent && sent.phase === 'prepare' && sent.boss === 'mother_of_slimes', JSON.stringify(sent));
+  check(`[${tag}] the hunt shows in the HUD`, await page.isVisible('.god-hunts .god-hunt-row'));
+  // Watch: follow him (F) at x4 while he walks the real road.
+  await page.keyboard.press('KeyF');
+  await page.keyboard.press('Digit3');
+  let maxJump = 0;
+  let last = await ev((id) => ({ x: window.__game.entities.get(id).x, y: window.__game.entities.get(id).y }), who);
+  let phase = sent?.phase;
+  for (let i = 0; i < 160 && phase !== 'edge'; i++) {
+    await page.waitForTimeout(250);
+    const now = await ev((id) => {
+      const g = window.__game;
+      const e = g.entities.get(id);
+      return { x: e.x, y: e.y, phase: g.god.hunts.huntOf(id)?.phase || 'none', cam: g.godView.god.cam.follow === e };
+    }, who);
+    maxJump = Math.max(maxJump, Math.hypot(now.x - last.x, now.y - last.y));
+    last = now;
+    phase = now.phase;
+    if (i === 20) await shot('21-road');
+  }
+  check(`[${tag}] he walked the road to the arena's edge (no jump while watched; largest step ${Math.round(maxJump)} px in 0.25 s at x4)`, phase === 'edge' && maxJump < 140, JSON.stringify({ phase, maxJump }));
+  // Speak to the great one: the hunt's card, typing and Enter.
+  await page.keyboard.press('Digit1');
+  await page.click('.god-hunts .god-hunt-look');
+  await page.waitForSelector('.god-card:not([hidden]) .god-boss-input', { timeout: 5000 });
+  await page.click('.god-boss-input');
+  await page.keyboard.type('What are you? Leave the village alone.');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window.__game.god.bossTalk.talks.mother_of_slimes || []).some((t) => t.from === 'boss'), null, { timeout: 25000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  const talk = await ev(() => window.__game.god.bossTalk.talks.mother_of_slimes || []);
+  const lines = await page.$$eval('.god-boss-talk .god-talk-line', (els) => els.map((e) => e.textContent));
+  check(`[${tag}] spoke to the Mother of Slimes; it answered (not a person: no bargain)`, talk.length >= 2 && lines.some((l) => l.startsWith('The Mother of Slimes:')) && !(await ev(() => !!window.__game.god.bossTalk.offers.mother_of_slimes)), JSON.stringify(lines.slice(-2)));
+  await shot('22-boss-talk');
+  // Go in now; watch the fight at x4; take its soul at the word.
+  await page.click('.god-go-in');
+  await page.keyboard.press('Digit3');
+  let soul = false;
+  let fightShot = false;
+  let end = null;
+  for (let i = 0; i < 400 && !end; i++) {
+    await page.waitForTimeout(250);
+    const st = await ev((id) => {
+      const g = window.__game;
+      const h = g.god.hunts.list.find((x) => x.members.includes(id) && x.boss === 'mother_of_slimes');
+      return { phase: h?.phase, outcome: h?.outcome, soul: !!h?.soul?.open, done: !!h?.done };
+    }, who);
+    if (st.phase === 'fight' && !fightShot && i > 12) {
+      fightShot = true;
+      await page.keyboard.press('Digit1');
+      await page.waitForTimeout(400);
+      await shot('23-fight');
+      await page.keyboard.press('Digit3');
+    }
+    if (st.soul && !soul) {
+      soul = true;
+      await page.keyboard.press('Space');
+      await shot('24-soul');
+      const btn = (await page.$('.god-card:not([hidden]) .god-soul-yes')) || (await page.$('.god-hunts .god-soul-yes'));
+      if (btn) await btn.click();
+      await page.keyboard.press('Space');
+    }
+    if (st.outcome && st.phase !== 'fight') end = st;
+  }
+  check(`[${tag}] the fight watched to its end: won, its soul taken at your word`, end?.outcome === 'won' && soul, JSON.stringify({ end, soul }));
+  await page.keyboard.press('Digit1');
+  await ev((id) => window.__game.godView.openPerson(window.__game.entities.get(id)), who);
+  await page.waitForSelector('.god-card:not([hidden]) .god-vessel', { timeout: 5000 });
+  const v1 = await page.$eval('.god-vessel .god-label', (e) => e.textContent);
+  const vNum = await ev((id) => window.__game.god.hunts.vesselOf(id), who);
+  check(`[${tag}] the vessel grew on his card (${v0} → ${v1})`, v0 !== v1 && vNum.kills === 2 && vNum.souls.includes('mother_of_slimes'), JSON.stringify(vNum));
+  await shot('25-vessel');
+  // A great raid: the warning, then the raiders, seen by the whole village.
+  await ev(() => {
+    const g = window.__game;
+    g.godView.closeCard();
+    g.god.raids.warnGreat('varek', { n: 4 });
+  });
+  await page.waitForTimeout(300);
+  const warnBox = await page.isVisible('.god-raid-box');
+  const warnText = await page.$eval('.god-raid-box', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] a raid's warning: a horn, in the HUD`, warnBox && /coming/.test(warnText), warnText);
+  await shot('26-raid-warn');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => window.__game.god.raids.great?.phase === 'on', null, { timeout: 30000 }).catch(() => {});
+  await page.keyboard.press('Digit1');
+  const on = await ev(() => ({ phase: window.__game.god.raids.great?.phase, n: window.__game.god.raids.great?.raiders.length }));
+  check(`[${tag}] the raiders come out of the hills`, on.phase === 'on' && on.n === 4, JSON.stringify(on));
+  await page.click('.god-raid-look');
+  await page.waitForTimeout(1500);
+  await shot('27-raid');
+  await ev(() => {
+    const g = window.__game;
+    g.god.raids.endGreat('faded');
+    g.godView.closeCard();
+  });
 }
 
 try {

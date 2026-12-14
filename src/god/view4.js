@@ -188,6 +188,7 @@ export const Step4View = {
       const log = h('div', { class: 'god-talk-lines god-hunt-log' });
       for (const l of hu.log.slice(-4)) log.append(h('p', { class: 'god-talk-line', text: l.text }));
       box.append(log);
+      requestAnimationFrame(() => (log.scrollTop = log.scrollHeight)); // the newest in sight
       const acts = h('div', { class: 'god-actions' });
       const lead = this.game.entities.get(hu.leader);
       if (lead && !lead.dead) acts.append(button(this.god.cam.follow === lead ? 'Following' : 'Follow', { cls: `god-btn${this.god.cam.follow === lead ? ' on' : ''}`, key: 'F', onClick: () => {

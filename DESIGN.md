@@ -5765,3 +5765,147 @@ body is taken only at the top.
   The log says "Elda's offering (a hen)".
 - A miracle's name is letters (any alphabet) with spaces, ' and -, two letters at least; names
   that differ only by spaces or case are the same name. `offerings.bring` refuses Lyra.
+
+## 46. The god game, step 4: the great ones (round 18; the author: "I can't get into their bodies yet, because they wouldn't be able to handle my power, so I will need them to kill the bosses in the game, so they will be able to handle my power"; "some of them would do as I say and continue killing bosses and getting stronger"; "there will be fights in the village sometimes, like raids … so they would see I'm a real god"; "better communication with the bosses")
+
+Step 4 builds what §43.7 and §45.7 promised for it. Code: `src/god/hunts.js` (`god.hunts`),
+`src/god/boss_talk.js` (`god.bossTalk`), the great raids in `src/god/raids.js`, the view in
+`src/god/view4.js` (mixed into `GodView`); `bosses.beginHunt` and the hunt branch of
+`updateFight` and the damage hook in `src/bosses/manager.js`; `npc.js` reads
+`hunts.entryFor`, `hunts.holds` and performs the `hunt` activity; `use.js` asks
+`hunts.outsideArena`. Never a child, whatever happens or a save says.
+
+### 46.1 Setting out
+
+- **Urged:** the person's card has "Send against…" (each great one the god knows of: within
+  its level's reach plus 40 tiles of the shrine, all at level 4, or one a hunt has reached),
+  or words at the shrine (`talk.speak`) or a dream (`dreams` on waking) that name a great one
+  (`BOSS_WORDS`) and an act (kill, face, hunt, go…) urge them (`hunts.heard`).
+- `canSend(e, id)`: a grown person the god's faith reaches, alive, holding a gift, a follower
+  or a believer, awake, up, not already hunting, the great one alive, known, not under a
+  bargain, not hunted by another, and not refused or lost by them within `RETRY_DAYS` 1.
+- **They choose** (`will`): faith/100 + share x 0.8 + 0.12 a great one already killed;
+  +0.15 the faithful (`AWE`), -0.25 the fearful (`FEAR`), +0.15 the watch or a hunter,
+  ±0.1 by their traits, -0.15 a believer not a follower, - fear/150, -0.3 hurt, - the great
+  one's dread (0.05 a level past 4, less with kills), +0.1 urged by words, +0.05 a dream; Lyra
+  -0.15. Offline they go at `GO_AT` 0.75. With Claude reachable, one call (schema `{ choice:
+  go|refuse, say, thought }`, quick tier, through the minds' per-minute budget) decides when
+  the will is within `CLAUDE_BAND` 0.45–1.1; outside it the game decides. A refusal is a
+  thought and a log line. Bus `god_hunt_decided`.
+- **They prepare** (`PREP_SECONDS` 20 of world time at home): gear from home (`gearFor`: the
+  watch's spear, Hess's bow, Bram's hammer, a cudgel and coat: atk and def while out), and a
+  companion if one will come (`findCompanion`: a grown follower or strong believer, the gifted
+  and the watch first; they choose by faith and nerve). Then they walk.
+
+### 46.2 The road and the edge
+
+- `entryFor` gives them, in their day, the road: an entry `{ activity: 'hunt', spot, face,
+  vl: 'god-hunt-N' }` to a walkable point outside the arena toward the vale (`edgeSpot`).
+  `vl:god-*` entries always walk (§44.5): never moved while the god looks.
+- All up and at their spots: the **edge** (`EDGE_SECONDS` 25): they stand and watch its
+  ground; the god may speak to it (46.4), let them go in now ("Go in now"), or call them back.
+  Greyjaw keeps the dark: at his den by day they wait for dusk. A hunt that never reaches its
+  arena in `GIVE_UP_DAYS` 1.5 goes home.
+
+### 46.3 The fight
+
+- `bosses.beginHunt(id, hunt)`: the boss to `fight` at full health (unveiled), no intro, no
+  Lyra, no camera; `active.god`, `active.hunt`. `updateFight` then asks `hunts.fightTick`; the
+  player's leaving, framing and Lyra's part stand down. Its own brain fights whoever stands in
+  its arena (`kit.pickFoe`: the presence is never a foe; adds never chase the presence).
+- **The champion** (`damageMul`, through the manager's damage hook; measured headless, see
+  reports/r18_step4.md): a boss's (or its brood's) blow on a hunter x max(0.12, 0.55 - 0.35 x
+  share - 0.04 x kills) x (0.2 + 0.15 x the boss's level) x max(0.5, 1 - 0.25 x (others
+  standing)); a hunter's blow on it x (1 + 0.6 x others standing) x (1 + 0.3 x kills) x
+  max(0.3, 1.3 - 0.07 x level). Health x (1 + 3 x share) during the fight (`body`); the gift
+  mends 0.6 x share + 0.5 x kills a second. They must fight on its ground (`outsideArena`:
+  a weave gift does not hold range from outside 85% of its radius).
+- **Wounded** under `FLEE_AT` 40%: stand or run (`fleeWill`: faith, share, kills, AWE/FEAR,
+  others standing, the boss under 30%, fear). With Claude, one call (`flee|stand`) counts within
+  0.6–1.4; offline at once otherwise. Under 14% those who stood think again (only the bravest,
+  will 1.5+, stay). Fled: they walk home hurt; news `god_hunt_fled`.
+- **Fallen**: an ally standing covers them; alone in its arena for `DOWN_GRACE` 6 s, the great
+  one ends them (`murder.die`, cause `boss:<id>`: a body, the funeral, grief); a lost fight ends
+  all its fallen. Their family lose 18 faith and gain 15 fear and think of it (Claude through
+  the minds); everyone else who believed loses 4. News `god_hunt_dead`. Bus `god_hunt_dead`.
+- **The soul** (round 17): under `SOUL_AT` 15% its flame shows; the hunt's row and card ask
+  "Take its soul (Rowan)" or "Let it be" for 8 s while the hunters hold their blows; silent,
+  the nearest decides (faith 60+, 80+ for a person; never the fearful; the faithful never take
+  a man's soul). Taken: `boss.soulTaken`, `beginDefeat(hunter)`.
+- **Varek is a person**: beaten without his soul he yields and walks off, as ever; his soul
+  taken, `soulTake.killPerson` kills him through the murder system with the hunter as the
+  killer (everything rounds 14b and 17 built for killing a person holds).
+- `FIGHT_MAX` 480 s: they are spent and come home. Lost: the boss goes home whole (`lose`).
+- **Won** (`boss_defeated` during the hunt): each who did not flee gets the kill; renown +30,
+  might +10; faith +10 each; a thought (Claude through the minds); news `god_hunt_won`. The
+  god's stranger XP stands down (`progression.giveXp` returns in a god game).
+
+### 46.4 Vessels and souls
+
+- `vesselOf(id)`: `{ kills, souls, list, vessel }`, vessel = kills x `KILL_SHARE` 12.5 (100 at
+  all eight; step 6 reads it). On the card: "Vessel · N%", the great ones, the souls.
+- Their own strength, always (`applyVessel`): +40% health and +2 might per great one; each
+  soul's `SOUL_BOOSTS` (health, might, armour).
+- A soul in their hands is used in their fights (`soulStrike`): the last soul's power by name
+  and colour every 1.5 x its cooldown within 90 px of the great one, 2.2 x their might.
+
+### 46.5 Talking to the great ones
+
+- `BOSS_MINDS`: each one's voice (Claude's brief) and offline lines (hello, harsh, kind, a
+  question, a truce, the village): Varek a man with a grievance (the ward line, his eye,
+  Brindlecombe); Greyjaw a beast in short animal thoughts; the Mother of Slimes not a person
+  (sensations only); the Lake's Hum a hum; the Bone Warden guards the way below; the Hollow
+  Stag is wind; the Thundercrown only tolls; the Iron Shepherd keeps its fold.
+- `canTalk(id)`: through a follower at its edge or in its fight, or a gifted follower within
+  `TALK_REACH` 160 px of its arena; one answer at a time. `speak(id, text)`: one message
+  (`MAX_WORDS`), one answer: Claude (schema `{ say, mood, bargain, price }`) or offline by what
+  the words ask (`askedFor`) and their tone. The answer is said over the great one.
+- **Bargains** (`bargains`, `price` per great one): `truce` (the hunt goes home whole; not
+  hunted and no raid from its land for `TRUCE_DAYS` 3), `passage` (a truce of one day),
+  `spare_village` (no raid from its land for `SPARE_DAYS` 7). The game bounds an offer: only
+  that one's kinds (the Mother, the Stag and the Thundercrown make none), never under its
+  price, at most 60. The card shows "It offers…: Accept · N might / Let it go"; accepting
+  without the might waits. Bus `god_boss_spoke`, `god_boss_answer`, `god_bargain`; news
+  `god_truce`.
+
+### 46.6 The great raids
+
+- Each day (`rollDay`, from day 2), a great raid comes with chance `greatChance` = min(0.75,
+  0.12 + 0.08 x level + the village's average fear / 250) at an hour between 9 and 23, from a
+  land (`RAID_LANDS`) whose great one is alive and under no bargain: Varek's bandits from the
+  hills (for the Kettle's stores; a horn), the dead from the ruins (a wound on a grown person at
+  the farm; the watch's shout), slimes from the quarry pools (the turnip field; a dog), Greyjaw's
+  pack (a hen; every dog). The nightly packs of step 1 still come.
+- **The warning** (`warnGreat`): a toast and a line from the watch, `god_raid_warn`, the HUD's
+  red raid box ("A raid is coming … Look"); `WARN_SECONDS` 22 later the raiders
+  (`greatSize` = min(9, 2 + level + fear/25)) come out at the village's edge toward their land
+  and make for the prize, fighting whoever stands.
+- **Outcome**: all beaten, "The village stood" (renown +8); at the prize `TAKE_SECONDS` 12 with
+  no one standing (the watch, the gifted, anyone fighting within 160 px), they take it (never a
+  child wounded) and go; news `god_raid_took`. A raid lasts at most 240 s.
+- **What is seen**: a raider killed by someone carrying the god's power: the one it was on gains
+  12 faith and a thought (once a raid), others within 170 px 6; news `god_raid_saved`. Someone
+  hurt by a follower's power gains 12 fear, loses 5 faith (once a day), says so; news
+  `god_raid_hurt`. Bus `god_raid_warn`, `god_raid`, `god_raid_took`, `god_raid_over`,
+  `god_raid_hurt`.
+
+### 46.7 The view
+
+The HUD's top-left panel: the raid box, then "Hunts" (who → what · where they are; the soul's
+Take / Let it be), above offerings and asks. A person's card: their vessel, "Send against…"
+(each known great one with its level; locked ones say why), or "The hunt: …". A great one's
+card (click it, or a hunt's row): what it is, its health, any bargain, the hunt (its people,
+its last lines, Follow, Go in now, Call them back, the soul), and "Speak to …" with its offer.
+
+### 46.8 Saves
+
+`god.serialize()` adds `hunts` (the hunts with their phase, vessels, refusals, bargains, what the
+god has heard of) and `bossTalk` (the talks, the offers), and the raids' plan, days rolled and
+history. A hunt saved mid-fight goes on from the edge (the great one whole again); one still
+deciding is a refusal. A step 1, 2 or 3 save has none of it and loads with no hunts.
+
+### 46.9 What later steps build on
+
+Step 5 (hidden warnings, betrayal, the temple destroyed) can read deaths on hunts, fear from
+raids and hurts, refusals and bargains. Step 6 (possession) reads `vesselOf(id).vessel`: a body
+that has held eight great ones can hold the god.
