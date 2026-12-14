@@ -651,3 +651,97 @@ test('the body dies: the person is dead for good, the god falls back into its st
   const surv = readFileSync(new URL('../src/survival/survival.js', import.meta.url), 'utf8');
   assert.match(surv, /g\.god\?\.living && P === g\.player\) return safe\(\(\) => g\.god\.possession\.bodyDied\(rec\)/);
 });
+
+// ---------------------------------------------------------------- the step 6 tester's findings
+
+test('tester 1: T never talks to the body you wear', async () => {
+  const { nearestTalkTarget } = await import('../src/ui/chat_target.js');
+  const g = world();
+  const e = vessel(g, 'rowan');
+  g.god.possession.attempt(e);
+  g.god.possession.resolve();
+  g.god.possession.live();
+  e.update(0.1);
+  const t = nearestTalkTarget(g);
+  assert.notEqual(t?.id, 'rowan');
+});
+
+test('tester 2: in a body nobody walks with you; People stays down', async () => {
+  const src = readFileSync(new URL('../src/core/party.js', import.meta.url), 'utf8');
+  assert.match(src, /invite\(e, \{ text = '', by = PLAYER_ID \} = \{\}\) \{\n    e = this\.entity\(e\);\n    \/\/ The god game, step 6[^\n]*\n    if \(this\.game\?\.god\?\.active\) return \{ decision: 'refuse'/);
+  const ui = readFileSync(new URL('../src/ui/ui.js', import.meta.url), 'utf8');
+  assert.match(ui, /if \(this\.game\.god\?\.living\) \{\n      this\.toast\(`You know these people as/);
+  const ov = readFileSync(new URL('../src/ui/overlays.js', import.meta.url), 'utf8');
+  assert.match(ov, /game\?\.god\?\.living\) for \(let i = items\.length - 1; i >= 0; i--\) if \(items\[i\]\.id === 'people'\)/);
+});
+
+test('tester 3: their look and name stay on the body (a reload put the stranger\'s sprite back)', () => {
+  const g = world();
+  const e = vessel(g, 'rowan');
+  g.god.possession.attempt(e);
+  g.god.possession.resolve();
+  g.god.possession.live();
+  g.player.spriteKey = 'player';
+  g.player.name = 'Traveler';
+  tick(g, 1);
+  assert.equal(g.player.spriteKey, e.spriteKey);
+  assert.equal(g.player.name, e.name);
+  assert.equal(g.god.possession.taken.short, 'Rowan');
+});
+
+test('tester 4: the body you wear never comes to its own rescue', async () => {
+  const { canRespond } = await import('../src/survival/rescue.js');
+  const sv = { jobs: new Map(), patients: new Set(), falls: new Map(), game: {} };
+  assert.equal(canRespond(sv, { _worn: {}, hp: 10 }), false);
+});
+
+test('tester 5 and 9: no god card behind the dawn; the HUD names no full vessel once one is taken', () => {
+  const v = readFileSync(new URL('../src/god/view.js', import.meta.url), 'utf8');
+  assert.match(v, /!this\.pourEl && !this\.takenEl;/);
+  const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
+  assert.match(v6, /this\.veil\(true\)/);
+  assert.match(v6, /P\.taken \|\| P\.attempting \? \[\]/);
+});
+
+test('tester 6 and 7: no power for one who threw you out, and no "0 great ones more" on their card', () => {
+  const g = world();
+  const t = vessel(g, 'tobias', { faith: 60 });
+  g.god.possession.attempt(t);
+  g.god.possession.resolve();
+  assert.equal(g.god.canEmpower(t).reason, 'turned');
+  assert.equal(g.god.give(t, 'lightning', 10).ok, false);
+  const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
+  assert.match(v6, /else if \(v\.kills && v\.vessel < FULL_VESSEL\)/);
+});
+
+test('tester 8: Lyra thrown out does not come for you, and the scene says so', () => {
+  const g = world();
+  const L = g.entities.get(COMPANION_ID);
+  const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
+  assert.match(v6, /want\$\{s3\} nothing more to do with you, and will not come for you/);
+  if (!L) return;
+  g.god.hunts.vessels.set(L.id, { kills: EIGHT.slice(), souls: [] });
+  const f = g.god.faith.of(L.id);
+  f.faith = 95;
+  f.stance = 'follower';
+  f.fear = 30;
+  g.god.possession.attempt(L);
+  g.god.possession.resolve();
+  assert.equal(g.god.betrayal.plotOf(L), null);
+});
+
+test('tester 10: the causes and the noticers\' thoughts use the person\'s own pronouns', async () => {
+  const { causeWords } = await import('../src/god/possession.js');
+  assert.equal(causeWords('faith', 'tobias'), 'his faith is not whole');
+  assert.equal(causeWords('fear', 'mira'), 'she is afraid of you');
+  const g = world();
+  const e = vessel(g, 'rowan');
+  const mira = person(g, 'mira', { faith: 40, stance: 'believer' });
+  const P = g.god.possession;
+  P.attempt(e);
+  P.resolve();
+  P.live();
+  P.notice.mira = { n: 55, stage: 'wary', day: 0, met: 0 };
+  P.meet(mira, P.notice.mira);
+  assert.match(g.god.thoughts.get('mira').thought, /That is not how he looks at me/);
+});

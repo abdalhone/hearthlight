@@ -289,6 +289,7 @@ export class God {
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
     if (this.ended) return { ok: false, reason: 'ended' }; // step 5: the god is gone
     if (this.living) return { ok: false, reason: 'living' }; // step 6: the god is in a body
+    if (this.possession?.turned?.(e)) return { ok: false, reason: 'turned' }; // step 6: they threw you out
     if (e === g.player || e.presence) return { ok: false, reason: 'self' };
     if (!isPerson(e)) return { ok: false, reason: 'not_person' };
     if (isMinor(g, e)) return { ok: false, reason: 'child' };

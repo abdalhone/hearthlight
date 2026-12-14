@@ -54,6 +54,7 @@ function dist(a, b) {
 
 // Someone who could answer a call right now.
 export function canRespond(sv, a) {
+  if (a?._worn) return false; // the god game, step 6: the body the god wears never answers its own fall
   if (!a || a.removed || a.dead || a.downed || !(a.hp > 0)) return false;
   if (sv.jobs.has(a) || sv.patients.has(a) || a.carrying || a.carriedBy) return false;
   if (sv.falls.has(a)) return false;

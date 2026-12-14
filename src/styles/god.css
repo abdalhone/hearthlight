@@ -944,3 +944,8 @@ canvas.god-targeting {
 .god-vessel-line { color: #f2cf7a; }
 .god-full-vessel { color: #f2cf7a; }
 .god-take-body { margin-top: 4px; }
+
+/* Step 6: in a body, nobody walks with you. */
+.god-living .companion-card { display: none !important; }
+.god-scene-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 30; pointer-events: auto; }
+.god-ui .god-scene { z-index: 31; pointer-events: auto; }

@@ -260,6 +260,8 @@ export class Party {
   // -> { decision, why, line, terms, narration, ok }
   invite(e, { text = '', by = PLAYER_ID } = {}) {
     e = this.entity(e);
+    // The god game, step 6: living in someone's body, nobody walks with you (DESIGN §48.3).
+    if (this.game?.god?.active) return { decision: 'refuse', why: 'cannot', line: '', ok: false, narration: true };
     if (!e) return { decision: 'refuse', why: 'cannot', line: '', ok: false, narration: true };
     if (this.isLyra(e)) return this.inviteLyra(e, { by });
     this.guardLyra();

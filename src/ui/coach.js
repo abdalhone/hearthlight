@@ -343,6 +343,8 @@ export class Coach {
 
   start(id) {
     if (this.lesson || (this.done[id] && !this.forced.has(id))) return false;
+    // The god game: no stranger's lessons, in the god's eye or in a body it wears (step 6).
+    if (this.game?.god?.active && !this.forced.has(id)) return false;
     const steps = this.steps(id);
     if (!steps.length) return false;
     this.lesson = { id, steps, i: 0 };

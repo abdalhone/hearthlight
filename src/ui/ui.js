@@ -651,7 +651,7 @@ export class UI {
     if (g.god?.active && g.god.living) {
       // Step 6 (DESIGN §48): a save made in a body goes on in it, with the stranger's HUD.
       this.onLiving();
-      if (loaded) this.toast(`You wake in ${g.god.living.name}'s body. ${g.clock?.fullString?.() || ''}`.trim(), 'info');
+      if (loaded) this.toast(`You wake in ${g.god.living.short || g.god.living.name}'s body. ${g.clock?.fullString?.() || ''}`.trim(), 'info');
       return;
     }
     if (g.god?.active) {
@@ -693,7 +693,7 @@ export class UI {
     const g = this.game;
     this.title?.hide();
     this.root.classList.remove('god-mode');
-    this.root.classList.add('in-game');
+    this.root.classList.add('in-game', 'god-living');
     this.hud?.show(true);
     this.hotkeyGrace = 0.3;
     safe(() => this.hud?.setQuest(`Live as ${String(g.god?.living?.name || 'them').split(' ').filter((w) => !/^(Captain|Mother|Sister|Brother|Old|Master)$/.test(w))[0] || 'them'}. Nobody must know.`));
@@ -903,6 +903,12 @@ export class UI {
   // people_panel.js when it is built in, else Lyra's Mind panel.
   openPeople(who = null) {
     if (!this.inited) return;
+    // The god game, step 6: the stranger's People (how Hearthvale sees "you", asking someone
+    // along) is not the life you wear. Talk to them as the one you are (T).
+    if (this.game.god?.living) {
+      this.toast(`You know these people as ${this.game.god.living.short || 'they'} did. Talk to them (T).`, 'info');
+      return;
+    }
     const top = this.top();
     const panel = this.people || this.mind;
     if (top && top !== panel.panel && top.id !== 'pause') this.closeModal(top, true);

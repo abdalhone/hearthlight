@@ -142,7 +142,7 @@ export function lyraHears(game) {
 
 // A person the player can talk to: Lyra, or one of the villagers; alive, not downed.
 function talkable(game, e) {
-  if (!e || e.id === 'player' || isDeadPerson(game, e) || downed(e)) return false;
+  if (!e || e.id === 'player' || e._worn || e.worn || isDeadPerson(game, e) || downed(e)) return false; // step 6: never the body you wear
   return e.id === LYRA || isVillager(e);
 }
 

@@ -509,6 +509,7 @@ export class Survival {
 
   assignJob(actor, rec, role, { forced = false } = {}) {
     if (!canRespond(this, actor) || !this.falls.has(rec.actor)) return null;
+    if (actor?._worn) return null; // step 6: the body you wear never comes to its own rescue
     const g = this.game;
     const job = newJob(this, actor, rec, role);
     if (role === 'fetch') job.target = this.fetchTarget(actor, rec);

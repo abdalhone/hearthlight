@@ -78,6 +78,22 @@ function sayOver(e, text, kind = 'say') {
   if (!text || !e) return;
   safe(() => (typeof e.say === 'function' ? e.say(text, { kind }) : e.behavior?.say?.(text, { force: true, kind })));
 }
+// The causes in words, with the person's own pronouns (tester: "their faith" for Tobias).
+export function causeWords(c, id) {
+  const he = pronoun(id, 'he');
+  const his = pronoun(id, 'his');
+  const they = he === 'they';
+  const s = (v, v3) => (they ? v : v3);
+  return ({
+    stance: `${he} ${s('do', 'does')} not follow you`,
+    faith: `${his} faith is not whole`,
+    fear: `${he} ${s('are', 'is')} afraid of you`,
+    doubt: `the warnings put doubt in ${pronoun(id, 'him')}`,
+    plot: `${he} ${s('mean', 'means')} you harm`,
+    ward: `something ${he} ${s('carry', 'carries')} wards ${pronoun(id, 'him')}`,
+  })[c] || CAUSE_WORDS[c] || '';
+}
+
 export function stageOf(n) {
   let s = 'easy';
   for (const [at, name] of STAGES) if ((n || 0) >= at) s = name;
@@ -165,6 +181,13 @@ export class Possession {
     return { ok: true };
   }
 
+  // One who threw the god out, or turned on it: never a vessel, never given power again.
+  turned(e) {
+    const id = typeof e === 'string' ? e : e?.id;
+    const B = this.god.betrayal;
+    return !!id && (this.castOuts.some((c) => c.id === id) || !!B?.plotOf?.(id)?.castOut);
+  }
+
   // What a ward-carrier has on them (each is shown on their card as "Carries").
   wardsOf(e) {
     const id = typeof e === 'string' ? e : e?.id;
@@ -231,7 +254,7 @@ export class Possession {
     const G = this.god;
     const v = G.hunts.vesselOf(e.id);
     const gift = G.giftOf(e);
-    this.taken = { id: e.id, name: e.name, day: this.today, worn: false, dawned: false, kills: v.kills, souls: v.souls, power: gift?.power || null, ending: null, endingBy: 'offline' };
+    this.taken = { id: e.id, name: e.name, short: shortName(e), day: this.today, worn: false, dawned: false, kills: v.kills, souls: v.souls, power: gift?.power || null, ending: null, endingBy: 'offline' };
     this.taken.ending = this.endingLines(e);
     G.paused = true;
     G.log.push({ t: this.now, day: this.today, id: e.id, text: `You poured yourself into ${shortName(e)}, and ${pronoun(e.id, 'he')} held you.`, kind: 'taken' });
@@ -312,7 +335,7 @@ export class Possession {
     G.faith.addFear(e, 40);
     G.recountPool?.();
     safe(() => this.game.camera?.shake?.(6, 0.8));
-    const why = causes.map((c) => CAUSE_WORDS[c]).filter(Boolean);
+    const why = causes.map((c) => causeWords(c, e.id)).filter(Boolean);
     G.log.push({ t: this.now, day: this.today, id: e.id, text: `${name} threw you out${why.length ? ` (${why.join('; ')})` : ''}. You tore your power back out of ${pronoun(e.id, 'him')}. ${pronoun(e.id, 'He')} know${pronoun(e.id, 'he') === 'they' ? '' : 's'} what you are now.`, kind: 'cast_out' });
     safe(() => this.game.ui?.toast?.(`${name} threw you out. ${pronoun(e.id, 'He')} know${pronoun(e.id, 'he') === 'they' ? '' : 's'} what you are now.`, 'warn'));
     sayOver(e, 'GET OUT OF ME!', 'shout');
@@ -617,6 +640,9 @@ export class Possession {
     // The worn one stays with the body, whatever else moved them.
     const e = g.entities.get(T.id);
     if (e && !e._worn) this.park(e);
+    // Their look and name stay on the body (tester: a reload put the stranger's sprite back).
+    if (e?.spriteKey && p.spriteKey !== e.spriteKey) p.spriteKey = e.spriteKey;
+    if (p.name !== e?.name && e?.name) p.name = e.name;
     const who = this.noticers();
     for (const [id] of who) {
       const o = g.entities.get(id);
@@ -637,7 +663,8 @@ export class Possession {
     const T = this.taken;
     const list = NOTICE_LINES[k.stage];
     const say = list[Math.floor(this.rand() * list.length)];
-    const thought = NOTICE_THOUGHTS[k.stage];
+    const they = pronoun(T.id, 'he');
+    const thought = NOTICE_THOUGHTS[k.stage].replace(/\bthey\b/g, they).replace(/\bthem\b/g, pronoun(T.id, 'him')).replace(/\bThey\b/g, pronoun(T.id, 'He')).replace(/\b(he|she) look\b/g, '$1 looks').replace(/\b(he|she) speak\b/g, '$1 speaks');
     const bs = backstoryOf(o.id);
     safe(() => this.god.minds.think(o, { kind: 'notice', feeling: k.stage === 'knows' ? 'fear' : k.stage === 'easy' ? 'surprise' : 'doubt', offline: { thought, say }, prompt: `You meet ${T.name}, whom you know well${bs ? ` (you: ${bs.line})` : ''}. Since ${T.day === this.today ? 'this morning' : `day ${T.day}`}, ${T.name} has been ${k.stage === 'easy' ? 'just as ever, maybe a little too well' : k.stage === 'uneasy' ? 'not quite themself, in small ways you cannot name' : k.stage === 'wary' ? 'wrong: the eyes, the walk, the way they answer to their name' : 'someone else wearing their face; you are sure of it now and afraid'}. You do not know what the old stones are${(this.god.warnings?.knownCount?.(o.id) || 0) ? ', only what the warnings said' : ''}. What do you think, and what do you say to their face?` }));
     this.game.bus?.emit('god_notice', { id: o.id, stage: k.stage, met: true });
@@ -681,7 +708,7 @@ export class Possession {
       return typeof id === 'string' && !!e && !isMinor(g, e);
     };
     const T = d.taken;
-    this.taken = T && ok(T.id) ? { id: T.id, name: String(T.name || g.entities.get(T.id)?.name || T.id), day: Number(T.day) || 1, worn: !!T.worn, dawned: !!T.dawned, kills: Number(T.kills) || 0, souls: Array.isArray(T.souls) ? T.souls : [], power: powerOf(T.power) ? T.power : null, ending: Array.isArray(T.ending) ? T.ending.map(String).slice(0, 14) : null, closing: Array.isArray(T.closing) ? T.closing.map(String).slice(0, 3) : null, endingBy: T.endingBy === 'claude' ? 'claude' : 'offline', weapon: typeof T.weapon === 'string' ? T.weapon : null } : null;
+    this.taken = T && ok(T.id) ? { id: T.id, short: shortName(g.entities.get(T.id)), name: String(T.name || g.entities.get(T.id)?.name || T.id), day: Number(T.day) || 1, worn: !!T.worn, dawned: !!T.dawned, kills: Number(T.kills) || 0, souls: Array.isArray(T.souls) ? T.souls : [], power: powerOf(T.power) ? T.power : null, ending: Array.isArray(T.ending) ? T.ending.map(String).slice(0, 14) : null, closing: Array.isArray(T.closing) ? T.closing.map(String).slice(0, 3) : null, endingBy: T.endingBy === 'claude' ? 'claude' : 'offline', weapon: typeof T.weapon === 'string' ? T.weapon : null } : null;
     if (this.taken && !this.taken.ending) this.taken.ending = safe(() => this.endingLines(g.entities.get(this.taken.id)), []);
     this.castOuts = (Array.isArray(d.castOuts) ? d.castOuts : []).filter((c) => c && ok(c.id)).map((c) => ({ id: c.id, day: Number(c.day) || 1, causes: Array.isArray(c.causes) ? c.causes.filter((x) => CAUSE_WORDS[x]) : [] }));
     this.lost = (Array.isArray(d.lost) ? d.lost : []).filter((x) => x && typeof x.id === 'string').slice(-6);

@@ -79,6 +79,8 @@ export function pauseItems(game, ui) {
   // A god game (round 18, DESIGN §43): the stranger's places (weaves, bag, errands, the map of
   // their walking, their people, sheet, bed and prologue) are not the god's. Kept: the village
   // today and the Book.
+  // Step 6: in a body, the stranger's People and asking someone along stay down.
+  if (game?.god?.living) for (let i = items.length - 1; i >= 0; i--) if (items[i].id === 'people') items.splice(i, 1);
   if (godEye(game)) {
     const GOD_KEEPS = new Set(['resume', 'village', 'book']);
     for (let i = items.length - 1; i >= 0; i--) if (!GOD_KEEPS.has(items[i].id)) items.splice(i, 1);

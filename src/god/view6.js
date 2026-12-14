@@ -6,7 +6,8 @@
 
 import { h, button, clear } from '../ui/dom.js';
 import { shortName } from './names.js';
-import { FULL_VESSEL, POUR_SECONDS, CAUSE_WORDS } from './possession.js';
+import { FULL_VESSEL, POUR_SECONDS, causeWords } from './possession.js';
+import { pronoun } from '../ai/village_life/errands_data.js';
 
 const WHY_NOT_TAKE = Object.freeze({
   vessel: 'Their vessel is not full: all eight great ones first.',
@@ -57,7 +58,8 @@ export const Step6View = {
   refreshStep6(force = false) {
     if (!this.vesselLine) return;
     const H = this.god.hunts;
-    const full = [...this.god.gifts.keys(), ...this.god.faith.followers()].filter((id, i, a) => a.indexOf(id) === i).map((id) => this.game.entities.get(id)).filter((e) => e && !e.dead && H.vesselOf(e.id).vessel >= FULL_VESSEL);
+    const P = this.god.possession;
+    const full = P.taken || P.attempting ? [] : [...this.god.gifts.keys(), ...this.god.faith.followers()].filter((id, i, a) => a.indexOf(id) === i).map((id) => this.game.entities.get(id)).filter((e) => e && !e.dead && H.vesselOf(e.id).vessel >= FULL_VESSEL && !P.turned(e));
     const key = full.map((e) => e.id).join(',');
     if (!force && key === this._s6Key) return;
     this._s6Key = key;
@@ -79,7 +81,7 @@ export const Step6View = {
           if (!r.ok) this.game.ui?.toast?.(WHY_NOT_TAKE[r.reason] || 'Not now.', 'warn');
         } });
         el.append(h('div', { class: 'god-actions' }, b));
-      } else if (v.kills) el.append(h('p', { class: 'god-card-note god-vessel-note', text: `At ${FULL_VESSEL}% they could hold you. ${8 - v.kills} great one${8 - v.kills === 1 ? '' : 's'} more.` }));
+      } else if (v.kills && v.vessel < FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-vessel-note', text: `At ${FULL_VESSEL}% they could hold you. ${8 - v.kills} great one${8 - v.kills === 1 ? '' : 's'} more.` }));
     }
     if (e.dead) return;
     const B = G.betrayal;
@@ -122,6 +124,16 @@ export const Step6View = {
 
   // ---------------------------------------------------------------- the scenes
 
+  veil(on) {
+    if (on && !this.veilEl) {
+      this.veilEl = h('div', { class: 'god-scene-veil', 'aria-hidden': 'true' });
+      this.el.append(this.veilEl);
+    } else if (!on && this.veilEl) {
+      this.veilEl.remove();
+      this.veilEl = null;
+    }
+  },
+
   scene(cls, title, lines, acts, onClose) {
     const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: onClose });
     close.append(h('span', { text: '✕' }));
@@ -140,6 +152,7 @@ export const Step6View = {
     const bar = h('div', { class: 'god-pour-fill' });
     const thought = h('blockquote', { class: 'god-thought god-pour-thought' }, h('span', { text: '…' }));
     this.pourEl = h('div', { class: 'god-ending god-scene god-pour', role: 'dialog', 'aria-label': 'Pouring' }, h('h2', { class: 'god-ending-title', text: `You pour yourself into ${e ? shortName(e) : 'them'}` }), h('p', { class: 'god-card-text', text: 'Everything you are, out of the stones and down through the dark wood, into a body that has held eight great ones.' }), thought, h('div', { class: 'god-faith-track god-pour-track' }, bar));
+    this.veil(true);
     this.el.append(this.pourEl);
     if (e) this.god.cam.setFollow(e);
     const t0 = performance.now();
@@ -152,6 +165,7 @@ export const Step6View = {
       if (k >= 1) {
         this.pourEl.remove();
         this.pourEl = null;
+        this.veil(false);
         this.god.possession.resolve();
         return;
       }
@@ -166,9 +180,12 @@ export const Step6View = {
     if (!T) return;
     if (this.takenEl && !again) return;
     this.takenEl?.remove();
+    this.closeCard?.();
+    this.veil(true);
     const live = () => {
       this.takenEl?.remove();
       this.takenEl = null;
+      this.veil(false);
       this.god.possession.live();
     };
     const lines = [...(T.ending || [])];
@@ -186,17 +203,21 @@ export const Step6View = {
       this.castEl?.remove();
       this.castEl = null;
     };
-    const why = causes.map((c) => CAUSE_WORDS[c]).filter(Boolean);
+    const why = causes.map((c) => causeWords(c, id)).filter(Boolean);
+    const turned = !!this.god.betrayal.plotOf(id)?.castOut;
+    const he = pronoun(id, 'he');
+    const s3 = he === 'they' ? '' : 's';
     const acts = h('div', { class: 'god-actions' }, button('Look', { cls: 'god-btn', onClick: () => {
       if (e) this.god.cam.setFollow(e);
       close();
       if (e) this.openPerson(e);
     } }), button('Back to the stones', { cls: 'god-btn btn-ghost', onClick: close }));
-    this.castEl = this.scene('god-cast', 'Thrown out', [`${name} would not hold you. Something in ${name} closed like a fist${why.length ? `: ${why.join('; ')}` : ''}, and you were flung back up through the dark wood into the stones.`, `You tore every scrap of your power back out of ${name} as you went. ${name} knows what you are now.`, 'Call your people, send them after the one who turned (their card), and use the signs within your reach.'], acts, close);
+    this.castEl = this.scene('god-cast', 'Thrown out', [`${name} would not hold you. Something in ${name} closed like a fist${why.length ? `: ${why.join('; ')}` : ''}, and you were flung back up through the dark wood into the stones.`, `You tore every scrap of your power back out of ${name} as you went. ${name} know${s3} what you are now.`, turned ? 'Call your people, send them after the one who turned (their card), and use the signs within your reach.' : `${name} want${s3} nothing more to do with you, and will not come for you. ${pronoun(id, 'He')} will never hold you now.`], acts, close);
   },
 
   hideForLiving() {
     this.closeCard?.();
+    this.veil(false);
     for (const k of ['pourEl', 'takenEl', 'castEl']) {
       this[k]?.remove();
       this[k] = null;

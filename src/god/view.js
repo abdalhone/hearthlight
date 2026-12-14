@@ -221,7 +221,7 @@ export class GodView {
 
   live() {
     const g = this.game;
-    return !!g.god?.active && !g.god.living && g.state === 'playing' && !(g.ui?.stack?.length > 0) && !this.pourEl;
+    return !!g.god?.active && !g.god.living && g.state === 'playing' && !(g.ui?.stack?.length > 0) && !this.pourEl && !this.takenEl;
   }
 
   onKey(e, down) {
