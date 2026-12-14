@@ -737,7 +737,20 @@ canvas.god-targeting {
   color: var(--parch-faint);
 }
 
-.god-raid-box,
+.god-raid-box {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 6px;
+  margin: 0 0 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--ember-hot);
+  border-radius: 4px;
+  background: rgba(120, 30, 16, 0.55);
+  color: var(--parch);
+  font-size: var(--fs-s);
+}
+
 .god-danger-box {
   display: grid;
   grid-template-columns: 1fr auto;
