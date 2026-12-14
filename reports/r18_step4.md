@@ -272,7 +272,7 @@ IMPACT §11 and How to play ("The great ones: hunts, vessels, raids") are in ste
 
 ## Final head
 
-`FINAL_HEAD` (recorded in `reports/r18_step4.done`).
+`157689bb4d14a1b554301b957a48a878bebcbee4` (all of step 4 and this report; the commits after it only write this line and the done marker).
 
 ## Still weak
 
