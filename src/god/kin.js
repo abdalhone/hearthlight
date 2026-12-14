@@ -206,7 +206,7 @@ export function mourners(god, id) {
   for (const o of people(god)) {
     if (o.id === id || !alive(o)) continue;
     const b = bondOf(god, o.id, id);
-    if (b && (b.kind === 'lover' || b.warmth >= 65)) out.add(o.id);
+    if (b && (b.kind === 'lover' || b.warmth >= 65 || b.tags.includes('apprentice') || b.tags.includes('mentor'))) out.add(o.id);
   }
   return out;
 }

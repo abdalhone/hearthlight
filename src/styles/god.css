@@ -1002,3 +1002,4 @@ canvas.god-targeting {
 .god-bond-num { font-size: var(--fs-xs); }
 /* The network sits above the hint bar, under the toasts and the clock. */
 .god-net { top: auto; bottom: 48px; transform: translateX(-50%); }
+.god-house-acts { margin: 0 0 6px; }

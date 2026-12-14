@@ -95,7 +95,7 @@ test('every grown person belongs to exactly one household that lives in a real h
     const h = H.of(e.id);
     assert.ok(h, `${e.id} has no household`);
     assert.ok(g.locations.get(h.house), `${e.id}'s house ${h.house} is a real place in the vale`);
-    if (!isMinor(g, e)) assert.ok(h.head, `${h.id} has a head`);
+    if (!isMinor(g, e)) assert.ok(h.head || h.headKin, `${h.id} has a head`);
   }
   assert.equal(H.of('pip').id, 'thornbury', 'Pip under Elda’s flame');
   assert.equal(H.roleOf('pip'), 'ward');
@@ -106,7 +106,7 @@ test('every grown person belongs to exactly one household that lives in a real h
   assert.equal(H.roleOf('petra'), 'dependant', 'the old are dependants');
   // Two flames under one roof: Sabeth's Coll and Hess's Morrow at the dye-vats.
   assert.deepEqual(H.byHouse('dye_cottage').map((h) => h.id).sort(), ['coll', 'morrow']);
-  assert.equal(H.roleOf('hess'), 'head');
+  assert.equal(H.roleOf('hess'), 'lodger', 'Hess keeps her own flame under Sabeth’s roof');
   // Wys is a Pike, and bunks at the guardhouse.
   assert.equal(H.of('wys').id, 'pike');
   assert.equal(H.sleepsAt('wys'), 'guardhouse');
@@ -174,6 +174,8 @@ test('the larder is eaten and the purse buys food for the week; going short make
   assert.equal(H.draw('reed', 'food', 2), 2);
   assert.equal(H.stock('reed', 'gold', 5), 0);
   // A comfortable house: a full larder, coin and a sound roof.
+  add(g, 'elda');
+  H.ensure();
   const t = H.get('thornbury');
   t.store.food = 30;
   t.store.coin = 90;
@@ -606,4 +608,157 @@ test('kin are the household’s and the bonds’, on either side', () => {
   g.god.households.ensure();
   const k = kinIds(g.god, 'tilly');
   assert.ok(k.has('alder') && k.has('petra'));
+});
+
+// ---------------------------------------------------------------- the tester's findings
+
+test('tester 1: a turning point happens once: no second flare without a mend; a creditor who waited does not wait again', () => {
+  const g = world();
+  const H = g.god.households;
+  for (const id of ['wys', 'tilly', 'tobias', 'garrick']) add(g, id);
+  H.ensure();
+  const t = H.threads.get('line');
+  H.threads.force('line', 75);
+  const n = H.moments.filter((m) => m.thread === 'line').length;
+  H.threads.force('line', 60);
+  H.threads.force('line', 80);
+  assert.equal(H.moments.filter((m) => m.thread === 'line').length, n, 'no second flare while it is still flared');
+  H.threads.force('line', 10); // mended
+  H.threads.force('line', 80);
+  assert.equal(t.last.turn, 'flare', 'after a mend it may flare again');
+  const d = H.threads.get('seed');
+  H.get('reed').store.coin = 0;
+  adjust(g.god, 'garrick', 'tobias', { warmth: 30 }); // fond: he waits
+  for (let i = 0; i < 5; i++) H.threads.payDown(d);
+  assert.equal(d.last.choice, 'wait');
+  for (let i = 0; i < 5; i++) H.threads.payDown(d);
+  assert.ok(['press', 'forgive'].includes(d.last.choice), d.last.choice);
+});
+
+test('tester 2: a steady village stays steady for three weeks; a rich house is comfortable; food for the week is not a need every day', () => {
+  const g = world({ all: true });
+  const H = g.god.households;
+  morning(g, 21);
+  for (const h of H.all()) {
+    assert.ok(Number.isFinite(h.store.coin) && h.store.coin >= 0, `${h.id} coin ${h.store.coin}`);
+    assert.notEqual(H.standing(h), 'desperate', `${h.id} went desperate with nothing happening`);
+  }
+  assert.equal(H.standing('thornbury'), 'comfortable');
+  assert.ok(!H.needs('thornbury').some((n) => n.kind === 'food'));
+  assert.ok(H.get('reed').store.coin >= 3, `Reed ${H.get('reed').store.coin}`);
+});
+
+test('tester 3, 4: the chapel and the Wayhouse are named right', async () => {
+  const { houseTitle } = await import('../src/god/households.js');
+  const g = world();
+  assert.equal(houseTitle(g.god.households.get('chapel')), 'The chapel');
+  assert.equal(houseTitle(g.god.households.get('reed')), 'The Reed house');
+  const v = readFileSync(new URL('../src/god/view7.js', import.meta.url), 'utf8');
+  assert.match(v, /loc\.id === 'player_home' \? 'The Wayhouse'/);
+});
+
+test('tester 5, 6: the Pike house has Nan at its head; five eat; Wys’s death is grieved by his family and captain, and his pay stops', () => {
+  const g = world();
+  const H = g.god.households;
+  const wys = add(g, 'wys');
+  add(g, 'rowan');
+  H.ensure();
+  const pk = H.get('pike');
+  assert.equal(pk.head, null);
+  assert.equal(pk.headKin, 'Nan Pike');
+  assert.equal(H.roleOf('wys'), 'grown child');
+  assert.ok(H.eaters(pk) >= 3.7, 'five under one flame');
+  assert.ok(!H.get('holloway').kin.some((k) => /Bryn/.test(k)), 'Bryn lives in Saltmere');
+  wys.dead = true;
+  g.bus.emit('death', { entity: wys });
+  const m = H.moments.find((x) => x.kind === 'death');
+  assert.match(m.text, /Nan Pike and the family/);
+  assert.match(m.text, /Rowan/);
+  const c0 = pk.store.coin;
+  pk.store.food = 50;
+  pk.store.firewood = 20;
+  H.keep(pk);
+  assert.ok(pk.store.coin - c0 <= pk.income * 0.4 + 0.1, `${c0} -> ${pk.store.coin}`);
+});
+
+test('tester 7: an emptied house says so; the orphan’s grief, purse and larder go with them; the old house says where they went', () => {
+  const g = world();
+  const H = g.god.households;
+  const tob = add(g, 'tobias');
+  add(g, 'tansy');
+  add(g, 'hess');
+  H.ensure();
+  const reed = H.get('reed');
+  reed.store.coin = 20;
+  tob.dead = true;
+  g.bus.emit('death', { entity: tob });
+  assert.ok(H.isEmpty(reed));
+  assert.equal(H.standing(reed), 'empty');
+  const grief = H.threads.list.find((t) => t.kind === 'grief' && t.a === 'tansy');
+  assert.equal(grief.house, H.of('tansy').id, 'her grief is on her new house’s card');
+  assert.equal(reed.store.coin, 0);
+  assert.ok(H.of('tansy').store.coin >= 14, 'what was left came with her');
+  assert.ok(H.momentsOf('reed').some((m) => m.kind === 'moved' && /Tansy has gone to live under/.test(m.text)));
+  const v = readFileSync(new URL('../src/god/view7.js', import.meta.url), 'utf8');
+  assert.match(v, /Nobody lives under \$\{flameWords\(x\)\} now/);
+});
+
+test('tester 8: a fever broken before anyone asked is not "the hour the stones were asked"; the trip up is called off', () => {
+  const g = world({ hour: 14 });
+  const H = g.god.households;
+  const elda = add(g, 'elda');
+  add(g, 'pip');
+  H.ensure();
+  believe(g, elda, { faith: 40, stance: 'believer' });
+  H.fallIll('pip', 3);
+  g.bus.emit('god_sign', { sign: 'mend', about: 'pip' });
+  const m = H.moments.find((x) => x.kind === 'well');
+  assert.doesNotMatch(m.text, /stones were asked/);
+  assert.equal(g.god.faith.peek('elda').seekDay, 0);
+});
+
+test('tester 9: an old save’s dead are placed quietly: no death news, no fresh grief', () => {
+  const g = world({ all: true });
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  delete d.households;
+  const g2 = makeGame({ hour: 12 });
+  g2.camera = g.camera;
+  g2.brain = { providers: { current: () => null } };
+  const toasts = [];
+  g2.ui = { toast: (t) => toasts.push(t) };
+  g2.village = g.village;
+  g2.god = new God(g2);
+  for (const p of PROFILES) add(g2, p.id);
+  g2.entities.get('tobias').dead = true;
+  g2.god.deserialize(d);
+  g2.god.begin({ loaded: true });
+  const H = g2.god.households;
+  assert.ok(H.get('reed').gone.some((x) => x.id === 'tobias' && x.day === 0));
+  assert.ok(!H.moments.some((m) => m.kind === 'death'));
+  assert.ok(!H.threads.list.some((t) => t.kind === 'grief' && t.b === 'tobias'));
+  assert.ok(H.of('tansy') && H.of('tansy').id !== 'reed', 'Tansy is still taken in');
+  assert.ok(!toasts.some((t) => /Tobias is dead/.test(t)));
+});
+
+test('tester 10–13: the network redraws on a death; the dead have no bonds on their card; lines read right; the card stays still', () => {
+  const v = readFileSync(new URL('../src/god/view7.js', import.meta.url), 'utf8');
+  assert.match(v, /for \(const ev of \['death', 'villager_died', 'villager_killed'\]\)/);
+  assert.match(v, /if \(e\.dead\) return; \/\/ the dead have no household now/);
+  assert.match(v, /under \$\{headName\}'s flame/);
+  assert.match(v, /H\.byHouse\(x\.house\)\.flatMap/, 'everyone under the roof in the drawing');
+  assert.doesNotMatch(v, /e\.state === 'sleep' \? 'z'/, 'sleep does not rebuild the card');
+  assert.ok(v.indexOf("'Village bonds'") < v.indexOf('this.householdBox(x'), 'the network button sits above the households');
+  const g = world();
+  const H = g.god.households;
+  for (const id of ['tobias', 'tansy']) add(g, id);
+  H.ensure();
+  H.get('reed').store.food = 0;
+  H.get('reed').store.coin = 0;
+  H.get('reed').st = 'getting by';
+  H.keep(H.get('reed'));
+  const m = H.moments.find((x) => x.kind === 'standing');
+  assert.doesNotMatch(m.text, /for the week \(/);
+  H.threads.force('letter', 100);
+  const q = H.threads.between('tobias', 'tansy', 'quarrel');
+  if (q) assert.match(q.about, /what Tansy kept from him/);
 });

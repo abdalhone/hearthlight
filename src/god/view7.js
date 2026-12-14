@@ -7,6 +7,7 @@
 import { h, button, clear } from '../ui/dom.js';
 import { shortName } from './names.js';
 import { TENURE_WORDS } from './households_data.js';
+import { houseTitle, flameWords } from './households.js';
 import { bondOf, bondsOf, KIND_WORDS } from './kin.js';
 import { isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -41,6 +42,12 @@ export const Step7View = {
     this.game.bus.on('god_family', () => {
       if (this.card?.kind === 'place' && !this.choose) this.refreshCard(true);
     });
+    // A death redraws an open network (tester, step 7: the dead stayed in it).
+    for (const ev of ['death', 'villager_died', 'villager_killed']) this.game.bus.on(ev, () => {
+      if (!this.netEl) return;
+      this.closeNetwork();
+      this.openNetwork();
+    });
   },
 
   // ---------------------------------------------------------------- the household card
@@ -52,7 +59,7 @@ export const Step7View = {
 
   houseKey(loc) {
     const H = this.god.households;
-    return H.byHouse(loc.id).map((x) => `${x.id}:${x.head}:${x.members.join(',')}:${H.standing(x)}:${Math.round(x.store.coin)}:${Math.round(H.foodDays(x))}:${Math.round(x.store.firewood)}:${Math.round(x.store.repair)}:${H.threads.ofHouse(x.id).map((t) => `${t.stage}${Math.round(t.heat / 10)}`).join('')}:${H.momentsOf(x.id, 1)[0]?.t || 0}:${H.members(x).map((e) => `${H.isSick(e.id) ? 's' : ''}${e.state === 'sleep' ? 'z' : ''}`).join('')}`).join('|');
+    return H.byHouse(loc.id).map((x) => `${x.id}:${x.head}:${x.members.join(',')}:${H.standing(x)}:${Math.round(x.store.coin)}:${Math.round(H.foodDays(x))}:${Math.round(x.store.firewood)}:${Math.round(x.store.repair)}:${H.threads.ofHouse(x.id).map((t) => `${t.stage}${Math.round(t.heat / 10)}`).join('')}:${H.momentsOf(x.id, 1)[0]?.t || 0}:${H.members(x).map((e) => (H.isSick(e.id) ? 's' : '-')).join('')}`).join('|');
   },
 
   houseCard(el, close, loc) {
@@ -60,15 +67,27 @@ export const Step7View = {
     const list = H.byHouse(loc.id);
     this.cardLive = { key: () => this.houseKey(loc), keyAt: this.houseKey(loc) };
     el.dataset.kind = 'house';
-    const sub = list.length ? `${loc.name || loc.id} · ${list.length > 1 ? 'two flames under one roof' : TENURE_WORDS[list[0].tenure] || ''}` : loc.name || '';
-    el.append(close, h('h2', { class: 'god-card-title', text: list.length ? list.map((x) => `The ${x.flame} house`).join(' · ') : loc.name || 'A house' }), h('p', { class: 'god-card-sub god-house-sub', text: sub }));
+    const live = list.filter((x) => !H.isEmpty(x));
+    const sub = live.length ? `${loc.name || loc.id} · ${live.length > 1 ? 'two flames under one roof' : TENURE_WORDS[live[0].tenure] || ''}` : `${loc.id === 'player_home' ? 'The Wayhouse' : loc.name || ''} · empty`;
+    const title = live.length ? live.map(houseTitle).join(' · ') : loc.id === 'player_home' ? 'The Wayhouse' : list.length ? houseTitle(list[0]) : loc.name || 'A house';
+    el.append(close, h('h2', { class: 'god-card-title', text: title }), h('p', { class: 'god-card-sub god-house-sub', text: sub }));
     if (!list.length) {
       el.append(h('p', { class: 'god-card-text', text: H.emptyHouse(loc.id) }));
       return;
     }
-    for (const x of list) el.append(this.householdBox(x, list.length > 1));
-    const acts = h('div', { class: 'god-actions' }, button('Village bonds', { cls: 'god-btn god-net-btn', key: 'B', title: 'Who is close to whom in the village (B)', onClick: () => this.openNetwork() }));
-    el.append(acts);
+    // The network's button first, so it is never below the fold at 720 lines.
+    el.append(h('div', { class: 'god-actions god-house-acts' }, button('Village bonds', { cls: 'god-btn god-net-btn', key: 'B', title: 'Who is close to whom in the village (B)', onClick: () => this.openNetwork() })));
+    for (const x of list) el.append(H.isEmpty(x) ? this.emptyBox(x) : this.householdBox(x, live.length > 1));
+  },
+
+  // A flame with nobody left under it: who is gone, and where the children went.
+  emptyBox(x) {
+    const H = this.god.households;
+    const box = h('section', { class: 'god-house', 'data-house': x.id });
+    box.append(h('p', { class: 'god-card-text', text: `Nobody lives under ${flameWords(x)} now.` }));
+    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${r.name.split(' ')[0]}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
+    for (const m of H.momentsOf(x.id, 3).reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }));
+    return box;
   },
 
   householdBox(x, titled) {
@@ -91,14 +110,15 @@ export const Step7View = {
       const e = g.entities.get(id);
       if (!e || e.dead) continue;
       const role = H.roleOf(id);
-      const bits = [ROLE_WORDS[role] || role];
+      const headName = x.head ? shortName(g.entities.get(x.head) || { id: x.head }) : x.headKin;
+      const bits = [role === 'ward' && headName ? `under ${headName}'s flame` : ROLE_WORDS[role] || role];
       if (H.isSick(id)) bits.push('sick');
       if (x.sleeps[id] && x.sleeps[id] !== x.house) bits.push(`sleeps at the ${safe(() => g.locations.get(x.sleeps[id])?.name, x.sleeps[id]).replace(/^The /, '').toLowerCase()}`);
       ul.append(h('li', {}, button(e.name, { cls: 'god-link', onClick: () => this.openPerson(e) }), h('span', { class: 'god-house-role', text: ` · ${bits.join(', ')}` })));
     }
     for (const k of x.kin) ul.append(h('li', { class: 'god-house-kin', text: k }));
     box.append(ul);
-    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${r.name.split(' ')[0]} (day ${r.day})`).join(', ')}` }));
+    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${r.name.split(' ')[0]}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
     // The larder and purse.
     const s0 = x.store;
     const fd = H.foodDays(x);
@@ -124,7 +144,7 @@ export const Step7View = {
     const people = H.members(x);
     if (people.length) {
       box.append(h('div', { class: 'god-label', text: 'Their bonds' }));
-      box.append(this.netSvg(this.houseNodes(x), { w: 330, h: 190, small: true }));
+      box.append(this.netSvg(this.houseNodes(x), { w: 330, h: 160, small: true }));
     }
     return box;
   },
@@ -139,7 +159,8 @@ export const Step7View = {
   // A house's members and the one or two closest people outside it for each.
   houseNodes(x) {
     const H = this.god.households;
-    const ids = new Set(H.members(x).map((e) => e.id));
+    // Everyone under the roof (two flames share the dye-vats), then their nearest outside it.
+    const ids = new Set(H.byHouse(x.house).flatMap((y) => H.members(y)).map((e) => e.id));
     for (const id of [...ids]) for (const b of bondsOf(this.god, id, 3)) if (ids.size < 9 && (b.kind === 'kin' || b.kind === 'lover' || Math.abs(b.warmth) >= 60)) ids.add(b.id);
     return [...ids].map((id) => this.game.entities.get(id)).filter(Boolean);
   },
@@ -149,6 +170,7 @@ export const Step7View = {
   personStep7(el, e) {
     const H = this.god.households;
     if (!H || e.presence) return;
+    if (e.dead) return; // the dead have no household now, and their bonds are memories
     const x = H.of(e.id);
     const box = h('section', { class: 'god-person-house' });
     if (x) {
@@ -156,10 +178,11 @@ export const Step7View = {
       const loc = safe(() => this.game.locations.get(x.house));
       const st = H.standing(x);
       const head = x.head && x.head !== e.id ? this.game.entities.get(x.head) : null;
+      const headName = head ? shortName(head) : !x.head ? x.headKin : null;
       box.append(h('div', { class: 'god-label', text: 'Household' }));
-      const line = h('div', { class: 'god-house-line' }, button(`The ${x.flame} house`, { cls: 'god-link god-house-link', title: loc ? `Open ${loc.name}` : '', onClick: () => loc && this.openHouse(loc) }), h('span', { text: ` · ${ROLE_WORDS[role] || role}${head ? ` (head: ${shortName(head)})` : ''} · ` }), h('span', { class: `god-standing-word god-standing-${st.replace(/ /g, '-')}`, text: st }));
+      const line = h('div', { class: 'god-house-line' }, button(houseTitle(x), { cls: 'god-link god-house-link', title: loc ? `Open ${loc.name}` : '', onClick: () => loc && this.openHouse(loc) }), h('span', { text: ` · ${role === 'ward' && headName ? `under ${headName}'s flame` : ROLE_WORDS[role] || role}${headName && role !== 'ward' ? ` (head: ${headName})` : ''} · ` }), h('span', { class: `god-standing-word god-standing-${st.replace(/ /g, '-')}`, text: st }));
       box.append(line);
-      if (H.isSick(e.id)) box.append(h('p', { class: 'god-card-note', text: 'Sick in bed. A healing touch would mend them.' }));
+      if (H.isSick(e.id)) box.append(h('p', { class: 'god-card-note', text: 'Sick in bed. A healing touch would mend them, if your reach covers their home.' }));
     }
     const bonds = bondsOf(this.god, e.id, 6);
     if (bonds.length) {

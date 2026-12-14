@@ -33,7 +33,7 @@ export const HOUSEHOLDS = Object.freeze([
   {
     id: 'ambrel', flame: 'Ambrel', house: 'chandlery', tenure: 'owns', head: 'hobb', members: ['hobb', 'wenna', 'lyra'],
     store: { coin: 34, food: 15, firewood: 8, repair: 70, tools: ['the lamplighter’s ladder', 'candle moulds', 'bee-skeps'], things: ['the Ambrel family candle', 'Wenna’s songbook'] },
-    income: 3, note: 'Chandler and beekeeper. Lyra is counted under her parents’ flame; she has never lit her own.',
+    income: 4.5, note: 'Chandler and beekeeper. Lyra is counted under her parents’ flame; she has never lit her own.',
   },
   {
     id: 'thornbury', flame: 'Thornbury', house: 'ember_kettle', tenure: 'owns', head: 'elda', members: ['elda', 'pip'],
@@ -58,12 +58,12 @@ export const HOUSEHOLDS = Object.freeze([
   {
     id: 'reed', flame: 'Reed', house: 'farmhouse', tenure: 'owns', head: 'tobias', members: ['tobias', 'tansy'],
     store: { coin: 9, food: 9, firewood: 6, repair: 45, tools: ['the plough', 'the pitchfork'], things: ['June’s place at the table, kept'] },
-    income: 2, note: 'The bandits took the sheep. June’s place is kept for her.',
+    income: 3, note: 'The bandits took the sheep. June’s place is kept for her.',
   },
   {
     id: 'chapel', flame: 'the chapel', house: 'chapel', tenure: 'keeps', head: 'aveline', members: ['aveline'],
     store: { coin: 25, food: 8, firewood: 6, repair: 70, tools: ['the dusk bell’s rope'], things: ['the family flames’ altar', 'the old herbals'] },
-    income: 2, note: 'She keeps the chapel for the village, and the village keeps her.',
+    income: 2.5, note: 'She keeps the chapel for the village, and the village keeps her.',
   },
   {
     id: 'hale', flame: 'Hale', house: 'general_store', tenure: 'owns', head: 'garrick', members: ['garrick'],
@@ -88,32 +88,35 @@ export const HOUSEHOLDS = Object.freeze([
   {
     id: 'dell', flame: 'Dell', house: 'net_shed', tenure: 'owns', head: 'corran', members: ['corran'],
     store: { coin: 15, food: 8, firewood: 4, repair: 50, tools: ['nets', 'the boat'], things: ['the stones board'] },
-    income: 2, note: 'The net-shed on his dock. He sleeps among the nets.',
+    income: 2.5, note: 'The net-shed on his dock. He sleeps among the nets.',
   },
   {
     id: 'pike', flame: 'Pike', house: 'pike_house', tenure: 'rents', head: null, members: ['wys'], sleeps: { wys: 'guardhouse' },
-    kin: ['Nan Pike, the weaver (his mother, the head of the house)', 'his three younger sisters'],
+    headKin: 'Nan Pike', kinEat: 2.8,
+    kin: ['Nan Pike, the weaver, his mother (the head of the house)', 'his three younger sisters'],
     store: { coin: 12, food: 8, firewood: 4, repair: 55, tools: ['Nan’s loom'], things: ['a wooden flute'] },
-    income: 4, note: 'Five under one flame on Weavers’ Row. Wys bunks at the guardhouse and brings his pay home.',
+    income: 5.2, note: 'Five under one flame on Weavers’ Row. Wys bunks at the guardhouse and brings his pay home.',
   },
   // Background flames the village talks about: their houses stand in the vale.
   {
     id: 'holloway', flame: 'Holloway', house: 'holloway_house', tenure: 'owns', head: null, members: [],
-    kin: ['Abner Holloway, the cooper', 'Rose Holloway', 'Bryn (a scribe in Saltmere now)'],
+    headKin: 'Abner Holloway', kinEat: 2,
+    kin: ['Abner Holloway, the cooper', 'Rose Holloway'],
     store: { coin: 40, food: 12, firewood: 8, repair: 70, tools: ['the cooper’s adze'], things: ['letters from Bryn'] },
-    income: 4, note: 'Coopers. They still will not sell a barrel to Lyra.',
+    income: 4, note: 'Coopers. Their Bryn is a scribe in Saltmere now. They still will not sell a barrel to Lyra.',
   },
   {
     id: 'tolley', flame: 'Tolley', house: 'tolley_house', tenure: 'owns', head: null, members: [],
+    headKin: 'old Tolley', kinEat: 3,
     kin: ['the Tolleys, thatchers', 'Nell Tolley, who married in (a Brindlecombe child)'],
     store: { coin: 25, food: 10, firewood: 6, repair: 60, tools: ['thatching spars'], things: [] },
-    income: 3, note: 'Thatchers on Weavers’ Row.',
+    income: 4.5, note: 'Thatchers on Weavers’ Row.',
   },
 ]);
 
 // The Wayhouse: the stranger's flame; nobody lives there in the god's game.
 export const EMPTY_HOUSES = Object.freeze({
-  player_home: 'The Wayhouse. Aveline relit its flame from the road-candle for a stranger who never came. Nobody lives here now.',
+  player_home: 'Aveline relit its flame from the road-candle for a stranger who never came. Nobody lives here now.',
 });
 
 // Who is a dependant: the old, the frail, the sick (the sick are added as they fall ill).

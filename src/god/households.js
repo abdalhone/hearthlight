@@ -65,6 +65,9 @@ function freshHouse(d) {
     members: [...d.members],
     sleeps: { ...(d.sleeps || {}) },
     kin: [...(d.kin || [])],
+    headKin: d.headKin || null, // a background head (Nan Pike), never an entity
+    kinEat: Number.isFinite(d.kinEat) ? d.kinEat : (d.kin || []).length * 0.9,
+    bg: !(d.members || []).length, // a background flame: nobody the game shows
     store: { coin: d.store.coin, food: d.store.food, firewood: d.store.firewood, repair: d.store.repair, tools: [...d.store.tools], things: [...d.store.things] },
     income: d.income,
     note: d.note,
@@ -73,6 +76,16 @@ function freshHouse(d) {
     lean: 0, // days in a row of going short
   };
 }
+
+// "The Reed house"; "The chapel" (its flame is already "the chapel").
+export function houseTitle(h) {
+  if (!h) return '';
+  return /^the /i.test(h.flame) ? h.flame[0].toUpperCase() + h.flame.slice(1) : `The ${h.flame} house`;
+}
+export function flameWords(h) {
+  return /^the /i.test(h.flame) ? `${h.flame}'s flame` : `the ${h.flame} flame`;
+}
+const NEED_WORDS = Object.freeze({ food: 'food running out', firewood: 'no firewood', repair: 'a leaking roof', sick: 'someone sick', coin: 'no coin' });
 
 export class Households {
   constructor(god) {
@@ -159,9 +172,9 @@ export class Households {
   roleOf(id) {
     const h = this.of(id);
     if (!h) return null;
+    if (h.tenure === 'lodges' && h.members.length === 1) return 'lodger';
     if (h.head === id) return 'head';
     const e = this.entity(id);
-    if (h.tenure === 'lodges' && h.members.length === 1) return 'lodger';
     const head = h.head;
     const b = head ? bondOf(this.god, head, id) : null;
     if (b?.label === 'spouse') return 'spouse';
@@ -171,7 +184,13 @@ export class Households {
     if (FRAIL.has(id) || this.isSick(id)) return 'dependant';
     if (b?.label === 'child') return 'grown child';
     if (b?.label === 'parent') return 'parent';
+    if (!head && h.headKin) return 'grown child'; // Wys under Nan Pike's flame
     return 'member';
+  }
+
+  // A flame with nobody left under it (all died, or the children were taken in elsewhere).
+  isEmpty(h) {
+    return !!h && !h.bg && !this.members(h).length && !h.kin.length;
   }
 
   neighbours(a, b) {
@@ -230,7 +249,8 @@ export class Households {
     const spouse = was ? grown.find((e) => bondOf(this.god, was, e.id)?.label === 'spouse') : null;
     const eldest = grown.sort((x, y) => (y.profile?.age || 0) - (x.profile?.age || 0))[0];
     const lyra = this.grown(h).find((e) => e.id === COMPANION_ID);
-    h.head = spouse?.id || eldest?.id || lyra?.id || (h.kin.length ? null : null);
+    if (h.headKin && !was) return (h.head = null); // the head is someone the game does not show
+    h.head = spouse?.id || eldest?.id || lyra?.id || null;
     return h.head;
   }
 
@@ -246,7 +266,7 @@ export class Households {
     let n = 0;
     for (const e of this.members(h)) n += this.minor(e) ? 0.6 : FRAIL.has(e.id) ? 0.8 : 1;
     // Background kin under the flame eat too (Nan Pike and the girls; the Holloways).
-    n += h.kin.length * (h.members.length ? 0.9 : 1);
+    n += h.kinEat || 0;
     return Math.max(0.6, n);
   }
 
@@ -291,7 +311,7 @@ export class Households {
     if (!h) return [];
     const out = [];
     const fd = this.foodDays(h);
-    if (fd < WEEK) out.push({ kind: 'food', text: fd < 2 ? 'Food: almost none left' : `Food for the week (${Math.floor(fd)} days in)` });
+    if (fd < WEEK - 2) out.push({ kind: 'food', text: fd < 2 ? 'Food: almost none left' : `Food for the week (${Math.floor(fd)} days in)` });
     if (h.store.firewood < 4) out.push({ kind: 'firewood', text: h.store.firewood < 1.5 ? 'Firewood: the hearth is nearly out' : 'Firewood' });
     if (h.store.repair < 50) out.push({ kind: 'repair', text: h.store.repair < 30 ? 'The roof leaks: repairs' : 'Repairs' });
     for (const e of this.members(h)) if (this.isSick(e.id)) out.push({ kind: 'sick', text: `${shortName(e)} is sick` });
@@ -302,13 +322,14 @@ export class Households {
   standing(hid) {
     const h = typeof hid === 'string' ? this.get(hid) : hid;
     if (!h) return null;
+    if (this.isEmpty(h)) return 'empty';
     const s = h.store;
     const fd = this.foodDays(h);
     const sick = this.members(h).some((e) => this.isSick(e.id));
     let i;
     if (fd < 1.5 || (s.coin < 2 && fd < 3) || (s.firewood < 0.5 && s.coin < 2)) i = 3;
     else if (fd < 4 || s.firewood < 2 || s.repair < 35 || s.coin < 6) i = 2;
-    else if (fd >= WEEK && s.coin >= 40 && s.repair >= 65 && s.firewood >= 5) i = 0;
+    else if (fd >= WEEK - 2 && s.coin >= 40 && s.repair >= 65 && s.firewood >= 5) i = 0;
     else i = 1;
     if (sick && i < 2 && s.coin < 20) i++;
     return STANDING[i];
@@ -317,7 +338,7 @@ export class Households {
   // One morning of a house's life, by the rules (no Claude).
   keep(h) {
     const s = h.store;
-    if (!h.members.length && !h.kin.length) return;
+    if (this.isEmpty(h)) return;
     const w = this.game.clock?.weather;
     const cold = w && (w.type === 'rain' || w.type === 'snow' || w.type === 'storm');
     s.food = r1(Math.max(0, s.food - this.eaters(h)));
@@ -326,7 +347,9 @@ export class Households {
     // The work they do now (a seam for step 8): a grown worker earns; the sick and grieving less.
     const workers = this.grown(h).filter((e) => !this.isSick(e.id));
     const grieving = this.threads.list.some((t) => t.house === h.id && t.kind === 'grief' && t.heat >= 60);
-    const earn = (h.members.length ? (workers.length ? h.income : 0) : h.income) * (grieving ? 0.5 : 1);
+    // Nobody the game shows (a background flame) earns its own; a flame whose people died earns
+    // only what its background kin can (Nan's loom), and nothing with none.
+    const earn = (h.bg ? h.income : workers.length ? h.income : h.kin.length ? h.income * 0.4 : 0) * (grieving ? 0.5 : 1);
     if (earn > 0) this.deposit(h, earn, 'work');
     // Buy what they are short of: a hearth for a few days, food for the week, more firewood, the roof.
     const low = Math.max(0, 3 - s.firewood);
@@ -334,7 +357,7 @@ export class Households {
       const can = Math.min(low, Math.floor(s.coin / WOOD_PRICE));
       if (can > 0 && this.spend(h, can * WOOD_PRICE, 'firewood')) s.firewood = r1(s.firewood + can);
     }
-    const want = Math.max(0, this.eaters(h) * WEEK - s.food);
+    const want = Math.max(0, Math.ceil(this.eaters(h) * (WEEK + 1) - s.food));
     if (want > 0) {
       const can = Math.min(want, Math.floor(s.coin / FOOD_PRICE));
       if (can > 0 && this.spend(h, can * FOOD_PRICE, 'food')) s.food = r1(s.food + can);
@@ -350,7 +373,8 @@ export class Households {
     h.was = h.st;
     h.st = st;
     if (h.was && st !== h.was && STANDING.indexOf(st) >= 2 && STANDING.indexOf(h.was) < STANDING.indexOf(st)) {
-      this.moment(h, null, 'standing', st === 'desperate' ? `The ${h.flame} house is desperate: ${this.needs(h).map((n) => n.text.toLowerCase()).slice(0, 2).join(', ') || 'nothing left'}.` : `The ${h.flame} house is struggling.`, h.head);
+      const why = this.needs(h).map((n) => NEED_WORDS[n.kind]).filter(Boolean).slice(0, 2).join(' and ');
+      this.moment(h, null, 'standing', st === 'desperate' ? `${houseTitle(h)} is desperate${why ? `: ${why}` : ''}.` : `${houseTitle(h)} is struggling${why ? `: ${why}` : ''}.`, h.head);
     }
     // Desperate days send the head to the stones to ask (a believer or the desperate kind).
     if (st === 'desperate' && h.lean >= 2) this.toTheStones(this.entity(h.head), 'want');
@@ -396,7 +420,17 @@ export class Households {
     delete this.sick[id];
     const h = this.of(id);
     const e = this.entity(id);
-    if (h && e) this.moment(h, null, 'well', by === 'god' ? `${shortName(e)}'s fever broke the hour the stones were asked. The house remembers that.` : `${shortName(e)} is well again.`, id);
+    // Whoever was going up to ask for them need not go now.
+    let asked = false;
+    for (const m of h ? this.grown(h) : []) {
+      const r = this.god.faith?.peek?.(m.id);
+      if (r?.seekFor !== id) continue;
+      if (r.seekDay && r.seekDay < this.today) asked = true;
+      else if (r.seekWhy === 'sick') r.seekDay = 0;
+      r.seekFor = null;
+    }
+    asked ||= !!this.god.offerings?.asks?.some?.((a) => a.about === id && a.kind === 'heal');
+    if (h && e) this.moment(h, null, 'well', by === 'god' ? (asked ? `${shortName(e)}'s fever broke the day the stones were asked. The house remembers that.` : `${shortName(e)}'s fever broke in the night, all at once. Nobody knows why.`) : `${shortName(e)} is well again.`, id);
     if (by === 'god' && h) for (const m of this.grown(h)) if (this.god.faith?.can?.(m)) safe(() => this.god.faith.add(m, 6, 'family_healed'));
     return true;
   }
@@ -531,7 +565,7 @@ export class Households {
   }
 
   // A death grieves the house and everyone who held them dear; the flame passes on.
-  onDeath(e, cause = '') {
+  onDeath(e, cause = '', { silent = false } = {}) {
     if (!e?.id || !this.of(e.id)) return;
     if (!e.dead && !safe(() => this.game.murder?.isDead?.(e.id), false) && cause !== 'test') return;
     const h = this.of(e.id);
@@ -540,19 +574,26 @@ export class Households {
     h.members = h.members.filter((m) => m !== e.id);
     if (h.sleeps[e.id]) delete h.sleeps[e.id];
     delete this.sick[e.id];
-    h.gone.push({ id: e.id, name: e.name || name, day: this.today });
+    h.gone.push({ id: e.id, name: e.name || name, day: silent ? 0 : this.today });
     if (h.gone.length > 8) h.gone.shift();
     const wasHead = h.head === e.id;
     if (wasHead) h.head = null;
     this.fixHead(h);
     const who = [...mourners(this.god, e.id)].map((k) => this.entity(k)).filter((k) => this.alive(k));
+    // A death from before this game knew of households (an old save): no news, no fresh grief.
+    if (silent) {
+      if (!this.grown(h).length) for (const c of this.children(h)) this.takeIn(c, h, { silent: true });
+      return;
+    }
     for (const k of who) this.threads.grieve(k.id, e.id, GRIEF_DEATH * (kinIds(this.god, e.id).has(k.id) ? 1 : 0.6));
     // The house's purse pays for the burying; the larder for the wake.
     this.spend(h, Math.min(h.store.coin, 6), 'burial');
     const widow = who.find((k) => bondOf(this.god, k.id, e.id)?.label === 'spouse' || bondOf(this.god, k.id, e.id)?.label === 'partner');
+    const pass = wasHead && h.head ? `${flameWords(h)} passes to ${shortName(this.entity(h.head))}` : '';
+    const names = [...who.slice(0, 3).map(shortName), ...(h.kin.length ? [h.headKin ? `${h.headKin} and the family` : 'the family'] : [])];
     const text = widow
-      ? `${name} is dead. ${shortName(widow)} is widowed${wasHead && h.head ? `, and the ${h.flame} flame passes to ${shortName(this.entity(h.head))}` : ''}.`
-      : `${name} is dead. ${who.length ? `${who.slice(0, 3).map(shortName).join(', ')} grieve${who.length === 1 ? 's' : ''}.` : 'The house is quiet.'}${wasHead && h.head ? ` The ${h.flame} flame passes to ${shortName(this.entity(h.head))}.` : ''}`;
+      ? `${name} is dead. ${shortName(widow)} is widowed${pass ? `, and ${pass}` : ''}.`
+      : `${name} is dead. ${names.length ? `${names.join(', ')} grieve${names.length === 1 && !h.kin.length ? 's' : ''}.` : 'The house is quiet.'}${pass ? ` ${pass[0].toUpperCase()}${pass.slice(1)}.` : ''}`;
     this.moment(h, null, 'death', text, e.id);
     // Children left with no grown kin under the flame are taken under someone's.
     if (!this.grown(h).length) for (const c of this.children(h)) this.takeIn(c, h);
@@ -560,7 +601,7 @@ export class Households {
 
   // An orphan goes under the flame of whoever loves them best among the grown (never Lyra, who
   // lives for herself; never a house that is desperate), as Pip went under Elda's.
-  takeIn(child, from) {
+  takeIn(child, from, { silent = false } = {}) {
     const cands = [];
     for (const o of safe(() => this.god.people(), []) || []) {
       if (o === child || !this.alive(o) || this.minor(o) || o.id === COMPANION_ID || o.presence) continue;
@@ -578,9 +619,21 @@ export class Households {
     th.members.push(child.id);
     (th.adopted ||= []).push(child.id);
     th.sleeps[child.id] = th.house;
+    // Their griefs and threads go with them; when the old flame is out, what it had goes too.
+    for (const t of this.threads.list) if (t.a === child.id && t.house === from.id) t.house = th.id;
+    if (!this.grown(from).length && !from.kin.length && !this.children(from).length) {
+      for (const k of ['coin', 'food', 'firewood']) {
+        th.store[k] = r1(th.store[k] + from.store[k]);
+        from.store[k] = 0;
+      }
+      th.store.things.push(...from.store.things.splice(0));
+    }
     adjust(this.god, to.id, child.id, { warmth: 10, trust: 5 }, 'took them under their flame');
     adjust(this.god, child.id, to.id, { warmth: 10, trust: 10 }, 'was taken under their flame');
-    this.moment(th, null, 'taken_in', `${shortName(to)} has taken ${shortName(child)} under the ${th.flame} flame.`, child.id);
+    if (silent) return th;
+    this.moment(th, null, 'taken_in', `${shortName(to)} has taken ${shortName(child)} under ${flameWords(th)}.`, child.id);
+    from.moved = [...(from.moved || []), { id: child.id, to: th.id }].slice(-4);
+    this.moments.push({ day: this.today, t: this.game.clock?.t ?? 0, house: from.id, thread: null, kind: 'moved', text: `${shortName(child)} has gone to live under ${flameWords(th)}, with ${shortName(to)}.`, who: child.id, by: 'offline' });
     return th;
   }
 
@@ -665,7 +718,7 @@ export class Households {
   serialize() {
     const houses = {};
     for (const h of this.houses.values()) {
-      houses[h.id] = { flame: h.flame, house: h.house, tenure: h.tenure, head: h.head, members: [...h.members], sleeps: { ...h.sleeps }, kin: [...h.kin], store: { ...h.store, tools: [...h.store.tools], things: [...h.store.things] }, income: h.income, note: h.note, gone: h.gone.slice(-8), joined: [...h.joined], lean: h.lean, adopted: [...(h.adopted || [])], st: h.st || null };
+      houses[h.id] = { flame: h.flame, house: h.house, tenure: h.tenure, head: h.head, members: [...h.members], sleeps: { ...h.sleeps }, kin: [...h.kin], store: { ...h.store, tools: [...h.store.tools], things: [...h.store.things] }, income: h.income, note: h.note, gone: h.gone.slice(-8), joined: [...h.joined], lean: h.lean, adopted: [...(h.adopted || [])], st: h.st || null, headKin: h.headKin, kinEat: h.kinEat, bg: h.bg, moved: h.moved || [] };
     }
     return { v: 1, day: this._day, houses, sick: { ...this.sick }, moments: this.moments.slice(-40), threads: this.threads.serialize(), bonds: this._bonds ? this._bonds.serialize() : null };
   }
@@ -673,6 +726,7 @@ export class Households {
   // A step 1–6 save has no households: the village's own are seeded and everyone is placed.
   deserialize(d) {
     if (!d || typeof d !== 'object' || !d.houses) return;
+    this._loaded = true;
     const known = new Map(HOUSEHOLDS.map((x) => [x.id, x]));
     this.houses.clear();
     const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? clamp(v, lo, hi) : dflt);
@@ -700,6 +754,10 @@ export class Households {
       h.adopted = Array.isArray(x.adopted) ? x.adopted.filter((a) => h.members.includes(a)) : [];
       h.lean = num(x.lean, 0, 999, 0);
       h.st = typeof x.st === 'string' ? x.st : null;
+      if (typeof x.headKin === 'string') h.headKin = x.headKin.slice(0, 40);
+      if (Number.isFinite(x.kinEat)) h.kinEat = clamp(x.kinEat, 0, 12);
+      if (typeof x.bg === 'boolean') h.bg = x.bg;
+      h.moved = Array.isArray(x.moved) ? x.moved.filter((m) => m && typeof m.id === 'string').slice(-4) : [];
       this.houses.set(id, h);
     }
     // One household each, whatever a save says.
@@ -720,6 +778,11 @@ export class Households {
   afterBegin() {
     this.listen();
     if (this._day == null) this._day = this.today;
+    // An old save's dead were dead before there were households: placed quietly in "gone".
+    for (const h of this.houses.values()) for (const id of [...h.members]) {
+      const e = this.entity(id);
+      if (e && (e.dead || safe(() => this.game.murder?.isDead?.(id), false))) this.onDeath(e, 'old', { silent: !this._loaded });
+    }
     this.ensure();
     for (const h of this.houses.values()) if (!h.st) h.st = this.standing(h);
     this.threads.check();

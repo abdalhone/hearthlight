@@ -21,6 +21,7 @@ import { bondOf, adjust, setTag } from './kin.js';
 import { bentOf } from './backstories.js';
 import { REACT_LIMIT_MS } from './reactions.js';
 import { COMPANION_ID } from '../core/constants.js';
+import { pronoun } from '../ai/village_life/errands_data.js';
 
 function safe(fn, fallback = null) {
   try {
@@ -208,7 +209,8 @@ export class Threads {
     t.stage = stageOf(t);
     if (t.pending) return;
     if (t.kind === 'quarrel') {
-      if (was < FLARE_AT && t.heat >= FLARE_AT) this.turn(t, 'flare');
+      // A flare happens once; it can flare again only after it has mended (tester, step 7).
+      if (!t.flared && was < FLARE_AT && t.heat >= FLARE_AT) this.turn(t, 'flare');
       else if (t.flared && was > MEND_AT && t.heat <= MEND_AT) this.turn(t, 'mend');
     } else if (t.kind === 'match') {
       if (was < COURT_AT && t.heat >= COURT_AT) this.turn(t, 'courting');
@@ -227,6 +229,7 @@ export class Threads {
     const wBA = bondOf(this.god, t.b, t.a)?.warmth || 0;
     if (turn === 'flare') return bentOf(t.a, 'proud') >= 0.5 ? 'cold silence' : wAB >= 50 ? 'reach out' : 'harsh words';
     if (turn === 'spoken') return wAB >= 70 && wBA >= 70 ? 'join flames' : 'wait';
+    if (turn === 'called' && t.waited) return wBA >= 40 ? 'forgive' : 'press';
     if (turn === 'called') return wBA >= 60 ? 'wait' : bentOf(t.b, 'ambitious') >= 0.5 || (this.H.of(t.b)?.store.coin ?? 99) < 20 ? 'press' : wBA >= 40 ? 'forgive' : 'press';
     if (turn === 'out') return wAB >= 80 ? 'confess' : 'found out';
     return null;
@@ -240,7 +243,8 @@ export class Threads {
   }
 
   turn(t, turn) {
-    const options = CHOICES[turn] || null;
+    // A creditor who waited once does not wait again: they press or forgive (tester, step 7).
+    const options = turn === 'called' && t.waited ? ['press', 'forgive'] : CHOICES[turn] || null;
     const offline = options ? this.offlineChoice(t, turn) : null;
     const who = this.H.entity(this.chooser(t, turn));
     const provider = this.game.brain?.providers?.current?.() || null;
@@ -317,7 +321,7 @@ export class Threads {
       setTag(this.god, t.b, t.a, 'crush');
       adjust(this.god, t.a, t.b, { warmth: 6, trust: 4 }, 'courting');
       adjust(this.god, t.b, t.a, { warmth: 6, trust: 4 }, 'courting');
-      text = `${A} and ${B} are courting, and the whole village knows it.${t.by && H.alive(H.entity(t.by)) ? ` ${this.name(t.by)} is very pleased with ${t.by === 'petra' || t.by === 'elda' ? 'herself' : 'themselves'}.` : ''}`;
+      text = `${A} and ${B} are courting, and the whole village knows it.${t.by && H.alive(H.entity(t.by)) ? ` ${this.name(t.by)} is very pleased with ${pronoun(t.by, 'him') === 'them' ? 'themselves' : `${pronoun(t.by, 'him')}self`.replace('herself', 'herself').replace('himself', 'himself')}.` : ''}`;
     } else if (turn === 'spoken') {
       if (choice === 'join flames') {
         for (const [x, y] of [[t.a, t.b], [t.b, t.a]]) {
@@ -340,6 +344,7 @@ export class Threads {
         text = `${B} forgave ${A} the debt (${owed} coin).`;
       } else if (choice === 'wait') {
         t.overdue = 0;
+        t.waited = true;
         adjust(this.god, t.a, t.b, { warmth: 4 }, 'waits for the debt');
         text = `${B} will wait for what ${A} owes.`;
       } else {
@@ -364,11 +369,11 @@ export class Threads {
       t.done = true;
       if (choice === 'confess') {
         adjust(this.god, t.b, t.a, { trust: -4, warmth: 2 }, 'told the truth');
-        text = `${A} told ${B} what had been kept from them: ${t.about}.`;
+        text = `${A} told ${B} what had been kept from ${pronoun(t.b, 'him')}: ${t.about}.`;
       } else {
         adjust(this.god, t.b, t.a, { trust: -15, warmth: -6 }, 'found out');
-        const q = this.divide(h, t.b, t.a, t.about);
-        if (q) q.heat = Math.max(q.heat, 60);
+        const q = this.divide(h, t.b, t.a, `what ${A} kept from ${pronoun(t.b, 'him')}`);
+        if (q) q.heat = Math.max(q.heat, 45);
         text = `${B} found out what ${A} kept: ${t.about}.`;
       }
     } else if (turn === 'eased') {
@@ -436,7 +441,7 @@ export class Threads {
   pump() {}
 
   serialize() {
-    return this.list.map((t) => ({ id: t.id, house: t.house, kind: t.kind, a: t.a, b: t.b, by: t.by, whom: t.whom, about: t.about, heat: Math.round(t.heat * 10) / 10, owed: t.owed, overdue: t.overdue, flared: t.flared, mended: !!t.mended, done: !!t.done, last: t.last, pending: t.pending ? { turn: t.pending.turn, offline: t.pending.offline } : null }));
+    return this.list.map((t) => ({ id: t.id, house: t.house, kind: t.kind, a: t.a, b: t.b, by: t.by, whom: t.whom, about: t.about, heat: Math.round(t.heat * 10) / 10, owed: t.owed, overdue: t.overdue, flared: t.flared, mended: !!t.mended, waited: !!t.waited, done: !!t.done, last: t.last, pending: t.pending ? { turn: t.pending.turn, offline: t.pending.offline } : null }));
   }
 
   deserialize(rows) {
@@ -444,7 +449,7 @@ export class Threads {
     const kinds = new Set(['quarrel', 'match', 'debt', 'secret', 'grief']);
     this.list = rows
       .filter((r) => r && typeof r.id === 'string' && kinds.has(r.kind) && typeof r.a === 'string')
-      .map((r) => ({ id: r.id, house: typeof r.house === 'string' ? r.house : null, kind: r.kind, a: r.a, b: typeof r.b === 'string' ? r.b : null, by: typeof r.by === 'string' ? r.by : undefined, whom: typeof r.whom === 'string' ? r.whom.slice(0, 40) : undefined, about: String(r.about || '').slice(0, 160), heat: clamp(Number(r.heat) || 0, 0, 100), owed: Math.max(0, Number(r.owed) || 0), overdue: Math.max(0, Number(r.overdue) || 0), flared: !!r.flared, mended: !!r.mended, done: !!r.done, last: r.last && typeof r.last.text === 'string' ? r.last : null, pending: r.pending && typeof r.pending.turn === 'string' ? r.pending : null, stage: '' }));
+      .map((r) => ({ id: r.id, house: typeof r.house === 'string' ? r.house : null, kind: r.kind, a: r.a, b: typeof r.b === 'string' ? r.b : null, by: typeof r.by === 'string' ? r.by : undefined, whom: typeof r.whom === 'string' ? r.whom.slice(0, 40) : undefined, about: String(r.about || '').slice(0, 160), heat: clamp(Number(r.heat) || 0, 0, 100), owed: Math.max(0, Number(r.owed) || 0), overdue: Math.max(0, Number(r.overdue) || 0), flared: !!r.flared, mended: !!r.mended, waited: !!r.waited, done: !!r.done, last: r.last && typeof r.last.text === 'string' ? r.last : null, pending: r.pending && typeof r.pending.turn === 'string' ? r.pending : null, stage: '' }));
     for (const t of this.list) t.stage = stageOf(t);
   }
 }
