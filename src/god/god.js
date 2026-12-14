@@ -540,6 +540,7 @@ export class God {
     this.dreams.deserialize(d.dreams);
     this.hunts.deserialize(d.hunts);
     this.bossTalk.deserialize(d.bossTalk);
+    this.log = Array.isArray(d.log) ? d.log.slice(-30) : []; // before step 5, which may add a line
     // Step 5. A step 1–4 save has none of it: no warnings found, no plans, the stones standing.
     this.warnings.deserialize(d.warnings);
     this.betrayal.deserialize(d.betrayal);
@@ -565,7 +566,6 @@ export class God {
     // A save never holds more than the pool.
     while (this.given() > this.pool && this.gifts.size) this.gifts.delete([...this.gifts.keys()].pop());
     this.speed = SPEEDS.includes(d.speed) ? d.speed : 1;
-    this.log = Array.isArray(d.log) ? d.log.slice(-30) : [];
     this.openingSeen = !!d.openingSeen;
     this.cam.deserialize(d.cam);
     this.raids.deserialize(d.raids);

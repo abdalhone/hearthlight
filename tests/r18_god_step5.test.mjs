@@ -583,3 +583,99 @@ test('offline: a whole week with the god quiet runs, finds things by itself and 
   void DT;
   void FIND_RADIUS;
 });
+
+// ---------------------------------------------------------------- the step 5 tester's findings
+
+import { lieFor, LIES_ASKED, OPEN_WORDS } from '../src/god/betrayal.js';
+import { CROWD_ANSWERS } from '../src/god/talk.js';
+import { why } from '../src/god/view3.js';
+
+test('finding 1: with no shrine every sign is refused, and says why', () => {
+  const g = world({ level: 4 });
+  g.god.shrineless = true;
+  for (const id of ['candles', 'wind', 'crows', 'bolt', 'well', 'statue_turn']) assert.equal(g.god.signs.check(id, g.god.statues[2]).reason, 'shrine', id);
+  assert.match(why({ ok: false, reason: 'shrine' }), /no shrine/);
+});
+
+test('finding 5 and 6: the lie answers a question as a denial; at the stones to break them, no more lying', async () => {
+  assert.ok(LIES_ASKED.includes(lieFor('Do you mean me harm, Alder?', () => 0)));
+  assert.ok(!/of course i will/i.test(LIES_ASKED.join(' ')));
+  const g = world({ level: 3 });
+  const tilly = person(g, 'tilly', { share: 25, faith: 40, stance: 'follower' });
+  const p = g.god.betrayal.force(tilly, 'moving');
+  at(tilly, { x: g.god.shrine.x, y: g.god.shrine.y + 10 });
+  tick(g, 1);
+  assert.equal(p.stage, 'fight');
+  const s = await speak(g, tilly, 'Stop this, Tilly.');
+  assert.ok(OPEN_WORDS.includes(s.say), s.say);
+  assert.equal(s.delta, 0);
+});
+
+test('finding 7: pronouns by person (Bram is he, Hess is she), and no "Tilly struck until Tilly"', () => {
+  const g = world({ level: 5 });
+  const bram = person(g, 'bram', { share: 25, faith: 40, stance: 'follower' });
+  g.god.betrayal.force(bram, 'moving');
+  at(bram, { x: g.god.shrine.x, y: g.god.shrine.y + 10 });
+  tick(g, 1);
+  assert.ok(g.toasts.some((t) => /He means to break you/.test(t)), g.toasts.join(' | '));
+  tick(g, 60);
+  assert.ok(!g.god.log.some((l) => /Bram struck until Bram/.test(l.text)));
+});
+
+test('finding 8: a follower raising an altar builds it even while the stones are being raised', () => {
+  const g = world({ level: 4, hour: 10 });
+  const bram = person(g, 'bram', { faith: 90, stance: 'follower' });
+  person(g, 'hobb', { faith: 90, stance: 'follower' });
+  g.god.shrineless = true;
+  g.god.shrine.broken = true;
+  assert.ok(g.god.uprising.askRaise().ok);
+  const plan = g.god.uprising.maybeAltar(true);
+  assert.equal(g.god.uprising.entryFor(bram, {}, 10.5).vl, 'god-altar');
+  void plan;
+});
+
+test('finding 9: calling your people again while they come writes nothing new', () => {
+  const g = world({ level: 4 });
+  person(g, 'bram', { faith: 90, stance: 'follower' });
+  g.god.betrayal.callDefenders();
+  const n = g.god.log.length;
+  for (let i = 0; i < 6; i++) g.god.betrayal.callDefenders();
+  assert.equal(g.god.log.length, n);
+});
+
+test('finding 10: a save mid-burning or mid-fight says what happened; those called stay called', () => {
+  const g = world({ level: 4, hour: 18 });
+  frightenedVillage(g);
+  const bram = person(g, 'bram', { faith: 95, stance: 'follower' });
+  g.god.uprising.check();
+  g.god.betrayal.callDefenders();
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world({ level: 4, hour: 18 });
+  person(g2, 'bram', { faith: 95, stance: 'follower' });
+  g2.god.deserialize(d);
+  assert.equal(g2.god.uprising.active(), null);
+  assert.ok(g2.god.log.some((l) => /went home in the night/.test(l.text)));
+  assert.ok(g2.god.betrayal.defending('bram'), 'Bram is still called');
+  void bram;
+});
+
+test('finding 12: someone in the burning crowd answers as one', async () => {
+  const g = world({ level: 4, hour: 18 });
+  const crowd = frightenedVillage(g);
+  g.god.uprising.check();
+  const mira = crowd.find((e) => e.id === 'mira');
+  at(mira, { x: g.god.shrine.x, y: g.god.shrine.y + 8 });
+  const s = await speak(g, mira, 'Please, I am your friend. Go home.');
+  assert.ok(Object.values(CROWD_ANSWERS).flat().includes(s.say), s.say);
+});
+
+test('finding 13: a child never "hears" a warning; a save cannot make one a teller or a false finder', () => {
+  const g = world();
+  person(g, 'pip', { faith: 0, stance: 'unaware' });
+  person(g, 'hobb', { faith: 30 });
+  g.god.warnings.heard('pip', 'taken_grave');
+  assert.deepEqual(g.god.warnings.knows('pip'), {});
+  g.god.warnings.deserialize({ found: {}, people: { hobb: { taken_grave: 'found' } }, tellers: [{ from: 'pip', warn: 'taken_grave', told: [] }] });
+  assert.equal(g.god.warnings.knows('hobb').taken_grave, 'heard');
+  assert.equal(g.god.warnings.tellers.length, 0);
+});

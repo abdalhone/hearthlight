@@ -649,7 +649,11 @@ async function step5(page, tag, ev, shot) {
   await page.click('.god-warns .god-warn-row[data-warn="marked_bones"]');
   await page.waitForSelector('.god-card:not([hidden]) .god-warn-text', { timeout: 5000 });
   const card = await page.$eval('.god-card', (e) => e.textContent);
-  check(`[${tag}] the warning's card: what it says and who knows`, /rusted knife/.test(card) && /Who knows · [2-9]/.test(card) && /Hess/.test(card), card.slice(0, 160));
+  check(`[${tag}] the warning's card: what it says and who knows`, /rusted knife/.test(card) && /Who knows · [2-9]/.test(card) && /Hess \(found it\)/.test(card), card.slice(0, 160));
+  // Tester's finding 4: the HUD row's count is the card's.
+  const rowN = await page.$eval('.god-warn-row[data-warn="marked_bones"] small', (e) => e.textContent).catch(() => '');
+  const cardN = (card.match(/Who knows · (\d+)/) || [])[1];
+  check(`[${tag}] the HUD row counts who knows as the card does`, rowN.includes(`${cardN} know`), `${rowN} / ${cardN}`);
   await shot('31-warning-card');
   // A betrayer's tell: Rowan (strong, afraid, knowing) has a plan (a hook: it would take days);
   // his card shows the ward, never the plan.
@@ -770,6 +774,14 @@ async function step5(page, tag, ev, shot) {
   check(`[${tag}] the broken stones' card, and "no shrine" in the HUD`, /The broken stones/.test(sc) && /raise the stones/.test(sc) && /No shrine/.test(nowhere), `${sc.slice(0, 120)} | ${nowhere}`);
   await shot('37-no-shrine');
   await page.keyboard.press('Escape');
+  // Tester's finding 1: X opens the signs, every one refused with no shrine.
+  await page.keyboard.press('KeyX');
+  await page.waitForSelector('.god-card:not([hidden]) .god-sign-btn', { timeout: 5000 }).catch(() => {});
+  const signs = await page.$$eval('.god-sign-btn', (bs) => ({ n: bs.length, on: bs.filter((b) => !b.disabled).length, t: bs[0]?.textContent || '' }));
+  const sub = await page.$eval('.god-card .god-card-sub', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] no shrine: every sign refused, the held level shown`, signs.n > 0 && signs.on === 0 && /no shrine/i.test(signs.t) && /Level 2/.test(sub), `${JSON.stringify(signs)} ${sub}`);
+  await shot('37b-no-signs');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Space');
   // A strong betrayer: Rowan with three great ones in him comes in the night. Nobody stands.
   if (tag === '1920x1080' || tag === '1280x720') {
@@ -795,6 +807,11 @@ async function step5(page, tag, ev, shot) {
     const et = await page.$eval('.god-ending', (e) => e.textContent).catch(() => '');
     check(`[${tag}] a strong betrayer broke the stones: the game is over (the ending)`, end?.by === 'rowan' && /The stones are broken/.test(et) && /Rowan/.test(et), JSON.stringify(end));
     await shot('38-ending');
+    // Tester's finding 2: behind the ending, X, M, Space and 3 do nothing.
+    for (const k of ['KeyX', 'KeyM', 'Space', 'Digit3']) await page.keyboard.press(k);
+    await page.waitForTimeout(200);
+    const behind = await ev(() => ({ card: window.__game.godView.card?.kind || null, steps: window.__game.god.stepsPerFrame() }));
+    check(`[${tag}] behind the ending no key opens anything or starts time`, !behind.card && behind.steps === 0, JSON.stringify(behind));
     await page.keyboard.press('Escape');
     const hid = await page.$eval('.god-ending', (e) => e.hidden).catch(() => null);
     check(`[${tag}] the ending closes with Esc to look at the world`, hid === true, String(hid));

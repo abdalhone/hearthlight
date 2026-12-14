@@ -266,6 +266,11 @@ export class GodView {
       this.endingEl.hidden = true;
       return;
     }
+    // The god is gone: only looking around and Esc (tester, step 5: X, M, Space and 1–3 worked).
+    if (this.god.ended && e.code !== 'Escape') {
+      e.preventDefault();
+      return;
+    }
     if (e.code === 'Escape' && (this.card || this.choose)) {
       e.preventDefault();
       e.stopPropagation(); // not the pause menu too

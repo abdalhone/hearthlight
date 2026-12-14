@@ -37,6 +37,7 @@ export const WHY = {
 
 export function why(r) {
   const f = r && WHY[r.reason];
+  if (r?.reason === 'shrine') return 'You have no shrine: no signs until you win back a place';
   return f ? f(r) : 'Not now';
 }
 
@@ -150,14 +151,15 @@ export const Step3View = {
   },
 
   signsCard(el, close) {
-    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), h('p', { class: 'god-card-sub', text: `Level ${this.god.levels.level} · ${Math.floor(this.god.levels.might)} might` }));
+    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), h('p', { class: 'god-card-sub', text: `Level ${this.god.levels.info.n} · ${Math.floor(this.god.levels.might)} might${this.god.shrineless ? ' · no shrine' : ''}` }));
     el.append(h('p', { class: 'god-card-text', text: 'Things you do in the world that people see and talk about. Choose one, then where it falls.' }));
     const list = h('div', { class: 'god-sign-list' });
     for (const id of SIGN_IDS) {
       const s = SIGNS[id];
-      const locked = this.god.levels.level < s.level;
+      const locked = this.god.levels.info.n < s.level;
       let r = { ok: true };
-      if (locked) r = { ok: false, reason: 'level', need: s.level };
+      if (this.god.shrineless || this.god.ended) r = { ok: false, reason: 'shrine' };
+      else if (locked) r = { ok: false, reason: 'level', need: s.level };
       else if (!this.god.levels.canSpend(s.cost)) r = { ok: false, reason: 'might', cost: s.cost };
       else if (s.night && !this.game.clock?.isNight) r = { ok: false, reason: 'night' };
       else if (id === 'well' && this.god.signs.wellRuns) r = { ok: false, reason: 'done' };

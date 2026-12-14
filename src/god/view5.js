@@ -38,7 +38,7 @@ export const Step5View = {
     const B = this.god.betrayal.fight();
     const U = this.god.uprising.active();
     const R = this.god.uprising.raise;
-    return `${Object.keys(W.found).join(',')}|${W.foundCount() ? Object.values(W.people).length : 0}|${B ? `${B.id}${Math.round(B.fight.hold)}${Math.round(B.fight.hp)}${B.fight.defenders.length}` : ''}|${U ? `${U.phase}${Math.round(U.stones)}${U.crowd.length - U.left.length}` : ''}|${this.god.shrineless}${this.god.seat?.kind || ''}|${R ? Math.floor(R.progress) : ''}`;
+    return `${Object.keys(W.found).join(',')}|${Object.keys(W.found).map((w) => Object.values(W.people).filter((m) => m[w]).length).join('.')}|${B ? `${B.id}${Math.round(B.fight.hold)}${Math.round(B.fight.hp)}${B.fight.defenders.length}` : ''}|${U ? `${U.phase}${Math.round(U.stones)}${U.crowd.length - U.left.length}` : ''}|${this.god.shrineless}${this.god.seat?.kind || ''}|${R ? Math.floor(R.progress) : ''}`;
   },
 
   refreshStep5(force = false) {
@@ -121,7 +121,8 @@ export const Step5View = {
     if (!r) return;
     const know = Object.entries(this.god.warnings.people).filter(([, m]) => m[id]);
     const list = h('div', { class: 'god-warn-who' });
-    for (const [pid, how] of know) {
+    for (const [pid, m] of know) {
+      const how = m[id];
       const p = this.game.entities.get(pid);
       if (!p) continue;
       list.append(button(`${shortName(p)}${how === 'found' ? ' (found it)' : ''}`, { cls: 'god-link', onClick: () => this.openPerson(p) }));

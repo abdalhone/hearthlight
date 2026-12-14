@@ -13,7 +13,14 @@
 
 import { COMPANION_ID } from '../core/constants.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
-import { LIES, LIE_THOUGHT } from './betrayal.js';
+import { lieFor, LIE_THOUGHT, OPEN_WORDS, OPEN_THOUGHT } from './betrayal.js';
+
+// Someone in a crowd come to burn the stones answers as one (tester, step 5).
+export const CROWD_ANSWERS = Object.freeze({
+  kind: ['Kind words. That is how it starts, isn\'t it? With kind words.', 'Don\'t. Don\'t talk to me like that. Not tonight.', 'I… I don\'t know any more.'],
+  harsh: ['There it is. That is what you are.', 'Threaten me, then. We came with fire.'],
+  plain: ['We know what you are. We read it.', 'Be quiet. Be quiet and burn.'],
+});
 
 function safe5(fn) {
   try {
@@ -89,7 +96,7 @@ export function offlineAnswer(game, e, text) {
   return { say: pick(set), thought, delta };
 }
 
-export async function claudeAnswer(game, e, text, rec, plot = null) {
+export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = false) {
   const provider = game.brain?.providers?.current?.();
   if (!provider) return null;
   const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
@@ -100,7 +107,9 @@ export async function claudeAnswer(game, e, text, rec, plot = null) {
     `How much you believe in it: ${rec.faith}/100 (${rec.stance}).${gift ? ` It gave you a power: ${gift.power}, ${gift.share}% of it.` : ''}`,
     `It says: "${String(text).slice(0, MAX_WORDS)}"`,
     'Answer it. faith_change is how this moves your belief in it, from -15 to 15. decision is "follow" only if you now choose to follow it, "leave" if you will never come back, else "none".',
-    plot ? 'The truth about you: you have secretly decided to come back to these stones one night and destroy the power in them, and keep what it gave you. It must not know. Answer warmly and lie in your own way; your thought may say what you really think.' : '',
+    plot?.open ? 'The truth about you: you have come to these stones tonight to destroy the power in them and keep what it gave you, and you are striking at them now. You do not lie any more; answer as its open enemy.' : '',
+    inCrowd ? 'You came up here tonight with the village, a torch in your hand, to break and burn these stones, because of the old warnings about what this thing does to people.' : '',
+    plot && !plot.open ? 'The truth about you: you have secretly decided to come back to these stones one night and destroy the power in them, and keep what it gave you. It must not know. Answer warmly and lie in your own way; your thought may say what you really think.' : '',
   ].filter(Boolean).join('\n');
   const schema = {
     type: 'object',
@@ -135,13 +144,20 @@ export async function speak(game, e, text) {
   // Step 5: someone who means to betray it lies (Claude knows the plan and writes the lie in
   // character; the game decides that nothing they say there moves their faith or holds).
   const plot = safe5(() => god.betrayal?.lie?.(e));
-  let r = await claudeAnswer(game, e, words, rec, plot);
+  const inCrowd = !plot && !!safe5(() => god.uprising?.active?.()?.crowd?.includes(e.id));
+  let r = await claudeAnswer(game, e, words, rec, plot, inCrowd);
   const by = r ? 'claude' : 'offline';
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
   if (plot) {
-    if (by === 'offline') r.say = LIES[Math.floor(Math.random() * LIES.length)];
-    r.thought = LIE_THOUGHT;
+    if (by === 'offline') r.say = plot.open ? OPEN_WORDS[Math.floor(Math.random() * OPEN_WORDS.length)] : lieFor(words);
+    r.thought = plot.open ? OPEN_THOUGHT : LIE_THOUGHT;
     r.delta = 0;
+    r.decision = 'none';
+  } else if (inCrowd && by === 'offline') {
+    const k = tone(words).kind;
+    const set = k > 0 ? CROWD_ANSWERS.kind : k < 0 ? CROWD_ANSWERS.harsh : CROWD_ANSWERS.plain;
+    r.say = set[Math.floor(Math.random() * set.length)];
+    r.thought = 'It speaks to me. Even now, it speaks to me.';
     r.decision = 'none';
   }
   // Gone from the stones, or struck down, before the answer came: it is never given.

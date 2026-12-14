@@ -2253,6 +2253,8 @@ export class NPC extends Actor {
     if (this.profile.id === 'elda') this.maybeRentRoom();
     if (this.profile.id === 'tobias') this.shooBoars();
     if (asleep) return;
+    // God game, step 5: at the stones to break them, or to stand for them, nobody makes small talk.
+    if (/^vl:god-(betray|burn|defend)/.test(String(this.r?.key || ''))) return;
     // In a conversation the village is playing: stand still and face them.
     if (village?.isTalking?.(this)) {
       const other = village.partnerOf?.(this);

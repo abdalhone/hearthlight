@@ -36,6 +36,7 @@ import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
 import { REACT_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
+import { pronoun } from '../ai/village_life/errands_data.js';
 
 export const PLOT_AT = 0.6; // the offline motive at which a plan forms
 export const ABANDON_AT = 0.3; // a plan whose motive falls under this is dropped
@@ -73,6 +74,22 @@ export const LIES = Object.freeze([
   'Of course. Of course I will. You have given me everything.',
 ]);
 export const LIE_THOUGHT = 'Smile. Say the words it wants. It cannot see everything.';
+// Asked a question ("do you mean me harm?"), the lie answers it (tester, step 5: "Of course I
+// will" read as a confession).
+export const LIES_ASKED = Object.freeze([
+  'Harm you? Never. I owe you everything I have.',
+  'Why would you ask me that? I am yours.',
+  'No. Nothing. I only came to be near you.',
+]);
+// At the stones to break them, there is no more lying.
+export const OPEN_WORDS = Object.freeze(['No more lies. I came to end you.', 'Talk all you like. The stones are coming down.', 'You lent it to me. Now it is mine.']);
+export const OPEN_THOUGHT = 'It knows now. Let it know.';
+
+export function lieFor(text, rnd = Math.random) {
+  const asked = /\?\s*$|\b(do|did|are|will|would|is)\s+you\b|\b(who|what|why|how)\b/i.test(String(text || ''));
+  const list = asked ? LIES_ASKED : LIES;
+  return list[Math.floor(rnd() * list.length)];
+}
 
 // Claude picks allies among the candidates: one call, bounded to them.
 export async function askAllies(god, e, cands, plot) {
@@ -322,9 +339,11 @@ export class Betrayal {
     return { wake: 'I dreamed nothing. Nothing at all.', thought: 'It came in the night again. I did not let it in.', delta: 0, seek: false };
   }
 
+  // A plan that lies at the stones; once they come to break them, they speak openly (`open`).
   lie(e) {
     const p = this.plotOf(e);
     if (!p) return null;
+    if (p.stage === 'moving' || p.stage === 'fight') return { ...p, open: true };
     p.lies++;
     return p;
   }
@@ -428,7 +447,7 @@ export class Betrayal {
     F.hp = F.hpMax;
     p.fled = F.fled;
     const name = shortName(e);
-    const text = `${name} has come to the stones in the night with ${p.allies.length ? `${p.allies.map((id) => shortName(this.game.entities.get(id) || { id })).join(' and ')}, ` : ''}iron and fire. ${e.id === 'rowan' || e.isGuard ? 'He' : 'They'} mean${e.id === 'rowan' || e.isGuard ? 's' : ''} to break you and keep your power.`;
+    const text = `${name} has come to the stones in the night with ${p.allies.length ? `${p.allies.map((id) => shortName(this.game.entities.get(id) || { id })).join(' and ')}, ` : ''}iron and fire. ${pronoun(e.id, 'He')} ${pronoun(e.id, 'he') === 'they' ? 'mean' : 'means'} to break you and keep your power.`;
     this.note(text, e.id, 'bad');
     sayOver(e, 'You lend and you take back. Not from me. Not any more.', 'shout');
     // The carving: a betrayer at the stones sees what is cut under the slab.
@@ -438,6 +457,12 @@ export class Betrayal {
 
   // The god calls its loyal followers to the stones (they wake, if asleep, and come).
   callDefenders() {
+    // Called already and on their way: calling again changes nothing (tester, step 5: eight
+    // clicks, eight lines in the log).
+    if (this.defenders && this.defenders.until > this.now && this.now - this.defenders.at < 20) {
+      safe(() => this.game.ui?.toast?.('They are already coming.', 'info'));
+      return this.defenders.ids.slice();
+    }
     const P = this.fight() || this.active().find((p) => p.stage === 'moving');
     const U = this.god.uprising?.active?.();
     const out = [];
@@ -573,7 +598,7 @@ export class Betrayal {
       this.god.faith.addFear(o, 10);
       this.god.faith.add(o, -10, 'betrayed');
     }
-    this.note(why === 'spent' ? `The stones held. ${name} struck until ${name} had nothing left, and walked away into the dark.` : `Your people stood. ${name} was beaten back from the stones and yielded.`, e.id, 'good');
+    this.note(why === 'spent' ? `The stones held. ${name} struck at them until there was nothing left to strike with, and walked away into the dark.` : `Your people stood. ${name} was beaten back from the stones and yielded.`, e.id, 'good');
     safe(() => this.god.gossip?.('god_betrayed', e.id, { witnesses: [...p.allies, ...(p.fight?.defenders || [])] }));
     this.game.bus?.emit('god_betrayal', { id: p.id, phase: 'over', outcome: p.outcome });
   }
@@ -614,7 +639,7 @@ export class Betrayal {
   }
 
   serialize() {
-    return { plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day };
+    return { plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day, defenders: this.defenders && this.defenders.until > this.now ? { ids: this.defenders.ids.slice(), left: this.defenders.until - this.now } : null };
   }
 
   deserialize(d) {
@@ -629,6 +654,7 @@ export class Betrayal {
       if (q.stage === 'fight') {
         q.stage = 'moving';
         q.fight = null;
+        this.god.log?.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: q.id, text: 'The one at your stones fell back into the dark. They will come at them again.', kind: 'betrayal' });
       }
       if (q.stage === 'moving') q.movedAt = this.game.clock?.t ?? 0;
       return q;
@@ -637,6 +663,9 @@ export class Betrayal {
     this.grudges = d.grudges && typeof d.grudges === 'object' ? { ...d.grudges } : {};
     this.n = Number(d.n) || this.plots.reduce((m, p) => Math.max(m, p.n || 0), 0);
     this.day = Number.isFinite(d.day) ? d.day : null;
+    // Those called to the stones stay called (tester, step 5).
+    const D = d.defenders;
+    this.defenders = D && Array.isArray(D.ids) ? { ids: D.ids.filter(ok), at: (this.game.clock?.t ?? 0) - 30, until: (this.game.clock?.t ?? 0) + Math.max(0, Math.min(DAY_SECONDS / 6, Number(D.left) || 0)) } : null;
   }
 }
 

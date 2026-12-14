@@ -433,6 +433,8 @@ export class Warnings {
 
   // Hearing it (the village's talk): counted once, as known.
   heard(personId, warnId) {
+    const who = this.game.entities?.get?.(personId);
+    if (!WARNINGS[warnId] || (who && isMinor(this.game, who))) return; // never a child
     const mine = (this.people[personId] ||= {});
     if (!mine[warnId]) mine[warnId] = 'heard';
   }
@@ -657,11 +659,12 @@ export class Warnings {
     for (const [pid, m] of Object.entries(d.people || {})) {
       if (minor(pid) || !m || typeof m !== 'object') continue;
       const k = {};
-      for (const [w, how] of Object.entries(m)) if (ok(w) && (how === 'found' || how === 'heard')) k[w] = how;
+      // "Found" only for a warning that is found; otherwise it was heard (a save may disagree).
+      for (const [w, how] of Object.entries(m)) if (ok(w) && (how === 'found' || how === 'heard')) k[w] = how === 'found' && !this.found[w] ? 'heard' : how;
       this.people[pid] = k;
     }
     this.errands = (Array.isArray(d.errands) ? d.errands : []).filter((x) => x && ok(x.warn) && typeof x.id === 'string' && !minor(x.id));
-    this.tellers = (Array.isArray(d.tellers) ? d.tellers : []).filter((x) => x && ok(x.warn) && typeof x.from === 'string').map((x) => ({ ...x, told: Array.isArray(x.told) ? x.told : [] }));
+    this.tellers = (Array.isArray(d.tellers) ? d.tellers : []).filter((x) => x && ok(x.warn) && typeof x.from === 'string' && !minor(x.from)).map((x) => ({ ...x, told: Array.isArray(x.told) ? x.told : [] }));
     this.day = Number.isFinite(d.day) ? d.day : null;
     this.pushed = { soothed: Number(d.pushed?.soothed) || 0, worse: Number(d.pushed?.worse) || 0 };
   }

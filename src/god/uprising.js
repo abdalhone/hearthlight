@@ -33,6 +33,7 @@ import { backstoryOf, bentOf } from './backstories.js';
 import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
 import { tone } from './talk.js';
+import { pronoun } from '../ai/village_life/errands_data.js';
 import { SHRINELESS_LEVEL } from './levels.js';
 
 export { SHRINELESS_LEVEL };
@@ -216,15 +217,15 @@ export class Uprising {
     void hour;
     const B = this.active();
     const G = this.god;
+    // A follower raising a new altar by their door (before any raising: tester, step 5).
+    const A = this.altarPlan;
+    if (A && A.id === npc.id && A.day === this.today && hour >= A.from && hour < A.to && !A.done) return { activity: 'hunt', at: npc.profile?.home, spot: { x: A.x, y: A.y + 10 }, face: { x: A.x, y: A.y }, vl: 'god-altar', doing: 'raising a new altar by the door' };
     // Raising the old stones again: followers work there by day.
     if (this.raise && G.shrineless && hour >= 9 && hour < 17 && this.raiser(npc)) {
       const s = G.shrine;
       const i = this.raisers().indexOf(npc.id);
       return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x - 20 + i * 12, y: s.y + 14 }, face: { x: s.x, y: s.y }, vl: 'god-raise', doing: 'raising the old stones again' };
     }
-    // A follower raising a new altar by their door.
-    const A = this.altarPlan;
-    if (A && A.id === npc.id && A.day === this.today && hour >= A.from && hour < A.to && !A.done) return { activity: 'hunt', at: npc.profile?.home, spot: { x: A.x, y: A.y + 10 }, face: { x: A.x, y: A.y }, vl: 'god-altar', doing: 'raising a new altar by the door' };
     if (!B || !B.crowd.includes(npc.id) || B.left.includes(npc.id)) return null;
     if (B.phase === 'gather') return { activity: 'visit', at: 'chapel', vl: `god-burn-gather-${B.n}`, doing: 'gathering at the chapel with a torch' };
     if (B.phase === 'march' || B.phase === 'burn') {
@@ -463,7 +464,7 @@ export class Uprising {
       alt.y = A.y;
       alt.by = e.id;
     } else alt = safe(() => g.entities.add(new Altar(g, A.x, A.y, e.id)));
-    this.setSeat({ kind: 'altar', x: A.x, y: A.y, by: e.id }, `${shortName(e)} raised a new altar for you by ${e.id === 'rowan' ? 'his' : 'their'} door. You have a place to be worshipped again.`);
+    this.setSeat({ kind: 'altar', x: A.x, y: A.y, by: e.id }, `${shortName(e)} raised a new altar for you by ${pronoun(e.id, 'his')} door. You have a place to be worshipped again.`);
     sayOver(e, 'There. A place for you, here, where I can keep it.', 'say');
     return alt;
   }
@@ -563,12 +564,16 @@ export class Uprising {
       return typeof id === 'string' && id !== COMPANION_ID && !(e && isMinor(this.game, e));
     };
     const B = d.burn;
-    // A burning saved mid-way is over (the crowd went home in the night).
+    // A burning saved mid-way is over (the crowd went home in the night), and the god is told.
     this.burn = B && !B.done ? null : B ? { ...B, crowd: (B.crowd || []).filter(grown) } : null;
-    if (B && !B.done) this.lastDay = Number(d.lastDay) || this.today;
     this.history = Array.isArray(d.history) ? d.history.slice(-10) : [];
+    if (B && !B.done) {
+      this.history.push({ n: B.n, day: B.day, outcome: 'went_home', leader: B.leader });
+      this.god.log?.push({ t: this.now, day: this.today, id: null, text: 'The crowd that came for your stones went home in the night. They may come again.', kind: 'burning' });
+    }
     this.n = Number(d.n) || 0;
     this.lastDay = Number.isFinite(d.lastDay) ? d.lastDay : -99;
+    if (B && !B.done) this.lastDay = this.today;
     this.checkedDay = Number.isFinite(d.checkedDay) ? d.checkedDay : null;
     this.raise = d.raise && Number.isFinite(d.raise.progress) ? { progress: Math.max(0, Math.min(99, d.raise.progress)), since: d.raise.since } : null;
     this.altarPlan = d.altarPlan && grown(d.altarPlan.id) ? { ...d.altarPlan } : null;
