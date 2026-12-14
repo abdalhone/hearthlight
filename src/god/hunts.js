@@ -230,6 +230,8 @@ export class Hunts {
     if (!e || e.removed) return { ok: false, reason: 'nobody' };
     if (!this.god.faith.can(e) || isMinor(g, e)) return { ok: false, reason: isMinor(g, e) ? 'child' : 'not_person' };
     if (e.dead) return { ok: false, reason: 'dead' };
+    // Lyra lives for herself: her days are her own mind's, and nobody sends her anywhere.
+    if (e.id === COMPANION_ID) return { ok: false, reason: 'lyra' };
     if (!BOSSES[id]) return { ok: false, reason: 'no_boss' };
     if (this.status(id) === 'defeated') return { ok: false, reason: 'beaten' };
     if (!this.known().includes(id)) return { ok: false, reason: 'unknown' };

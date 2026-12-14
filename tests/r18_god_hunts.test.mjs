@@ -116,6 +116,10 @@ test('setting out: never a child, never someone with no gift, never a stranger t
   assert.equal(g.god.hunts.canSend(pip, 'varek').reason, 'child');
   const bram = person(g, 'bram', { share: 0 });
   assert.equal(g.god.hunts.canSend(bram, 'varek').reason, 'no_gift');
+  const hess = person(g, 'hess', { share: 25, faith: 90 });
+  const lyra = Object.create(hess);
+  lyra.id = 'lyra';
+  assert.equal(g.god.hunts.canSend(lyra, 'varek').reason, 'lyra', 'Lyra lives for herself');
   const wys = person(g, 'wys', { share: 25, faith: 10, stance: 'curious' });
   assert.equal(g.god.hunts.canSend(wys, 'varek').reason, 'not_follower');
   // A save that says a child is a vessel is cleaned.

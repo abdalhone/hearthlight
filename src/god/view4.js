@@ -35,6 +35,7 @@ const WHY_NOT = {
   beaten: 'It is dead.',
   child: 'A child. Never.',
   dead: 'They are dead.',
+  lyra: 'Lyra lives for herself: nobody sends her anywhere.',
 };
 
 function bossName(id) {
