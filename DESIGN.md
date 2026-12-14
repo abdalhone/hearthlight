@@ -6082,3 +6082,119 @@ stones standing. A child in any of it (a finder, a teller, a plan, an ally, a cr
 Step 6 (possession) reads `god.ended`, `god.shrineless`/`god.seat` (where the god is), the
 exposed betrayers, and `warnings.knows(id)` (who would know what the god is when it wears
 someone).
+
+## 48. The god game, step 6: taking a body (round 18; the author: "I have an objective that I will take someone's body and live as them. That objective is not needed to be known to them"; "if someone kills every boss and I try to take over his body but he doesn't have full belief in me, or he carries something that wards him, I would be unable to enter his body: I'll get kicked out, and maybe he'll try to kill me. I'll take my power back from him instantly and try to attack him with other followers, and he may destroy the temple"; taking a body is "both": an ending scene you watch, and then you keep playing as them)
+
+Step 6 builds what §43.7, §46.9 and §47.7 promised for it. Code: `src/god/possession.js`
+(`god.possession`), the cast-out's turn and sending followers against a person in
+`src/god/betrayal.js` (`turn`, `roused`, `sendAgainst`, the road fight), the view in
+`src/god/view6.js` (mixed into `GodView`); `god.living` (god.js) and `godEye(game)`
+(focus.js: a god game and not living) where the god's eye was assumed: the game loop
+(`game.update`: a living game steps the world once a frame, the stranger's way), the HUD
+(spellbook and sheet), `ui.syncInputEnabled`, `ui.onLiving`, the menu, notices, the sheet,
+the input's mouse, the renderer's zoom, Settings; `village.js` and `village_prompt.js`
+(`wearing`). Never a child, whatever happens or a save says.
+
+### 48.1 When the god can try
+
+- `canTake(e)`: a grown person the god's faith reaches, alive, not down, not on a hunt, with
+  `hunts.vesselOf(id).vessel` at `FULL_VESSEL` 100 (all eight great ones, 12.5 each), while no
+  betrayer fights at the stones and no crowd burns them, and the god has taken no body yet and
+  is not pouring itself out. Reasons: `vessel`, `child`, `busy`, `hurt`, `danger`, `taken`,
+  `pouring`, `dead`, `ended`.
+- **What a full vessel means is shown, never the faith number**: the card's vessel bar, under
+  it "At 100% they could hold you. N great ones more", and at 100% a note ("A full vessel: their
+  body could hold all of you. You can enter only if they believe in you wholly and nothing they
+  carry wards them…") with **Take this body**; the HUD's power box names every full vessel.
+
+### 48.2 The attempt (the game decides; `judge(e)`)
+
+- **Full belief**, every one of: stance `follower` (`stance`), faith at `FULL_FAITH` 90+
+  (`faith`), fear under `FEAR_MAX` 25 (`fear`), no doubt from the warnings: knowing any warning
+  with fear at `DOUBT_FEAR` 10+ (`doubt`), and no plan, alliance, exposure, betrayal or cast-out
+  before (`plot`).
+- **Nothing wards them** (`wardsOf(e)`, shown on the card as "Carries"): a betrayer's iron and
+  salt (§47.3); a sharp follower's own charm (`SHARP_WARD`: curious 0.6+ who know a warning);
+  Mother Aveline's blessing (`BLESSING`: each morning at 7+, once she knows a warning and is not
+  a devout follower of 60+, she blesses herself and those she trusts, for `BLESS_DAYS` 3).
+- `attempt(e)`: the world pauses; their last thought (the minds: their own line by the verdict
+  and their lean, one Claude call); the view's pouring scene (`POUR_SECONDS` 4.5, every key
+  held); then `resolve()`. Saved mid-pour, the verdict stands and is resolved on load. Bus
+  `god_possess { phase: 'pour' }`.
+
+### 48.3 Success: the dawn, then living as them
+
+- `succeed(e)`: `possession.taken` (the person, the day, the great ones, the gift), the log, a
+  save. **The dawn** (`endingLines`, offline, from everything that happened): the village at
+  dawn, the person waking in their home with the god behind their eyes, their grown kin (or
+  nobody), children left asleep, Lyra at her bench knowing nothing, the faithful who will find
+  the stones quiet, the eight great ones, a kin who knows the warnings watching, one who threw
+  the god out before; Claude may add two or three closing lines (one call, the minds' budget).
+  "Live as <name>" (or ✕, or Esc) wears the body.
+- `live()` / `wear()`: the clock to 6:00 (if not already morning) and the person at home; the
+  presence's own methods removed (`game.player` is the stranger's `Player` again): their name,
+  `spriteKey`, position; the stat pipeline re-based on their body (`stats.manage(p, base)`:
+  their health with the vessel, their might with the road's weapon (`gearFor`), armour, pace);
+  the gift at full strength: a weave in weave slot 1 (shape and essences unlocked) with
+  `magicPower` 3 (100%'s harm), a body gift through the `god_body` source (speed x1.75, regen 6.4
+  a second, damage dealt x3.5). The worn person (`_worn`) stays in the world for everyone's
+  records: hidden, never solid, silent (`say` is a no-op), carried where the body is.
+- **The god's eye and powers are gone** (`godEye` false): the stranger's HUD, keys, panels,
+  sheet, Spellbook, map and menu; the god's screen hidden; `canEmpower` refuses (`living`);
+  `god.update` runs only the gifts others still carry (`use`), the village's god-news, and
+  `possession.update`: no pilgrims, prayers, dreams, signs, offerings, hunts, warnings, plans or
+  burnings while the shrine is quiet. The stranger's story stays down (quests, the director,
+  missions, Lyra's barks, companions, the bosses' arenas, stranger XP).
+- **Noticing** (`noticers()`: grown kin x `NOTICE.kin` 12 a morning, people they trust or who
+  trust them 8, anyone else who knows a warning 4; never a child): each morning +w x (1 + 0.25 x
+  warnings they know); within `NEAR` 90 px +0.12 a second; the first meeting of a day +3 and a
+  word to your face (`NOTICE_LINES` by stage, one Claude call through the minds). Stages at 20
+  `uneasy`, 50 `wary`, 80 `knows` (a toast and a log line; at `knows` fear +20 and +15 noticing to
+  those they trust). Talking to them (`talkNote`): offline, a noticer's line first; Claude's brief
+  says who you are to them (`wearing`, never "the stranger") and how you seem. Bus `god_notice`.
+- Saves: `possession` (taken, worn, the ending, noticing, blessings, cast-outs, the body's place
+  and health). A game saved in a body loads in it (`begin` wears it; `ui.onGameStart` →
+  `onLiving`); saved at the dawn, it loads at the dawn.
+
+### 48.4 Cast out
+
+- `castOut(e, causes)`: the take-back, total (`god.take(e, 0)`), faith 0, `refused`,
+  `betrayed`, fear +40, the log ("threw you out (their faith is not whole)…"), the cast-out
+  scene (Look; back to the stones), and `betrayal.turn(e)`.
+- **Their move** (`turn`): a plan with `castOut`, the ward if they carry one, allies chosen
+  offline (`rankAllies`, ≥ 0.45, at most two). The rule: if they know a warning and one has been
+  found, `rouse`, else `strike`; with Claude, one call (`strike|rouse`) may change it while they
+  have not met anyone yet. **Strike**: moving at once (day or night). **Rouse**: `ROUSE_HOURS`
+  1 on the green (`vl:god-rouse-*`); then every grown person (half the far ones) hears each
+  warning they know and fears +12 (not the devout faithful), the village may gather to burn
+  (§47.4, `U.gather`, if two or more believe), and they move.
+- **Shaken** (`SHAKEN` 0.5): the great ones' part of their strike and fight health counts half
+  in this fight. A cast-out gives up only after half a day on the road.
+- **Sending followers against a person** (`sendAgainst(e, target)`; the card of the one who
+  turned lists your followers, a follower's card lists the ones who turned under "Send
+  against…"): a grown follower (never a child, never Lyra), not plotting, not on a hunt, not
+  already sent. They decide (`willAgainst`: faith, share, kills, the watch, devout and afraid,
+  fear, the target's strength, kin -0.35, trust -0.15, wounds); offline at `CHASE_GO_AT` 0.6, Claude
+  in `CHASE_BAND` 0.35–0.95. Going: an entry to where the target is (`vl:god-chase-*`, re-routed as
+  they move). **The road fight**: within `DEFEND_REACH` the fight opens where they meet; the one
+  who turned stands to fight (`-held`); chasers harm as defenders x `CHASE_HARM` 2; the betrayer
+  hits the nearest chaser back (strike x `HIT_BACK` 0.5 a second; at 35% they break and run);
+  signs land on the road fight as at the stones. Both outcomes: beaten to `YIELD_AT` they yield
+  (exposed, as §47.3), or they reach the stones and break them: `god.fall({ how: 'cast_out' })`,
+  the step 5 ending ("would not let you in, and knew you after…"). Bus `god_chase`.
+- Measured headless (see reports/r18_step6.md): alone, or against one follower, or three weak
+  ones, a full vessel breaks a level-5 god's stones in 25–35 s; three strong followers, or two
+  and two bolts, or three and a bolt, beat them back on the road.
+
+### 48.5 The mind
+
+One call each, bounded, offline first: the person's last thought before the attempt; the
+dawn's closing lines; a noticer's word to your face (once a day each); the one who turned
+choosing strike or rouse; a follower deciding whether to go after them. All through the minds'
+per-minute budget; the game decides every outcome.
+
+### 48.6 Saves
+
+`god.serialize()` adds `possession`; `betrayal` adds `chases`. A step 1–5 save has none of it:
+no body taken, nobody cast out, the god's eye open. A child in any of it (the body, a noticer, a
+cast-out, a blessing) is dropped.

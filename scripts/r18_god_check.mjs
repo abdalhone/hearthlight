@@ -840,9 +840,250 @@ async function step5(page, tag, ev, shot) {
   }
 }
 
+
+// Step 6 (DESIGN §48): a fresh god. Test hooks stand in for what takes weeks (eight great ones
+// killed, a follower's whole faith); the rest is keys and mouse: the card's Take this body, the
+// pouring, the dawn, Live as them, walking (WASD), the sword (a click), the gift (1), the sheet
+// (C); and a cast-out with the betrayer coming and a follower sent after them from the card.
+async function run6(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} step 6] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} step 6] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  // Hooks: level 5; Rowan a follower of whole faith with Lightning; all eight great ones by his hand.
+  const setup = await ev(() => {
+    const g = window.__game;
+    g.god.levels.setLevel(5);
+    g.god.pool = 400;
+    g.clock.skipTo(10);
+    const mk = (id, faith, power, share) => {
+      const e = g.entities.get(id);
+      if (e.downed) g.combat?.revive?.(e, null, 1);
+      e.wake?.();
+      const f = g.god.faith.of(id);
+      if (power) g.god.give(e, power, share);
+      f.faith = faith;
+      f.stance = 'follower';
+      f.fear = 0;
+      return e;
+    };
+    const r = mk('rowan', 96, 'lightning', 50);
+    g.god.hunts.vessels.set('rowan', { kills: ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'], souls: [] });
+    g.god.hunts.applyVessel(r);
+    for (const id of ['bram', 'hess', 'wys']) mk(id, 80, 'strength', 50);
+    g.god.paused = true;
+    g.god.cam.centerOn(r.x, r.y);
+    g.godView.openPerson(r);
+    return { vessel: g.god.hunts.vesselOf('rowan').vessel };
+  });
+  await page.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
+  const cardT = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  const hud = await page.$eval('.god-vessel-line', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  check(`[${tag}] a full vessel: the card says what it means, Take this body, the HUD line; no faith number in the step 6 lines`, setup.vessel === 100 && /Vessel · 100%/.test(cardT) && /A full vessel: their body could hold all of you/.test(cardT) && /Rowan/.test(hud), `${hud} | ${cardT.slice(0, 120)}`);
+  await shot('40-full-vessel');
+  await page.click('.god-card .god-take-body');
+  await page.waitForSelector('.god-pour', { timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(1600);
+  const pour = await ev(() => ({ el: !!document.querySelector('.god-pour'), paused: window.__game.god.paused }));
+  check(`[${tag}] the pouring: a scene, the world holds`, pour.el && pour.paused, JSON.stringify(pour));
+  await shot('41-pouring');
+  await page.waitForSelector('.god-taken', { timeout: 8000 }).catch(() => {});
+  const dawn = await page.$eval('.god-taken', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] the dawn: the ending scene you watch`, /Dawn over Hearthvale/.test(dawn) && /You are Rowan now/.test(dawn) && /Live as Rowan/.test(dawn), dawn.slice(0, 160));
+  await shot('42-dawn');
+  for (const k of ['KeyX', 'Space', 'Digit3']) await page.keyboard.press(k);
+  const still = await ev(() => ({ card: window.__game.godView.card?.kind || null, living: !!window.__game.god.living }));
+  check(`[${tag}] behind the dawn no god key does anything`, !still.card && !still.living, JSON.stringify(still));
+  await page.click('.god-taken .god-live');
+  await page.waitForTimeout(800);
+  const lived = await ev(() => {
+    const g = window.__game;
+    const p = g.player;
+    return { living: g.god.living?.id, presence: !!p.presence, name: p.name, sprite: p.spriteKey, hud: !g.ui.hud?.el?.hidden, godUi: !g.godView.el.hidden, input: !!g.input.enabled, hour: Math.floor(g.clock.hour), x: p.x, y: p.y, slot: g.magic.slots[0]?.shape, hp: p.hp, maxHp: p.maxHp };
+  });
+  check(`[${tag}] living as Rowan: the stranger's body in his skin, the HUD, the keys; the god's screen gone`, lived.living === 'rowan' && !lived.presence && /Rowan/.test(lived.name) && lived.sprite === 'rowan' && lived.hud && !lived.godUi && lived.input && lived.slot === 'bolt' && lived.maxHp > 200, JSON.stringify(lived));
+  await page.waitForTimeout(400);
+  await shot('43-living');
+  // Walking with WASD.
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(700);
+  await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('KeyS');
+  const walked = await ev(() => ({ x: window.__game.player.x, y: window.__game.player.y }));
+  check(`[${tag}] walking in the body with WASD`, Math.hypot(walked.x - lived.x, walked.y - lived.y) > 20, `${Math.round(lived.x)},${Math.round(lived.y)} -> ${Math.round(walked.x)},${Math.round(walked.y)}`);
+  // A foe: the sword with a click, the gift with 1.
+  const foe = await ev(() => {
+    const g = window.__game;
+    const p = g.player;
+    const f = g.debug.spawn('wolf', p.x + 22, p.y);
+    if (!f) return null;
+    f.ai && (f.ai.wait = 2);
+    p.dir = 'right';
+    p.faceToward?.(f.x, f.y);
+    return { id: f.id, hp: f.hp };
+  });
+  const sx = w / 2 + 40;
+  await page.mouse.move(sx, h / 2);
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.click(sx, h / 2);
+    await page.waitForTimeout(260);
+  }
+  const hit = await ev((id) => {
+    const f = window.__game.entities.get(id);
+    return f ? { hp: f.hp, dead: !!f.dead || !!f.removed } : { gone: true };
+  }, foe?.id);
+  check(`[${tag}] the sword in his hands: the foe hurt`, !!foe && (hit.gone || hit.dead || hit.hp < foe.hp), JSON.stringify({ foe, hit }));
+  const mana0 = await ev(() => window.__game.magic.mana.cur);
+  const casts0 = await ev(() => window.__game.magic.casts?.length ?? null);
+  await page.keyboard.press('Digit1');
+  await page.waitForTimeout(400);
+  const mana1 = await ev(() => window.__game.magic.mana.cur);
+  check(`[${tag}] the god's gift at full strength: 1 casts Lightning`, mana1 < mana0, `${mana0} -> ${mana1} ${casts0}`);
+  await shot('44-fighting');
+  await page.keyboard.press('KeyC');
+  await page.waitForTimeout(400);
+  const sheet = await ev(() => window.__game.ui.stack.length);
+  check(`[${tag}] C opens the sheet in the body`, sheet > 0, String(sheet));
+  await shot('45-sheet');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  // Days pass: someone who knows him notices (a hook advances the mornings).
+  const notice = await ev(() => {
+    const g = window.__game;
+    const P = g.god.possession;
+    const mira = g.entities.get('mira');
+    for (let d = 0; d < 4; d++) {
+      g.clock.day++;
+      P.day = null;
+      P.update(1);
+    }
+    g.player.x = mira.x + 12;
+    g.player.y = mira.y;
+    P.update(1);
+    return { mira: P.notice.mira, said: g.god.thoughts.get('mira') };
+  });
+  check(`[${tag}] those who know him notice over the days, and say so to his face`, notice.mira?.n > 20 && notice.said?.kind === 'notice', JSON.stringify(notice));
+  await page.waitForTimeout(300);
+  await shot('46-noticed');
+  // Saved and loaded: still in the body.
+  await ev(() => window.__game.save.save('check'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-continue').catch(() => {});
+  await page.waitForFunction(() => window.__game?.state === 'playing', null, { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  const back = await ev(() => ({ living: window.__game.god.living?.id, presence: !!window.__game.player.presence, godUi: !window.__game.godView?.el?.hidden }));
+  check(`[${tag}] saved and loaded: still living as Rowan`, back.living === 'rowan' && !back.presence && !back.godUi, JSON.stringify(back));
+  await ctx.close();
+
+  // Cast out: a fresh god; Tobias holds eight great ones but his faith is not whole.
+  const ctx2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const pg = await ctx2.newPage();
+  pg.on('pageerror', (e) => problems.push(`[${tag} cast out] pageerror: ${e.message}`));
+  pg.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} cast out] console.error: ${t}`);
+  });
+  const shot2 = (name) => pg.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev2 = (fn, arg) => pg.evaluate(fn, arg);
+  await pg.goto(url, { waitUntil: 'load' });
+  await pg.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await pg.evaluate(() => localStorage.clear());
+  await pg.click('.title-newGame');
+  await pg.waitForSelector('.god-opening', { timeout: 15000 });
+  await pg.keyboard.press('Escape');
+  await pg.waitForTimeout(400);
+  await ev2(() => {
+    const g = window.__game;
+    g.god.levels.setLevel(5);
+    g.god.pool = 400;
+    g.clock.skipTo(11);
+    const mk = (id, faith, power, share) => {
+      const e = g.entities.get(id);
+      if (e.downed) g.combat?.revive?.(e, null, 1);
+      e.wake?.();
+      e.hp = e.maxHp;
+      const f = g.god.faith.of(id);
+      if (power) g.god.give(e, power, share);
+      f.faith = faith;
+      f.stance = 'follower';
+      f.fear = 0;
+      return e;
+    };
+    const t = mk('tobias', 70, 'fire', 50);
+    g.god.hunts.vessels.set('tobias', { kills: ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'], souls: [] });
+    g.god.hunts.applyVessel(t);
+    for (const id of ['bram', 'hess', 'wys']) mk(id, 85, 'strength', 100);
+    g.god.paused = true;
+    g.god.cam.centerOn(t.x, t.y);
+    g.godView.openPerson(t);
+  });
+  await pg.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
+  await pg.click('.god-card .god-take-body');
+  await pg.waitForSelector('.god-cast', { timeout: 9000 }).catch(() => {});
+  const cast = await ev2(() => {
+    const g = window.__game;
+    const p = g.god.betrayal.plotOf('tobias');
+    return { text: document.querySelector('.god-cast')?.textContent || '', gift: g.god.giftOf('tobias'), stance: g.god.faith.peek('tobias').stance, plot: p && { stage: p.stage, castOut: p.castOut, choice: p.choice } };
+  });
+  check(`[${tag}] cast out: the scene, the power ripped back, Tobias turns and comes`, /Thrown out/.test(cast.text) && /faith is not whole/.test(cast.text) && !cast.gift && cast.stance === 'refused' && cast.plot?.castOut && cast.plot.stage === 'moving', JSON.stringify(cast).slice(0, 300));
+  await shot2('47-cast-out');
+  await pg.click('.god-cast .god-btn');
+  await pg.waitForSelector('.god-card:not([hidden]) .god-chase', { timeout: 5000 }).catch(() => {});
+  const box = await pg.$eval('.god-danger-box', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  check(`[${tag}] the danger box: Tobias is coming for your stones`, /Tobias is coming for your stones/.test(box), box);
+  const chaseBtns = await pg.$$eval('.god-card .god-chase', (bs) => bs.map((b) => b.dataset.who));
+  check(`[${tag}] his card: send your people against him (followers, never a child)`, chaseBtns.includes('bram') && !chaseBtns.includes('pip'), JSON.stringify(chaseBtns));
+  for (const id of ['bram', 'hess', 'wys']) {
+    const b = await pg.$(`.god-card .god-chase[data-who="${id}"]`);
+    if (b) await b.click();
+    await pg.waitForTimeout(150);
+  }
+  const going = await ev2(() => window.__game.god.betrayal.chases.map((c) => `${c.id}:${c.phase}`));
+  check(`[${tag}] they decide and go after him`, going.filter((x) => x.endsWith(':going')).length >= 2, JSON.stringify(going));
+  await pg.keyboard.press('Space');
+  await pg.keyboard.press('Digit3');
+  await pg.waitForTimeout(2500);
+  await shot2('48-sent-against');
+  await pg.waitForFunction(() => {
+    const g = window.__game;
+    const p = g.god.betrayal.plots.find((q) => q.id === 'tobias');
+    return !!g.god.ended || !!p?.done;
+  }, null, { timeout: 90000 }).catch(() => {});
+  const out = await ev2(() => {
+    const g = window.__game;
+    const p = g.god.betrayal.plots.find((q) => q.id === 'tobias');
+    return { outcome: p?.outcome, ended: g.god.ended, chases: g.god.betrayal.chases.map((c) => `${c.id}:${c.outcome}`), stage: p?.stage, fight: p?.fight && { hp: Math.round(p.fight.hp), hpMax: p.fight.hpMax, hold: Math.round(p.fight.hold) } };
+  });
+  check(`[${tag}] the fight with the one who turned ends (won or lost)`, out.outcome === 'failed' || out.outcome === 'won' || out.outcome === 'spent', JSON.stringify(out));
+  await pg.waitForTimeout(500);
+  await shot2('49-cast-out-end');
+  await ctx2.close();
+}
+
 try {
   await run(1920, 1080);
   await run(1280, 720);
+  await run6(1920, 1080);
+  await run6(1280, 720);
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);
 }
