@@ -52,7 +52,9 @@ async function providerFor(god) {
 
 export async function askClaude(god, { rules, task, schema, kind = 'talk', tier = 'quick' } = {}) {
   const t0 = Date.now();
-  const { provider, why } = await providerFor(god);
+  // With a provider there now, the call starts at once (no wait in between).
+  const now = god.game.brain?.providers?.current?.() || null;
+  const { provider, why } = now ? { provider: now, why: null } : await providerFor(god);
   if (!provider) return { ok: false, data: null, by: 'offline', why, ms: 0 };
   const L = ledger(god);
   L.calls++;
@@ -60,7 +62,12 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
   const limit = callLimitMs(provider.id, tier) + SLACK_MS;
   let timer = null;
   try {
-    const call = Promise.resolve().then(() => provider.complete({ rules, task, schema, tier }));
+    let call;
+    try {
+      call = Promise.resolve(provider.complete({ rules, task, schema, tier }));
+    } catch (err) {
+      call = Promise.reject(err);
+    }
     const raw = await Promise.race([call, new Promise((_, no) => (timer = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), limit)))]);
     const data = typeof raw === 'string' ? extractJson(raw) : raw;
     if (!data || typeof data !== 'object') {
