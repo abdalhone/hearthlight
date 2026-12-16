@@ -127,6 +127,7 @@ export class God {
     this.economy = new Economy(this);
     // Fix round 1 (DESIGN §51): the great ones live in their own ground; people have levels.
     this.great = new GreatOnes(this);
+    this.memory = new Map(); // id -> [{ text, day, kind }]: what they keep in mind (Claude's briefs read it)
     this.prowess = new Prowess(this);
   }
 
@@ -137,6 +138,21 @@ export class God {
 
   powerOf(id) {
     return powerOf(id);
+  }
+
+  // Fix round 1 (item 14): what a person keeps in mind, in their own words (their reasons, what
+  // they learned); every Claude brief about them reads it (memoryOf).
+  remember(id, text, kind = 'mind') {
+    if (!id || !text) return;
+    const list = this.memory.get(id) || [];
+    if (list.some((m) => m.text === text)) return;
+    list.push({ text: String(text).slice(0, 220), day: this.game.clock?.day ?? 1, kind });
+    if (list.length > 10) list.shift();
+    this.memory.set(id, list);
+  }
+
+  memoryOf(id, n = 5) {
+    return (this.memory.get(id) || []).slice(-n).map((m) => m.text);
   }
 
   // The pool: what the god woke with, and five more for each follower (step 2), to POOL_MAX.
@@ -651,6 +667,7 @@ export class God {
       households: this.households.serialize(),
       economy: this.economy.serialize(),
       prowess: this.prowess.serialize(),
+      memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -687,6 +704,8 @@ export class God {
     this.economy.deserialize(d.economy);
     // Fix round 1. An older save has everyone at level 1.
     this.prowess.deserialize(d.prowess);
+    this.memory.clear();
+    for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));

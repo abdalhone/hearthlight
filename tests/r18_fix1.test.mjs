@@ -697,3 +697,40 @@ test('item 13: the faith numbers for Lyra are the same as for anyone', async () 
   const sign = S.SIGNS.crows;
   assert.deepEqual(S.effectOn({ id: 'lyra' }, sign), S.effectOn({ id: 'elda' }, sign));
 });
+
+// ---------------------------------------------------------------- item 14
+
+test('item 14: a betrayer\'s reasons are in their plan, their mind, their thought and what Claude is told', async () => {
+  const seen = [];
+  const provider = { id: 'api', complete: async ({ task }) => (seen.push(task), { say: 'Of course I am yours.', thought: 'Lie.', faith_change: 0, decision: 'none' }) };
+  const g = world({ provider });
+  const hess = person(g, 'hess', { share: 50, faith: 50 });
+  g.god.faith.of('hess').fear = 55;
+  g.god.warnings.found = g.god.warnings.found || {};
+  g.god.warnings.heard?.('hess', 'priest_notes');
+  // Her brother died on a hunt the god sent him on.
+  g.god.betrayal._deadKin = { hess: ['Oswin'] };
+  const p = g.god.betrayal.form(hess, 'why', 'offline');
+  assert.ok(p.reasons.length >= 2, JSON.stringify(p.reasons));
+  assert.ok(p.reasons.some((r) => r.kind === 'fear'));
+  assert.ok(p.reasons.some((r) => r.kind === 'grudge' && /Oswin/.test(r.text)), 'what it cost her');
+  assert.doesNotMatch(p.thought, /no idea|don'?t know why/i);
+  assert.ok(g.god.memoryOf('hess').some((t) => /afraid|Oswin/.test(t)), 'in her own mind');
+  // At the stones, Claude is told why she turned.
+  const { speak } = await import('../src/god/talk.js');
+  hess.x = g.god.shrine.x + 8;
+  hess.y = g.god.shrine.y + 12;
+  const r = await speak(g, hess, 'Do you still trust me?');
+  if (r.ok) {
+    const brief = seen.find((t) => /old mossy stones/.test(t)) || '';
+    assert.match(brief, /Why you turned against it: .*afraid/);
+    assert.match(brief, /Oswin/);
+  }
+  // A save keeps her reasons.
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world();
+  person(g2, 'hess', { share: 50, faith: 50 });
+  g2.god.deserialize(d);
+  assert.ok(g2.god.memoryOf('hess').length > 0);
+  assert.ok(g2.god.betrayal.plotOf(g2.entities.get('hess'))?.reasons?.length >= 2);
+});

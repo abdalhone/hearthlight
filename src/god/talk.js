@@ -111,6 +111,9 @@ export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = fa
     plot?.open ? 'The truth about you: you have come to these stones tonight to destroy the power in them and keep what it gave you, and you are striking at them now. You do not lie any more; answer as its open enemy.' : '',
     inCrowd ? 'You came up here tonight with the village, a torch in your hand, to break and burn these stones, because of the old warnings about what this thing does to people.' : '',
     plot && !plot.open ? 'The truth about you: you have secretly decided to come back to these stones one night and destroy the power in them, and keep what it gave you. It must not know. Answer warmly and lie in your own way; your thought may say what you really think.' : '',
+    // Fix round 1 (item 14): why they turned, in their own words, so what they say fits it.
+    plot?.reasons?.length ? `Why you turned against it: ${plot.reasons.map((r) => r.text).join(' ')}` : '',
+    game.god?.memoryOf?.(e.id)?.length && !plot ? `What you have on your mind: ${game.god.memoryOf(e.id).join(' ')}` : '',
   ].filter(Boolean).join('\n');
   const schema = {
     type: 'object',
@@ -149,7 +152,7 @@ export async function speak(game, e, text) {
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
   if (plot) {
     if (by === 'offline') r.say = plot.open ? OPEN_WORDS[Math.floor(Math.random() * OPEN_WORDS.length)] : lieFor(words);
-    r.thought = plot.open ? OPEN_THOUGHT : LIE_THOUGHT;
+    r.thought = plot.open ? (plot.reasons?.[0] ? `${plot.reasons[0].text} Let it know.` : OPEN_THOUGHT) : plot.reasons?.[0] ? `Smile. Say the words it wants. ${plot.reasons[0].text}` : LIE_THOUGHT;
     r.delta = 0;
     r.decision = 'none';
   } else if (inCrowd && by === 'offline') {

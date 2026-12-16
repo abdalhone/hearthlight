@@ -92,7 +92,9 @@ export class Minds {
       if (provider) {
         const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
         const rules = 'You write the inner voice of one person in the world of Halcyre (a village game). Answer only with JSON. Plain words, no stage directions: one short sentence of thought and at most one short sentence said aloud. You never know for sure what the old power in the stones is.';
-        const task = `You are ${who}. ${o.prompt} Your feeling, by your nature: ${rec.feeling}. Write what you think, and what you say aloud.`;
+        // Fix round 1 (item 14): what they keep in mind (a betrayer's reasons among it) is in the brief.
+        const mind = this.god.memoryOf?.(e.id) || [];
+        const task = `You are ${who}. ${mind.length ? `On your mind: ${mind.join(' ')} ` : ''}${o.prompt} Your feeling, by your nature: ${rec.feeling}. Write what you think, and what you say aloud.`;
         const schema = { type: 'object', properties: { thought: { type: 'string' }, say: { type: 'string' } }, required: ['thought', 'say'], additionalProperties: false };
         const call = provider.complete({ rules, task, schema, tier: 'quick' });
         const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);

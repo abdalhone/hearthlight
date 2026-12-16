@@ -154,7 +154,10 @@ export class Betrayal {
     const bus = this.game.bus;
     bus?.on('god_hunt_dead', (p) => {
       const dead = this.game.entities.get(p?.id);
-      for (const k of safe(() => this.god.hunts.kinOf(dead), new Set()) || []) this.grudge(k, 1);
+      for (const k of safe(() => this.god.hunts.kinOf(dead), new Set()) || []) {
+        this.grudge(k, 1);
+        (this._deadKin = this._deadKin || {})[k] = [...(this._deadKin[k] || []), shortName(dead)].slice(-3);
+      }
     });
     bus?.on('god_take', (p) => {
       if (!p?.lost && !p?.share) this.grudge(p?.id, 1);
@@ -277,6 +280,28 @@ export class Betrayal {
     return 'asking';
   }
 
+  // Fix round 1, item 14 (DESIGN §51.14; the author: "Hess chose to betray me, and she just said
+  // 'I have no idea why I took his power'"): a betrayer's reasons, each in plain words, from what
+  // actually happened to them: what they learned (the warnings they know, by name and what each
+  // says), what they fear, what they want (their backstory), what it cost them (who died, what was
+  // taken back), and how strong it made them. Kept in the plan, in their memory and in every brief.
+  reasonsOf(e, c = this.motiveOf(e)) {
+    const p = c.parts || {};
+    const out = [];
+    const known = Object.keys(this.god.warnings?.knows?.(e.id) || {}).filter((w) => WARNINGS[w]);
+    for (const w of known.slice(0, 3)) out.push({ kind: 'learned', text: `I know about ${WARNINGS[w].name.toLowerCase()}: ${String(WARNINGS[w].text || '').split(/(?<=\.)\s/)[0]}` });
+    const fear = Math.round(this.god.faith.peek(e.id)?.fear || 0);
+    if (p.fear >= 0.2 || fear >= 30) out.push({ kind: 'fear', text: `I am afraid of what it is${fear >= 50 ? ', more every day' : ''}, and of what it wants with the ones it fills.` });
+    const bs = backstoryOf(e.id);
+    if (p.ambition >= 0.3) out.push({ kind: 'want', text: bs?.want ? `I want ${bs.want.replace(/^To /, 'to ').replace(/\.$/, '')}, and its power could give me that without it.` : 'I want more than it gives me, and I could keep what it gave.' });
+    const dead = (this._deadKin?.[e.id] || []).slice(-1)[0];
+    if (dead) out.push({ kind: 'grudge', text: `It sent ${dead} to die.` });
+    else if ((this.grudges[e.id] || 0) > 0) out.push({ kind: 'grudge', text: 'It has cost me: what it gave, it took back.' });
+    if ((c.strength || 0) >= 0.5) out.push({ kind: 'strength', text: 'I am strong now, strong enough to think I could break it.' });
+    if (!out.length) out.push({ kind: 'doubt', text: 'Something in me will not kneel to a voice in the stones.' });
+    return out;
+  }
+
   whyOf(e, c) {
     const p = c.parts;
     const bits = [];
@@ -289,7 +314,13 @@ export class Betrayal {
 
   form(e, why, by, thought = '') {
     if (this.plotOf(e)) return null;
-    const p = { n: ++this.n, id: e.id, stage: 'brooding', day: this.today, allies: [], ward: false, visits: [], lies: 0, dreamsRefused: 0, met: [], why, by, thought: thought || `It took what it gave before. I will take it first.`, done: false, outcome: null };
+    const reasons = this.reasonsOf(e);
+    const own = reasons.map((r) => r.text).slice(0, 2).join(' ');
+    const p = { n: ++this.n, id: e.id, stage: 'brooding', day: this.today, allies: [], ward: false, visits: [], lies: 0, dreamsRefused: 0, met: [], why, reasons, by, thought: thought || `${own} So I will break it before it takes me.`, done: false, outcome: null };
+    // In their own mind, kept: what they say and do follows from it (item 14).
+    for (const r of reasons) this.god.remember?.(e.id, r.text, 'betray');
+    this.god.remember?.(e.id, 'I have decided, in secret, to break the stones one night and keep what it gave me.', 'betray');
+    this.god.thoughts?.set?.(e.id, { id: e.id, feeling: 'wary', thought: p.thought, say: '', by, kind: 'plot', t: this.game.clock?.t ?? 0, hidden: true });
     this.plots.push(p);
     if (this.plots.length > 12) this.plots = this.plots.filter((x) => !x.done || this.plots.indexOf(x) >= this.plots.length - 8);
     this.game.bus?.emit('god_plot', { id: e.id, stage: p.stage });
@@ -923,7 +954,7 @@ export class Betrayal {
   }
 
   serialize() {
-    return { chases: this.chases.filter((c) => c.phase !== 'deciding').slice(-16).map((c) => ({ ...c })), plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, n: this.n, day: this.day, defenders: this.defenders && this.defenders.until > this.now ? { ids: this.defenders.ids.slice(), left: this.defenders.until - this.now } : null };
+    return { chases: this.chases.filter((c) => c.phase !== 'deciding').slice(-16).map((c) => ({ ...c })), plots: this.plots.slice(-10).map((p) => ({ ...p, fight: p.fight ? { ...p.fight } : null })), exposed: this.exposed, grudges: this.grudges, deadKin: this._deadKin || {}, n: this.n, day: this.day, defenders: this.defenders && this.defenders.until > this.now ? { ids: this.defenders.ids.slice(), left: this.defenders.until - this.now } : null };
   }
 
   deserialize(d) {
@@ -950,6 +981,7 @@ export class Betrayal {
     this.chases = (Array.isArray(d.chases) ? d.chases : []).filter((c) => c && ok(c.id) && ok(c.target) && ['going', 'done'].includes(c.phase)).map((c) => ({ n: Number(c.n) || 0, id: c.id, target: c.target, phase: c.phase, since: this.game.clock?.t ?? 0, outcome: typeof c.outcome === 'string' ? c.outcome : null, by: c.by === 'claude' ? 'claude' : 'offline' }));
     this.exposed = d.exposed && typeof d.exposed === 'object' ? { ...d.exposed } : {};
     this.grudges = d.grudges && typeof d.grudges === 'object' ? { ...d.grudges } : {};
+    this._deadKin = d.deadKin && typeof d.deadKin === 'object' ? { ...d.deadKin } : {};
     this.n = Number(d.n) || this.plots.reduce((m, p) => Math.max(m, p.n || 0), 0);
     this.day = Number.isFinite(d.day) ? d.day : null;
     // Those called to the stones stay called (tester, step 5).
