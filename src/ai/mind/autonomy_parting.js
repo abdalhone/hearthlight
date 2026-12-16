@@ -125,6 +125,8 @@ export class Parting {
   start(state, { reason = '', cause = null } = {}) {
     const g = this.game();
     if (!g || (state !== 'left' && state !== 'gone')) return false;
+    // A god game (fix round 1, item 21): there is no stranger for her to part from or write to.
+    if (g.god?.active || g.flags?.god_game) return false;
     // A world with the player's screen in it (the real game), or a test that asks for it.
     if (typeof g.ui?.talkTo !== 'function' && g.settings?.partingScene !== true) return false;
     const P = this.a.playerName?.() || 'you';

@@ -282,7 +282,9 @@ export class Calendar {
     this.lastDay = day;
     this.apply();
     if (first) return;
-    for (const id of [...BASE.keys(), 'lyra', 'player']) {
+    // A god game (fix round 1, item 21): there is no stranger, so no birthday of "yours".
+    const godGame = !!this.game?.god?.active || !!this.game?.flags?.god_game;
+    for (const id of [...BASE.keys(), 'lyra', ...(godGame ? [] : ['player'])]) {
       if (!this.isBirthday(id) || this.celebrated[id] === day || this.isDead(id)) continue;
       this.celebrated[id] = day;
       this.celebrate(id, day);

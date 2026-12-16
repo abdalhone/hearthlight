@@ -34,6 +34,7 @@ import { displayName } from './companion_view.js';
 import { HomePointer } from './home_pointer.js';
 import { nearestTalkTarget, NEAR, LYRA as LYRA_ID } from './chat_target.js';
 import { buildLetterPanel } from './letter_view.js';
+import { strangerOnly } from '../god/stranger_only.js';
 import { hears, cryLoudness, placeOfSound } from '../ai/hearing.js';
 import { seesActor } from '../ai/sight.js';
 
@@ -1056,6 +1057,7 @@ export class UI {
 
   toast(text, kind = 'info', opts) {
     if (!this.toasts) return null;
+    if (strangerOnly(this.game, text, kind, opts)) return null;
     return this.toasts.show(text, kind, opts);
   }
 
@@ -1243,6 +1245,12 @@ export class UI {
     const line = String(text || '').trim();
     if (!line || !e) return;
     const lyra = isLyraPerson(g, e);
+    // A god game (fix round 1, item 21): nobody speaks to the player as a person. What they say
+    // is said aloud in the world (a bubble), never a message to you.
+    if (g.god?.active && !g.god.living) {
+      if (bubble && !e.removed) safe(() => g.bubbles?.say?.(e, line, { kind: 'say' }));
+      return;
+    }
     if (bubble && !e.removed) safe(() => g.bubbles?.say?.(e, line, { kind: 'say' }));
     else if (lyra) safe(() => g.saidToday?.quote?.('lyra', line, 'chat')); // said all the same (DESIGN §23.1)
     if (lyra) this.chat.addMessage({ from: 'lyra', text: line, kind, offer, memories });
@@ -1338,7 +1346,7 @@ export class UI {
       const sp = this.pendingSpeech.shift();
       // Right after the player spoke, her words are a reply: the brain shows those.
       const replying = Date.now() - (this.chat.lastSentAt || 0) < 9000 || !!safe(() => g.brain?.status?.()?.busy, false);
-      if (!replying) this.chat.addMessage({ from: 'lyra', text: sp.text, kind: 'initiative' });
+      if (!replying && !(g.god?.active && !g.god.living)) this.chat.addMessage({ from: 'lyra', text: sp.text, kind: 'initiative' });
     }
 
     this.thinkPoll -= dt;

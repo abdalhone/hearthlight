@@ -340,3 +340,50 @@ test('item 15: with Varek beaten they fetch the key from the chest and carry it;
   run(g, 2);
   assert.equal(gate.state.locked, false, 'the key opened it');
 });
+
+// ---------------------------------------------------------------- item 21
+
+test('item 21: a god game sends the player no birthday, letter, promise or message; the filter keeps the god\'s own notices', async () => {
+  const { strangerOnly } = await import('../src/god/stranger_only.js');
+  const g = world();
+  // The calendar never celebrates "your" birthday in a god game.
+  const C = g.calendar;
+  if (C) {
+    C.player = { age: 20, day: 1, by: 'petra' };
+    const seen = [];
+    g.bus.on('birthday', (p) => seen.push(p.id));
+    for (let d = 0; d < 400; d++) {
+      C.lastDay = d;
+      C.isBirthday = (id) => id === 'player';
+      C.day = () => d + 1;
+      try {
+        C.update();
+      } catch {
+        /* a bare calendar */
+      }
+    }
+    assert.ok(!seen.includes('player'), 'no birthday of yours');
+  }
+  // Lyra never parts from you or writes you a letter.
+  const parting = g.lyra?.mind?.autonomy?.parting;
+  if (parting?.start) assert.equal(parting.start('left', { reason: 'test' }), false);
+  // The notice channel drops what is the stranger's.
+  for (const [t, kind, key] of [
+    ["Your birthday, by Petra's reckoning: twenty.", 'info', 'birthday:player'],
+    ['Lyra left you a letter, on the table at the Wayhouse.', 'lyra', 'lyra-letter'],
+    ['Wenna kept their word', 'good', 'commit:3'],
+    ['She lives her own life in Hearthvale.', 'lyra', 'companionship'],
+  ]) assert.equal(strangerOnly(g, t, kind, { key }), true, t);
+  for (const t of ['You gave Rowan Lightning (100%).', 'A raid is coming from the hills.', 'Rowan grew stronger: level 3.']) assert.equal(strangerOnly(g, t, 'info', {}), false, t);
+  // A stranger's game is untouched.
+  assert.equal(strangerOnly({ god: { active: false } }, 'Lyra left you a letter.', 'lyra', {}), false);
+});
+
+test('item 21: three days of a god game: no notice to the player is a stranger-era one', () => {
+  const g = world();
+  const shown = [];
+  g.ui = { toast: (t, kind, opts) => shown.push({ t, kind, key: opts?.key || '' }) };
+  run(g, 3 * 60);
+  const bad = shown.filter((n) => /your birthday|left you a letter|your house|your room|at the wayhouse|for the stranger/i.test(n.t) || n.kind === 'lyra');
+  assert.deepEqual(bad, []);
+});
