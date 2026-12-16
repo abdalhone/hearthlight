@@ -6490,3 +6490,30 @@ the view in `view8.js`). It deepens §49's daily economy: the purse and larder a
 second job, changed trade), lent tools, who is away, arrears, apprentices, thoughts, calls per day. A
 thought in flight is decided offline on load. A step 1–7 save has none: prices start at the usual, the
 woodcutter is placed, today's work is planned from the hour it loads (steps already past are skipped).
+
+### 50.6 After the tester (step 8)
+
+- Oswin's look is built when he is placed (`ensureCharacter`; the atlas builds the vale's people at
+  boot); in the god's game the Tolley door is unlocked and the guest bunk is replaced by his own bed
+  (`bed_oswin`), so he walks out to work and sleeps like everyone.
+- Held goods (`mem.held`) go to market with the next sale of that good; food, fish and ale never
+  keep (`PERISH`), and nobody holds more than 80% of `HELD_MAX`.
+- A lent tool: "get it back" whenever the borrower is about; nobody borrows from the one who holds
+  their own. `lentKey` survives a save.
+- A good day is one that brought something home (`earned` or `sold`), whatever went wrong on the way;
+  only real failure causes count toward the `failing` decision; a second job lasts a week.
+- `cant_pay`: a buyer whose purse cannot cover half the sale is a failure to think about (sell to
+  someone else, give credit (a debt thread the buyer owes), hold the goods).
+- "Buy what there is" is offered only when there is something to buy; the Kettle cooks with the
+  share of its inputs it has (the mean, not the least).
+- A dead buyer buys nothing: sellers go to the next living buyer, "find out why" learns the death,
+  and the coin households pay at a dead man's shop goes to the Moot.
+- B and E close each other: one panel at a time. The economy panel sits at the left, leaves room for
+  an open card, and notices move to the bottom while it is open.
+- A child is sent to learn only from 12, to the safe master they are closest to.
+- The Reeve never "asks the Reeve"; the Moot pays owed wages when its chest allows, and a card shows
+  what it owes.
+- Text: no doubled causes; plural goods agree ("Herbs fetch"); "the shop is full of …"; curly
+  apostrophes; "little coin"; the prompt names the step; the strip says when the day's work is over.
+- Work sits high on a person's card (after the actions), so it shows at 1280x720; a grown person with
+  no trade says so; a person sent away or fallen sick mid-day stops working (`state: 'off'`).
