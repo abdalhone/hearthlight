@@ -11,12 +11,12 @@
 export const GOODS = Object.freeze({
   wood: { name: 'wood', base: 1, target: 50, word: 'wood' },
   food: { name: 'food', base: 1, target: 120, word: 'food' },
-  tools: { name: 'tools', base: 8, target: 8, word: 'tools' },
+  tools: { pl: true, name: 'tools', base: 8, target: 8, word: 'tools' },
   cloth: { name: 'cloth', base: 5, target: 10, word: 'cloth' },
-  candles: { name: 'candles', base: 0.5, target: 40, word: 'candles' },
+  candles: { pl: true, name: 'candles', base: 0.5, target: 40, word: 'candles' },
   fish: { name: 'fish', base: 0.8, target: 24, word: 'fish' },
-  herbs: { name: 'herbs', base: 2, target: 12, word: 'herbs' },
-  ale: { name: 'ale', base: 1, target: 24, word: 'ale and meals' },
+  herbs: { pl: true, name: 'herbs', base: 2, target: 12, word: 'herbs' },
+  ale: { pl: true, name: 'ale', base: 1, target: 24, word: 'ale and meals' },
 });
 export const GOOD_IDS = Object.freeze(Object.keys(GOODS));
 
@@ -69,15 +69,15 @@ export const PLACES = Object.freeze({
 //   alt      something else they could make and sell when theirs will not sell
 export const TRADES = Object.freeze({
   oswin: { trade: 'woodcutter', kind: 'gather', tool: 'the felling axe', place: 'near_coppice', far: 'far_coppice', take: 2.5, good: 'wood', per: 3.5, buyers: ['garrick', 'elda'], outdoor: true, dangerous: true, alt: { good: 'food', out: 2, what: 'mushrooms and hazelnuts from the wood' }, verb: 'cutting wood', where: 'the coppice' },
-  tobias: { trade: 'farmer', kind: 'gather', tool: 'the pitchfork', place: 'reed_field', take: 5, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: false, alt: { good: 'wood', out: 2, what: 'hedge-wood from the field edge' }, verb: 'working the field', where: 'the field' },
+  tobias: { trade: 'farmer', kind: 'gather', tool: 'the pitchfork', place: 'reed_field', take: 5, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: false, alt: { good: 'wood', out: 2, what: 'hedge-wood from the field edge' }, verb: 'harvesting', where: 'the field' },
   corran: { trade: 'fisherman', kind: 'gather', tool: 'nets', place: 'lake', take: 4, good: 'fish', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: true, alt: { good: 'food', out: 1, what: 'eels from under the dock' }, verb: 'fishing', where: 'the lake' },
   hess: { trade: 'hunter', kind: 'gather', tool: 'her bow', place: 'deep_wood', take: 3, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: true, alt: { good: 'herbs', out: 1, what: 'roots she knows in the hem' }, verb: 'hunting', where: 'the deep wood' },
-  wenna: { trade: 'beekeeper', kind: 'gather', tool: 'bee-skeps', place: 'hives', take: 1, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: false, wax: true, verb: 'at the hives', where: 'the hives' },
+  wenna: { trade: 'beekeeper', kind: 'gather', tool: 'bee-skeps', place: 'hives', take: 1, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: false, wax: true, verb: 'tending the bees', where: 'the hives' },
   mira: { trade: 'herbalist', kind: 'gather', tool: 'drying racks', place: 'herb_banks', take: 2, good: 'herbs', per: 1.2, buyers: ['garrick'], outdoor: true, dangerous: false, alt: { good: 'candles', out: 2, what: 'rush-lights' }, verb: 'gathering herbs', where: 'the herb-banks' },
   bram: { trade: 'smith', kind: 'make', tool: 'the anvil', at: 'smithy', ore: 'quarry', uses: { wood: 3 }, good: 'tools', out: 0.8, buyers: ['garrick'], dangerous: true, verb: 'at the forge', where: 'the forge' },
   tilly: { trade: 'smith’s apprentice', kind: 'make', tool: 'Tilly’s first tongs', at: 'smithy', ore: 'quarry', uses: { wood: 1 }, good: 'tools', out: 0.3, buyers: ['garrick'], dangerous: true, verb: 'at the forge with Bram', where: 'the forge' },
   hobb: { trade: 'chandler', kind: 'make', tool: 'candle moulds', at: 'chandlery', waxFrom: 'wenna', good: 'candles', out: 10, buyers: ['aveline', 'garrick'], dangerous: false, verb: 'dipping candles', where: 'the chandlery' },
-  sabeth: { trade: 'dyer', kind: 'gather', tool: 'the dye-vats', place: 'dye_beds', take: 1, good: 'cloth', per: 0.8, buyers: ['garrick'], outdoor: false, dangerous: false, alt: { good: 'candles', out: 2, what: 'mended things for neighbours' }, verb: 'at the dye-vats', where: 'the vats' },
+  sabeth: { trade: 'dyer', kind: 'gather', tool: 'the dye-vats', place: 'dye_beds', take: 1, good: 'cloth', per: 0.8, buyers: ['garrick'], outdoor: false, dangerous: false, alt: { good: 'candles', out: 2, what: 'mended things for neighbours' }, verb: 'dyeing cloth', where: 'the vats' },
   elda: { trade: 'innkeeper', kind: 'serve', tool: 'the great kettle', at: 'ember_kettle', uses: { food: 4, fish: 3, wood: 2 }, good: 'ale', out: 12, buyers: ['common_room'], dangerous: false, verb: 'cooking at the Kettle', where: 'the Kettle' },
   garrick: { trade: 'merchant', kind: 'keep', tool: 'the scales', at: 'general_store', dangerous: false, verb: 'keeping the shop', where: 'the shop' },
   rowan: { trade: 'captain of the watch', kind: 'wage', tool: 'the whistle', at: 'town_square', wage: 2.5, dangerous: true, verb: 'on watch', where: 'the square' },
@@ -112,6 +112,7 @@ export const CAUSES = Object.freeze({
   pack: 'Greyjaw’s pack is in the wood',
   no_input: 'nothing to work with',
   buyer_away: 'the buyer is not there',
+  cant_pay: 'the buyer cannot pay',
   price_fell: 'the price has fallen',
   no_wage: 'the Moot’s chest is empty',
   shop_shut: 'the shop is shut',
@@ -132,6 +133,7 @@ export const OPTIONS = Object.freeze({
   pack: ['wait', 'go farther', 'sell something else', 'ask the god'],
   no_input: ['buy what there is', 'fetch it myself', 'wait'],
   buyer_away: ['sell to someone else', 'wait for them', 'hold the goods', 'find out why'],
+  cant_pay: ['sell to someone else', 'give credit', 'hold the goods'],
   price_fell: ['sell anyway', 'hold the goods', 'sell something else', 'find out why'],
   no_wage: ['work anyway', 'ask the Reeve', 'wait'],
   shop_shut: ['wait', 'find out why'],

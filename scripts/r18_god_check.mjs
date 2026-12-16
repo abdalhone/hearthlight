@@ -1285,9 +1285,10 @@ async function run8(w, h) {
     const e = g.entities.get('oswin');
     g.god.cam.follow = null;
     g.god.cam.centerOn(e.x, e.y);
-    return { here: !!e, house: g.god.households.of('oswin')?.id, job: g.god.economy.jobOf('oswin')?.steps.length || 0 };
+    return { here: !!e, house: g.god.households.of('oswin')?.id, job: g.god.economy.jobOf('oswin')?.steps.length || 0, art: [...g.atlas.sprites.keys()].some((k) => String(k).startsWith('char:oswin')) };
   });
   check(`[${tag}] the woodcutter Oswin lives under the Tolley flame and has a working day planned`, o.here && o.house === 'tolley' && o.job >= 8, JSON.stringify(o));
+  check(`[${tag}] Oswin has his own look (not the placeholder)`, o.art, JSON.stringify(o));
   await page.waitForTimeout(400);
   const op = await ev(() => {
     const g = window.__game;

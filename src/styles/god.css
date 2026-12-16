@@ -1022,7 +1022,7 @@ canvas.god-targeting {
 .god-work-fail { margin: 2px 0; font-size: var(--fs-s); color: #f2b778; }
 .god-work-thought { margin: 3px 0; }
 .god-work-choice { display: block; color: #cdbcff; font-style: normal; }
-.god-econ { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(980px, calc(100vw - 80px)); max-height: calc(100vh - 150px); overflow-y: auto; padding: 10px 16px 12px; z-index: 8; background: rgba(24, 18, 14, 0.95); border: 1px solid rgba(244, 234, 215, 0.25); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); pointer-events: auto; }
+.god-econ { position: absolute; left: 16px; top: 76px; width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 150px); overflow-y: auto; padding: 10px 16px 12px; z-index: 8; background: rgba(24, 18, 14, 0.95); border: 1px solid rgba(244, 234, 215, 0.25); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6); pointer-events: auto; }
 .god-econ-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 18px; }
 .god-econ-col { min-width: 0; }
 .god-econ-sub { margin: 0 0 6px; color: var(--parch-dim); font-size: var(--fs-s); }
@@ -1050,3 +1050,6 @@ canvas.god-targeting {
 .god-econ-state.done { color: #8fbf7f; }
 .god-econ-thought { font-size: var(--fs-s); margin: 2px 0; }
 .god-econ-thought small { color: #cdbcff; }
+/* With a card open the panel leaves it room; while it is open, notices go to the bottom (tester, step 8). */
+.god-econ.with-card { width: min(980px, calc(100vw - 400px)); }
+body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !important; bottom: 64px; }

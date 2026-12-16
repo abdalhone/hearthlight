@@ -43,6 +43,8 @@ import { REACT_LIMIT_MS } from './reactions.js';
 import { COMPANION_ID, TILE } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { ensureVillagers } from '../entities/npc.js';
+import { ensureCharacter } from '../art/characters_art.js';
+import { makeObject } from '../world/objects.js';
 import { houseTitle } from './households.js';
 
 export const CALLS_PER_DAY = 10; // Claude calls the economy may make in one in-game day
@@ -51,6 +53,7 @@ export const THINKS_PER_DAY = 3; // a person stops to think at most this often i
 export const STRENGTH = 1.5; // a gift of strength: more wood, more ore, more fish
 export const PACK_EVERY = 3; // while Greyjaw lives, his pack is in the far wood one day in three
 export const HELD_MAX = 30;
+export const APPRENTICE_AGE = 12; // a child younger than this is not sent to learn a trade
 
 function safe(fn, fallback = null) {
   try {
@@ -204,7 +207,8 @@ export class Economy {
     if (!this.H.spend(h, cost, g)) return 0;
     this.stock[g] = r1(this.stock[g] - can);
     const shop = this.shopOf(g);
-    if (shop && shop !== h) this.H.deposit(shop, cost, `sold ${g}`);
+    if (shop && shop !== h && this.H.members(shop).length) this.H.deposit(shop, cost, `sold ${g}`);
+    else if (!shop || !this.H.members(shop).length) this.moot.coin = r1(this.moot.coin + cost); // the Moot keeps a dead man's shop
     return r1(can);
   }
 
@@ -415,7 +419,8 @@ export class Economy {
     add('home', 14, 15, home);
     if (this.today % DUES_EVERY === 0) add('dues', 15, 15.5, home);
     add('food', 15.5, 16.5, 'general_store');
-    if (M.second) add('second', 17, 20, 'ember_kettle');
+    if (M.second && M.second >= this.today - 6) add('second', 17, 20, 'ember_kettle');
+    else if (M.second) M.second = false; // a week of evenings at the Kettle, then it ends
     // A dear price: they may work longer (a thought, not a failure; at most every 3 days).
     return job;
   }
@@ -469,6 +474,14 @@ export class Economy {
     for (const g of GOOD_IDS) {
       this.hist[g].push(this.price(g));
       if (this.hist[g].length > 8) this.hist[g].shift();
+    }
+    // The Moot pays what it owes the watch when its chest allows (tester, step 8).
+    for (const [id, n] of Object.entries(this.moot.owes)) {
+      const oh = this.H?.of(id);
+      if (!oh || this.moot.coin < n + 20) continue;
+      this.moot.coin = r1(this.moot.coin - n);
+      this.H.deposit(oh, n, 'wages the Moot owed');
+      delete this.moot.owes[id];
     }
     // Households with no chain today pay their rent and dues by rule, and other work pays.
     for (const h of this.H?.all?.() || []) safe(() => this.houseDay(h));
@@ -530,6 +543,15 @@ export class Economy {
   }
 
   run(job) {
+    if (job.state !== 'working' && job.state !== 'thinking') return;
+    // Sent away, fallen sick or gone after a great one in the middle of the day: the work stops.
+    const off = this.offReason(job.id);
+    if (off && off !== 'gone' && this.hour >= 6) {
+      if (job.pending) job.pending = null;
+      job.state = 'off';
+      job.why = off;
+      return;
+    }
     if (job.state !== 'working') return;
     const hour = this.hour;
     let guard = 0;
@@ -569,7 +591,7 @@ export class Economy {
         const has = th.store.tools.includes(T.tool) || th.store.things.includes(T.tool);
         const lent = this.lent[`${th.id}:${T.tool}`];
         if (!has) return this.fail(job, s, 'no_tool', `${T.tool} is not in the house`);
-        if (lent && !job.borrowed) return this.fail(job, s, 'no_tool', `${T.tool} was lent to ${this.name(lent.to)}`, { lent });
+        if (lent && !job.borrowed) return this.fail(job, s, 'no_tool', `${T.tool} was lent to ${this.name(lent.to)}`, { lent: { ...lent }, lentKey: `${th.id}:${T.tool}` });
         return true;
       }
       case 'walk': {
@@ -673,6 +695,7 @@ export class Economy {
   supply(job, s, T, h) {
     const uses = T.uses || {};
     let frac = 1;
+    let sum = 0; // the Kettle cooks with what it has: less, not nothing (tester, step 8)
     const short = [];
     for (const [g, n] of Object.entries(uses)) {
       let have = 0;
@@ -685,8 +708,10 @@ export class Economy {
         have += got;
       }
       if (have < n) short.push(g);
-      frac = Math.min(frac, have / n);
+      if (T.kind === 'serve') sum += have / n;
+      else frac = Math.min(frac, have / n);
     }
+    if (T.kind === 'serve') frac = Object.keys(uses).length ? sum / Object.keys(uses).length : 1;
     if (T.ore) {
       const q = this.places[T.ore];
       const need = T.out >= 0.5 ? 1 : 0.4;
@@ -784,19 +809,39 @@ export class Economy {
     const c = job.carry;
     if (!c || !(c.n > 0)) return true; // nothing to sell (the watch)
     const g = c.good;
-    const buyers = s.buyer ? [s.buyer] : (s.alt ? ['garrick', 'elda'] : T.buyers || ['garrick']).filter((b) => this.takes(b, g));
+    // What they held at home from other days goes to market with today's (tester, step 8).
+    const M = this.memOf(job.id);
+    if ((M.held[g] || 0) > 0 && !s.heldIn) {
+      c.n = r1(c.n + M.held[g]);
+      job.heldIn = M.held[g];
+      M.held[g] = 0;
+      s.heldIn = true;
+    }
+    // The dead buy nothing: the usual buyer is the first living one.
+    const buyers = (s.buyer ? [s.buyer] : (s.alt ? ['garrick', 'elda'] : T.buyers || ['garrick']).filter((b) => this.takes(b, g))).filter((b) => b === 'common_room' || this.alive(this.entity(b)));
     // They go to their usual buyer; if that one is not there, they stop and think.
     const here = buyers.filter((b) => this.buyerHere(b));
     const p = this.price(g);
-    if (!here.length || (buyers[0] && !this.buyerHere(buyers[0]))) {
-      const first = buyers[0] || 'garrick';
-      return this.fail(job, s, 'buyer_away', `${first === 'common_room' ? 'the common room is empty' : `${this.name(first)} is not there`}${this.away[first] ? ` (${this.away[first].why})` : ''}`, { buyer: first });
+    if (!buyers.length || !here.length || !this.buyerHere(buyers[0])) {
+      const first = buyers[0] || T.buyers?.[0] || 'garrick';
+      const dead = first !== 'common_room' && !this.alive(this.entity(first));
+      return this.fail(job, s, 'buyer_away', first === 'common_room' ? 'the common room is empty' : dead ? `nobody buys ${GOODS[g].word} now ${this.name(first)} is dead` : `${this.name(first)} is not there`, { buyer: first, dead });
     }
-    if (p < GOODS[g].base * PRICE_FELL && !s.anyway && T.kind !== 'serve') return this.fail(job, s, 'price_fell', `${GOODS[g].word} fetches ${p.toFixed(2)} today, not ${GOODS[g].base}`, { buyer: here[0], price: p });
-    return this.sellTo(job, here[0], c, p);
+    if (p < GOODS[g].base * PRICE_FELL && !s.anyway && T.kind !== 'serve') return this.fail(job, s, 'price_fell', `${cap(GOODS[g].word)} ${GOODS[g].pl ? 'fetch' : 'fetches'} ${p.toFixed(2)} a piece today, against the usual ${GOODS[g].base}`, { buyer: here[0], price: p });
+    // A buyer who cannot pay: they stop and think (tester, step 8: goods went for nothing).
+    const owe = c.n * p * WHOLESALE;
+    if (!s.credit && here[0] !== 'common_room' && this.purseOfBuyer(here[0]) < owe * 0.5) return this.fail(job, s, 'cant_pay', `${this.name(here[0])} cannot pay for it today`, { buyer: here[0] });
+    return this.sellTo(job, here[0], c, p, !!s.credit);
   }
 
-  sellTo(job, buyer, c, p) {
+  // The coin a buyer can spend (the chapel's candles are the Moot's).
+  purseOfBuyer(id) {
+    if (id === 'aveline') return Math.max(0, this.moot.coin - 5);
+    const bh = this.H.of(id);
+    return bh ? Math.max(0, bh.store.coin - 5) : 0;
+  }
+
+  sellTo(job, buyer, c, p, credit = false) {
     const H = this.H;
     const g = c.good;
     const n = c.n;
@@ -823,6 +868,7 @@ export class Economy {
       const rest = r1(n - keep);
       if (rest > 0) this.stock[g] = r1(this.stock[g] + rest);
     } else this.stock[g] = r1(this.stock[g] + n);
+    if (credit && coin - paid >= 1) this.debt(buyer === 'aveline' ? 'alder' : buyer, job.id, r1(coin - paid), `${GOODS[g].word} taken on credit`);
     job.coin = r1(job.coin + paid);
     job.sold = { good: g, n, to: buyer, price: p, coin: paid };
     job.carry = null;
@@ -836,7 +882,11 @@ export class Economy {
     job.done = true;
     job.state = ok ? 'done' : 'stopped';
     const M = this.memOf(job.id);
-    M.history.push({ day: job.day, ok: ok && !job.fail, cause: job.fail?.cause || null, coin: r1(job.earned || 0) });
+    // A good day is one that brought something home, whatever went wrong on the way; only a real
+    // failure (not a decision) is remembered as the cause (tester, step 8).
+    const fail = job.fails?.length ? job.fails[job.fails.length - 1] : null;
+    const good = (job.earned || 0) > 0 || !!job.sold || (ok && !fail);
+    M.history.push({ day: job.day, ok: good, cause: good ? null : fail || null, coin: r1(job.earned || 0) });
     if (M.history.length > 7) M.history.shift();
   }
 
@@ -844,6 +894,7 @@ export class Economy {
 
   fail(job, s, cause, text, extra = {}) {
     job.fail = { cause, step: s.k, text, day: this.today, hour: r1(this.hour), ...extra };
+    if (!extra.decision) (job.fails ||= []).push(cause);
     const e = this.entity(job.id);
     if (job.thinks >= THINKS_PER_DAY) {
       // Enough for one day: home.
@@ -876,16 +927,16 @@ export class Economy {
     const M = this.memOf(job.id);
     const last = (k, n) => (M.lastDecide[k] || -99) > this.today - n;
     // A trade that keeps failing for a lasting cause.
-    const bad = M.history.slice(-5).filter((x) => !x.ok && x.cause && x.cause !== 'weather');
+    const bad = M.history.slice(-5).filter((x) => !x.ok && x.cause && CAUSES[x.cause] && !OPTIONS_DECISIONS.has(x.cause) && x.cause !== 'weather');
     if (bad.length >= 3 && !last('failing', 7)) return this.decide(job, 'failing', `the work has failed ${bad.length} of the last 5 days (${CAUSES[bad[bad.length - 1].cause] || bad[bad.length - 1].cause})`);
     // A child to apprentice, when the house is struggling (never dangerous work).
     const h = this.H.of(job.id);
     if (h && h.head === job.id && ['struggling', 'desperate'].includes(this.H.standing(h)) && h.lean >= 3 && !last('apprentice', 14)) {
-      const child = this.H.children(h).find((c) => !this.apprentices[c.id]);
+      const child = this.H.children(h).find((c) => !this.apprentices[c.id] && (c.profile?.age || 0) >= APPRENTICE_AGE);
       if (child) return this.decide(job, 'apprentice', `${shortName(child)} is old enough to learn a trade, and the house is ${this.H.standing(h)}`, { child: child.id });
     }
     // A dear price: work longer?
-    if (T?.good && this.price(T.good) >= GOODS[T.good].base * PRICE_DEAR && !last('dear', 3)) return this.decide(job, 'dear', `${GOODS[T.good].word} fetches ${this.price(T.good).toFixed(2)} today, well above the usual ${GOODS[T.good].base}`);
+    if (T?.good && this.price(T.good) >= GOODS[T.good].base * PRICE_DEAR && !last('dear', 3)) return this.decide(job, 'dear', `${GOODS[T.good].word} ${GOODS[T.good].pl ? 'fetch' : 'fetches'} ${this.price(T.good).toFixed(2)} today, well above the usual ${GOODS[T.good].base}`);
   }
 
   // Can this option be done at all now? (the game offers only what is possible)
@@ -901,6 +952,13 @@ export class Economy {
     if (o === 'sell the family’s things') return (h?.store.things.length || 0) > 0;
     if (o === 'take on a debt') return !!this.lenderOfCoin(job);
     if (o === 'take a second job') return !this.memOf(job.id).second && job.id !== 'elda';
+    if (o === 'ask the Reeve') return job.id !== 'alder'; // the Reeve does not ask himself
+    if (o === 'hold the goods') {
+      const g = job.carry?.good || this.tradeOf(job.id)?.good;
+      return !PERISH.has(g) && (this.memOf(job.id).held[g] || 0) < HELD_MAX * 0.8;
+    }
+    if (o === 'buy what there is') return (extra.short || []).some((g) => GOODS[g] && this.stock[g] >= 0.5);
+    if (o === 'give credit') return !!extra.buyer && extra.buyer !== 'common_room';
     if (o === 'change trade') return job.id !== 'tobias' && !this.memOf(job.id).changed;
     if (o === 'work longer') return T?.kind === 'gather' || T?.kind === 'make';
     if (o === 'send the child to learn') return !!extra.child && !!this.masterFor(job, extra.child);
@@ -912,11 +970,13 @@ export class Economy {
   lenderFor(job) {
     const T = this.tradeOf(job.id);
     if (!T?.tool) return null;
+    // Never from the one who has your own (tester, step 8): you would ask for it back.
+    const holder = Object.entries(this.lent).find(([k]) => k.endsWith(`:${T.tool}`))?.[1]?.to;
     // An axe, a bow, nets: the smith lends iron; a neighbour lends what they have.
-    if (/axe|maul/.test(T.tool) && job.id !== 'bram' && this.buyerHere('bram')) return 'bram';
+    if (/axe|maul/.test(T.tool) && job.id !== 'bram' && holder !== 'bram' && this.buyerHere('bram')) return 'bram';
     for (const x of this.H.all()) {
       if (x === this.H.of(job.id)) continue;
-      if (x.store.tools.includes(T.tool) && x.head && this.buyerHere(x.head)) return x.head;
+      if (x.store.tools.includes(T.tool) && x.head && x.head !== holder && this.buyerHere(x.head)) return x.head;
     }
     return null;
   }
@@ -955,10 +1015,12 @@ export class Economy {
     return best;
   }
 
+  // A safe master, the one the child is closest to first (their guardian's own trade, if safe).
   masterFor(job, child) {
     void job;
-    for (const m of Object.keys(SAFE_APPRENTICE)) if (m !== child && this.alive(this.entity(m)) && !this.H.isSick(m)) return m;
-    return null;
+    const ok = Object.keys(SAFE_APPRENTICE).filter((m) => m !== child && this.alive(this.entity(m)) && !this.H.isSick(m));
+    ok.sort((a, b) => (bondOf(this.god, child, b)?.warmth || 0) - (bondOf(this.god, child, a)?.warmth || 0));
+    return ok[0] || null;
   }
 
   // The rules' answer: their nature, what they know, the world.
@@ -972,7 +1034,7 @@ export class Economy {
     const T = this.tradeOf(job.id);
     switch (cause) {
       case 'no_tool':
-        return extra.lent && this.H.neighbours(job.id, extra.lent.to) ? pick('get it back', 'borrow one', 'wait') : pick('borrow one', 'get it back', 'wait');
+        return extra.lent && this.buyerHere(extra.lent.to) ? pick('get it back', 'borrow one', 'wait') : pick('borrow one', 'get it back', 'wait');
       case 'no_trees':
       case 'no_resource':
         if (!knows) return pick('find out why', 'go farther', 'wait');
@@ -989,6 +1051,8 @@ export class Economy {
       case 'buyer_away':
         if (has('sell to someone else')) return 'sell to someone else';
         return !knows ? pick('find out why', 'hold the goods') : pick('hold the goods', 'wait for them');
+      case 'cant_pay':
+        return pick('sell to someone else', 'give credit', 'hold the goods');
       case 'price_fell':
         if (!knows) return pick('find out why', 'sell anyway');
         return poor ? pick('sell anyway') : pick('hold the goods', 'sell something else', 'sell anyway');
@@ -1060,17 +1124,18 @@ export class Economy {
     const food = h ? Math.floor(this.H.foodDays(h)) : 0;
     const known = this.memOf(job.id).known[cause];
     const g = T?.good;
-    const priceLine = g ? ` ${GOODS[g].word} fetches ${this.price(g).toFixed(2)} today (usually ${GOODS[g].base}; ${this.trend(g).dir}).` : '';
+    const priceLine = g ? ` ${cap(GOODS[g].word)} ${GOODS[g].pl ? 'fetch' : 'fetches'} ${this.price(g).toFixed(2)} a piece today (usually ${GOODS[g].base}; ${this.trend(g).dir}).` : '';
     const base = `Your house has ${coin} coin and food for ${food} days.${priceLine}${known ? ` You found out earlier: ${known.text}` : ''}`;
     if (f?.decision) return `${cap(f.text)}. ${base} What do you do?`;
-    return `Today you went ${STEP_WORDS[f?.step] || 'to work'} and could not: ${f?.text || CAUSES[cause]}. ${base} What do you do now?`;
+    const st = job.steps[job.i];
+    return `Today, ${st ? this.doing(job, st) : 'at work'}, you could not go on: ${f?.text || CAUSES[cause]}. ${base} What do you do now?`;
   }
 
   offlineWords(job, cause, choice, extra) {
     const f = job.fail;
     const why = f?.text || CAUSES[cause] || cause;
     const lines = {
-      'find out why': [`${cap(why)}. That's not usual. I should find out why.`, 'Something’s wrong. I’ll ask.'],
+      'find out why': [`${cap(why)}. That’s not usual. I should find out why.`, 'Something’s wrong. I’ll ask.'],
       'go farther': [`${cap(why)}. The far stand, then, out in the hem.`, 'Farther out, then.'],
       'sell something else': ['If this won’t do, something else will.', 'I’ll bring something else instead.'],
       wait: ['Nothing for it today. Tomorrow.', 'Tomorrow, then.'],
@@ -1214,7 +1279,7 @@ export class Economy {
       }
       case 'get it back': {
         const L = extra.lent;
-        const key = Object.keys(this.lent).find((k) => this.lent[k] === L) || null;
+        const key = extra.lentKey || null;
         add('fetch', 0.75, H.sleepsAt(L?.to) || home, { lentKey: key });
         job.borrowed = 'back';
         this.continueWork(job, add, () => t, sellAfter, tail, cur, 0.75);
@@ -1234,6 +1299,10 @@ export class Economy {
         break;
       case 'hold the goods':
         giveUp(true);
+        break;
+      case 'give credit':
+        add('sell', 0.5, cur?.at || this.placeOfBuyer(extra.buyer), { buyer: extra.buyer, credit: true, anyway: true });
+        tail();
         break;
       case 'sell anyway':
         add('sell', 0.5, cur?.at || this.placeOfBuyer(extra.buyer), { anyway: true });
@@ -1359,7 +1428,7 @@ export class Economy {
         job.state = 'working';
         return;
       case 'take a second job':
-        this.memOf(job.id).second = true;
+        this.memOf(job.id).second = this.today;
         if (cur) cur.done = false;
         job.steps = job.steps.map((s, k) => (k < job.i ? s : { ...s, entered: false }));
         if (!job.steps.some((s) => s.k === 'second')) job.steps.push({ k: 'second', from: 17, to: 20, at: 'ember_kettle' });
@@ -1449,21 +1518,22 @@ export class Economy {
       const p = this.places[pid];
       const days = Math.max(1, Math.ceil((P.max * 0.5 - p.n) / P.regrow));
       const who = p.why ? ` ${cap(p.why)}.` : '';
-      return { cause, at: 'ember_kettle', text: `${cap(P.name)} is ${P.kind === 'trees' ? 'cut out' : 'empty'}.${who} It comes back in about ${days} day${days > 1 ? 's' : ''}.`, say: `${cap(P.name)}'s bare. ${days} day${days > 1 ? 's' : ''} before it's worth going back.` };
+      return { cause, at: 'ember_kettle', text: `${cap(P.name)} is ${P.kind === 'trees' ? 'cut out' : 'empty'}.${who} It comes back in about ${days} day${days > 1 ? 's' : ''}.`, say: `${cap(P.name)}’s bare. ${days} day${days > 1 ? 's' : ''} before it’s worth going back.` };
     }
     if (cause === 'buyer_away') {
       const b = extra.buyer;
       const a = this.away[b];
+      if (!this.alive(this.entity(b))) return { cause, at: this.placeOfBuyer(b), text: `${this.name(b)} is dead. Someone else will have to buy.`, say: `${this.name(b)}… gone. Who buys now?` };
       const why = a ? a.why : this.H.isSick(b) ? 'sick in bed' : 'not in the village today';
-      return { cause, at: this.placeOfBuyer(b), text: `${this.name(b)} is away: ${why}.`, say: `${this.name(b)}'s ${why}. Right.` };
+      return { cause, at: this.placeOfBuyer(b), text: `${this.name(b)} is away: ${why}.`, say: `${this.name(b)}’s ${why}. Right.` };
     }
     if (cause === 'price_fell') {
       const g = job.carry?.good || T?.good;
-      const s = this.stock[g];
+      const st = this.stock[g];
       const d = GOODS[g];
       const B = BACKGROUND[g];
-      const why = s > d.target * 1.3 ? `there is too much ${d.word} in the village: the shop has ${Math.round(s)}, when ${d.target} is usual` : B.demand < B.supply ? `people do not need ${d.word} the way they did` : 'the shop is buying less';
-      return { cause, at: 'general_store', text: `${cap(d.word)} is cheap because ${why}.`, say: `Too much ${d.word} about. Everyone's cutting, nobody's buying.` };
+      const why = st > d.target * 1.3 ? `the shop is full of ${d.word}: ${Math.round(st)} in stock, when ${d.target} is usual` : B.demand < B.supply ? `people do not need ${d.word} the way they did` : 'the shop is buying less';
+      return { cause, at: 'general_store', text: `${cap(d.word)} ${d.pl ? 'are' : 'is'} cheap because ${why}.`, say: `The shop’s full of ${d.word}. Nobody’s buying.` };
     }
     if (cause === 'shop_shut') return { cause, at: 'general_store', text: 'The shop is shut today.', say: 'Shut. Today of all days.' };
     return { cause, at: 'ember_kettle', text: CAUSES[cause] || cause, say: '' };
@@ -1547,7 +1617,7 @@ export class Economy {
     const steps = job?.steps || [];
     const s = steps[job?.i ?? 0];
     const state = !job ? 'idle' : job.state;
-    const task = !job ? 'not working today' : job.state === 'off' ? OFF_WORDS[job.why] || 'not working today' : job.state === 'done' ? (job.sold ? `done: sold ${job.sold.n} ${GOODS[job.sold.good]?.word || ''}${job.earned ? `, ${job.earned} coin home` : ''}` : `done for the day${job.earned ? `: ${job.earned} coin home` : ''}`) : job.state === 'stopped' ? 'stopped for the day' : this.hour < 6 ? 'asleep; work starts at six' : s ? this.doing(job, s) : 'done';
+    const task = !job ? 'not working today' : job.state === 'off' ? OFF_WORDS[job.why] || 'not working today' : job.state === 'done' ? (job.sold ? `sold ${job.sold.n} ${GOODS[job.sold.good]?.word || ''}${job.earned ? `, ${job.earned} coin home` : ''}` : job.earned ? `${job.earned} coin home` : 'done for the day') : job.state === 'stopped' ? 'stopped for the day' : this.hour < 6 ? 'asleep; work starts at six' : s ? this.doing(job, s) : 'done';
     return {
       trade: T.trade,
       state,
@@ -1581,7 +1651,7 @@ export class Economy {
       if (this.arrears[h.id]) why.push(`rent behind (${this.arrears[h.id]} coin)`);
       const debts = H.threads.list.filter((t) => t.kind === 'debt' && t.owed > 0 && h.members.includes(t.a));
       for (const d of debts) why.push(`owes ${this.name(d.b)} ${Math.round(d.owed)}`);
-      for (const n of H.needs(h)) if (n.kind !== 'repair') why.push(n.text.toLowerCase());
+      for (const n of H.needs(h)) if (n.kind !== 'repair') why.push(n.kind === 'coin' ? 'little coin' : n.text.toLowerCase());
       if (st === 'struggling' || st === 'desperate' || (why.length && this.arrears[h.id])) out.push({ h, st, why: why.slice(0, 3) });
     }
     return out.sort((a, b) => (b.st === 'desperate') - (a.st === 'desperate'));
@@ -1595,6 +1665,10 @@ export class Economy {
     // be able to walk out to the coppice (tester-free find: he stood at home all day on camera).
     const door = safe(() => this.game.objects?.get?.('door_tolley_house'), null);
     if (door?.state?.locked) door.state.locked = false;
+    // His look (the atlas builds the vale's people at boot; he comes later) and a real bed in
+    // place of the shut house's guest bunk, so he sleeps like everyone else (tester, step 8).
+    safe(() => this.game.atlas && ensureCharacter(this.game.atlas, WOODCUTTER_ID, WOODCUTTER.appearance));
+    safe(() => this.placeBed());
     if (this.entity(WOODCUTTER_ID) || this.mem.__oswinGone) return;
     safe(() => ensureVillagers(this.game, [WOODCUTTER]));
     const e = this.entity(WOODCUTTER_ID);
@@ -1602,6 +1676,14 @@ export class Economy {
       e.state = e.state || 'idle';
       safe(() => this.H?.ensure?.());
     }
+  }
+
+  placeBed() {
+    const O = this.game.objects;
+    if (!O?.add || O.get?.('bed_oswin')) return;
+    const bunk = (O.all?.() || []).find((o) => o.objType === 'bunk' && !o.removed && (o.footprint?.x ?? o.tx) === 74 && (o.footprint?.y ?? o.ty) === 75);
+    if (bunk) O.remove(bunk);
+    O.add(makeObject(this.game, { objType: 'bed', id: 'bed_oswin', footprint: { x: 74, y: 75, w: 1, h: 2 }, owner: WOODCUTTER_ID, name: 'Oswin and Nell’s bed', variant: 'guest', sleepSide: 'right' }));
   }
 
   afterBegin() {
@@ -1691,6 +1773,8 @@ export class Economy {
   }
 }
 
+const PERISH = new Set(['food', 'fish', 'ale']); // these do not keep: never held
+const OPTIONS_DECISIONS = new Set(['rent', 'failing', 'dear', 'apprentice']);
 const RAID_PRIZE = Object.freeze({ varek: 'ember_kettle', bone_warden: 'farmhouse', mother_of_slimes: 'reed_farm', greyjaw: 'town_square' });
 const OFF_WORDS = Object.freeze({ sick: 'sick in bed: no work today', hunting: 'away after a great one', possessed: 'not themselves', away: 'away from the village', gone: 'gone' });
 function cap(s) {

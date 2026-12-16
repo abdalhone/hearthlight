@@ -767,12 +767,12 @@ export class GodView {
       faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100${fr.fear >= 1 ? ` · fear of you ${Math.round(fr.fear)}` : ''}` }));
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
+    if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
     if (!this.choose) this.personStep5(el, e);
     if (!this.choose) this.personStep6(el, e);
     if (!this.choose) this.personStep7(el, e);
-    if (!this.choose) this.personStep8(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {

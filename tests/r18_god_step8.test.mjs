@@ -398,3 +398,117 @@ test('the Tolleys’ door is open to Oswin in the god game, so he can walk out t
   assert.ok(door);
   assert.equal(door.state.locked, false);
 });
+
+// ---------------------------------------------------------------- the tester's findings
+
+// His look is built in the browser (the browser check reads the atlas); here, his bed.
+test('tester 9: Oswin has his own bed, and sleeps in it', () => {
+  const g = world();
+  const o = g.entities.get('oswin');
+  assert.equal(o.ownBed()?.id, 'bed_oswin');
+  g.clock.hour = 23;
+  for (let i = 0; i < 400; i++) o.update(0.1);
+  assert.equal(o.state, 'sleep');
+});
+
+test('tester 2: held goods go to market with the next sale; food and fish are never held', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  E.memOf('oswin').held.wood = 9;
+  hours(g, 5.75, 17);
+  assert.equal(E.memOf('oswin').held.wood || 0, 0);
+  assert.ok(E.jobOf('oswin').sold.n >= 9, 'today’s wood and the held wood');
+  const j = { id: 'corran', carry: { good: 'fish', n: 3 } };
+  assert.equal(E.possible(j, 'buyer_away', 'hold the goods', {}), false);
+});
+
+test('tester 3: a lent axe is fetched back, never borrowed from the man who holds it', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  E.hooks.lend('tolley', 'the felling axe', 'bram');
+  hours(g, 5.75, 17);
+  assert.equal(E.jobOf('oswin').thought.choice, 'get it back');
+  assert.equal(E.lent['tolley:the felling axe'], undefined, 'the axe is home');
+  assert.ok(E.jobOf('oswin').sold);
+  nextDay(g);
+  hours(g, 5.75, 8);
+  assert.equal(E.jobOf('oswin').fail, null);
+});
+
+test('tester 4: a day that brought coin home is a good day; decisions never count as failures', () => {
+  const g = world();
+  const E = g.god.economy;
+  for (let d = 0; d < 4; d++) {
+    nextDay(g);
+    E.hooks.away('garrick', 'away', 1);
+    E.kettle.wood = 0; // the Kettle's woodpile has room each day
+    hours(g, 5.75, 21);
+  }
+  const days = E.memOf('oswin').history.slice(-4);
+  assert.ok(days.every((x) => x.ok), JSON.stringify(days)); // he sold to the Kettle each day
+  assert.ok(!E.thoughts.some((t) => t.id === 'oswin' && t.cause === 'failing'));
+});
+
+test('tester 5: a buyer who cannot pay is a failure to think about, not goods for nothing', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  hours(g, 5.75, 12.75);
+  g.god.households.get('hale').store.coin = 3;
+  hours(g, 13, 17);
+  const s = E.jobOf('sabeth');
+  assert.ok(E.thoughts.some((t) => t.id === 'sabeth' && t.cause === 'cant_pay'));
+  // Given on credit, the debt is written down; never goods for nothing.
+  if (s.sold && s.sold.coin < 1) assert.ok(g.god.households.threads.list.some((t) => t.kind === 'debt' && t.a === 'garrick' && t.b === 'sabeth' && t.owed > 0));
+});
+
+test('tester 6: no "buy what there is" with nothing to buy; the Kettle cooks less, not nothing', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  E.hooks.stock('wood', 0);
+  E.kettle.wood = 0;
+  E.hooks.trees('near_coppice', 0);
+  hours(g, 5.75, 15);
+  assert.ok(!E.thoughts.some((t) => t.id === 'bram' && t.choice === 'buy what there is'));
+  assert.ok(E.jobOf('elda').sold?.n > 0, 'cooked with the food and fish there was');
+});
+
+test('tester 7: a dead buyer is dead: sellers go to the next living buyer, and his shop’s coin goes to the Moot', () => {
+  const g = world();
+  const E = g.god.economy;
+  const gar = g.entities.get('garrick');
+  gar.dead = true;
+  nextDay(g);
+  const moot = E.moot.coin;
+  hours(g, 5.75, 17);
+  assert.equal(E.jobOf('oswin').sold?.to, 'elda');
+  assert.ok(!E.thoughts.some((t) => /away: not in the village/.test(t.text)));
+  assert.ok(E.moot.coin !== moot);
+});
+
+test('tester 11 and 12: the Reeve never asks himself; texts are plain (no doubled causes, plurals)', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  assert.equal(E.possible({ id: 'alder' }, 'no_wage', 'ask the Reeve', {}), false);
+  E.hooks.stock('herbs', 200);
+  hours(g, 5.75, 17);
+  const t = E.thoughts.find((x) => x.id === 'mira');
+  assert.ok(t);
+  assert.match(t.why, /Herbs fetch/);
+  assert.doesNotMatch(E.memOf('mira').known.price_fell?.text || 'Herbs are', /Herbs is|too much herbs/);
+});
+
+test('tester 14: someone sent away in the middle of the day stops working', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  hours(g, 5.75, 9);
+  E.hooks.away('garrick', 'gone to Saltmere', 1);
+  hours(g, 9.25, 10);
+  assert.equal(E.jobOf('garrick').state, 'off');
+  assert.match(E.summary('garrick').task, /away/);
+});

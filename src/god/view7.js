@@ -217,6 +217,7 @@ export const Step7View = {
 
   openNetwork() {
     if (this.netEl) return this.closeNetwork();
+    if (this.econEl) this.closeEconomy(); // step 8: one panel at a time (tester, step 8)
     const H = this.god.households;
     if (!H) return;
     const people = this.god.people().filter((e) => !e.dead && !e.presence);

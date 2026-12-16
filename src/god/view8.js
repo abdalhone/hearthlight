@@ -7,7 +7,7 @@
 import { h, button, clear } from '../ui/dom.js';
 import { shortName } from './names.js';
 import { houseTitle } from './households.js';
-import { GOODS, GOOD_IDS, TRADES, CAUSES } from './economy_data.js';
+import { GOODS, GOOD_IDS, TRADES } from './economy_data.js';
 import { STEP_WORDS } from './economy.js';
 import { isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -61,7 +61,12 @@ export const Step8View = {
       return;
     }
     const sum = E.summary(e.id);
-    if (!sum) return;
+    if (!sum) {
+      // A grown person with no trade (Petra, retired): said so, not left blank (tester, step 8).
+      box.append(h('div', { class: 'god-label', text: 'Work' }), h('p', { class: 'god-card-note', text: `No trade of their own now${e.profile?.role ? ` (${e.profile.role})` : ''}. The house lives on what the others bring in.` }));
+      el.append(box);
+      return;
+    }
     const head = h('div', { class: 'god-work-head' }, h('div', { class: 'god-label', text: `Work · ${sum.trade}${sum.changed ? ' (for a wage at Reed Farm now)' : ''}` }), button('Village work', { cls: 'god-btn god-econ-btn', key: 'E', title: 'The village’s work and trade (E)', onClick: () => this.openEconomy() }));
     const task = h('p', { class: 'god-work-task' });
     const step = h('div', { class: 'god-work-steps' });
@@ -94,11 +99,11 @@ export const Step8View = {
           W.step.append(h('i', { class: `god-step god-step-${cls}`, title: `${STEP_WORDS[st.k] || st.k} (${fmtHour(st.from)})`, 'data-k': st.k }));
         });
         const cur = job.steps[Math.min(job.i, job.steps.length - 1)];
-        W.step.append(h('small', { class: 'god-step-label', text: job.state === 'off' ? '' : `Step ${Math.min(job.i + 1, job.steps.length)} of ${job.steps.length}: ${STEP_WORDS[cur?.k] || cur?.k || ''}` }));
+        W.step.append(h('small', { class: 'god-step-label', text: job.state === 'off' ? '' : job.state === 'done' || job.state === 'stopped' ? `The day’s work is over (${job.steps.length} steps)` : `Step ${Math.min(job.i + 1, job.steps.length)} of ${job.steps.length}: ${STEP_WORDS[cur?.k] || cur?.k || ''}` }));
       }
     }
     const f = sum.fail;
-    setText(W.fail, f ? `${f.decision ? 'A decision' : 'Stopped'}: ${f.text}${f.decision ? '' : ` (${CAUSES[f.cause] || f.cause})`}` : '');
+    setText(W.fail, f ? `${f.decision ? 'A decision' : 'Stopped'}: ${f.text}.` : '');
     W.fail.hidden = !f;
     const th = sum.thought;
     const tkey = th ? `${th.t}:${th.choice}:${th.by}` : job?.pending ? 'pending' : '';
@@ -112,7 +117,7 @@ export const Step8View = {
     const held = Object.entries(sum.held || {}).filter(([, n]) => n > 0).map(([g, n]) => `${Math.round(n)} ${GOODS[g]?.word || g}`);
     const days = sum.history.slice(-5);
     const good = days.filter((d) => d.ok).length;
-    setText(W.extra, [sum.strong ? 'Works with a strength that is not their own (your gift).' : '', held.length ? `Holding ${held.join(', ')} at home to sell.` : '', days.length ? `Good days: ${good} of the last ${days.length}.` : '', sum.second ? 'Evenings at the Kettle too.' : ''].filter(Boolean).join(' '));
+    setText(W.extra, [sum.strong ? 'Works with a strength that is not their own (your gift).' : '', held.length ? `Holding ${held.join(', ')} at home to sell.` : '', days.length ? `Good days: ${good} of the last ${days.length}.` : '', sum.second ? 'Evenings at the Kettle too.' : '', E.moot.owes[e.id] ? `The Moot owes them ${E.moot.owes[e.id]} coin in wages.` : ''].filter(Boolean).join(' '));
   },
 
   // ---------------------------------------------------------------- the economy view
@@ -126,6 +131,8 @@ export const Step8View = {
     close.append(h('span', { text: '✕' }));
     this.econBody = h('div', { class: 'god-econ-body' });
     this.econEl = h('div', { class: 'god-econ', role: 'dialog', 'aria-label': 'The village’s work and trade' }, close, h('h2', { class: 'god-card-title', text: 'Hearthvale’s work and trade' }), this.econSub = h('p', { class: 'god-econ-sub' }), this.econBody);
+    this.econEl.classList.toggle('with-card', !!this.card);
+    document.body.classList.add('god-econ-open');
     this.el.append(this.econEl);
     this._econKey = '';
     this.refreshEconomy(true);
@@ -136,6 +143,7 @@ export const Step8View = {
     if (!this.econEl) return;
     this.econEl.remove();
     this.econEl = null;
+    document.body.classList.remove('god-econ-open');
     this.game.bus?.emit('god_economy', { open: false });
   },
 
@@ -153,6 +161,7 @@ export const Step8View = {
     // Not under the mouse: a rebuild would swap a link out from under a click.
     if (!force && this.econEl.matches(':hover')) return;
     this._econKey = key;
+    this.econEl.classList.toggle('with-card', !!this.card);
     const day = this.game.clock?.day ?? 1;
     setText(this.econSub, `Day ${day}, ${fmtHour(this.game.clock?.hour ?? 12)} · the Moot’s chest ${Math.round(E.moot.coin)} coin · prices move with what is in the village and what it needs`);
     clear(this.econBody);
@@ -193,7 +202,7 @@ export const Step8View = {
       wl.append(h('li', { 'data-id': id, 'data-state': sum.state }, button(shortName(o), { cls: 'god-link', onClick: () => {
         this.closeEconomy();
         this.openPerson(o);
-      } }), h('small', { class: 'god-econ-trade', text: ` ${sum.trade} · ` }), h('span', { class: `god-econ-state ${sum.state}`, text: STATE_WORDS[sum.state] || sum.state }), h('small', { text: ` · ${sum.task}` })));
+      } }), h('small', { class: 'god-econ-trade', text: ` ${sum.trade} · ` }), h('span', { class: `god-econ-state ${sum.state}`, text: STATE_WORDS[sum.state] || sum.state }), h('small', { text: sum.task.startsWith(STATE_WORDS[sum.state] || '\u0000') ? sum.task.slice((STATE_WORDS[sum.state] || '').length).replace(/^: /, ' · ') : ` · ${sum.task}` })));
     }
     work.append(wl);
     // Their last thoughts.
