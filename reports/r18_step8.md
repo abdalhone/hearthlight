@@ -135,16 +135,24 @@ Before the tester, from my own screenshots and runs:
   tall.
 - **The Tolleys** started too poor (struggling on day 2).
 
+After the tester, from the full browser check:
+- **Hess was pulled off her step-5 errand.** Her work step points at the deep wood, which is
+  off-camera. On a frame where the work entry won, she was teleported there and never reached the
+  marked bones, so the check failed twice running. Now an errand of their own comes first: the work
+  stops ("on an errand of their own") and the work entry steps aside (a test).
+- **The full check failed once, at the shrine talk box.** It did not happen again in three full
+  runs. The check now reports who and why if it does.
+
 ## Checks
 
 | Check | Result |
 |---|---|
-| `npm test` | **2059/2059** (2036 after step 7, + 23 in the new `tests/r18_god_step8.test.mjs`) |
-| `tests/r18_god_step8.test.mjs` (new) | 23/23 |
+| `npm test` | **2059/2060** on the final code (2036 after step 7, + 24 in the new file). The one failure is step 4's "a grown vessel beats a great one", a random fight: it passed 15 of 15 alone, and its file passed 33/33 |
+| `tests/r18_god_step8.test.mjs` (new) | 24/24 |
 | `npm run build` | ok, `dist/index.html` 5225 KB |
 | `node scripts/smoke.mjs` | PASSED |
 | `node scripts/r18_god_check.mjs --step8` | **PASSED** at 1920x1080 and 1280x720 (19 step-8 checks at each size) |
-| `node scripts/r18_god_check.mjs` (steps 1–8) | see "Final runs" below |
+| `node scripts/r18_god_check.mjs` (steps 1–8) | **PASSED**, 190 checks at 1920x1080 and 1280x720 (170 for steps 1–7, + 20 for step 8) |
 
 The new test file covers:
 - **The woodcutter's day:** step by step, visible at the near coppice.
@@ -174,6 +182,7 @@ The new test file covers:
 - **Saves:** a round trip; a step 1–7 save gains jobs, prices and Oswin.
 - **Oswin's door** opens in the god game.
 - **The tester's findings** 2–7, 9, 11, 12 and 14.
+- **An errand of their own** (step 5) comes before the trade.
 
 The browser checks for step 8 (each at both sizes, keys and mouse):
 - Oswin lives under the Tolley flame with a day planned, and has his own look.
@@ -334,7 +343,7 @@ and How to play ("Work and trade", and E in the god's hint line) are in step.
 
 ## Final head
 
-Given in the done marker and in my last message.
+`d10042040503a010d567670d251d48652f0d5a9c` holds all of step 8's code, tests and docs. The commit after it writes only this report; the done marker names the final head.
 
 ## Still weak
 
