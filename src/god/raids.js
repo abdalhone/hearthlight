@@ -14,6 +14,15 @@ import { setAI } from '../entities/creature_ai.js';
 import { alive } from '../entities/creature_util.js';
 
 const RAID_HOURS = [21, 1.5]; // when a night's raids come (game hours)
+// Fix round 1, item 5 (DESIGN §51.5; the author: "when the raid comes at night, everyone is asleep";
+// "the people who have the power should have the choice to leave the village or protect it"; "the
+// raid does not go to the village centre, and I cannot send my people to it"). A raid's alarm wakes
+// the grown village; each who carries the god's power chooses to stand or to get clear (their
+// nature: faith, nerve, strength against the raid); a great raid marches on the village centre
+// before it turns to its prize; and the god can send anyone grown to the raid (they choose).
+export const ALARM_REACH = 70 * TILE; // the alarm carries this far from the square
+export const STAND_AT = 0.55; // the will to stand at which a gifted person stands
+export const CENTER_SECONDS = 25; // a great raid holds the centre this long before its prize
 
 // Step 4 (DESIGN §46.5): the great raids. A few times a week, more with the god's level and the
 // village's fear, a raid comes out of a great one's land (bandits from the hills, things from the
@@ -76,6 +85,123 @@ export class Raids {
     this.great = null; // the raid on: { land, n, raiders, prize, warnAt, at, phase, saved: {}, hurt: {}, outcome }
     this.history = []; // the last few: { day, land, outcome, n }
     this.rand = () => Math.random();
+    this.sides = {}; // person id -> { side: 'stand'|'flee', why, sent?, t } for the raid on
+  }
+
+  // ---------------------------------------------------------------- the alarm (item 5)
+
+  // Where the raid is now: its raiders' middle, else where it is going.
+  point() {
+    const G = this.great && this.great.phase === 'on' ? this.great : null;
+    const list = G ? G.raiders : [...this.raiders];
+    const up = list.filter((c) => c && !c.removed && !c.dead && alive(c) && !c.leaving);
+    if (up.length) return { x: up.reduce((n, c) => n + c.x, 0) / up.length, y: up.reduce((n, c) => n + c.y, 0) / up.length, n: up.length };
+    if (G?.goal) return { ...G.goal, n: 0 };
+    return null;
+  }
+
+  // Is a raid on now (a great one, or a night's pack still about)?
+  on() {
+    if (this.great && this.great.phase !== 'over') return true;
+    return [...this.raiders].some((c) => c && !c.removed && !c.dead && alive(c) && !c.leaving);
+  }
+
+  // The alarm: the grown wake (children stay abed or are kept in); those with the god's power choose.
+  alarm(text = null) {
+    const g = this.game;
+    const sq = safe(() => g.locations?.get?.('town_square')?.center, null) || { x: 80 * TILE, y: 60 * TILE };
+    let woke = 0;
+    for (const e of this.god.people()) {
+      if (e.dead || e.removed || e.downed || !this.god.faith.can(e)) continue;
+      if (Math.hypot(e.x - sq.x, e.y - sq.y) > ALARM_REACH) continue;
+      if (e.state === 'sleep') {
+        safe(() => e.wake?.());
+        woke++;
+      }
+      if (e.r) e.r.key = null;
+      if (this.god.giftOf(e) && !this.sides[e.id]) this.choose(e);
+    }
+    if (text) this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
+    g.bus?.emit('god_raid_alarm', { woke });
+    return woke;
+  }
+
+  // Their own will to stand against it: faith, nerve, what they carry, how strong it is.
+  standWill(e, sent = false) {
+    const fr = this.god.faith.peek(e.id) || { faith: 0, fear: 0 };
+    let s = fr.faith / 100 + (this.god.prowess?.strength?.(e) ?? 1) * 0.06;
+    const traits = (e.profile?.traits || []).join(' ');
+    if (/brave|stubborn|proud|bold|fierce|protective|dutiful/i.test(traits)) s += 0.15;
+    if (/timid|cautious|gentle|worrier|nervous|fearful/i.test(traits)) s -= 0.2;
+    if (e.isGuard || e.profile?.hunter) s += 0.25;
+    s -= (fr.fear || 0) / 200;
+    if (e.maxHp > 0 && e.hp / e.maxHp < 0.5) s -= 0.3;
+    if (sent) s += 0.15;
+    // Their family close by makes some stand and some run with them.
+    const kids = (e.profile?.family?.child || []).length;
+    if (kids) s += this.rand() < 0.5 ? 0.1 : -0.1;
+    return Math.round(s * 100) / 100;
+  }
+
+  choose(e, { sent = false } = {}) {
+    const w = this.standWill(e, sent);
+    const side = w >= STAND_AT ? 'stand' : 'flee';
+    const name = e.name?.split(' ')[0] || e.id;
+    const off = side === 'stand'
+      ? { thought: sent ? 'The stones want me there. I will go.' : 'They are coming into our village. Not while I have this in my hands.', say: sent ? "I'm going. Hold them!" : 'To me! We stand here!' }
+      : { thought: 'I am not dying in the lane for a sack of meal. I am getting clear.', say: 'Get inside! Get away from it!' };
+    this.sides[e.id] = { side, w, sent, t: this.game.clock?.t ?? 0 };
+    this.god.thoughts.set(e.id, { id: e.id, feeling: side === 'stand' ? 'awe' : 'fear', thought: off.thought, say: off.say, by: 'offline', kind: 'raid', t: this.game.clock?.t ?? 0 });
+    safe(() => e.say?.(off.say, { kind: 'shout' }));
+    if (e.r) e.r.key = null;
+    if (side === 'flee') this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `${name} got clear of the raid${sent ? ' instead of going' : ''}.`, kind: 'raid' });
+    else if (sent) this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `${name} goes to the raid.`, kind: 'raid' });
+    this.game.bus?.emit('god_raid_side', { id: e.id, side, sent });
+    return side;
+  }
+
+  // "Send to the raid" on a person's card: any grown person (never a child); they choose.
+  canSendTo(e) {
+    if (!e || e.dead || e.removed) return { ok: false, reason: 'nobody' };
+    if (!this.god.faith.can(e)) return { ok: false, reason: 'child' };
+    if (!this.on()) return { ok: false, reason: 'no_raid' };
+    if (e.downed) return { ok: false, reason: 'hurt' };
+    if (this.sides[e.id]?.side === 'stand') return { ok: false, reason: 'there' };
+    return { ok: true };
+  }
+
+  sendTo(e) {
+    const can = this.canSendTo(e);
+    if (!can.ok) return can;
+    if (e.state === 'sleep') safe(() => e.wake?.());
+    const side = this.choose(e, { sent: true });
+    return { ok: true, side };
+  }
+
+  // Do they stand against the raiders (npc.perceive asks)?
+  stands(e) {
+    return this.on() && this.sides[e?.id]?.side === 'stand';
+  }
+
+  // The raid in their day (npc.currentEntry asks): to the raid, or home and in.
+  entryFor(npc, base, hour) {
+    void base;
+    void hour;
+    const s = this.sides[npc.id];
+    if (!s || !this.on()) return null;
+    if (s.side === 'flee') return { activity: 'rest', at: npc.profile?.home, vl: `god-raid-hide-${npc.id}`, doing: 'keeping clear of the raid' };
+    const p = this.point();
+    if (!p) return null;
+    return { activity: 'hunt', at: npc.profile?.home, spot: { x: p.x + ((npc.id.length * 7) % 30) - 15, y: p.y + ((npc.id.length * 13) % 30) - 15 }, face: p, vl: `god-raid-${Math.round(p.x / 64)}-${Math.round(p.y / 64)}`, doing: 'standing against the raid' };
+  }
+
+  // The raid is over: everyone goes back to their day.
+  clearSides() {
+    for (const id of Object.keys(this.sides)) {
+      const e = this.game.entities.get(id);
+      if (e?.r) e.r.key = null;
+    }
+    this.sides = {};
   }
 
   listen() {
@@ -95,7 +221,7 @@ export class Raids {
 
   lands() {
     const g = this.game;
-    return Object.keys(RAID_LANDS).filter((id) => g.bosses?.status?.(id) !== 'defeated' && !this.god.bossTalk?.spares?.(id));
+    return Object.keys(RAID_LANDS).filter((id) => g.bosses?.status?.(id) !== 'defeated');
   }
 
   // Each day, once: will a great raid come, and when.
@@ -131,6 +257,7 @@ export class Raids {
     safe(() => g.ui?.toast?.(L.warnText, 'warn', { key: 'god_raid_warn', title: 'A raid is coming' }));
     this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text: L.warnText, kind: 'raid' });
     g.bus?.emit('god_raid_warn', { land: id, n: size, warn: L.warn, text: L.warnText, in: WARN_SECONDS });
+    this.alarm(); // item 5: the village wakes; those with power choose
     return { ok: true, land: id, n: size };
   }
 
@@ -147,7 +274,7 @@ export class Raids {
     const k = Math.min(1, 520 / d);
     const ex = sq.x + (fx - sq.x) * k;
     const ey = sq.y + (fy - sq.y) * k;
-    const spot = this.spotNear(ex, ey, 30) || this.spotNear(ex, ey, 70) || this.spotNear(sq.x, sq.y, 300);
+    const spot = this.spotNear(ex, ey, 30) || this.spotNear(ex, ey, 70) || this.spotNear(ex, ey, 120) || this.spotNear(ex, ey, 180) || this.spotNear(sq.x, sq.y, 300);
     if (!spot) {
       G.phase = 'over';
       G.outcome = 'none';
@@ -155,18 +282,30 @@ export class Raids {
     }
     const prize = safe(() => g.locations?.get?.(L.prize)?.center, null) || sq;
     G.prize = { x: prize.x, y: prize.y };
+    G.center = { x: sq.x, y: sq.y };
+    G.goal = { ...G.center }; // item 5: into the village centre first, then the prize
     G.from = spot;
     for (let i = 0; i < G.n; i++) {
       try {
         const sp = L.species[i % L.species.length];
-        const c = spawnCreature(g, sp, spot.x + (this.rand() - 0.5) * 30, spot.y + (this.rand() - 0.5) * 24, { night: true, home: { x: spot.x, y: spot.y } });
+        // Fix round 1: each body on open ground (a jitter once put them inside a house's walls,
+        // where they stood all raid long and never reached the village).
+        let sx = spot.x + (this.rand() - 0.5) * 30;
+        let sy = spot.y + (this.rand() - 0.5) * 24;
+        if (safe(() => g.isBlockedTile?.(Math.floor(sx / TILE), Math.floor(sy / TILE), null) || isIndoors(g, sx, sy), false)) {
+          sx = spot.x;
+          sy = spot.y;
+        }
+        const c = spawnCreature(g, sp, sx, sy, { night: true, home: { x: spot.x, y: spot.y } });
+        safe(() => g.bosses?.unwedge?.(c));
         c.raider = true;
+        c.noDoorways = true; // its way in is the lanes, never through a house
         c.greatRaid = G.land;
         c.villager = true; // it walks into the village
         c.leashRadius = Math.max(c.leashRadius || 0, 900);
         c.aggroRadius = Math.max(c.aggroRadius || 0, 110);
-        c.home = { x: G.prize.x, y: G.prize.y };
-        safe(() => c.walker?.goTo?.(G.prize.x, G.prize.y));
+        c.home = { x: G.goal.x, y: G.goal.y };
+        safe(() => c.walker?.goTo?.(G.goal.x, G.goal.y));
         safe(() => setAI(c, 'return', 0));
         this.raiders.add(c);
         G.raiders.push(c);
@@ -190,15 +329,56 @@ export class Raids {
       return;
     }
     const left = G.raiders.filter((c) => !c.removed && !c.dead && alive(c) && !c.leaving);
-    // Those not fighting keep making for the prize.
+    // The centre first (item 5): once they have held it a while, on to the prize.
+    if (G.goal && G.center && G.goal.x === G.center.x && G.goal.y === G.center.y) {
+      const there = left.filter((c) => Math.hypot(c.x - G.center.x, c.y - G.center.y) < 110).length;
+      if (there) G.centerT = (G.centerT || 0) + 1;
+      if (!G.atCenterSaid && there) {
+        G.atCenterSaid = true;
+        const L = RAID_LANDS[G.land];
+        const text = `${cap(L.name)} are in the village square.`;
+        safe(() => g.ui?.toast?.(text, 'warn', { key: 'god_raid_center' }));
+        this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
+      }
+      if ((G.centerT || 0) >= CENTER_SECONDS) {
+        G.goal = { ...G.prize };
+        for (const c of left) c.home = { ...G.goal };
+      }
+    }
+    const goal = G.goal || G.prize;
+    // Those not fighting keep making for where they are going. One that makes no headway (a
+    // shut door, a fence) tries another way in: a point beside the goal, then another (never a jump).
     for (const c of left) {
       if (c.target && alive(c.target)) continue;
-      if (Math.hypot(c.x - G.prize.x, c.y - G.prize.y) > 40 && !c.walker?.active) safe(() => c.walker?.goTo?.(G.prize.x, G.prize.y));
+      const d = Math.hypot(c.x - goal.x, c.y - goal.y);
+      if (d <= 40) continue;
+      const st = c._raidStuck || (c._raidStuck = { d, t: 0, k: 0 });
+      if (d < st.d - 8) {
+        st.d = d;
+        st.t = 0;
+      } else st.t += 1;
+      const idle = c.ai?.state === 'idle' || c.ai?.state === 'wander';
+      if (st.t >= 6 || (idle && d > 60)) {
+        // The creature's own AI gives up on a blocked path ("this is home now") and idles: aim it
+        // again at the goal through its own walk home, a point beside it after each failure.
+        if (st.t >= 6) {
+          st.t = 0;
+          st.k++;
+        }
+        const a = st.k * 2.1;
+        const r = st.k ? 40 + 30 * (st.k % 4) : 0;
+        c.home = { x: goal.x + Math.cos(a) * r, y: goal.y + Math.sin(a) * r };
+        safe(() => c.walker?.stop?.());
+        safe(() => setAI(c, 'return', 0));
+        safe(() => c.walker?.goTo?.(c.home.x, c.home.y));
+        continue;
+      }
+      if (!c.walker?.active) safe(() => c.walker?.goTo?.(goal.x, goal.y));
     }
     if (!left.length) return this.endGreat(G.taken ? 'took' : 'stood');
     // At the prize with nobody standing against them: they take it.
     const atPrize = left.filter((c) => Math.hypot(c.x - G.prize.x, c.y - G.prize.y) < 90);
-    if (atPrize.length && !G.taken) {
+    if (atPrize.length && !G.taken && (!G.goal || G.goal.x === G.prize.x)) {
       const defenders = this.god.people().filter((e) => !e.dead && !e.downed && (e.isGuard || this.god.giftOf(e) || e.mode === 'fight') && Math.hypot(e.x - G.prize.x, e.y - G.prize.y) < 160);
       if (defenders.length) G.prizeT = 0;
       else G.prizeT += 1;
@@ -274,6 +454,7 @@ export class Raids {
     this.history.push({ day: G.day, land: G.land, outcome, n: G.n, saved: Object.keys(G.saved).length, hurt: Object.keys(G.hurt).length, what: G.what || null });
     if (this.history.length > 8) this.history.shift();
     g.bus?.emit('god_raid_over', { land: G.land, outcome, saved: Object.keys(G.saved), hurt: Object.keys(G.hurt) });
+    this.clearSides();
   }
 
   // A raider killed by someone carrying the god's power: those near saw the power save them.
@@ -361,6 +542,7 @@ export class Raids {
         if (this.lands().includes(land)) this.warnGreat(land);
       }
       safe(() => this.updateGreat());
+      if (Object.keys(this.sides).length && !this.on()) this.clearSides();
       // Daylight: the pack goes back where it came from.
       if (!clock.isNight && clock.hour > 6) this.dawn();
       // Forget old nights.
@@ -401,6 +583,10 @@ export class Raids {
         if (g.map?.isWater?.(tx, ty)) continue;
         if (g.isBlockedTile?.(tx, ty, null)) continue;
         if (isIndoors(g, sx, sy)) continue;
+        // Room around it (fix round 1): no wall or house within a tile.
+        let tight = false;
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (g.isBlockedTile?.(tx + ox, ty + oy, null) || g.map?.buildingAt?.(tx + ox, ty + oy)) tight = true;
+        if (tight) continue;
       } catch {
         continue;
       }
@@ -441,6 +627,7 @@ export class Raids {
     }
     this.count++;
     g.bus?.emit('god_raid', { species: kind.species, n: pack.length, target: t.id, x: spot.x, y: spot.y });
+    if (g.clock?.isNight) this.alarm(); // item 5: a shout in the night wakes the village
     return { ok: pack.length > 0, pack, target: t, species: kind.species };
   }
 
@@ -469,6 +656,7 @@ export class Raids {
     }
     this.count++;
     g.bus?.emit('god_raid', { species: kind.species, n: pack.length, target: null, prowl: true, x: spot.x, y: spot.y });
+    this.alarm(); // item 5: the dogs and the watch wake the village
     return { ok: pack.length > 0, pack, target: null, species: kind.species, prowl: true };
   }
 
@@ -497,7 +685,7 @@ export class Raids {
   }
 
   serialize() {
-    return { done: { ...this.done }, count: this.count, plan: this.plan ? { ...this.plan } : null, rolled: { ...this.rolled }, history: this.history.slice(-8) };
+    return { sides: undefined, done: { ...this.done }, count: this.count, plan: this.plan ? { ...this.plan } : null, rolled: { ...this.rolled }, history: this.history.slice(-8) };
   }
 
   deserialize(d) {

@@ -82,12 +82,17 @@ export class Pathfinder {
   _enter(i, tx, ty, actor, flying, allowDoors) {
     const t = this.terrain[i];
     if (t === 1 || (t === 2 && !flying)) return -1;
+    // A raider keeps to the lanes: no way through a house (god game, fix round 1).
+    if (actor?.noDoorways && this.game.map?.buildingAt?.(tx, ty)) return -1;
     let c = this.cost[i];
     const list = this.game.objects?.tileIndex?.[i];
     if (list) {
       for (let k = 0; k < list.length; k++) {
         const o = list[k];
         if (o.objType === 'door') {
+          // A raider (god game, fix round 1) never plans a way through a house: a door open now
+          // may be shut in its face, and it cannot open one.
+          if (actor?.noDoorways) return -1;
           if (o.state.open) continue;
           if (o.state.locked && !(o.state.keyId && actor?.inventory?.has?.(o.state.keyId))) return -1;
           if (!allowDoors) return -1;

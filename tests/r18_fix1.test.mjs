@@ -295,6 +295,16 @@ export { REACH };
 
 // ---------------------------------------------------------------- item 15
 
+// The sim shares one world between games: what a test changes in it, it puts back.
+function resetRuins(g) {
+  const gate = g.objects?.get?.('ruins_gate') || g.entities.get('ruins_gate');
+  const chest = g.objects?.get?.('bandit_chest') || g.entities.get('bandit_chest');
+  gate.state.locked = true;
+  gate.state.open = false;
+  if (!chest.inventory.has('ruins_key')) chest.inventory.add('ruins_key', 1);
+  return { gate, chest };
+}
+
 function wardenHunt(g, members) {
   const H = g.god.hunts;
   H.tooWeak = () => false;
@@ -312,7 +322,7 @@ function wardenHunt(g, members) {
 
 test('item 15: the Bone Warden is reachable: with Varek alive they force the rusted ruins gate, and reach its ground', () => {
   const g = world();
-  const gate = (g.objects?.get?.('ruins_gate') || g.entities.get('ruins_gate'));
+  const { gate } = resetRuins(g);
   assert.ok(gate.state.locked, 'the gate starts locked; the key is in the bandit chest in Varek\'s ground');
   const team = ['rowan', 'hess', 'wys'].map((id, i) => person(g, id, { share: 100, level: 10, x: gate.x + (i - 1) * 12, y: gate.y - 60 }));
   const h = wardenHunt(g, team);
@@ -320,12 +330,12 @@ test('item 15: the Bone Warden is reachable: with Varek alive they force the rus
   assert.equal(gate.state.locked, false, 'the gate opened');
   assert.equal(h.gate?.mode, 'force', 'no key to be had: they broke the lock');
   assert.ok(h.phase === 'edge' || h.phase === 'fight', `they reached its ground (phase ${h.phase})`);
+  resetRuins(g);
 });
 
 test('item 15: with Varek beaten they fetch the key from the chest and carry it; a carried key opens the gate', () => {
   const g = world();
-  const gate = (g.objects?.get?.('ruins_gate') || g.entities.get('ruins_gate'));
-  const chest = (g.objects?.get?.('bandit_chest') || g.entities.get('bandit_chest'));
+  const { gate, chest } = resetRuins(g);
   g.bosses.record('varek').defeated = true;
   for (const e of g.entities.all()) if (e.species && Math.hypot(e.x - chest.x, e.y - chest.y) < 500) e.removed = true; // the camp emptied
   const rowan = person(g, 'rowan', { share: 100, level: 10, x: chest.x, y: chest.y + 40 });
@@ -339,6 +349,7 @@ test('item 15: with Varek beaten they fetch the key from the chest and carry it;
   rowan.y = gate.y - 30;
   run(g, 2);
   assert.equal(gate.state.locked, false, 'the key opened it');
+  resetRuins(g);
 });
 
 // ---------------------------------------------------------------- item 21
@@ -386,4 +397,193 @@ test('item 21: three days of a god game: no notice to the player is a stranger-e
   run(g, 3 * 60);
   const bad = shown.filter((n) => /your birthday|left you a letter|your house|your room|at the wayhouse|for the stranger/i.test(n.t) || n.kind === 'lyra');
   assert.deepEqual(bad, []);
+});
+
+// ---------------------------------------------------------------- item 5
+
+test('item 5: a raid at night wakes the grown village (never the children); the gifted choose to stand or get clear', () => {
+  const g = world({ hour: 23 });
+  const sq = g.locations.get('town_square').center;
+  const rowan = person(g, 'rowan', { share: 100, faith: 95, level: 5, x: sq.x + 20, y: sq.y });
+  const corran = person(g, 'corran', { share: 25, faith: 30, x: sq.x - 20, y: sq.y });
+  g.god.faith.of('corran').fear = 60;
+  const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware', x: sq.x, y: sq.y + 20 });
+  for (const e of [rowan, corran, pip]) e.state = 'sleep';
+  const r = g.god.raids.warnGreat('varek', { n: 3 });
+  assert.ok(r.ok);
+  assert.notEqual(rowan.state, 'sleep', 'the captain woke');
+  assert.notEqual(corran.state, 'sleep');
+  assert.equal(pip.state, 'sleep', 'a child is left abed');
+  assert.equal(g.god.raids.sides.rowan.side, 'stand', 'the strong and faithful stand');
+  assert.equal(g.god.raids.sides.corran.side, 'flee', 'the fearful get clear');
+  assert.equal(g.god.raids.sides.pip, undefined);
+});
+
+test('item 5: a great raid marches into the village centre; "Send to the raid" sends anyone grown (they choose)', () => {
+  const g = world({ hour: 12 });
+  const R = g.god.raids;
+  R.warnGreat('varek', { n: 3 });
+  R.startGreat();
+  const G = R.great;
+  const sq = g.locations.get('town_square').center;
+  assert.deepEqual(G.goal, { x: sq.x, y: sq.y }, 'its first goal is the square');
+  run(g, 300, () => G.atCenterSaid);
+  assert.ok(G.atCenterSaid, 'they reached the village square');
+  // Send someone with no gift: Rowan, the captain.
+  const rowan = person(g, 'rowan', { share: 0, faith: 80, x: sq.x + 200, y: sq.y });
+  const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware' });
+  assert.equal(R.canSendTo(pip).ok, false, 'never a child');
+  const s = R.sendTo(rowan);
+  assert.ok(s.ok);
+  assert.equal(s.side, 'stand');
+  const ent = R.entryFor(rowan, null, 12);
+  assert.equal(ent.activity, 'hunt', 'he walks to the raid');
+  assert.match(ent.vl, /^god-raid-/);
+});
+
+// ---------------------------------------------------------------- items 22 and 10
+
+import { existsSync, readFileSync } from 'node:fs';
+import { askClaude, whoAnswered, claudeCalls } from '../src/god/ask.js';
+import { ProviderSet } from '../src/ai/brain/providers.js';
+
+function raidWithBandits(g) {
+  const R = g.god.raids;
+  R.warnGreat('varek', { n: 3 });
+  R.startGreat();
+  const sq = g.locations.get('town_square').center;
+  for (const c of R.great.raiders) {
+    c.x = sq.x + 20;
+    c.y = sq.y;
+  }
+  return R.great;
+}
+
+test('item 22: no talk with the great ones remains (module, card, save); an old save with boss talk still loads', () => {
+  assert.equal(existsSync(new URL('../src/god/boss_talk.js', import.meta.url)), false);
+  const g = world();
+  assert.equal(g.god.bossTalk, undefined);
+  const v4 = readFileSync(new URL('../src/god/view4.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(v4, /bossTalkBox|Speak to \$\{|god-boss-input/);
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  assert.equal(d.bossTalk, undefined);
+  d.bossTalk = { talks: { varek: [{ from: 'god', text: 'hello' }] }, offers: {} };
+  const g2 = world();
+  g2.god.deserialize(d);
+  assert.ok(g2.god.raidChat, 'it loads, with the raid chat');
+});
+
+test('item 22: the raid chat: everyone in it who can speak; one message, each answers once, one line at a time (offline, marked)', async () => {
+  const g = world();
+  const G = raidWithBandits(g);
+  const sq = g.locations.get('town_square').center;
+  const rowan = person(g, 'rowan', { share: 100, x: sq.x - 20, y: sq.y });
+  g.god.raids.sides.rowan = { side: 'stand' };
+  const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware', x: sq.x, y: sq.y + 10 });
+  const C = g.god.raidChat;
+  const m = C.members();
+  assert.ok(m.filter((x) => x.role === 'raider').length >= 2, 'the bandits are in it');
+  assert.ok(m.some((x) => x.id === 'rowan' && x.role === 'defender'), 'and the captain');
+  assert.ok(!m.some((x) => x.id === 'pip'), 'never a child');
+  const r = await C.speak('Leave this village or the stones will break you!');
+  assert.ok(r.ok);
+  assert.equal(r.by, 'offline');
+  assert.equal(r.lines.length, m.length, 'each answers once');
+  assert.ok(r.lines.every((l) => l.by === 'offline' && whoAnswered(l).startsWith('Offline rules')));
+  assert.equal(C.lines.length, 1, 'only your words show at first');
+  C.nextAt = 0;
+  C.update();
+  assert.equal(C.lines.length, 2, 'then one answer');
+  C.update();
+  assert.equal(C.lines.length, 2, 'not a burst: the next waits');
+  C.nextAt = 0;
+  C.update();
+  assert.equal(C.lines.length, 3);
+  void G;
+  void rowan;
+  void pip;
+});
+
+test('items 22 and 10: a stand-in Claude answers the raid in character; the game bounds who and how', async () => {
+  let calls = 0;
+  const provider = {
+    id: 'claude.ai',
+    async complete({ task }) {
+      if (!/A raid is in the village/.test(task)) return { thought: 'Hm.', say: 'Hm.' };
+      calls++;
+      const ids = [...task.matchAll(/id "([^"]+)"/g)].map((x) => x[1]);
+      return { answers: [...ids.map((id) => ({ id, say: `I am ${id}, and I heard you.`, mood: id === 'rowan' ? 'break' : 'break' })), { id: 'nobody', say: 'Not here.', mood: 'hold' }] };
+    },
+  };
+  const g = world({ provider });
+  raidWithBandits(g);
+  const sq = g.locations.get('town_square').center;
+  person(g, 'rowan', { share: 100, x: sq.x - 20, y: sq.y });
+  g.god.raids.sides.rowan = { side: 'stand' };
+  const C = g.god.raidChat;
+  const r = await C.speak('Go home.');
+  assert.equal(calls, 1, 'one call for the whole raid');
+  assert.equal(r.by, 'claude');
+  assert.ok(!r.lines.some((l) => l.from === 'nobody'), 'only those who are there');
+  const rw = r.lines.find((l) => l.from === 'rowan');
+  assert.equal(rw.mood, 'hold', 'a villager cannot "break" like a raider');
+  assert.match(rw.text, /I am rowan/);
+  assert.equal(whoAnswered(rw), 'Claude answered');
+  for (let i = 0; i < 10; i++) {
+    C.nextAt = 0;
+    C.update();
+  }
+  const broke = g.god.raids.great.raiders.filter((c) => c.leaving).length;
+  assert.ok(broke >= 1, 'a raider broke at the words');
+});
+
+test('item 10: Claude through claude.ai (the sample capability) and through your own key reach the same call; the answer is used; offline only when it truly fails or nothing is set', async () => {
+  const g = world();
+  // The real provider set, with a stand-in sample capability (claude.ai).
+  let asked = 0;
+  g.runtime = { sample: { json: async () => (asked++, { say: 'Yes, I hear the stones.', thought: 't', faith_change: 3, decision: 'none' }) } };
+  g.settings = { ...(g.settings || {}), brain: 'auto' };
+  g.brain = { providers: new ProviderSet(g) };
+  const a = await askClaude(g.god, { rules: 'r', task: 't', schema: {}, kind: 'shrine' });
+  assert.equal(a.by, 'claude');
+  assert.equal(a.data.say, 'Yes, I hear the stones.');
+  assert.equal(asked, 1);
+  // A reply that came as text with words around the JSON is still used.
+  g.brain = { providers: { current: () => ({ id: 'api', complete: async () => 'Sure! {"say":"Your own key answered."} ' }), offlineReason: () => null } };
+  const b = await askClaude(g.god, { rules: 'r', task: 't', schema: {} });
+  assert.equal(b.by, 'claude');
+  assert.equal(b.data.say, 'Your own key answered.');
+  // A call that fails: offline, and why.
+  g.brain = { providers: { current: () => ({ id: 'api', complete: async () => Promise.reject(Object.assign(new Error('x'), { code: 'rate_limited' })) }), offlineReason: () => null } };
+  const c = await askClaude(g.god, { rules: 'r', task: 't', schema: {} });
+  assert.equal(c.by, 'offline');
+  assert.equal(c.why, 'rate_limited');
+  assert.match(whoAnswered(c), /Offline rules · Claude is busy/);
+  // Nothing configured: offline, saying so.
+  g.brain = { providers: new ProviderSet({ ...g, runtime: null, settings: { brain: 'auto' } }) };
+  const d = await askClaude(g.god, { rules: 'r', task: 't', schema: {} });
+  assert.equal(d.by, 'offline');
+  assert.equal(d.why, 'no_key');
+  assert.ok(claudeCalls(g.god).calls >= 3, 'calls are counted per day');
+});
+
+test('item 10: the deadline is the provider\'s own (not 20 s); a page waiting on claude.ai waits a moment before going offline', async () => {
+  const src = readFileSync(new URL('../src/god/ask.js', import.meta.url), 'utf8');
+  assert.match(src, /callLimitMs\(provider\.id, tier\) \+ SLACK_MS/);
+  const g = world();
+  let ready = false;
+  const answer = { id: 'claude.ai', complete: async () => ({ say: 'late but here' }) };
+  g.brain = { providers: { current: () => (ready ? answer : null), offlineReason: () => (ready ? null : 'starting') } };
+  setTimeout(() => (ready = true), 600);
+  const r = await askClaude(g.god, { rules: 'r', task: 't', schema: {} });
+  assert.equal(r.by, 'claude', 'it waited for claude.ai to say yes');
+  // Words at the stones carry the mark.
+  const { speak } = await import('../src/god/talk.js');
+  const e = person(g, 'wenna', { share: 0, faith: 60, stance: 'believer', x: g.god.shrine.x + 10, y: g.god.shrine.y + 10 });
+  g.brain = { providers: { current: () => ({ id: 'api', complete: async () => ({ say: 'I hear you, voice.', thought: 'Strange.', faith_change: 2, decision: 'none' }) }), offlineReason: () => null } };
+  const out = await speak(g, e, 'Hello, Wenna.');
+  if (out.ok) {
+    assert.equal(out.by, 'claude');
+    assert.equal(out.say, 'I hear you, voice.');
+  }
 });

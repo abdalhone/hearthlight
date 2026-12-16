@@ -1,0 +1,85 @@
+// One call to Claude for the god game, with the truth about who answered (fix round 1, item 10;
+// DESIGN §51.10; the author: "I don't think the AI responds to me when I'm talking to them").
+//
+// What used to lose an answer:
+//   - every god call gave up after a fixed 20 s, while a claude.ai quick call is allowed 25 s and a
+//     call with the player's own key up to 90 s (it may first ask which models the key can use);
+//   - a page still waiting for claude.ai to say whether it may use Claude went offline at once;
+//   - a reply that came as text with anything around the JSON failed JSON.parse and was dropped.
+// Now: the deadline is the provider's own (plus a little), a "starting" page waits a few seconds
+// for claude.ai, JSON is pulled out of text, and every answer says who gave it ('claude' or
+// 'offline') and, offline, why (the same words Settings use). Calls are counted per in-game day.
+//
+//   askClaude(god, { rules, task, schema, kind, tier }) -> { ok, data, by, why, ms }
+//   whoAnswered(rec)                                     -> 'Claude' | 'Offline rules (…)'
+//   claudeCalls(god)                                     -> { day, calls, byKind }
+
+import { callLimitMs, offlineWords } from '../ai/brain/providers.js';
+import { extractJson } from '../ai/brain/claude_brain.js';
+
+export const START_WAIT_MS = 4000; // how long a page waits for claude.ai to answer "may I"
+export const SLACK_MS = 5000;
+
+function ledger(god) {
+  const day = god.game.clock?.day ?? 1;
+  if (!god.claudeLedger || god.claudeLedger.day !== day) {
+    if (god.claudeLedger) (god.claudeHistory = god.claudeHistory || []).push({ day: god.claudeLedger.day, calls: god.claudeLedger.calls });
+    if (god.claudeHistory?.length > 14) god.claudeHistory.shift();
+    god.claudeLedger = { day, calls: 0, byKind: {}, failed: 0 };
+  }
+  return god.claudeLedger;
+}
+
+export function claudeCalls(god) {
+  return ledger(god);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function providerFor(god) {
+  const P = god.game.brain?.providers;
+  if (!P) return { provider: null, why: 'no_key' };
+  let provider = P.current?.() || null;
+  if (!provider && P.offlineReason?.() === 'starting') {
+    const until = Date.now() + START_WAIT_MS;
+    while (!provider && Date.now() < until && P.offlineReason?.() === 'starting') {
+      await sleep(250);
+      provider = P.current?.() || null;
+    }
+  }
+  return { provider, why: provider ? null : P.offlineReason?.() || 'no_key' };
+}
+
+export async function askClaude(god, { rules, task, schema, kind = 'talk', tier = 'quick' } = {}) {
+  const t0 = Date.now();
+  const { provider, why } = await providerFor(god);
+  if (!provider) return { ok: false, data: null, by: 'offline', why, ms: 0 };
+  const L = ledger(god);
+  L.calls++;
+  L.byKind[kind] = (L.byKind[kind] || 0) + 1;
+  const limit = callLimitMs(provider.id, tier) + SLACK_MS;
+  let timer = null;
+  try {
+    const call = Promise.resolve().then(() => provider.complete({ rules, task, schema, tier }));
+    const raw = await Promise.race([call, new Promise((_, no) => (timer = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), limit)))]);
+    const data = typeof raw === 'string' ? extractJson(raw) : raw;
+    if (!data || typeof data !== 'object') {
+      L.failed++;
+      return { ok: false, data: null, by: 'offline', why: 'invalid_request', ms: Date.now() - t0 };
+    }
+    return { ok: true, data, by: 'claude', why: null, ms: Date.now() - t0 };
+  } catch (e) {
+    L.failed++;
+    return { ok: false, data: null, by: 'offline', why: e?.code || 'upstream', ms: Date.now() - t0 };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The mark shown on an answer.
+export function whoAnswered(rec) {
+  if (!rec) return '';
+  if (rec.by === 'claude') return 'Claude answered';
+  const w = rec.why ? offlineWords(rec.why) : null;
+  return w ? `Offline rules · ${w}` : 'Offline rules';
+}

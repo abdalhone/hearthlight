@@ -11,6 +11,7 @@
 //   speak(game, e, text)               -> Promise<{ say, thought, delta, by, decision }>
 //   prayerFor(game, e)                 a prayer in their voice
 
+import { askClaude } from './ask.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
 import { lieFor, LIE_THOUGHT, OPEN_WORDS, OPEN_THOUGHT } from './betrayal.js';
@@ -96,9 +97,9 @@ export function offlineAnswer(game, e, text) {
   return { say: pick(set), thought, delta };
 }
 
+// Fix round 1 (item 10): through askClaude, which waits as long as the provider allows and says
+// who answered. -> the answer, or { failed: true, why } (the offline words say why).
 export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = false) {
-  const provider = game.brain?.providers?.current?.();
-  if (!provider) return null;
   const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
   const gift = game.god?.giftOf?.(e);
   const rules = 'You play one person in the world of Halcyre (a village game). Answer only with JSON. Plain spoken words, at most two short sentences to say aloud and one sentence of thought. You do not know what the voice is. Stay true to who you are: you may refuse, distrust, be afraid, or be moved.';
@@ -117,17 +118,13 @@ export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = fa
     required: ['say', 'thought', 'faith_change', 'decision'],
     additionalProperties: false,
   };
-  try {
-    const call = provider.complete({ rules, task, schema, tier: 'quick' });
-    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
-    const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    const say = String(r?.say || '').trim().slice(0, 200);
-    if (!say) return null;
-    const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
-    return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none' };
-  } catch {
-    return null;
-  }
+  const res = await askClaude(game.god, { rules, task, schema, kind: 'shrine' });
+  if (!res.ok) return { failed: true, why: res.why };
+  const r = res.data;
+  const say = String(r?.say || '').trim().slice(0, 200);
+  if (!say) return { failed: true, why: 'invalid_request' };
+  const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
+  return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none' };
 }
 
 // The god speaks to someone at the shrine. Their faith follows the answer.
@@ -146,6 +143,8 @@ export async function speak(game, e, text) {
   const plot = safe5(() => god.betrayal?.lie?.(e));
   const inCrowd = !plot && !!safe5(() => god.uprising?.active?.()?.crowd?.includes(e.id));
   let r = await claudeAnswer(game, e, words, rec, plot, inCrowd);
+  const why = r?.failed ? r.why : null;
+  if (r?.failed) r = null;
   const by = r ? 'claude' : 'offline';
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
   if (plot) {
@@ -187,7 +186,7 @@ export async function speak(game, e, text) {
   } catch {
     /* a bubble is cosmetic */
   }
-  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, t: game.clock?.t ?? 0 };
+  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, why, t: game.clock?.t ?? 0 };
   god.talks.push(answer);
   if (god.talks.length > 80) god.talks.splice(0, god.talks.length - 80);
   god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.say, by, kind: 'words', t: game.clock?.t ?? 0 });
@@ -199,7 +198,7 @@ export async function speak(game, e, text) {
   } catch {
     hunt = null;
   }
-  return { ok: true, ...r, by, hunt, crowd };
+  return { ok: true, ...r, by, why, hunt, crowd };
 }
 
 // ---------------------------------------------------------------- prayers

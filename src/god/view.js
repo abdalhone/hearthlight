@@ -12,6 +12,7 @@
 //
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
+import { whoAnswered } from './ask.js';
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { powerOf, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
@@ -27,6 +28,7 @@ import { Step5View } from './view5.js';
 import { Step6View } from './view6.js';
 import { Step7View } from './view7.js';
 import { Step8View } from './view8.js';
+import { Fix1View } from './view9.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -408,11 +410,11 @@ export class GodView {
     clear(this.cardEl);
   }
 
-  openChooser() {
+  openChooser({ add = false } = {}) {
     const e = this.card?.e;
     if (!e || !this.god.canEmpower(e).ok) return;
     const had = this.god.giftOf(e);
-    this.choose = { power: had?.power || 'lightning', share: null };
+    this.choose = { power: had?.power || 'lightning', share: null, add: !!(add && had) };
     this.renderCard();
   }
 
@@ -515,6 +517,12 @@ export class GodView {
       return;
     }
     const g = this.game;
+    // Fix round 1: the raid's answers come one at a time, paused or not.
+    try {
+      g.god.raidChat?.update?.();
+    } catch {
+      /* cosmetic */
+    }
     const c = g.clock;
     const paused = this.god.paused ? ' · paused' : '';
     setText(this.clockText, `Day ${c.day} · ${c.timeString()} · ${c.phase}${paused}`);
@@ -697,6 +705,7 @@ export class GodView {
     if (c.kind === 'statue') return this.statueCard(el, close, c.e);
     if (c.kind === 'well') return this.wellCard(el, close);
     if (c.kind === 'boss') return this.bossCard(el, close);
+    if (c.kind === 'raid') return this.raidCard(el, close); // fix round 1: the raid's group chat
     if (c.kind === 'place' && this.isHouse(c.loc)) return this.houseCard(el, close, c.loc); // step 7
     if (c.kind === 'place') {
       const loc = c.loc;
@@ -717,6 +726,7 @@ export class GodView {
     }
     if (c.kind === 'creature') {
       el.append(close, h('h2', { class: 'god-card-title', text: e.name || e.species }), h('p', { class: 'god-card-sub', text: e.raider ? 'Come out of the dark toward the village' : 'A creature of the land' }), h('p', { class: 'god-card-text', text: `Health ${Math.max(0, Math.round(e.hp))} / ${e.maxHp}. You give power only to people.` }));
+      if (e.raider) el.append(h('div', { class: 'god-actions' }, button('Speak to the raid', { cls: 'god-btn god-raid-chat-open', onClick: () => this.openRaidChat() })));
       return;
     }
     const age = ageOf(this.game, e);
@@ -743,18 +753,25 @@ export class GodView {
     const p = gift && powerOf(gift.power);
     const giftEl = h('div', { class: 'god-gift' });
     if (gift) {
-      const dot = h('i', { class: 'god-dot' });
-      dot.style.background = p.color;
-      giftEl.append(h('div', { class: 'god-label', text: 'Your gift' }), h('div', { class: 'god-gift-name' }, dot, h('span', { text: `${p.name} · ${gift.share}%` })));
+      // Fix round 1 (item 7): every gift they hold.
+      const all = this.god.giftsOf(e);
+      giftEl.append(h('div', { class: 'god-label', text: all.length > 1 ? `Your gifts · ${all.length}` : 'Your gift' }));
+      for (const g of all) {
+        const pp = powerOf(g.power);
+        const dot = h('i', { class: 'god-dot' });
+        dot.style.background = pp?.color || '#ccc';
+        giftEl.append(h('div', { class: 'god-gift-name' }, dot, h('span', { text: `${pp?.name || g.power} · ${g.share}%` })));
+      }
     } else if (can.ok) giftEl.append(h('div', { class: 'god-label', text: 'Your gift' }), h('div', { class: 'god-gift-none', text: 'None yet.' }));
     const th = this.god.thoughts.get(e.id);
-    const thought = th ? h('blockquote', { class: 'god-thought' }, h('span', { text: th.pending ? '…' : `“${th.thought}”` }), h('small', { text: th.by === 'claude' ? 'what they think (Claude)' : 'what they think' })) : null;
+    const thought = th ? h('blockquote', { class: 'god-thought' }, h('span', { text: th.pending ? '…' : `“${th.thought}”` }), h('small', { class: `god-who god-who-${th.by === 'claude' ? 'claude' : 'offline'}`, text: `what they think · ${whoAnswered(th)}` })) : null;
     const follow = button(this.god.cam.follow === e ? 'Following' : 'Follow', { cls: `god-btn${this.god.cam.follow === e ? ' on' : ''}`, key: 'F', onClick: () => {
       this.god.cam.setFollow(this.god.cam.follow === e ? null : e);
       this.renderCard();
     } });
     const actions = h('div', { class: 'god-actions' }, follow);
     if (can.ok) actions.append(button(gift ? 'Change the gift' : 'Give a power', { cls: 'god-btn god-give', key: 'G', onClick: () => this.openChooser() }));
+    if (can.ok && gift) actions.append(button('Add another gift', { cls: 'god-btn god-give-more', title: 'Lay another power on them beside what they hold', onClick: () => this.openChooser({ add: true }) }));
     el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub', text: `${age != null ? `${age} · ` : ''}${role}` }));
     if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
     // Faith (step 2): how much they believe, and where they stand.
@@ -767,6 +784,7 @@ export class GodView {
       faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100${fr.fear >= 1 ? ` · fear of you ${Math.round(fr.fear)}` : ''}` }));
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
+    if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
@@ -794,7 +812,7 @@ export class GodView {
     const box = h('div', { class: 'god-talk' }, h('div', { class: 'god-label', text: 'Speak to them, from the stones' }));
     const lines = h('div', { class: 'god-talk-lines' });
     for (const t of this.god.talks.filter((x) => x.id === e.id).slice(-4)) {
-      lines.append(h('p', { class: `god-talk-line from-${t.from}`, text: t.from === 'god' ? `You: ${t.text}` : `${shortName(e)}: ${t.text}` }));
+      lines.append(h('p', { class: `god-talk-line from-${t.from}`, text: t.from === 'god' ? `You: ${t.text}` : `${shortName(e)}: ${t.text}` }, t.from === 'god' ? null : h('small', { class: `god-who god-who-${t.by === 'claude' ? 'claude' : 'offline'}`, text: ` · ${whoAnswered(t)}` })));
     }
     const input = h('input', { type: 'text', class: 'god-input god-talk-input', maxlength: String(MAX_WORDS), placeholder: 'Say something…', 'aria-label': 'What you say' });
     input.value = this.drafts?.[`talk:${e.id}`] || '';
@@ -881,9 +899,12 @@ export class GodView {
   chooser(e, gift) {
     const god = this.god;
     const ch = this.choose;
-    const box = h('div', { class: 'god-chooser' }, h('div', { class: 'god-label', text: 'Which power' }));
+    const box = h('div', { class: 'god-chooser' }, h('div', { class: 'god-label', text: ch.add ? 'Another power, beside what they hold' : 'Which power' }));
     const grid = h('div', { class: 'god-powers' });
+    const held = new Set(god.giftsOf(e).map((x) => x.power));
+    if (ch.add && gift && ch.power === gift.power) ch.power = allPowerIds().find((id) => !held.has(id)) || ch.power;
     for (const id of allPowerIds()) {
+      if (ch.add && gift && id === gift.power) continue; // the first gift is changed with "Change the gift"
       const p = powerOf(id);
       const b = button('', { cls: `god-power-btn${ch.power === id ? ' on' : ''}`, title: p.blurb, onClick: () => {
         ch.power = id;
@@ -901,11 +922,13 @@ export class GodView {
     box.append(h('div', { class: 'god-label', text: `How much of it · ${god.left() + (gift ? gift.share : 0)}% you can give them · level ${L.n}: up to ${L.maxShare}%, ${L.people} people` }));
     if (!gift && god.gifts.size >= L.people) box.append(h('p', { class: 'god-card-note', text: `At level ${L.n} only ${L.people} people can carry your power at once. Rise, or take a gift back.` }));
     const shares = h('div', { class: 'god-shares' });
-    const current = gift ? gift.share : 0;
+    const extraOf = (pw) => (god.extra.get(e.id) || []).find((x) => x.power === pw) || null;
+    const same = ch.add ? extraOf(ch.power) : gift;
+    const current = same ? same.share : 0;
     for (const s of SHARES) {
-      const lvOk = s <= L.maxShare || (gift && s <= gift.share);
+      const lvOk = s <= L.maxShare || (same && s <= same.share);
       const ppl = !!gift || god.gifts.size < L.people;
-      const ok = lvOk && ppl && fits(god.pool, god.given(), s, current) && !(gift && gift.power === ch.power && gift.share === s);
+      const ok = lvOk && ppl && fits(god.pool, god.given(), s, current) && !(same && same.power === ch.power && same.share === s);
       const b = button(`${s}%`, { cls: `god-share${ch.share === s ? ' on' : ''}${lvOk ? '' : ' locked'}`, disabled: !ok, title: ok ? `${s}% of ${powerOf(ch.power).name}` : !lvOk ? `Needs level ${god.levelFor('share', s)}` : !ppl ? 'Too many people carry your power for your level' : 'Not enough power', onClick: () => {
         ch.share = s;
         this.renderCard();
@@ -915,7 +938,7 @@ export class GodView {
     }
     box.append(shares);
     const give = button(ch.share ? `Give ${powerOf(ch.power).name} ${ch.share}%` : 'Choose how much', { cls: 'god-btn god-confirm', disabled: !ch.share, onClick: () => {
-      const r = god.give(e, ch.power, ch.share);
+      const r = god.give(e, ch.power, ch.share, { add: !!ch.add });
       if (!r.ok) this.game.ui?.toast?.(r.reason === 'pool' ? 'You do not have that much power to give.' : r.reason === 'level' ? `That share needs level ${r.need}.` : r.reason === 'people' ? `At your level no more people can carry your power (level ${r.need}).` : 'That cannot be given.', 'warn');
       this.choose = null;
       this.renderCard();
@@ -932,3 +955,4 @@ Object.assign(GodView.prototype, Step5View);
 Object.assign(GodView.prototype, Step6View);
 Object.assign(GodView.prototype, Step7View);
 Object.assign(GodView.prototype, Step8View);
+Object.assign(GodView.prototype, Fix1View);

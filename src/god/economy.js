@@ -266,7 +266,7 @@ export class Economy {
   // Greyjaw's pack in the far wood today (while he lives): one day in three, by the day.
   packOut(day = this.today) {
     const st = safe(() => this.game.bosses?.status?.('greyjaw'), null);
-    if (st === 'defeated' || safe(() => this.god.bossTalk?.spares?.('greyjaw'), false)) return false;
+    if (st === 'defeated') return false;
     if (!this.game.bosses && !this.forcePack) return false;
     if (this.forcePack === day) return true;
     return ((day * 7 + 3) % PACK_EVERY) === 0;

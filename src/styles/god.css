@@ -1053,3 +1053,19 @@ canvas.god-targeting {
 /* With a card open the panel leaves it room; while it is open, notices go to the bottom (tester, step 8). */
 .god-econ.with-card { width: min(980px, calc(100vw - 400px)); }
 body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !important; bottom: 64px; }
+
+/* Fix round 1 (DESIGN §51): who answered, levels, the raid's chat. */
+.god-who { opacity: 0.75; font-size: 0.82em; }
+.god-who-claude { color: #b9d8ff; }
+.god-who-offline { color: #d8c9a8; }
+.god-level { margin: 6px 0; }
+.god-level-track { height: 6px; }
+.god-level-fill { height: 100%; background: linear-gradient(90deg, #8fd16a, #e6e28a); border-radius: 3px; }
+.god-raid-members { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.god-raid-member.role-raider { color: #ff9c8a; }
+.god-raid-member.role-defender { color: #b9e39a; }
+.god-raid-member.role-hiding { color: #d8d0b8; }
+.god-raid-lines { max-height: 260px; overflow-y: auto; }
+.god-talk-line.role-raider { color: #ffc2b5; }
+.god-waiting { opacity: 0.6; font-style: italic; }
+.god-take-extra { margin-top: 4px; }

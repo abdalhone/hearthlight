@@ -1,15 +1,13 @@
 // The god's screen, step 4 (DESIGN §46): hunts in the HUD (who goes against what, where they
-// are, the soul when it shows), the raid warning, a person's vessel and "Send against…" on their
-// card, and the hunt card (a great one's card): its followers, what happened, Go in now, Call
-// them back, Take its soul, and speaking to the great one (one message, one answer) with any
-// bargain it offers. Mixed into GodView (view.js). Every panel has its ✕; nothing uses alert or
+// are), the raid warning (with "Speak to the raid": fix round 1, view9.js), a person's vessel and
+// "Send against…" on their card, and the hunt card (a great one's card): its followers, what
+// happened, Go in now, Call them back. Since fix round 1 there is no talk with the great ones and
+// no soul to take (DESIGN §51.16, §51.22). Mixed into GodView (view.js). Every panel has its ✕; nothing uses alert or
 // confirm; text goes in through textContent only.
 
 import { h, button, setText, clear } from '../ui/dom.js';
 import { BOSSES } from '../bosses/defs.js';
-import { BOSS_MINDS } from './boss_talk.js';
 import { RAID_LANDS } from './raids.js';
-import { MAX_WORDS } from './talk.js';
 import { shortName } from './names.js';
 
 const PHASE = {
@@ -65,7 +63,7 @@ export const Step4View = {
       this.refreshStep4(true);
       if (this.card && (this.card.kind === 'boss' || this.card.kind === 'person') && !this.choose && !this.typingInCard()) this.renderCard();
     };
-    for (const ev of ['god_hunt', 'god_hunt_soul', 'god_hunt_dead', 'god_vessel', 'god_bargain', 'god_boss_answer', 'god_raid_warn', 'god_raid_over', 'god_raid_took']) this.game.bus.on(ev, again);
+    for (const ev of ['god_hunt', 'god_hunt_dead', 'god_vessel', 'god_raid_warn', 'god_raid_over', 'god_raid_took', 'god_raid_side', 'god_raid_chat']) this.game.bus.on(ev, again);
     this.game.bus.on('god_raid', () => this.refreshStep4(true));
     this.refreshStep4(true);
   },
@@ -92,10 +90,6 @@ export const Step4View = {
       const look = button('', { cls: 'god-prayer god-hunt-look', title: 'Open the hunt', onClick: () => this.openBoss(hu.boss) });
       look.append(h('b', { text: `${lead ? shortName(lead) : hu.leader}${hu.members.length > 1 ? ` +${hu.members.length - 1}` : ''} → ${midName(hu.boss)}` }), h('small', { text: ` · ${hu.done ? OUTCOME[hu.outcome] || 'over' : PHASE[hu.phase] || hu.phase}` }));
       row.append(look);
-      if (hu.soul?.open) {
-        const who = this.game.entities.get(hu.soul.who);
-        row.append(h('div', { class: 'god-offer-acts' }, button(`Take its soul${who ? ` (${shortName(who)})` : ''}`, { cls: 'god-btn god-accept god-soul-yes', onClick: () => this.god.hunts.takeSoul(hu.n, true) }), button('Let it be', { cls: 'god-btn btn-ghost god-soul-no', onClick: () => this.god.hunts.takeSoul(hu.n, false) })));
-      }
       this.huntList.append(row);
     }
     // A great raid: its warning, then the fight.
@@ -116,7 +110,7 @@ export const Step4View = {
           const sq = this.game.locations?.get?.('town_square')?.center;
           if (sq) this.god.cam.centerOn(sq.x, sq.y);
         }
-      } }));
+      } }), button('Speak to the raid', { cls: 'god-btn god-raid-chat-open', title: 'A group chat with everyone in the raid', onClick: () => this.openRaidChat() }));
     } else this.raidBox.hidden = true;
   },
 
@@ -144,8 +138,7 @@ export const Step4View = {
     if (v.kills || this.god.giftOf(e)) {
       const fill = h('div', { class: 'god-vessel-fill' });
       fill.style.width = `${v.vessel}%`;
-      const souls = v.souls.map(midName).join(', ');
-      el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(midName).join(', ')}${souls ? ` · souls: ${souls}` : ''}` : 'No great one yet.' })));
+            el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(midName).join(', ')}` : 'No great one yet.' })));
     }
     if (e.dead) return;
     const hu = H.huntOf(e);
@@ -181,7 +174,7 @@ export const Step4View = {
     el.append(close, h('h2', { class: 'god-card-title', text: def.name }), h('p', { class: 'god-card-sub god-boss-sub', text: `${def.title} · a great one of level ${def.level}` }));
     const facts = h('dl', { class: 'god-facts' });
     const beaten = st === 'defeated';
-    // Varek is a person: beaten, he yielded and walked off; only a taken soul killed him.
+    // Varek is a person: beaten, he yielded and walked off.
     const walked = beaten && !!def.yields && !this.game.flags?.varek_killed && !B?.data?.[id]?.soul;
     const hp = h('span', { text: b && !b.removed && !beaten ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—' });
     facts.append(h('dt', { text: 'Now' }), h('dd', { text: walked ? 'Beaten: he yielded and walked off' : beaten ? 'Dead' : st === 'fighting' ? 'Fighting' : st === 'hidden' ? 'Out of sight' : 'Waiting in its place' }), h('dt', { text: 'Health' }), h('dd', {}, hp));
@@ -189,7 +182,7 @@ export const Step4View = {
     if (truce && truce.until >= (this.game.clock?.day ?? 1)) facts.append(h('dt', { text: 'Bargain' }), h('dd', { text: `${truce.kind === 'spare_village' ? 'leaves the village alone' : truce.kind === 'passage' ? 'passage' : 'a truce'} to day ${truce.until}` }));
     el.append(facts);
     const hu = H.list.filter((x) => x.boss === id).slice(-1)[0];
-    const keyOf = () => `${hu ? `${hu.phase}${hu.soul?.open ? 'S' : ''}${hu.fled.length}${hu.dead.length}${hu.log.length}` : ''}|${this.god.bossTalk.offers[id]?.kind || ''}|${this.god.bossTalk.canTalk(id).ok}|${B?.status?.(id)}`;
+    const keyOf = () => `${hu ? `${hu.phase}${hu.soul?.open ? 'S' : ''}${hu.fled.length}${hu.dead.length}${hu.log.length}` : ''}|${B?.status?.(id)}`;
     this.cardLive = { hp: beaten ? null : hp, boss: b, key: keyOf, keyAt: keyOf() };
     if (hu) {
       const box = h('div', { class: 'god-hunt-card' });
@@ -213,72 +206,9 @@ export const Step4View = {
       } }));
       if (hu.phase === 'edge') acts.append(button('Go in now', { cls: 'god-btn god-give god-go-in', onClick: () => this.god.hunts.go(hu.n) }));
       if (!hu.done && hu.phase !== 'home') acts.append(button('Call them back', { cls: 'god-btn btn-ghost god-call-back', onClick: () => this.god.hunts.callBack(hu.n) }));
-      if (hu.soul?.open) {
-        const sw = this.game.entities.get(hu.soul.who);
-        acts.append(button(`Take its soul${sw ? ` (${shortName(sw)})` : ''}`, { cls: 'god-btn god-accept god-soul-yes', onClick: () => this.god.hunts.takeSoul(hu.n, true) }), button('Let it be', { cls: 'god-btn btn-ghost god-soul-no', onClick: () => this.god.hunts.takeSoul(hu.n, false) }));
-      }
       box.append(acts);
       el.append(box);
     } else if (st !== 'defeated') el.append(h('p', { class: 'god-card-note', text: 'Send a follower against it from their card ("Send against…"), or name it to them in words at the stones or in a dream.' }));
-    if (st !== 'defeated') {
-      const talk = this.bossTalkBox(id);
-      if (talk) el.append(talk);
-    }
   },
 
-  bossTalkBox(id) {
-    const T = this.god.bossTalk;
-    const can = T.canTalk(id);
-    const M = BOSS_MINDS[id];
-    const lines = h('div', { class: 'god-talk-lines' });
-    for (const t of (T.talks[id] || []).slice(-6)) lines.append(h('p', { class: `god-talk-line from-${t.from === 'god' ? 'god' : 'them'}`, text: t.from === 'god' ? `You: ${t.text}` : `${bossName(id)}: ${t.text}` }));
-    const box = h('div', { class: 'god-talk god-boss-talk' }, h('div', { class: 'god-label', text: `Speak to ${midName(id)}${M?.bargains?.length ? '' : ' (it makes no bargains)'}` }), lines);
-    const offer = T.offers[id];
-    if (offer) {
-      const what = offer.kind === 'spare_village' ? 'leave the village alone' : offer.kind === 'passage' ? 'let your people walk away' : 'a truce';
-      const has = this.god.levels.canSpend(offer.price);
-      box.append(h('p', { class: 'god-card-text god-offer-line', text: `It offers: ${what}, for ${offer.price} might.` }), h('div', { class: 'god-actions' }, button(`Accept · ${offer.price} might`, { cls: 'god-btn god-accept god-bargain-yes', disabled: !has, title: has ? 'Pay it' : 'You have not the might', onClick: () => {
-        const r = T.answer(id, true);
-        if (!r.ok) this.game.ui?.toast?.(r.reason === 'might' ? `You need ${r.need} might.` : 'It is gone.', 'warn');
-        this.renderCard();
-      } }), button('Let it go', { cls: 'god-btn btn-ghost god-bargain-no', onClick: () => {
-        T.answer(id, false);
-        this.renderCard();
-      } })));
-    }
-    if (!can.ok) {
-      box.append(h('p', { class: 'god-card-note', text: can.reason === 'busy' ? 'It is answering…' : 'Your voice reaches it only through a follower at its edge, or in its fight.' }));
-      return box;
-    }
-    const input = h('input', { type: 'text', class: 'god-input god-talk-input god-boss-input', maxlength: String(MAX_WORDS), placeholder: 'Say something to it…', 'aria-label': 'What you say to it' });
-    input.value = this.drafts?.[`boss:${id}`] || '';
-    input.addEventListener('input', () => ((this.drafts = this.drafts || {})[`boss:${id}`] = input.value));
-    const send = async () => {
-      const text = input.value.trim();
-      if (!text || T.busy[id]) return;
-      input.value = '';
-      (this.drafts = this.drafts || {})[`boss:${id}`] = '';
-      sendBtn.disabled = true;
-      setText(sendBtn.querySelector('.btn-label') || sendBtn, 'Listening…');
-      this._speaking = true;
-      try {
-        const r = await T.speak(id, text);
-        if (!r.ok) this.game.ui?.toast?.('It cannot hear you now.', 'warn');
-      } finally {
-        this._speaking = false;
-        if (this.card?.kind === 'boss' && this.card.id === id) this.renderCard();
-        this.cardEl.querySelector('.god-boss-input')?.focus();
-      }
-    };
-    input.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        send();
-      }
-    });
-    const sendBtn = button('Speak', { cls: 'god-btn god-speak god-boss-speak', onClick: send });
-    box.append(h('div', { class: 'god-talk-row' }, input, sendBtn));
-    requestAnimationFrame(() => (lines.scrollTop = lines.scrollHeight));
-    return box;
-  },
 };

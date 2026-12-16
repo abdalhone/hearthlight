@@ -12,7 +12,6 @@ import { NPC_PROFILES } from '../src/entities/npc_data.js';
 import { God } from '../src/god/god.js';
 import { BOSSES, BOSS_IDS } from '../src/bosses/defs.js';
 import { GO_AT, KILL_SHARE, bossInWords, SOUL_AT } from '../src/god/hunts.js';
-import { BOSS_MINDS, offlineBossAnswer, askedFor, TRUCE_DAYS, SPARE_DAYS } from '../src/god/boss_talk.js';
 import { RAID_LANDS, greatChance, greatSize, WARN_SECONDS, TAKE_SECONDS } from '../src/god/raids.js';
 import { GOD_RUMORS } from '../src/god/gossip.js';
 import { readFileSync } from 'node:fs';
@@ -282,73 +281,7 @@ test('Varek is a person: beaten, he yields and walks off (no soul is taken: fix 
   assert.equal(done.g.bosses.get('varek')?.soulTaken ?? false, false);
 });
 
-// ---------------------------------------------------------------- talking to the great ones
-
-test('boss talk: each in its own character; only some can bargain', () => {
-  for (const id of BOSS_IDS) assert.ok(BOSS_MINDS[id]?.voice, id);
-  assert.equal(BOSS_MINDS.mother_of_slimes.bargains.length, 0, 'the Mother is not a person');
-  assert.ok(BOSS_MINDS.varek.bargains.includes('spare_village'));
-  assert.equal(askedFor('Let them go and I will pay'), 'truce');
-  assert.equal(askedFor('Leave the village alone'), 'spare_village');
-  const m = offlineBossAnswer('mother_of_slimes', 'Leave the village alone, please');
-  assert.equal(m.bargain, 'none');
-  assert.match(m.say, /…/);
-  const v = offlineBossAnswer('varek', 'Leave the village alone and name your price');
-  assert.equal(v.bargain, 'spare_village');
-  assert.ok(v.price >= BOSS_MINDS.varek.price.spare_village);
-});
-
-test('boss talk: only through a follower at its edge; a bargain offered, paid and kept (offline)', async () => {
-  const g = world();
-  const T2 = g.god.bossTalk;
-  const rowan = person(g, 'rowan');
-  assert.equal(T2.canTalk('varek').ok, false, 'nobody there');
-  const h = fightNow(g, 'varek', [rowan]);
-  h.edgeUntil = Infinity;
-  assert.ok(T2.canTalk('varek').ok);
-  const r = await T2.speak('varek', 'Let my people walk away. What is your price?');
-  assert.ok(r.ok);
-  assert.equal(r.by, 'offline');
-  assert.ok(r.offer, 'he offers');
-  g.god.levels.might = 0;
-  assert.equal(T2.answer('varek', true).reason, 'might', 'not without the might');
-  g.god.levels.might = 100;
-  const a = T2.answer('varek', true);
-  assert.ok(a.ok && a.accepted);
-  assert.ok(g.god.levels.might < 100, 'paid');
-  assert.equal(h.truce, r.offer.kind);
-  run(g, h, 60);
-  assert.ok(h.phase === 'home' || h.done, 'they go home whole');
-  assert.equal(g.god.hunts.canSend(rowan, 'varek').ok, false, 'no hunt while the bargain holds');
-});
-
-test('boss talk: a stand-in Claude answers in character; the game bounds the bargain and the price', async () => {
-  let task = '';
-  const provider = { complete: async (o) => ((task = o.task), { say: '…hungry… you…', mood: 'hungry', bargain: 'truce', price: 1 }) };
-  const g = world({ provider });
-  const rowan = person(g, 'rowan');
-  const h = fightNow(g, 'mother_of_slimes', [rowan]);
-  h.edgeUntil = Infinity;
-  const r = await g.god.bossTalk.speak('mother_of_slimes', 'What are you?');
-  assert.equal(r.by, 'claude');
-  assert.match(task, /NOT a person/);
-  assert.equal(r.offer, null, 'the Mother cannot bargain, whatever Claude says');
-  const provider2 = { complete: async () => ({ say: 'Pay me.', mood: 'calm', bargain: 'spare_village', price: 2 }) };
-  g.brain.providers.current = () => provider2;
-  const v = person(g, 'hess', { x: 81 * T });
-  const hv = fightNow(g, 'varek', [v]);
-  hv.edgeUntil = Infinity;
-  const r2 = await g.god.bossTalk.speak('varek', 'Leave the village alone.');
-  assert.equal(r2.offer.kind, 'spare_village');
-  assert.equal(r2.offer.price, BOSS_MINDS.varek.price.spare_village, 'never below its price');
-  g.god.levels.might = 100;
-  g.god.bossTalk.answer('varek', true);
-  assert.ok(g.god.bossTalk.spares('varek'), 'no raids from the hills');
-  assert.equal(g.god.hunts.truces.varek.until, (g.clock.day ?? 1) + SPARE_DAYS - 1);
-  void TRUCE_DAYS;
-});
-
-// ---------------------------------------------------------------- raids
+// Fix round 1 (item 22): talking to the great ones is gone (tests/r18_fix1.test.mjs checks it).
 
 test('raids: more likely and bigger with the level and the village\'s fear', () => {
   assert.ok(greatChance(1, 0) < greatChance(5, 0));
@@ -375,7 +308,8 @@ test('raids: a warning first, then a raid from a great one\'s land; nobody stand
   assert.equal(R.great.phase, 'on');
   assert.equal(R.great.raiders.length, 3);
   assert.ok(R.great.raiders.every((c) => c.species.startsWith('bandit')));
-  // Nobody stands: at the prize they take.
+  // Nobody stands: at the prize they take (fix round 1: after the village centre).
+  R.great.goal = { ...R.great.prize };
   for (const c of R.great.raiders) {
     c.x = R.great.prize.x + 10;
     c.y = R.great.prize.y;
@@ -414,12 +348,10 @@ test('raids: those a gift saves gain faith; those a gift hurts gain fear; never 
   assert.equal(pip.hp, pip.maxHp);
 });
 
-test('raids: a beaten great one or a bargain sends no more raids from its land', () => {
+test('raids: a beaten great one sends no more raids from its land', () => {
   const g = world();
   const R = g.god.raids;
-  assert.ok(R.lands().includes('varek'));
-  g.god.hunts.truces.varek = { until: (g.clock.day ?? 1) + 3, kind: 'spare_village', spare: true };
-  assert.ok(!R.lands().includes('varek'));
+  assert.ok(R.lands().includes('varek')); // fix round 1: no bargains with the great ones any more
   g.bosses.record('greyjaw').defeated = true;
   assert.ok(!R.lands().includes('greyjaw'));
 });

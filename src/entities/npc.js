@@ -350,6 +350,13 @@ export class NPC extends Actor {
       } catch (err) {
         console.warn('[npc] the hunt entry failed', err);
       }
+      // Fix round 1 (DESIGN §51.5): standing against a raid, or keeping clear of it.
+      try {
+        const o = g.god.raids?.entryFor?.(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the raid entry failed', err);
+      }
       // Step 5 (DESIGN §47): a warning come upon, a betrayer's night, the burning, the defenders.
       try {
         const o = g.god.entryFor5?.(this, e, hour);
@@ -1111,6 +1118,12 @@ export class NPC extends Actor {
     if (this.gift && this.mode === 'fight' && this.fightTarget && this.fightTarget !== p) return;
     // On a hunt for a great one (DESIGN §46): they do not run from what they came to fight.
     if (this.mode === 'fight' && this.fightTarget?.boss && g.god?.hunts?.holds?.(this)) return;
+    // Fix round 1 (§51.5): someone who chose to stand against a raid fights its raiders.
+    if (threat && threat.raider && this.state !== 'sleep' && g.god?.raids?.stands?.(this) && this.mode !== 'fight') {
+      this.post = { x: this.x, y: this.y };
+      this.startFight(threat, { leash: 260 });
+      return;
+    }
     if (threat && this.state !== 'sleep' && giftFightsThreat(this, threat)) {
       this.post = { x: this.x, y: this.y };
       this.startFight(threat, { leash: 240 });

@@ -12,6 +12,7 @@
 //   serialize() / deserialize(d)
 
 import { COMPANION_ID } from '../core/constants.js';
+import { askClaude } from './ask.js';
 import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
 import { tone } from './talk.js';
 import { shortName } from './names.js';
@@ -102,23 +103,21 @@ export class Dreams {
     return { wake: pick(set), thought: 'A dream that was not mine. It came from the old wood.', delta, seek: delta >= 7 };
   }
 
+  // Fix round 1 (item 10): through askClaude (the provider's own deadline; who answered is kept).
   async claudeWake(e, text) {
-    const provider = this.game.brain?.providers?.current?.();
-    if (!provider) return null;
     const rec = this.god.faith.of(e.id);
     const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}`;
     const rules = 'You play one person in the world of Halcyre. Answer only with JSON. Plain words; at most two short sentences each.';
     const task = `You are ${who}. Last night you dreamed, and in the dream a voice you do not know said: "${text}". Your belief in an old power in the woods: ${rec.faith}/100. You have just woken. What do you say to yourself aloud (wake), what do you think (thought), how does it move your belief (faith_change, -15 to 15), and will you go to look at the old stones in Whisperwood this morning (seek)?`;
     const schema = { type: 'object', properties: { wake: { type: 'string' }, thought: { type: 'string' }, faith_change: { type: 'integer' }, seek: { type: 'boolean' } }, required: ['wake', 'thought', 'faith_change', 'seek'], additionalProperties: false };
-    try {
-      const call = provider.complete({ rules, task, schema, tier: 'quick' });
-      const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
-      const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      if (!r?.wake) return null;
-      return { wake: String(r.wake).slice(0, 200), thought: String(r.thought || '').slice(0, 240), delta: Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0))), seek: !!r.seek };
-    } catch {
+    const res = await askClaude(this.god, { rules, task, schema, kind: 'dream' });
+    this._why = res.why;
+    const r = res.data;
+    if (!res.ok || !r?.wake) {
+      this._why = this._why || 'invalid_request';
       return null;
     }
+    return { wake: String(r.wake).slice(0, 200), thought: String(r.thought || '').slice(0, 240), delta: Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0))), seek: !!r.seek };
   }
 
   // Wakes: a dream is read when its dreamer is up and the night is over.
@@ -146,8 +145,10 @@ export class Dreams {
     } catch {
       refused = null;
     }
+    this._why = null;
     let r = refused || (await this.claudeWake(e, p.text));
     const by = r && !refused ? 'claude' : 'offline';
+    const why = by === 'offline' && !refused ? this._why : null;
     if (!r) r = this.offlineWake(e, p.text);
     if (refused) {
       this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: e.id, text: `${shortName(e)} woke, and said nothing of your dream.`, kind: 'dream' });
@@ -181,10 +182,10 @@ export class Dreams {
     } catch {
       /* cosmetic */
     }
-    const out = { id: e.id, text: p.text, wake: r.wake, thought: r.thought, delta: r.delta, seek: !!r.seek, by, night: p.night };
+    const out = { id: e.id, text: p.text, wake: r.wake, thought: r.thought, delta: r.delta, seek: !!r.seek, by, why, night: p.night };
     this.read.push(out);
     if (this.read.length > 40) this.read.shift();
-    this.god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.wake, by, kind: 'dream', t: g.clock?.t ?? 0 });
+    this.god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.wake, by, why, kind: 'dream', t: g.clock?.t ?? 0 });
     g.bus?.emit('god_dream_read', out);
     // Step 4: a dream that names a great one and asks it of them is an urging (DESIGN §46.1).
     try {

@@ -45,7 +45,7 @@ import { Minds } from './minds.js';
 import { placeStatues } from './statues.js';
 import { TILE } from '../core/constants.js';
 import { Hunts } from './hunts.js';
-import { BossTalk } from './boss_talk.js';
+import { RaidChat } from './raid_chat.js';
 import { Warnings } from './warnings.js';
 import { Betrayal } from './betrayal.js';
 import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
@@ -110,7 +110,8 @@ export class God {
     this._statueState = null;
     // Step 4 (DESIGN §46): followers hunt the great ones; vessels; talking to the bosses.
     this.hunts = new Hunts(this);
-    this.bossTalk = new BossTalk(this);
+    // Fix round 1 (item 22): no talk with the great ones; a group chat with a raid instead.
+    this.raidChat = new RaidChat(this);
     // Step 5 (DESIGN §47): the hidden warnings, betrayal, the temple destroyed.
     this.warnings = new Warnings(this);
     this.betrayal = new Betrayal(this);
@@ -575,6 +576,7 @@ export class God {
     safe(() => this.households.update(dt));
     safe(() => this.economy.update(dt));
     this.minds.pump();
+    safe(() => this.raidChat.update());
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
     this._t += dt;
     if (this._t >= 1) {
@@ -637,7 +639,6 @@ export class God {
       offerings: this.offerings.serialize(),
       miracles: this.miracles.serialize(),
       hunts: this.hunts.serialize(),
-      bossTalk: this.bossTalk.serialize(),
       warnings: this.warnings.serialize(),
       betrayal: this.betrayal.serialize(),
       uprising: this.uprising.serialize(),
@@ -665,7 +666,7 @@ export class God {
     this._statueState = d.statues && typeof d.statues === 'object' ? d.statues : null;
     this.dreams.deserialize(d.dreams);
     this.hunts.deserialize(d.hunts);
-    this.bossTalk.deserialize(d.bossTalk);
+    // Fix round 1: an older save's talk with the great ones (d.bossTalk) is let go.
     this.log = Array.isArray(d.log) ? d.log.slice(-30) : []; // before step 5, which may add a line
     // Step 5. A step 1–4 save has none of it: no warnings found, no plans, the stones standing.
     this.warnings.deserialize(d.warnings);
