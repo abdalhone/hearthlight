@@ -292,3 +292,51 @@ test('item 23: five followers sent against one great one all go, together', () =
 });
 
 export { REACH };
+
+// ---------------------------------------------------------------- item 15
+
+function wardenHunt(g, members) {
+  const H = g.god.hunts;
+  H.tooWeak = () => false;
+  const r = H.send(members[0], 'bone_warden', 'card');
+  const h = r.hunt;
+  for (const m of members.slice(1)) if (!h.members.includes(m.id)) h.members.push(m.id);
+  h.members = h.members.filter((id) => members.some((m) => m.id === id));
+  h.done = false;
+  h.outcome = null;
+  h.phase = 'travel';
+  h.travelSince = g.clock.t;
+  for (const m of members) if (m.r) m.r.key = null;
+  return h;
+}
+
+test('item 15: the Bone Warden is reachable: with Varek alive they force the rusted ruins gate, and reach its ground', () => {
+  const g = world();
+  const gate = (g.objects?.get?.('ruins_gate') || g.entities.get('ruins_gate'));
+  assert.ok(gate.state.locked, 'the gate starts locked; the key is in the bandit chest in Varek\'s ground');
+  const team = ['rowan', 'hess', 'wys'].map((id, i) => person(g, id, { share: 100, level: 10, x: gate.x + (i - 1) * 12, y: gate.y - 60 }));
+  const h = wardenHunt(g, team);
+  run(g, 240, () => h.phase === 'edge' || h.phase === 'fight');
+  assert.equal(gate.state.locked, false, 'the gate opened');
+  assert.equal(h.gate?.mode, 'force', 'no key to be had: they broke the lock');
+  assert.ok(h.phase === 'edge' || h.phase === 'fight', `they reached its ground (phase ${h.phase})`);
+});
+
+test('item 15: with Varek beaten they fetch the key from the chest and carry it; a carried key opens the gate', () => {
+  const g = world();
+  const gate = (g.objects?.get?.('ruins_gate') || g.entities.get('ruins_gate'));
+  const chest = (g.objects?.get?.('bandit_chest') || g.entities.get('bandit_chest'));
+  g.bosses.record('varek').defeated = true;
+  for (const e of g.entities.all()) if (e.species && Math.hypot(e.x - chest.x, e.y - chest.y) < 500) e.removed = true; // the camp emptied
+  const rowan = person(g, 'rowan', { share: 100, level: 10, x: chest.x, y: chest.y + 40 });
+  const h = wardenHunt(g, [rowan]);
+  run(g, 60, () => rowan.inventory?.has?.('ruins_key'));
+  assert.ok(rowan.inventory?.has?.('ruins_key'), 'he carries the ruins key');
+  assert.equal(chest.inventory.has('ruins_key'), false, 'taken from the chest');
+  assert.equal(h.gate.mode, 'key');
+  // At the gate the key turns.
+  rowan.x = gate.x;
+  rowan.y = gate.y - 30;
+  run(g, 2);
+  assert.equal(gate.state.locked, false, 'the key opened it');
+});

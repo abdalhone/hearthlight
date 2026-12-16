@@ -51,6 +51,7 @@ import { shortName } from './names.js';
 import { reachPx } from './levels.js';
 import { kinIds, mourners, warmth } from './kin.js';
 import { XP } from './prowess.js';
+import { Inventory } from '../entities/items.js';
 
 const XP_GREAT = XP.great;
 
@@ -72,6 +73,11 @@ export const KILL_SHARE = 12.5; // vessel per great one
 export const DANGER = { mother_of_slimes: 40, varek: 44, lakes_hum: 46, greyjaw: 48, hollow_stag: 50, bone_warden: 52, iron_shepherd: 56, storm_echo: 60 }; // measured: scripts/r18_fix1_fights.mjs
 export const GROUP_MAX = 8; // the most who will go together
 export const GATHER_SECONDS = 40; // world seconds they spend at home asking others to come
+// Item 15 (§51.15): the Bone Warden lies behind the locked ruins gate. A hunt opens it with the
+// key one of them carries; fetches the key from the bandit chest when Varek's ground is safe; or,
+// with no key to be had, forces the rusted lock (FORCE_SECONDS at the gate).
+export const GATES = { bone_warden: { door: 'ruins_gate', key: 'ruins_key', chest: 'bandit_chest' } };
+export const FORCE_SECONDS = 15;
 
 // What each one is called in words (for urging by words or a dream).
 // Only their own names, as whole words (tester, step 4: "mother", "lake" and "storm" are
@@ -475,11 +481,104 @@ export class Hunts {
       return { activity: h.phase === 'prepare' ? 'rest' : 'rest', at: npc.profile?.home, vl: `god-hunt-home-${h.n}`, doing: h.phase === 'prepare' ? `getting ready to face ${theName(h.boss)}` : `coming home from ${theName(h.boss)}` };
     }
     if (h.phase === 'deciding') return null;
+    const gs = h.phase === 'travel' ? this.gateSpot(h, npc) : null;
+    if (gs) return { activity: 'hunt', at: npc.profile?.home, spot: gs.spot, face: gs.face, vl: `god-hunt-gate-${h.n}-${gs.step}`, doing: gs.doing };
     const spot = this.edgeSpot(h, npc);
     if (!spot) return null;
     const doing = h.phase === 'travel' ? `on the road to ${theName(h.boss)}` : h.phase === 'edge' ? `at the edge of ${theNames(h.boss)} ground` : `fighting ${theName(h.boss)}`;
     const a = this.arena(h.boss);
     return { activity: 'hunt', at: npc.profile?.home, spot, face: a ? { x: a.x, y: a.y } : null, vl: `god-hunt-${h.n}`, doing };
+  }
+
+  // ---------------------------------------------------------------- the gate (item 15)
+
+  thing(id) {
+    return safe(() => this.game.objects?.get?.(id)) || safe(() => this.game.entities?.get?.(id)) || null;
+  }
+
+  gateOf(h) {
+    const G = GATES[h.boss];
+    if (!G) return null;
+    const door = this.thing(G.door);
+    if (!door || door.removed || !door.state?.locked) return null;
+    return { G, door };
+  }
+
+  carriesKey(e, key) {
+    return !!e?.inventory?.has?.(key, 1);
+  }
+
+  // The plan for a locked gate: 'key' (someone carries it), 'fetch' (from the chest, Varek's
+  // ground safe), or 'force'.
+  gatePlan(h) {
+    const gd = this.gateOf(h);
+    if (!gd) return null;
+    if (h.gate && h.gate.mode !== 'fetch') return h.gate;
+    const holder = this.members(h, standing).find((e) => this.carriesKey(e, gd.G.key));
+    if (holder) return (h.gate = { mode: 'key', by: holder.id });
+    if (h.gate?.mode === 'fetch') return h.gate;
+    const chest = this.thing(gd.G.chest);
+    const inGround = chest && this.game.god?.great && Object.entries(this.game.god.great.zones || {}).some(([bid, z]) => !this.game.bosses?.isDefeated?.(bid) && Math.hypot(chest.x - z.x, chest.y - z.y) <= z.r + 24);
+    if (chest && chest.inventory?.has?.(gd.G.key, 1) && !inGround) return (h.gate = { mode: 'fetch', by: h.leader });
+    return (h.gate = { mode: 'force', since: null });
+  }
+
+  // Where they walk while the gate is shut. -> { spot, face, doing, step } or null
+  gateSpot(h, npc) {
+    const gd = this.gateOf(h);
+    if (!gd) return null;
+    const plan = this.gatePlan(h);
+    const door = gd.door;
+    const front = { x: door.x + (h.members.indexOf(npc.id) - 1) * 10, y: door.y - 22 };
+    if (plan?.mode === 'fetch' && plan.by === npc.id && !this.carriesKey(npc, gd.G.key)) {
+      const chest = this.thing(gd.G.chest);
+      return { spot: { x: chest.x, y: chest.y + 16 }, face: { x: chest.x, y: chest.y }, doing: `fetching the ruins key from ${chest.name?.toLowerCase() || 'the chest'}`, step: 'chest' };
+    }
+    return { spot: front, face: { x: door.x, y: door.y }, doing: plan?.mode === 'force' ? 'forcing the old ruins gate' : 'at the ruins gate', step: 'gate' };
+  }
+
+  // Each half second of the road: take the key, open the gate, or break the lock.
+  gateStep(h) {
+    const gd = this.gateOf(h);
+    if (!gd) return false;
+    const plan = this.gatePlan(h);
+    const door = gd.door;
+    if (plan.mode === 'fetch') {
+      const e = this.game.entities.get(plan.by);
+      const chest = this.thing(gd.G.chest);
+      if (e && chest && !this.carriesKey(e, gd.G.key) && Math.hypot(e.x - chest.x, e.y - chest.y) < 34) {
+        if (chest.inventory?.has?.(gd.G.key, 1)) {
+          chest.inventory.remove(gd.G.key, 1);
+          if (!e.inventory) e.inventory = new Inventory();
+          e.inventory.add(gd.G.key, 1);
+          this.say(h, `${shortName(e)} found the ruins key in the bandit chest.`, 'good');
+          h.gate = { mode: 'key', by: e.id };
+          if (e.r) e.r.key = null;
+        } else h.gate = { mode: 'force', since: null };
+      }
+    }
+    const near = this.members(h, standing).filter((e) => Math.hypot(e.x - door.x, e.y - door.y) < 44);
+    const holder = near.find((e) => this.carriesKey(e, gd.G.key));
+    if (holder) {
+      safe(() => door.open(holder));
+      if (!door.state.locked) this.say(h, `${shortName(holder)} opened the ruins gate with the key.`, 'good');
+    } else if (h.gate?.mode === 'force' && near.length) {
+      h.gate.since = h.gate.since ?? this.now;
+      if (this.now - h.gate.since >= FORCE_SECONDS) {
+        door.state.locked = false;
+        safe(() => door.open(near[0]));
+        this.say(h, `${this.names(h)} broke the rusted lock of the ruins gate.`, 'good');
+        this.game.bus?.emit('god_gate_forced', { n: h.n, door: door.id });
+      }
+    }
+    if (!door.state.locked) {
+      safe(() => door.open(near[0] || null));
+      h.spots = {};
+      for (const e of this.members(h)) if (e.r) e.r.key = null;
+      this.game.bus?.emit('god_gate_open', { n: h.n, door: door.id });
+      return false;
+    }
+    return true;
   }
 
   // A walkable point outside the arena, toward the vale (each member a step apart).
@@ -560,6 +659,7 @@ export class Hunts {
       return;
     }
     if (h.phase === 'travel') {
+      if (this.gateStep(h)) return; // the gate is still shut (item 15)
       const up = this.members(h, standing);
       const there = up.filter((e) => {
         const sp = this.edgeSpot(h, e);
