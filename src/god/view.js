@@ -26,6 +26,7 @@ import { Step4View } from './view4.js';
 import { Step5View } from './view5.js';
 import { Step6View } from './view6.js';
 import { Step7View } from './view7.js';
+import { Step8View } from './view8.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -128,7 +129,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · E: work and trade · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -139,6 +140,7 @@ export class GodView {
     this.mountStep5();
     this.mountStep6();
     this.mountStep7();
+    this.mountStep8();
     this.bind();
     this.refresh();
   }
@@ -291,7 +293,13 @@ export class GodView {
       e.preventDefault();
       return;
     }
-    // Step 7: the village's bonds close first.
+    // Step 8: the village's work and trade close first; then step 7's bonds.
+    if (e.code === 'Escape' && this.econEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeEconomy();
+      return;
+    }
     if (e.code === 'Escape' && this.netEl) {
       e.preventDefault();
       e.stopPropagation();
@@ -324,6 +332,7 @@ export class GodView {
       if (this.card?.kind === 'person') this.openChooser();
     } else if (k === 'KeyX') this.toggleSigns();
     else if (k === 'KeyB') this.openNetwork(); // step 7: the village's bonds (V is Hearthvale today)
+    else if (k === 'KeyE') this.openEconomy(); // step 8: the village's work and trade
     else if (k === 'KeyM') this.openMiracle(); else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
     else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
   }
@@ -523,6 +532,7 @@ export class GodView {
     if (this.refreshT <= 0) {
       this.refreshT = 0.3;
       this.refreshCard(true);
+      this.refreshEconomy(); // step 8: when the work or the prices move
     }
     // Step 3: the level and might bars, offerings and asks, when they change.
     this.s3T = (this.s3T ?? 0) - dt;
@@ -642,6 +652,7 @@ export class GodView {
       if (e && this.cardLive.mood) setText(this.cardLive.mood, this.moodOf(e));
       if (e && this.cardLive.hp) setText(this.cardLive.hp, `${Math.max(0, Math.round(e.hp))} / ${e.maxHp}`);
       if (this.cardLive.place) setText(this.cardLive.place, this.placeName(e) || '—');
+      if (e && this.cardLive.work) this.updateWork(e); // step 8: the step they are on, the thought
       return;
     }
     this.renderCard();
@@ -761,6 +772,7 @@ export class GodView {
     if (!this.choose) this.personStep5(el, e);
     if (!this.choose) this.personStep6(el, e);
     if (!this.choose) this.personStep7(el, e);
+    if (!this.choose) this.personStep8(el, e);
     this.cardLive.state = this.cardState(e);
     if (gift) el.append(this.takeRow(e, gift));
     if (!this.choose) {
@@ -919,3 +931,4 @@ Object.assign(GodView.prototype, Step4View);
 Object.assign(GodView.prototype, Step5View);
 Object.assign(GodView.prototype, Step6View);
 Object.assign(GodView.prototype, Step7View);
+Object.assign(GodView.prototype, Step8View);
