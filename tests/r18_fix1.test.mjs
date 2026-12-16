@@ -834,3 +834,42 @@ test('item 20: a healer stays back, keeps out of reach and heals the hurt; a fig
   assert.ok(g.god.use.heals > 0, `she healed (${g.god.use.heals} touches)`);
   assert.ok(close / Math.max(1, samples) < 0.25, `she kept out of reach (${close}/${samples} frames close)`);
 });
+
+// ---------------------------------------------------------------- item 6
+
+test('item 6: people who fight learn: wind-ups they have seen, they dodge; what hurt them, they remember; it grows with each fight', () => {
+  const g = world();
+  const P = g.god.prowess;
+  const rowan = person(g, 'rowan', { share: 0 });
+  const b = g.bosses.get('varek');
+  const before = P.dodgeChance(rowan, b);
+  for (let i = 0; i < 5; i++) P.learn(rowan, b, 'seen');
+  P.learn(rowan, b, 'hurt');
+  const after = P.dodgeChance(rowan, b);
+  assert.ok(after > before + 0.3, `seen five times: ${before} -> ${after}`);
+  assert.ok(P.keepAway(rowan, b) > 0, 'he keeps further from what hurt him');
+  // In a real fight: a wind-up in front of him, and he steps out of it.
+  const z = g.god.great.zoneOf('varek');
+  rowan.x = z.x + 20;
+  rowan.y = z.y;
+  b.x = z.x + 50;
+  b.y = z.y;
+  rowan.startFight(b);
+  g.god.great.engage(b, rowan);
+  b.move = { name: 'slam', stage: 'windup', t: 0 };
+  const orig = Math.random;
+  Math.random = () => 0.01;
+  try {
+    rowan.fightStep(1 / 30, true);
+  } finally {
+    Math.random = orig;
+  }
+  assert.ok(rowan.dodgeT > 0, 'he dodged the slam he has seen before');
+  assert.ok(rowan.dodges >= 1);
+  // A save keeps what they learned.
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world();
+  person(g2, 'rowan', { share: 0 });
+  g2.god.deserialize(d);
+  assert.ok(g2.god.prowess.fxOf('rowan', b).seen >= 5);
+});

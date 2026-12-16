@@ -1440,6 +1440,9 @@ export class NPC extends Actor {
       }
     }
     if (!t) return this.endFight(null);
+    // Fix round 1, item 6 (DESIGN §51.6): a wind-up they have seen before, they may step out of;
+    // each one they see teaches them (god/prowess.js: their fight experience).
+    if (g.god?.active && this.dodgeStep(t, dt)) return;
     if (this.windup > 0) {
       this.windup -= dt;
       this.moveIntent.x = 0;
@@ -1505,6 +1508,47 @@ export class NPC extends Actor {
       if (tick || !this.walker.active) this.walker.goTo(t.x, t.y);
       this.walker.step(dt);
     }
+  }
+
+  // Their own read of the foe's wind-up: a boss's move or a beast's coil. -> true while dodging.
+  dodgeStep(t, dt) {
+    const P = this.game.god?.prowess;
+    if (!P) return false;
+    if (this.dodgeT > 0) {
+      this.dodgeT -= dt;
+      this.moveIntent.x = this.dodgeDir.x;
+      this.moveIntent.y = this.dodgeDir.y;
+      this.speedMul = 1.6;
+      this.faceToward(t.x, t.y);
+      return true;
+    }
+    const winding = (t.move && t.move.stage === 'windup') || t.ai?.state === 'windup' || (t.telegraph || 0) > 0.15;
+    if (!winding) {
+      this._seenWind = null;
+      return false;
+    }
+    // One chance per wind-up: the move itself (a boss) or the coil (a beast's windup state).
+    const key = t.move || t.ai || t;
+    if (this._seenWind === key) return false;
+    this._seenWind = key;
+    if (this.distTo(t) > 140) return false;
+    const chance = P.dodgeChance(this, t);
+    P.learn(this, t, 'seen'); // every wind-up seen teaches them
+    if (Math.random() >= chance) return false;
+    // Out of its line: sideways and back.
+    const d = this.distTo(t) || 1;
+    const ax = (this.x - t.x) / d;
+    const ay = (this.y - t.y) / d;
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const ux = ax * 0.6 - ay * side * 0.8;
+    const uy = ay * 0.6 + ax * side * 0.8;
+    const l = Math.hypot(ux, uy) || 1;
+    this.dodgeDir = { x: ux / l, y: uy / l };
+    this.dodgeT = 0.45;
+    this.dodges = (this.dodges || 0) + 1;
+    this.windup = 0;
+    this.game.bus?.emit('god_dodge', { id: this.id, foe: t.bossId || t.species || t.id, chance });
+    return true;
   }
 
   endFight(target) {
