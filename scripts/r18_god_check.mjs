@@ -634,7 +634,7 @@ async function step5(page, tag, ev, shot) {
   await page.keyboard.press('Digit2');
   await page.waitForFunction(() => !!window.__game.god.warnings.found.marked_bones, null, { timeout: 30000 }).catch(() => {});
   await page.keyboard.press('Space');
-  const found = await ev(() => ({ f: window.__game.god.warnings.found.marked_bones, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent) }));
+  const found = await ev(() => { const g = window.__game; const W = g.god.warnings; const h = g.entities.get('hess'); const p = W.spotOf('marked_bones'); return { f: W.found.marked_bones, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent), dbg: { err: W.errandOf('hess', g.clock.hour), hunt: g.god.hunts.huntOf(h)?.phase || null, d: Math.round(Math.hypot(h.x - p.x, h.y - p.y)), p, key: h.r?.key, hour: g.clock.hour, day: g.clock.day, job: g.god.economy.jobOf('hess')?.state, knows: W.knows('hess') } }; });
   check(`[${tag}] a warning found in someone's own day: Hess, the marked bones, with a notice`, found.f?.by === 'hess' && found.toasts.some((t) => /found bones with a mark/i.test(t)), JSON.stringify(found));
   await shot('30-warning-found');
   // Talked about: she tells Tobias, whom she trusts, as they meet; then the HUD row with the mouse.
