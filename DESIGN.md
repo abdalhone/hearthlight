@@ -6380,3 +6380,113 @@ members, sleeps, kin, store, income, note, gone, joined, lean, adopted, standing
 bonds are saved by the village (§19.3). A step 1–6 save has no `households`: the flames are seeded
 and everyone is placed at begin. Whatever a save says, a person is in one household only; a call
 out when saved is decided offline on load.
+
+## 50. The god game, step 8: jobs and the economy (round 18; the living village, part 2; the author: "The game should try to do the mission without AI. Let's say the person who cuts wood: he has to cut wood so he can sell wood so he can get money, so he can pay his rent and buy food for his family … If there's a problem, he's unable to continue his task. Why? Now we get to the AI. The AI will be the brain, the thinking pattern"; "the AI shouldn't just be used when anything goes wrong, but also for thinking")
+
+`god.economy` (`src/god/economy.js`; data in `economy_data.js`; the woodcutter in `woodcutter.js`;
+the view in `view8.js`). It deepens §49's daily economy: the purse and larder are now filled by work.
+
+### 50.1 Jobs as real tasks
+
+- **Trades** (`TRADES`): 16 grown workers. `kind` decides the chain:
+  - `gather` (woodcutter Oswin, farmer Tobias, fisherman Corran, hunter Hess, beekeeper Wenna,
+    herbalist Mira, dyer Sabeth): wake → tool → walk → work at a `PLACES` stand → carry → sell;
+  - `make` (smith Bram, apprentice Tilly, chandler Hobb): wake → tool → walk → supply (buy wood for
+    charcoal; ore from the quarry; Wenna's wax) → work → carry → sell;
+  - `serve` (Elda): supply the Kettle's kitchen (its own larder `kettle`, then the market) → cook →
+    serve the common room (ale and meals to market, sold through the day, coin to the Thornburys);
+  - `keep` (Garrick): open the shop (the market is his stock);
+  - `wage` (Rowan, Wys, Alder, Aveline; a farmhand after a change of trade): be at the post, then the
+    Moot (or Reed Farm) pays.
+  - Every chain ends home (the coin deposited) → dues (every 7th day: rent to the landlord household
+    or the Moot, a coin of dues to the Moot) → food (top the larder up to 8 days at the day's price)
+    → a second job (17–20, if taken).
+- **Hours**: 6:00 wake to about 16:30. A step is entered at its hour (its check and effect run then)
+  and left at its end; a time jump runs the steps in order. `entryFor` gives the npc's day an entry
+  for the current step (`at`, a `spot` at the stand's tile, `doing`, a `vl` key per step), so the
+  steps are visible on the map; far from the god's sight the walk is skipped as for any errand.
+- **Who works**: `worker` refuses the dead, presences, Lyra and every minor. `offReason`: sick (step
+  7), on a hunt (step 4), the god's body (step 6), away (`away`). Children never have a chain; a child
+  may be apprenticed only to `SAFE_APPRENTICE` (the dye-vats, the chandlery, the Kettle kitchen, the
+  herb shop), which earns the house 0.5 a day.
+- **Failure causes** (each real in the world, each stops the chain, `CAUSES`): `no_tool` (not in the
+  house, or `lent`), `no_trees` / `no_resource` (the stand is empty), `weather` (rain on outdoor work),
+  `road_closed` (a raid: places `beyond` the bell-reach), `pack` (Greyjaw lives and his pack runs in
+  the far wood one day in three), `no_input` (no wood for charcoal, no ore, no wax), `buyer_away` (no
+  buyer who takes the good is there: dead, away, sick, hunting, the shop burned), `price_fell` (below
+  `PRICE_FELL` of the usual), `no_wage` (the Moot's chest), `shop_shut`, `no_food` (the market is
+  empty), `no_coin`.
+
+### 50.2 The mind
+
+- On a failure the person stops (`state: 'thinking'`). The options are `OPTIONS[cause]`, filtered to
+  what is possible now (`possible`: a lender, another buyer, an alternative good, a coin lender,
+  faith for "ask the god"...). `offlineChoice` answers at once by rules (what they know:
+  `mem.known[cause]` within 3 days; how poor the house is; their nature via `bentOf`).
+- With a provider, the minds' budget free, fewer than `CALLS_PER_DAY` (10) today and fewer than 2 in
+  flight, ONE call (`tier: 'quick'`) chooses among the same options (a JSON enum) and gives a thought
+  and words; an off-list answer is never obeyed (the offline choice stands). A call unanswered within
+  `REACT_LIMIT_MS`, or in flight at the next morning or at a save, is decided offline.
+- `applyChoice` turns the choice into the rest of the day's steps by rules: find out why (ask at the
+  Kettle or the buyer's door; `explain` from the world: the stand cut out and by whom and how many days
+  to grow back, where the buyer went, why the price fell), then the rules' follow-up with no second
+  call; go farther (the far stand, 80% of a day); sell something else (`alt`); borrow one (Bram lends
+  iron; a neighbour with the tool); get it back; sell to someone else; wait for them; hold the goods
+  (`mem.held`); sell anyway; buy what there is; fetch it myself (the smith cuts a tree); work anyway
+  (the Moot owes the wage); ask the Reeve / the watch; ask a neighbour (coin, and a debt thread); go to
+  the farm (from the Reeds' larder); ask the god (`households.toTheStones`); wait. At most
+  `THINKS_PER_DAY` (3) stops a day; after that, home.
+- **Decision points** (not failures): the dues step short (`rent`: take on a debt from Garrick (a
+  step-7 debt thread), sell the family's things, ask for time (arrears; the second time the landlord
+  turns it into a debt), ask the god); a trade failing 3 of the last 5 days (`failing`: go on, a
+  second job at the Kettle, change trade to a farmhand); a dear price (`dear`, at most every 3 days:
+  work longer); a struggling head with a child (`apprentice`, at most every 14 days).
+- The card shows the trade, the task, the step strip ("Step n of N"), why it stopped and the last
+  thought with the choice (`summary`).
+
+### 50.3 The market
+
+- `GOODS`: wood, food, tools, cloth, candles, fish, herbs, ale, each with a usual price and a target
+  stock. `fair(g) = base · clamp(√(target / stock), 0.45, 3)`; each morning the price moves 60% of the
+  way to it (`reprice`), and a sale nudges it; `hist` keeps 8 mornings; `trend` compares with 3
+  mornings ago (±8% is steady).
+- `background()` each morning: the rest of the vale (`BACKGROUND`): the net of supply and demand,
+  scaled by the price (dear draws carters, cheap fewer), comes into the shop (paid at `WHOLESALE` of
+  the price) or goes out (paid to the shop). The Moot takes `MOOT_IN` a day in tolls and other flames'
+  dues.
+- Selling: the buyer pays `WHOLESALE` (0.8) of the price; Garrick's goods go to the market, Elda's to
+  the Kettle larder (up to 16 of each), the chapel's candles are paid by the Moot. Buying: households
+  pay the day's price to the shop (`buy`); `households.keep` buys food and firewood this way when the
+  economy is ticking (`running`), otherwise at step 7's fixed prices.
+- Incomes: a house with a living worker earns by its chains (`earnsFor`); `OTHER_INCOME` pays work
+  that is nobody's chain (Nan's loom, the Holloways, old Tolley, Petra); other houses keep step 7's
+  `income`. Rent: `RENT` (Fennick to the Moot, Pike to the Ashbys, Tolley to the Hales).
+- Ripples: the wood stock feeds the forge (charcoal) and the Kettle; a short stock makes `supply`
+  fail or shrink the work; prices carry it to every household's firewood.
+- The god and the great ones: `bless_fields` (+25 to the Reed field and double regrowth for 3 days);
+  `god_gift` strength (×1.5 at work); a raid closes places beyond the ward while it lasts; a raid that
+  takes the Kettle's stores cuts food and ale (×0.7, ×0.5) and the Kettle larder, one that tramples
+  the field halves it; Greyjaw's pack (`packOut`) until he is beaten or spared.
+- Steady state (tested by simulation): over five quiet weeks no house goes desperate; the Reeds and
+  the Pikes run thin (the Pikes take a rent debt now and then); prices stay within ±15%.
+
+### 50.4 The god sees it
+
+- **Work** on a person's card (`personStep8`): the trade, the task now, the step strip, "Stopped: …"
+  or "A decision: …", the last thought and the choice ("their own thought (Claude)" when Claude chose),
+  held goods, good days of the last 5, the gift of strength. Updated live (`updateWork`), never
+  rebuilt under the mouse. A child's card says they never do dangerous work; Lyra's that she keeps
+  no trade.
+- **E** (or "Village work" on a card): prices today (price, usual, trend with a sparkline, stock),
+  market news, who is struggling and why (`struggling`: failed work, arrears, debts, needs), the work
+  right now (every worker, their state and task; a name opens their card), what they thought. ✕ and
+  Esc close it (before the card). Rebuilt only when the clock's half hour, a price or a job changes,
+  and not while the mouse is over it.
+
+### 50.5 Saves
+
+`economy` in the god's save: stock, prices, history, the Kettle larder, places, the Moot, today's jobs
+(steps, the step, what was sold and earned), memory (known causes, history, held goods, decisions,
+second job, changed trade), lent tools, who is away, arrears, apprentices, thoughts, calls per day. A
+thought in flight is decided offline on load. A step 1–7 save has none: prices start at the usual, the
+woodcutter is placed, today's work is planned from the hour it loads (steps already past are skipped).

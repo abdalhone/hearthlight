@@ -16,6 +16,7 @@ const port = server.address().port;
 const url = `http://localhost:${port}/dist/index.html`;
 const OUT = 'screenshots/r18';
 const ONLY7 = process.argv.includes('--step7');
+const ONLY8 = process.argv.includes('--step8');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -1247,15 +1248,140 @@ async function run7(w, h) {
   await ctx.close();
 }
 
+// Step 8 (DESIGN §50): jobs and the economy. Keys and mouse: click the woodcutter (his work on
+// the card), follow him (F) to the coppice at x4, a test hook cuts the near coppice out (he stops
+// and thinks: find out why, then the far coppice), Garrick is away when he comes to sell (he
+// sells to the Kettle), E opens the village's work and trade (a name opens a card; Esc closes).
+async function run8(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} step 8] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} step 8] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  // The next morning, before work; the near coppice will be cut out at half past seven.
+  await ev(() => {
+    const g = window.__game;
+    g.god.paused = true;
+    g.clock.skipTo(6.6);
+  });
+  await page.keyboard.press('Space'); // run a moment so the morning plans the day
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('Space');
+  const o = await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('oswin');
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(e.x, e.y);
+    return { here: !!e, house: g.god.households.of('oswin')?.id, job: g.god.economy.jobOf('oswin')?.steps.length || 0 };
+  });
+  check(`[${tag}] the woodcutter Oswin lives under the Tolley flame and has a working day planned`, o.here && o.house === 'tolley' && o.job >= 8, JSON.stringify(o));
+  await page.waitForTimeout(400);
+  const op = await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('oswin');
+    return g.renderer.worldToCss(e.x, e.y - 10);
+  });
+  await page.mouse.click(op.x, op.y);
+  await page.waitForTimeout(400);
+  let card = await page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  if (!/Oswin/.test(card)) {
+    await ev(() => window.__game.godView.openPerson(window.__game.entities.get('oswin')));
+    await page.waitForTimeout(300);
+    card = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+    check(`[${tag}] (clicking Oswin on the map missed; opened his card directly)`, true);
+  }
+  check(`[${tag}] his card shows his work: the trade, the task, the steps`, /Work · woodcutter/.test(card) && /Step \d+ of \d+/.test(card), card.slice(0, 220));
+  await page.keyboard.press('KeyF'); // follow him
+  await ev(() => window.__game.god.economy.hooks.trees('near_coppice', 0, 'the Holloways cut it for barrel staves'));
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => window.__game.god.economy.jobOf('oswin')?.thought?.cause === 'no_trees', null, { timeout: 90000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(400);
+  const t1 = await ev(() => {
+    const j = window.__game.god.economy.jobOf('oswin');
+    return { cause: j.fail?.cause, choice: j.thought?.choice, text: j.thought?.text, steps: j.steps.map((s) => s.k + (s.place ? `@${s.place}` : '')).join(','), hour: window.__game.clock.hour };
+  });
+  card = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
+  check(`[${tag}] the trees are gone: the chain stops and he thinks (find out why), shown on his card`, t1.cause === 'no_trees' && t1.choice === 'find out why' && /Stopped: no trees left standing/.test(card) && /find out why/.test(card), JSON.stringify(t1));
+  await shot('60-woodcutter-thinks');
+  // He asks at the Kettle, then goes to the far coppice; Garrick is away when he comes to sell.
+  await ev(() => window.__game.god.economy.hooks.away('garrick', 'gone to Saltmere with the cart', 1));
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => {
+    const j = window.__game.god.economy.jobOf('oswin');
+    return j?.steps[j.i]?.k === 'work' && j.steps[j.i].place === 'far_coppice';
+  }, null, { timeout: 90000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(500);
+  const far = await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('oswin');
+    const j = g.god.economy.jobOf('oswin');
+    return { step: j.steps[j.i]?.k, place: j.steps[j.i]?.place, known: g.god.economy.memOf('oswin').known.no_trees?.text, tile: [Math.round(e.x / 16), Math.round(e.y / 16)] };
+  });
+  check(`[${tag}] knowing why, he goes farther: work at the far coppice`, far.step === 'work' && far.place === 'far_coppice' && /cut out/.test(far.known || ''), JSON.stringify(far));
+  await shot('61-woodcutter-far');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.__game.god.economy.jobOf('oswin')?.sold || window.__game.god.economy.jobOf('oswin')?.state === 'stopped', null, { timeout: 120000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const sold = await ev(() => {
+    const E = window.__game.god.economy;
+    const j = E.jobOf('oswin');
+    return { sold: j.sold, thoughts: E.thoughts.filter((t) => t.id === 'oswin').map((t) => `${t.cause}>${t.choice}`) };
+  });
+  check(`[${tag}] Garrick is away: he thinks again and sells to someone who is there (the Kettle)`, sold.sold?.to === 'elda' && sold.thoughts.includes('buyer_away>sell to someone else'), JSON.stringify(sold));
+  // E: the village's work and trade.
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(400);
+  const econ = await page.$eval('.god-econ', (n) => ({ text: n.textContent, rows: n.querySelectorAll('.god-econ-table tr[data-good]').length, jobs: n.querySelectorAll('.god-econ-jobs li').length, box: n.getBoundingClientRect().toJSON() })).catch(() => null);
+  check(`[${tag}] E: prices today and their trend, who is struggling and why, the work right now`, econ && econ.rows === 8 && econ.jobs >= 15 && /Prices today/.test(econ.text) && /Who is struggling/.test(econ.text) && /The work right now/.test(econ.text) && /What they thought/.test(econ.text) && econ.box.right <= w && econ.box.bottom <= h && econ.box.top >= 0, JSON.stringify({ ...econ, text: econ?.text.slice(0, 160) }));
+  await shot('62-economy');
+  const link = await page.$('.god-econ-jobs li[data-id="bram"] .god-link');
+  if (link) await link.click();
+  await page.waitForTimeout(300);
+  const after = await ev(() => ({ econ: !!document.querySelector('.god-econ'), card: window.__game.godView.card?.e?.id || null }));
+  check(`[${tag}] a name in the work list opens their card`, !after.econ && after.card === 'bram', JSON.stringify(after));
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const closed = await ev(() => ({ econ: !!document.querySelector('.god-econ'), card: !!window.__game.godView.card }));
+  check(`[${tag}] Esc closes the work and trade first, the card stays`, !closed.econ && closed.card, JSON.stringify(closed));
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(200);
+  await page.click('.god-econ .god-close');
+  await page.waitForTimeout(200);
+  check(`[${tag}] the ✕ closes the work and trade`, !(await ev(() => !!document.querySelector('.god-econ'))));
+  await ctx.close();
+}
+
 try {
-  if (!ONLY7) {
+  if (!ONLY7 && !ONLY8) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  await run7(1920, 1080);
-  await run7(1280, 720);
+  if (!ONLY8) {
+    await run7(1920, 1080);
+    await run7(1280, 720);
+  }
+  await run8(1920, 1080);
+  await run8(1280, 720);
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);
 }

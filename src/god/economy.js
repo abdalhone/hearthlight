@@ -785,9 +785,10 @@ export class Economy {
     if (!c || !(c.n > 0)) return true; // nothing to sell (the watch)
     const g = c.good;
     const buyers = s.buyer ? [s.buyer] : (s.alt ? ['garrick', 'elda'] : T.buyers || ['garrick']).filter((b) => this.takes(b, g));
+    // They go to their usual buyer; if that one is not there, they stop and think.
     const here = buyers.filter((b) => this.buyerHere(b));
     const p = this.price(g);
-    if (!here.length) {
+    if (!here.length || (buyers[0] && !this.buyerHere(buyers[0]))) {
       const first = buyers[0] || 'garrick';
       return this.fail(job, s, 'buyer_away', `${first === 'common_room' ? 'the common room is empty' : `${this.name(first)} is not there`}${this.away[first] ? ` (${this.away[first].why})` : ''}`, { buyer: first });
     }
