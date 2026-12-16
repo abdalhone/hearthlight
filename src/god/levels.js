@@ -22,7 +22,7 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 1, name: 'A whisper', at: 0, reach: 14, maxShare: 10, people: 3, dreams: 3, pool: 30, mightCap: 20, brings: 'Tiny acts at the stones: turn or move a statue, light the candles, a wind in the clearing. Gifts of 10%.' }),
   Object.freeze({ n: 2, name: 'A murmur', at: 40, reach: 50, maxShare: 25, people: 4, dreams: 4, pool: 40, mightCap: 40, brings: 'Reach the north of the vale. Gifts of 25%, 4 people, 4 dreams a night. Crows, a light over the shrine, a healing touch, blessed fields.' }),
   Object.freeze({ n: 3, name: 'A voice', at: 120, reach: 110, maxShare: 50, people: 6, dreams: 5, pool: 55, mightCap: 70, brings: 'Reach the whole vale. Gifts of 50%, 6 people, 5 dreams a night. A mark on a door.' }),
-  Object.freeze({ n: 4, name: 'A presence', at: 250, reach: Infinity, maxShare: 100, people: 8, dreams: 6, pool: 75, mightCap: 110, brings: 'Reach everywhere. The whole power (100%), 8 people, 6 dreams a night. A bolt on a tree, the dead well running.' }),
+  Object.freeze({ n: 4, name: 'A presence', at: 250, reach: Infinity, maxShare: 100, people: 8, dreams: 6, pool: 75, mightCap: 110, brings: 'Reach everywhere. The whole power (100%), 8 people, 6 dreams a night. A bolt from the sky on anything, the dead well running.' }),
   Object.freeze({ n: 5, name: 'A power', at: 420, reach: Infinity, maxShare: 100, people: 10, dreams: 7, pool: 100, mightCap: 160, brings: 'Miracles of your own: a power that is in no book. 10 people, 7 dreams a night.' }),
 ]);
 // Fix round 1, item 8 (DESIGN §51.8; the author: "leveling should have no limit"): past the five

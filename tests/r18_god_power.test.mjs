@@ -252,13 +252,13 @@ test('crows over a house, a mark on a door, a bolt on a tree, a healing touch, t
   const r = god.signs.make('door_mark', bram);
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal(r.mark.door, 'smithy');
-  // A bolt splits the nearest tree.
+  // A bolt on a tree splits it.
   const tree = g.objects.all().find((o) => o.objType === 'tree' && o.y > 0 && Math.hypot(o.x - VX, o.y - VY) < 1600);
   assert.ok(tree, 'a tree in the vale');
   const rb = god.signs.make('bolt', { x: tree.x + 10, y: tree.y });
   assert.ok(rb.ok, JSON.stringify(rb));
   assert.equal(tree._godStruck, true);
-  assert.equal(god.signs.check('bolt', { x: 30000, y: 30000 }).reason, 'target', 'no tree, no bolt');
+  assert.notEqual(god.signs.check('bolt', { x: 30000, y: 30000 }).reason, 'target', 'fix round 1: a bolt needs no tree (bare ground is a target)');
   // A healing touch: on a child too (healing is no burden).
   const pip = person(g, 'pip', VX + 80);
   pip.hp = 3;

@@ -613,3 +613,36 @@ test('item 8: the god\'s level and pool have no top: with enough renown it gives
   g2.god.deserialize(d);
   assert.equal(g2.god.gifts.size, 6, 'a save keeps them all');
 });
+
+// ---------------------------------------------------------------- item 12
+
+test('item 12: the bolt strikes anything in reach: a person, a raider, a great one, a house, the ground; never a child', () => {
+  const g = world({ level: 6 });
+  g.god.levels.might = 500;
+  const sq = g.locations.get('town_square').center;
+  const rowan = person(g, 'rowan', { share: 0, x: sq.x, y: sq.y });
+  const hp0 = rowan.hp;
+  assert.ok(g.god.signs.make('bolt', { x: rowan.x, y: rowan.y - 4 }).ok);
+  assert.ok(rowan.hp < hp0, 'a person struck');
+  const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware', x: sq.x + 120, y: sq.y });
+  assert.equal(g.god.signs.check('bolt', { x: pip.x, y: pip.y - 4 }).reason, 'child', 'never a child');
+  const R = g.god.raids;
+  R.warnGreat('varek', { n: 1 });
+  R.startGreat();
+  const c = R.great.raiders[0];
+  const c0 = c.hp;
+  assert.ok(g.god.signs.make('bolt', { x: c.x, y: c.y - 4 }).ok);
+  assert.ok(c.hp < c0 || c.dead, 'a raider struck');
+  const b = g.bosses.get('mother_of_slimes');
+  const b0 = b.hp;
+  assert.ok(g.god.signs.make('bolt', { x: b.x, y: b.y - 4 }).ok);
+  assert.ok(b.hp < b0, 'a great one struck (its fight begins)');
+  // A house (the smithy), and the bare ground.
+  let hx = null;
+  for (let y = 40; y < 90 && !hx; y++) for (let x = 60; x < 110 && !hx; x++) if (g.map.buildingAt(x, y)) hx = { x: x * T + 8, y: y * T + 8 };
+  const rh = g.god.signs.make('bolt', hx);
+  assert.ok(rh.ok);
+  assert.match(g.god.log.slice(-1)[0].text, /house|struck/i);
+  const rg = g.god.signs.make('bolt', { x: sq.x + 300, y: sq.y + 40 });
+  assert.ok(rg.ok, JSON.stringify(rg));
+});

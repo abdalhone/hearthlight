@@ -39,7 +39,7 @@ export const SIGNS = Object.freeze({
   mend: { id: 'mend', name: 'A healing touch', level: 2, cost: 5, target: 'person', sees: 140, faith: 6, fear: 0, lasts: 0.5 * HOUR, rumor: 'god_sign_mend', blurb: 'Close someone\'s wounds and lift their fever. (Children too: healing is no burden.)' },
   bless_fields: { id: 'bless_fields', name: 'Bless the fields', level: 2, cost: 5, target: 'point', sees: 200, faith: 4, fear: 0, lasts: 6 * HOUR, rumor: 'god_sign_fields', blurb: 'The rows stand greener where you look. Answers a prayer for the harvest.' },
   door_mark: { id: 'door_mark', name: 'A mark on a door', level: 3, cost: 6, target: 'person', sees: 70, faith: 3, fear: 6, lasts: 72 * HOUR, rumor: 'god_sign_door', ominous: true, blurb: 'A burned sign of the stones on their door, there in the morning.' },
-  bolt: { id: 'bolt', name: 'A bolt on a tree', level: 4, cost: 10, target: 'point', sees: 320, faith: 6, fear: 10, lasts: 72 * HOUR, rumor: 'god_sign_bolt', ominous: true, blurb: 'Lightning out of a clear sky splits the nearest tree.' },
+  bolt: { id: 'bolt', name: 'A bolt from the sky', level: 4, cost: 10, target: 'point', sees: 320, faith: 6, fear: 10, lasts: 72 * HOUR, rumor: 'god_sign_bolt', ominous: true, blurb: 'Lightning out of a clear sky strikes whatever you choose: a person, a raider, a great one, a house, a tree, or the bare ground.' },
   well: { id: 'well', name: 'The dead well runs', level: 4, cost: 15, target: 'well', sees: 200, faith: 12, fear: 2, lasts: 1e9, rumor: 'god_sign_well', blurb: 'The old well-ring by the stones, dry for a thousand years, fills with water again.' },
 });
 export const SIGN_IDS = Object.freeze(Object.keys(SIGNS));
@@ -70,7 +70,7 @@ const ASKS = {
   mend_seen: 'You just saw someone near you healed by nothing at all: their wounds closed and their fever lifted.',
   bless_fields: 'The fields stand suddenly greener, as if blessed.',
   door_mark: 'There is a mark burned on your door like the shapes on the old stones in Whisperwood, and nobody saw who made it.',
-  bolt: 'A bolt of lightning came out of a clear sky and split a tree near you.',
+  bolt: 'A bolt of lightning came out of a clear sky and struck near you.',
   well: 'The old dry well-ring beside the forgotten stones in Whisperwood, dry for a thousand years, has filled with water.',
 };
 
@@ -401,10 +401,19 @@ export class Signs {
       const y = target?.y;
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       if (def.id === 'bolt') {
-        const tree = safe(() => g.objects?.inRadius?.(x, y, 72, (o) => o.objType === 'tree' && !o.removed && !o._fall && !o._godStruck), []) || [];
+        // Fix round 1, item 12 (DESIGN §51.12; the author: "I should be able to put bolts into
+        // anything"): whatever is under the point: someone (a person, a raider, a beast, a great
+        // one), a house, a tree, or the ground itself.
+        const actors = (g.entities?.all?.() || []).filter((e) => e && e.type === 'actor' && !e.removed && !e.dead && !e.presence && !e.veiled && Math.hypot(e.x - x, e.y - 6 - y) < 20);
+        actors.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+        const who = actors[0];
+        if (who) return { x: who.x, y: who.y, hit: who, person: who.species || who.boss ? null : who, what: 'actor' };
+        const house = safe(() => g.map?.buildingAt?.(Math.floor(x / TILE), Math.floor(y / TILE)), null);
+        if (house) return { x, y, house, what: 'house' };
+        const tree = safe(() => g.objects?.inRadius?.(x, y, 20, (o) => o.objType === 'tree' && !o.removed && !o._fall && !o._godStruck), []) || [];
         tree.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
-        const t = tree[0];
-        return t ? { x: t.x, y: t.y, tree: t } : null;
+        if (tree[0]) return { x: tree[0].x, y: tree[0].y, tree: tree[0], what: 'tree' };
+        return { x, y, what: 'ground' };
       }
       return { x, y };
     }
@@ -476,7 +485,17 @@ export class Signs {
       safe(() => g.particles?.emit?.('heal', e.x, e.y - 10, { count: 10 }));
       follow = e.id;
     } else if (id === 'bolt') {
-      pt.tree._godStruck = true;
+      if (pt.tree) pt.tree._godStruck = true;
+      if (pt.hit) {
+        // It strikes them: a great one takes it as any blow (it starts a fight if it roamed); a
+        // person or a beast is hurt badly.
+        const t = pt.hit;
+        const amount = t.boss ? Math.max(40, t.maxHp * 0.03) : Math.max(12, (t.maxHp || 60) * 0.4);
+        safe(() => g.combat?.damage?.(null, t, amount, { kind: 'magic', magic: true, element: 'storm', knockback: 160 }));
+        what = `A bolt struck ${t.boss ? String(t.info?.name || t.name).replace(/^The /, 'the ') : t.species ? `a ${String(t.name || t.species).toLowerCase()}` : shortName(t)}`;
+      } else if (pt.house) what = `A bolt struck ${pt.house.name ? pt.house.name.replace(/^The /, 'the ') : 'a house'}`;
+      else if (pt.tree) what = 'A bolt split a tree';
+      else what = 'A bolt struck the bare ground';
       safe(() => g.particles?.emit?.('spark', pt.x, pt.y - 20, { count: 20 }));
       safe(() => g.camera?.shake?.(4, 0.4));
     } else if (id === 'well') {

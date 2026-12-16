@@ -28,7 +28,7 @@ export const GOD_RUMORS = {
   god_sign_mend: { text: "{v}'s wounds closed by themselves, nobody near", you: "{v}'s wounds closed by themselves", valence: 0.4, severity: 0.6, about: 'village' },
   god_sign_fields: { text: 'the fields stood greener overnight; {v} saw it first', you: '{v} says the fields are blessed', valence: 0.3, severity: 0.5, about: 'village' },
   god_sign_door: { text: "someone burned a mark like the old stones' on {v}'s door in the night", you: "a mark was burned on {v}'s door", valence: -0.2, severity: 0.6, about: 'village', fear: 2 },
-  god_sign_bolt: { text: '{v} saw lightning out of a clear sky split a tree', you: '{v} saw a bolt out of a clear sky', valence: -0.1, severity: 0.65, about: 'village', fear: 2 },
+  god_sign_bolt: { text: '{v} saw lightning strike out of a clear sky', you: '{v} saw a bolt out of a clear sky', valence: -0.1, severity: 0.65, about: 'village', fear: 2 },
   god_sign_well: { text: '{v} says the dead well by the old stones runs with water again', you: '{v} saw the dead well running', valence: 0.3, severity: 0.7, about: 'village' },
   god_answered: { text: '{v} left an offering at the old stones and asked, and it came true', you: '{v} says the stones answered', valence: 0.4, severity: 0.65, about: 'village' },
   // Step 4 (DESIGN §46): the hunts, the bargains, the great raids.
