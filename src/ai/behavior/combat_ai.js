@@ -260,6 +260,15 @@ export class CombatAI {
       }
       return;
     }
+    // A god game (fix round 1, item 13): Lyra is one villager among the others: no Weave bolts of
+    // her own (only what the god gives her, cast by god/use.js); she closes in like anyone.
+    if (g.god?.active && !g.god.living) {
+      if (d >= 22) {
+        const k = 1 / (d || 1);
+        st.setIntent((target.x - a.x) * k, (target.y - a.y) * k, 1, 1);
+      }
+      return;
+    }
     if (this.boltCd <= 0 && los && d <= 170) this.shoot(target, d, fierce);
   }
 

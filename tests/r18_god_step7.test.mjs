@@ -591,13 +591,13 @@ test('a save from steps 1–6 loads and gets its households', () => {
   assert.equal(H.threads.list.length, THREADS.length);
 });
 
-test('Lyra is counted under her parents’ flame but lives for herself: no thread makes her choose, nobody hands her a child', () => {
+test('Lyra is counted under her parents’ flame; since fix round 1 her bonds and house work as anyone’s', () => {
   for (const t of THREADS) assert.ok(t.a !== 'lyra' && t.b !== 'lyra' && t.by !== 'lyra');
   const src = readFileSync(new URL('../src/god/households.js', import.meta.url), 'utf8');
-  assert.match(src, /o\.id === COMPANION_ID \|\| o\.presence\) continue;/, 'never takes an orphan in');
+  assert.doesNotMatch(src, /o\.id === COMPANION_ID \|\| o\.presence\) continue;/, 'fix round 1: she may take a child in, as anyone may');
   assert.ok(HOUSEHOLDS.find((h) => h.id === 'ambrel').members.includes('lyra'));
   const g = world();
-  assert.deepEqual(adjust(g.god, 'lyra', 'hobb', { warmth: -50 }), {}, 'her own side is her mind’s');
+  assert.notDeepEqual(adjust(g.god, 'lyra', 'hobb', { warmth: -50 }), {}, 'fix round 1: her bonds move as anyone’s');
 });
 
 test('kin are the household’s and the bonds’, on either side', () => {

@@ -38,6 +38,9 @@ const RE_DENY = /\b(no|nope|never|i didn'?t|didn'?t do|wasn'?t me|it wasn'?t|of 
 import { lyraOf } from '../core/people.js';
 
 function lyra(m) {
+  // A god game (fix round 1, item 13): there is no stranger for her to weigh a death against; she
+  // grieves and fears as any villager does (the village's own systems), with no rule of her own.
+  if (m.game?.god?.active || m.game?.flags?.god_game) return null;
   const L = lyraOf(m.game);
   if (!L || L.dead || m.dead?.[L.id]) return null;
   return L;

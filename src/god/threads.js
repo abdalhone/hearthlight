@@ -384,7 +384,7 @@ export class Threads {
     const who = H.entity(this.chooser(t, turn));
     if (who && (words.thought || words.say)) {
       this.god.thoughts?.set(who.id, { id: who.id, feeling: 'family', thought: words.thought || '', say: words.say || '', by, kind: 'family', about: t.id, t: this.game.clock?.t ?? 0 });
-      if (words.say && who.id !== COMPANION_ID) sayOver(who, words.say);
+      if (words.say) sayOver(who, words.say);
     }
     H.moment(h, t, turn === 'flare' ? 'flare' : turn, text, t.a, by, { choice: choice || null, thought: words.thought || '' });
     return t;

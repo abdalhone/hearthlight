@@ -137,7 +137,7 @@ export class Uprising {
   }
 
   can(e) {
-    return !!e && !e.removed && !e.dead && !e.presence && !!e.profile && e.id !== COMPANION_ID && this.god.faith.can(e) && !isMinor(this.game, e);
+    return !!e && !e.removed && !e.dead && !e.presence && (!!e.profile || e.id === COMPANION_ID) && this.god.faith.can(e) && !isMinor(this.game, e); // fix round 1: Lyra too
   }
 
   active() {
@@ -561,7 +561,7 @@ export class Uprising {
     if (!d || typeof d !== 'object') return;
     const grown = (id) => {
       const e = this.game.entities?.get?.(id);
-      return typeof id === 'string' && id !== COMPANION_ID && !(e && isMinor(this.game, e));
+      return typeof id === 'string' && !(e && isMinor(this.game, e));
     };
     const B = d.burn;
     // A burning saved mid-way is over (the crowd went home in the night), and the god is told.

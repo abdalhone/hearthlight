@@ -35,12 +35,12 @@ export const LAPSE_UNDER = 20;
 export const REFUSE_DAYS = 3;
 export const POOL_PER_FOLLOWER = 5;
 export const POOL_MAX = Infinity; // fix round 1 (item 8): no cap; the level sets the base (levels.js)
-export const LYRA_DECIDE_AT = 70;
+export const LYRA_DECIDE_AT = 40; // fix round 1 (item 13): the same as anyone (DECIDE_AT)
 export const SHRINE_PLACE = 'old_shrine';
 // The hours a follower goes to pray (from, to), and a curious person to look once.
 export const PRAY_HOURS = Object.freeze([15, 17]);
 export const LOOK_HOURS = Object.freeze([13, 15]);
-export const LYRA_HOURS = Object.freeze([17, 18]); // Lyra's own hour at the stones
+export const LYRA_HOURS = PRAY_HOURS; // fix round 1 (item 13): the villagers' own hours, no hour of her own
 export const STAY_HOURS = 1; // game hours someone stays once they reach the shrine
 
 // Words at the shrine can raise faith by at most this much a day for each person (tester,
@@ -169,7 +169,6 @@ export class Faith {
     if (kind === 'give') k += share / 4;
     if (k > 0 && FEAR.has(e.id)) k *= 0.6;
     if (k > 0 && AWE.has(e.id)) k *= 1.3;
-    if (k > 0 && e.id === COMPANION_ID) k *= 0.5;
     this.add(e, k, kind);
   }
 
@@ -200,13 +199,13 @@ export class Faith {
     if (r.betrayed) return null; // step 5: they came to the stones to kill it; never again
     if (r.stance === 'refused' && day - r.refusedDay < REFUSE_DAYS) return null;
     const lyra = e.id === COMPANION_ID;
-    const need = lyra ? LYRA_DECIDE_AT : DECIDE_AT;
+    const need = DECIDE_AT; // fix round 1: Lyra decides as anyone does
     if (r.faith < need) return null;
     r.decidedDay = day;
     let p = (r.faith - need + 10) / 50;
     if (AWE.has(e.id)) p += 0.25;
     if (FEAR.has(e.id)) p -= 0.25;
-    if (lyra) p -= 0.15; // she lives for herself; she wants to know what it is first
+    void lyra;
     p -= (r.fear || 0) / 250; // step 3: fear holds people back
     const yes = rng() < clamp(p, 0.05, 0.95);
     const was = r.stance;
@@ -270,9 +269,9 @@ export class Faith {
     return { activity: 'pray', at: place, vl: `god-${prays ? 'pray' : 'look'}${other ? '-seat' : ''}`, doing };
   }
 
-  // Lyra's own hour at the stones (her life is her mind's, not a villager's schedule): a
-  // follower goes 17–18, after her own work; a dream sends her 9–11 that morning. -> a plan
-  // entry for own_life.js, or null. The same object for the same hour, so her day keeps it.
+  // Lyra's body lives by her own planner (own_life.js), not the villagers' routine: this hands it
+  // the villagers' own rule (fix round 1, item 13: no hour of her own): a follower goes in the
+  // prayer hours, a dream sends her that morning as it sends anyone. -> a plan entry, or null.
   lyraEntry(a, hour) {
     if (!a || a.id !== COMPANION_ID || !this.can(a)) return null;
     // Step 5: an errand of her own to something old (the curious find more).
@@ -281,8 +280,8 @@ export class Faith {
     const r = this.people.get(a.id);
     if (!r || !this.game.locations?.get?.(SHRINE_PLACE) || this.god.shrineless || this.god.seat) return null;
     const day = this.game.clock?.day ?? 1;
-    if (r.seekDay === day && hour >= 9 && hour < 11) return (this._lyraSeek ||= { from: 9, to: 11, activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
-    if (r.stance === 'follower' && hour >= LYRA_HOURS[0] && hour < LYRA_HOURS[1]) return (this._lyraGo ||= { from: LYRA_HOURS[0], to: LYRA_HOURS[1], activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
+    if (r.seekDay === day && hour >= 8 && hour < 11) return (this._lyraSeek ||= { from: 8, to: 11, activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
+    if (r.stance === 'follower' && hour >= PRAY_HOURS[0] && hour < PRAY_HOURS[1]) return (this._lyraGo ||= { from: PRAY_HOURS[0], to: PRAY_HOURS[1], activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
     return null;
   }
 

@@ -168,7 +168,7 @@ export class Betrayal {
   }
 
   can(e) {
-    return !!e && !e.removed && !e.dead && !e.presence && e.id !== COMPANION_ID && !!e.profile && this.god.faith.can(e) && !isMinor(this.game, e);
+    return !!e && !e.removed && !e.dead && !e.presence && (!!e.profile || e.id === COMPANION_ID) && this.god.faith.can(e) && !isMinor(this.game, e); // fix round 1: Lyra too
   }
 
   plotOf(id) {
@@ -418,7 +418,7 @@ export class Betrayal {
     const known = Object.keys(W?.knows?.(e.id) || {});
     let told = 0;
     for (const o of this.god.people()) {
-      if (o === e || !this.can(o) || o.dead || isMinor(this.game, o) || o.id === COMPANION_ID) continue;
+      if (o === e || !this.can(o) || o.dead || isMinor(this.game, o)) continue;
       if (Math.hypot(o.x - e.x, o.y - e.y) > 420 && this.rand() < 0.5) continue; // half the far ones hear it later
       for (const w of known) safe(() => W.heard(o.id, w));
       const f = this.god.faith.peek(o.id);
@@ -454,7 +454,7 @@ export class Betrayal {
     const g = this.game;
     if (!e || e.removed || e.dead) return { ok: false, reason: 'nobody' };
     if (this.god.ended) return { ok: false, reason: 'ended' };
-    if (!this.can(e)) return { ok: false, reason: isMinor(g, e) ? 'child' : e.id === COMPANION_ID ? 'lyra' : 'not_person' };
+    if (!this.can(e)) return { ok: false, reason: isMinor(g, e) ? 'child' : 'not_person' };
     if (e.id === targetId) return { ok: false, reason: 'self' };
     const t = g.entities.get(targetId);
     if (!t || t.dead || !this.quarry().includes(targetId)) return { ok: false, reason: 'no_target' };
@@ -930,7 +930,7 @@ export class Betrayal {
     if (!d || typeof d !== 'object') return;
     const ok = (id) => {
       const e = this.game.entities?.get?.(id);
-      return typeof id === 'string' && id !== COMPANION_ID && !(e && isMinor(this.game, e));
+      return typeof id === 'string' && !(e && isMinor(this.game, e));
     };
     this.plots = (Array.isArray(d.plots) ? d.plots : []).filter((p) => p && ok(p.id)).map((p) => {
       const q = { ...p, allies: (Array.isArray(p.allies) ? p.allies : []).filter(ok), visits: Array.isArray(p.visits) ? p.visits : [], met: Array.isArray(p.met) ? p.met : [] };

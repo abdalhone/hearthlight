@@ -28,7 +28,6 @@ const WHY_NOT_SEND = Object.freeze({
   hurt: 'Down',
   recent: 'Would not go before',
   child: 'A child is never sent',
-  lyra: 'Lyra lives for herself',
 });
 
 export const Step6View = {

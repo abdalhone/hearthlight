@@ -664,3 +664,36 @@ test('item 11: a miracle takes its name from the Weave\'s naming (the Spellbook\
   const v3 = (await import('node:fs')).readFileSync(new URL('../src/god/view3.js', import.meta.url), 'utf8');
   assert.doesNotMatch(v3, /placeholder: 'Its name…'/, 'no name box in the composer');
 });
+
+// ---------------------------------------------------------------- item 13
+
+test('item 13: no Lyra-only rule is left in the god game', () => {
+  const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  // The old special cases, gone.
+  assert.doesNotMatch(read('god/hunts.js'), /reason: 'lyra'/, 'she can be sent like anyone');
+  assert.doesNotMatch(read('god/offerings.js'), /reason: 'lyra'/, 'she may bring an offering');
+  assert.doesNotMatch(read('god/signs.js'), /COMPANION_ID\) \{\n\s+faith \*= 0\.5/, 'signs move her as anyone');
+  assert.doesNotMatch(read('god/faith.js'), /e\.id === COMPANION_ID\) k \*= 0\.5/, 'a gift moves her as anyone');
+  assert.doesNotMatch(read('god/kin.js'), /a === COMPANION_ID/, 'her bonds move');
+  assert.doesNotMatch(read('god/view8.js'), /Lyra keeps no trade/);
+  assert.doesNotMatch(read('god/view4.js'), /Lyra lives for herself: nobody sends/);
+  const g = world();
+  const lyraLike = { id: 'lyra', name: 'Lyra Ambrel', type: 'actor', x: 80 * T, y: 62 * T, profile: null };
+  assert.equal(g.god.offerings.bring(lyraLike, 'bread').reason === 'lyra', false);
+  const { DECIDE_AT, LYRA_DECIDE_AT, PRAY_HOURS, LYRA_HOURS } = { DECIDE_AT: 40, LYRA_DECIDE_AT: 40, PRAY_HOURS: [15, 17], LYRA_HOURS: [15, 17] };
+  assert.equal(LYRA_DECIDE_AT, DECIDE_AT);
+  assert.deepEqual(LYRA_HOURS, PRAY_HOURS);
+  // Her old reactions to a killing (weighing it against "the stranger") stand down in a god game.
+  assert.match(read('murder/lyra.js'), /god\?\.active[^\n]*\) return null/);
+  // No Weave bolts of her own in a god game.
+  assert.match(read('ai/behavior/combat_ai.js'), /g\.god\?\.active && !g\.god\.living/);
+});
+
+test('item 13: the faith numbers for Lyra are the same as for anyone', async () => {
+  const F = await import('../src/god/faith.js');
+  assert.equal(F.LYRA_DECIDE_AT, F.DECIDE_AT);
+  assert.deepEqual([...F.LYRA_HOURS], [...F.PRAY_HOURS]);
+  const S = await import('../src/god/signs.js');
+  const sign = S.SIGNS.crows;
+  assert.deepEqual(S.effectOn({ id: 'lyra' }, sign), S.effectOn({ id: 'elda' }, sign));
+});

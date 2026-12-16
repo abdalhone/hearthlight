@@ -243,14 +243,13 @@ export class Households {
     const headE = h.head && this.entity(h.head);
     if (h.head && h.members.includes(h.head) && (!headE || (this.alive(headE) && !this.minor(headE)))) return h.head;
     if (h.head && !headE && h.members.includes(h.head)) return h.head; // a bare world: keep it
-    const grown = this.grown(h).filter((e) => e.id !== COMPANION_ID);
+    const grown = this.grown(h);
     const was = h.head;
-    // The spouse first, then the eldest grown member; Lyra only if nobody else is left.
+    // The spouse first, then the eldest grown member (fix round 1: Lyra as anyone).
     const spouse = was ? grown.find((e) => bondOf(this.god, was, e.id)?.label === 'spouse') : null;
     const eldest = grown.sort((x, y) => (y.profile?.age || 0) - (x.profile?.age || 0))[0];
-    const lyra = this.grown(h).find((e) => e.id === COMPANION_ID);
     if (h.headKin && !was) return (h.head = null); // the head is someone the game does not show
-    h.head = spouse?.id || eldest?.id || lyra?.id || null;
+    h.head = spouse?.id || eldest?.id || null;
     return h.head;
   }
 
@@ -399,7 +398,7 @@ export class Households {
     if (!h) return true;
     // A child's illness drives a parent (the one who loves them most) to the stones.
     const minor = this.minor(e);
-    const carers = this.grown(h).filter((p) => p.id !== id && p.id !== COMPANION_ID);
+    const carers = this.grown(h).filter((p) => p.id !== id);
     const carer = carers.sort((a, b) => (bondOf(this.god, b.id, id)?.warmth || 0) - (bondOf(this.god, a.id, id)?.warmth || 0))[0] || null;
     const name = shortName(e);
     this.moment(h, null, 'sick', minor ? `${name} is sick, and ${carer ? shortName(carer) : 'nobody'} sits up with ${minor ? 'the child' : 'them'}.` : `${name} has taken to bed, sick.`, id);
@@ -440,7 +439,7 @@ export class Households {
 
   // Someone goes up to the stones tomorrow morning (or this one), to look and to ask.
   toTheStones(e, why, about = null) {
-    if (!e || !this.alive(e) || this.minor(e) || e.id === COMPANION_ID || !this.god.faith?.can?.(e)) return false;
+    if (!e || !this.alive(e) || this.minor(e) || !this.god.faith?.can?.(e)) return false;
     const r = this.god.faith.of(e.id);
     if (!r || r.stance === 'refused') return false;
     const hour = this.game.clock?.hour ?? 12;
@@ -607,7 +606,7 @@ export class Households {
   takeIn(child, from, { silent = false } = {}) {
     const cands = [];
     for (const o of safe(() => this.god.people(), []) || []) {
-      if (o === child || !this.alive(o) || this.minor(o) || o.id === COMPANION_ID || o.presence) continue;
+      if (o === child || !this.alive(o) || this.minor(o) || o.presence) continue;
       const oh = this.of(o.id);
       if (!oh || oh === from || this.standing(oh) === 'desperate') continue;
       const b = bondOf(this.god, o.id, child.id);

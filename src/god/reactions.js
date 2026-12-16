@@ -57,7 +57,6 @@ function first(e) {
 export function feelingOf(game, e, kind = 'give') {
   const id = e?.id;
   const taking = kind === 'take_all';
-  if (id === COMPANION_ID) return taking ? 'relief' : 'wary';
   if (taking) return FEAR.has(id) ? 'relief' : 'loss';
   if (AWE.has(id)) return 'awe';
   if (FEAR.has(id)) return 'fear';

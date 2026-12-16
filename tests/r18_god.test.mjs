@@ -367,7 +367,7 @@ test('a night raid comes for someone awake out of doors, an empowered one first'
 
 // ---------------------------------------------------------------- reactions
 
-test('reactions by the game rules, offline: awe, fear, surprise, Lyra wary', () => {
+test('reactions by the game rules, offline: awe, fear, surprise (fix round 1: Lyra as anyone)', () => {
   const g = world();
   begin(g);
   const aveline = person(g, 'aveline');
@@ -376,7 +376,7 @@ test('reactions by the game rules, offline: awe, fear, surprise, Lyra wary', () 
   assert.equal(feelingOf(g, aveline, 'give'), 'awe');
   assert.equal(feelingOf(g, corran, 'give'), 'fear');
   assert.equal(feelingOf(g, tobias, 'give'), 'surprise');
-  assert.equal(feelingOf(g, { id: 'lyra' }, 'give'), 'wary');
+  assert.equal(feelingOf(g, { id: 'lyra' }, 'give'), 'surprise', 'fix round 1: no reaction of her own');
   assert.equal(feelingOf(g, tobias, 'take_all'), 'loss');
   assert.equal(feelingOf(g, corran, 'take_all'), 'relief');
   const o = offlineLine(g, tobias, { kind: 'give' });

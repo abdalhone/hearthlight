@@ -674,5 +674,5 @@ test('finding 10, 11 and 12: the log reads well; a name is letters; Lyra brings 
   god.levels.addMight(200);
   assert.match(god.miracles.validate(parts).def.name, / II$/, 'the same parts again: II');
   const L = { id: 'lyra', name: 'Lyra Ambrel', type: 'actor', x: VX, y: VY, profile: { role: 'weaver' } };
-  assert.equal(god.offerings.bring(L, 'bread').reason, 'lyra');
+  assert.notEqual(god.offerings.bring(L, 'bread').reason, 'lyra', 'fix round 1: she may bring an offering, as anyone');
 });

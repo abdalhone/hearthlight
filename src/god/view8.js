@@ -10,7 +10,6 @@ import { houseTitle } from './households.js';
 import { GOODS, GOOD_IDS, TRADES } from './economy_data.js';
 import { STEP_WORDS } from './economy.js';
 import { isMinor } from '../core/people.js';
-import { COMPANION_ID } from '../core/constants.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function s(tag, attrs = {}) {
@@ -49,11 +48,7 @@ export const Step8View = {
     if (!E || e.presence || e.dead) return;
     const box = h('section', { class: 'god-person-work' });
     const minor = safe(() => isMinor(this.game, e), false);
-    if (e.id === COMPANION_ID) {
-      box.append(h('div', { class: 'god-label', text: 'Work' }), h('p', { class: 'god-card-note', text: 'Lyra keeps no trade for the village: she lives for herself.' }));
-      el.append(box);
-      return;
-    }
+    // Fix round 1 (item 13): Lyra's card reads like anyone's (a trade, or none of her own).
     if (minor) {
       const ap = E.apprentices[e.id];
       box.append(h('div', { class: 'god-label', text: 'Work' }), h('p', { class: 'god-card-note', text: ap ? `A child, learning ${ap.what} with ${E.name(ap.with)}. Never dangerous work.` : 'A child: chores and play, never a trade’s dangerous work.' }));

@@ -84,7 +84,6 @@ function safe(fn, fallback = null) {
 }
 
 export function feelingFor(e, sign) {
-  if (e?.id === COMPANION_ID) return 'wary';
   if (FEAR.has(e?.id)) return 'fear';
   if (AWE.has(e?.id)) return sign?.ominous ? 'surprise' : 'awe';
   return sign?.ominous ? 'fear' : 'surprise';
@@ -101,10 +100,6 @@ export function effectOn(e, sign) {
   if (FEAR.has(e?.id)) {
     faith *= 0.6;
     fear *= 1.6;
-  }
-  if (e?.id === COMPANION_ID) {
-    faith *= 0.5;
-    fear *= 0.5;
   }
   return { faith: Math.round(faith * 10) / 10, fear: Math.round(fear * 10) / 10 };
 }

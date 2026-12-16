@@ -354,7 +354,7 @@ export class Warnings {
 
   // How many grown people believe the warnings: they know one and fear the god.
   villageBelief() {
-    const ppl = this.god.people().filter((e) => this.can(e) && !e.dead && e.id !== COMPANION_ID);
+    const ppl = this.god.people().filter((e) => this.can(e) && !e.dead);
     let believe = 0;
     let fear = 0;
     for (const e of ppl) {
@@ -387,7 +387,7 @@ export class Warnings {
     const f = this.god.faith.of(e.id);
     const devout = bentOf(e.id, 'devout');
     const deny = devout * Math.min(1, f.faith / 100);
-    const fearK = (1 + 0.8 * bentOf(e.id, 'afraid')) * (1 - 0.5 * deny) * (e.id === COMPANION_ID ? 0.7 : 1);
+    const fearK = (1 + 0.8 * bentOf(e.id, 'afraid')) * (1 - 0.5 * deny);
     this.god.faith.addFear(e, FEAR_FIND * W.weight * fearK);
     this.god.faith.add(e, -FAITH_FIND * W.weight * (1 - 0.6 * deny), 'warning');
     // They think about it: one call (through the minds' budget), their own lines first.
@@ -569,7 +569,7 @@ export class Warnings {
           continue;
         }
         if (d > (W.indoor ? 48 : FIND_RADIUS)) continue;
-        const rate = NEAR_RATE * (0.5 + bentOf(e.id, 'curious')) * (lyra ? 2 : 1);
+        const rate = NEAR_RATE * (0.5 + bentOf(e.id, 'curious'));
         if (this.rand() < rate) this.find(e, id, W.why[e.id] || W.why.any);
       }
     }

@@ -159,7 +159,6 @@ export class Offerings {
   // A pilgrim at the stones leaves something on the altar. Only the kinds there are.
   bring(e, kind, ask = null) {
     if (!this.can(e)) return { ok: false, reason: 'cannot' };
-    if (e.id === COMPANION_ID) return { ok: false, reason: 'lyra' }; // she listens; she brings nothing
     const def = OFFERINGS[kind];
     if (!def) return { ok: false, reason: 'no_such_offering' };
     if (this.list.some((o) => o.id === e.id && o.status === 'waiting')) return { ok: false, reason: 'waiting' };

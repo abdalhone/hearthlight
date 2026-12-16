@@ -73,7 +73,7 @@ test('never a child: no faith, no pilgrimage, no dream, no words', async () => {
   assert.equal(r.ok, false);
 });
 
-test('followers decide for themselves; the faithful lean in, the fearful away; Lyra wants more', () => {
+test('followers decide for themselves; the faithful lean in, the fearful away; Lyra as anyone', () => {
   const g = world();
   const god = g.god;
   const aveline = person(g, 'aveline');
@@ -91,11 +91,11 @@ test('followers decide for themselves; the faithful lean in, the fearful away; L
   god.faith.add(wenna, 41);
   god.faith.decide(wenna, () => 0.99);
   assert.equal(god.faith.decide(wenna, () => 0), null);
-  // Lyra: her own threshold.
+  // Lyra: fix round 1 (item 13): the same threshold as anyone.
   const lyra = { id: 'lyra', name: 'Lyra', type: 'actor', profile: null };
   const f = new Faith(god);
   f.add(lyra, 60);
-  assert.equal(f.decide(lyra, () => 0), null, 'Lyra at 60 does not decide yet');
+  assert.notEqual(f.decide(lyra, () => 0), null, 'Lyra at 60 decides, as anyone would');
 });
 
 test('the pool grows by five for each follower and shrinks when one lapses', () => {

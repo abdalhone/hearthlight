@@ -93,7 +93,7 @@ export function bondOf(god, a, b) {
 
 // Warmth and trust move with what happens. Lyra's own side is her mind's (she lives for herself).
 export function adjust(god, a, b, d = {}, why = '') {
-  if (!a || !b || a === b || a === COMPANION_ID) return {};
+  if (!a || !b || a === b) return {}; // fix round 1: Lyra's bonds move as anyone's
   const ch = {};
   if (Number.isFinite(d.warmth) && d.warmth) ch.affinity = d.warmth;
   if (Number.isFinite(d.trust) && d.trust) ch.trust = d.trust;
@@ -108,7 +108,7 @@ export function adjust(god, a, b, d = {}, why = '') {
 }
 
 export function setTag(god, a, b, tag, on = true) {
-  if (!a || !b || a === b || a === COMPANION_ID) return;
+  if (!a || !b || a === b) return;
   const v = god?.game?.village;
   const B = v?.bonds?.setTag ? v.bonds : graph(god);
   safe(() => B.setTag(a, b, tag, on));
