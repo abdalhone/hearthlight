@@ -1591,6 +1591,10 @@ export class Economy {
 
   ensure() {
     if (!this.god.active && !this.game.__testGod) return;
+    // The Tolleys' door is shut to the stranger; in the god's game Oswin lives there and must
+    // be able to walk out to the coppice (tester-free find: he stood at home all day on camera).
+    const door = safe(() => this.game.objects?.get?.('door_tolley_house'), null);
+    if (door?.state?.locked) door.state.locked = false;
     if (this.entity(WOODCUTTER_ID) || this.mem.__oswinGone) return;
     safe(() => ensureVillagers(this.game, [WOODCUTTER]));
     const e = this.entity(WOODCUTTER_ID);

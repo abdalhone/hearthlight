@@ -391,3 +391,10 @@ test('saves: a round trip; a step 1–7 save gains jobs and prices', () => {
   assert.equal(g3.god.economy.price('wood'), GOODS.wood.base);
   assert.ok(g3.entities.get('oswin'));
 });
+
+test('the Tolleys’ door is open to Oswin in the god game, so he can walk out to the coppice', () => {
+  const g = world();
+  const door = g.objects.get('door_tolley_house');
+  assert.ok(door);
+  assert.equal(door.state.locked, false);
+});
