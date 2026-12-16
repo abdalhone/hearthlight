@@ -11,7 +11,7 @@
 //     compose(o)            o: { name, shape, essences, twists, color, glyph } -> { ok, reason, power }
 //     list                  the god's own powers (saved; registered again on load)
 
-import { validateWeave } from '../magic/compile.js';
+import { validateWeave, compileWeave } from '../magic/compile.js';
 import { essenceIds } from '../magic/essences.js';
 import { registerPower, powerOf } from './powers.js';
 import { AWE, FEAR } from './reactions.js';
@@ -55,6 +55,16 @@ function nameKey(s) {
   return String(s).toLowerCase().replace(/[^\p{L}]/gu, '');
 }
 
+// Fix round 1, item 11 (DESIGN §51.11; the author: "the naming of the skills I was making as the
+// stranger should be the same system of naming when I make miracles"): a miracle is named the way
+// the Spellbook names a weave (magic/naming.js through the compiler: "[twist] [essence] [shape]",
+// "Piercing Solar Beam"); no free text. Two that would share a name take II, III.
+const NUMERALS = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII'];
+export function weaveNameOf(o = {}) {
+  const plan = safe(() => compileWeave({ shape: o.shape, essences: (o.essences || []).filter(Boolean), twists: (o.twists || []).filter(Boolean) }, { maxEssences: 2, maxTwists: 2 }), null);
+  return plan && plan.ok !== false && plan.autoName ? plan.autoName : null;
+}
+
 export class Miracles {
   constructor(god) {
     this.god = god;
@@ -93,11 +103,15 @@ export class Miracles {
   }
 
   // Check a composition without making it -> { ok, reason }.
+  // The Weave's name for these parts (numbered if one of the god's own already has it).
+  nameFor(o = {}) {
+    const base = weaveNameOf(o);
+    if (!base) return null;
+    for (const n of NUMERALS) if (!this.list.some((m) => nameKey(m.name) === nameKey(base + n))) return base + n;
+    return null;
+  }
+
   validate(o = {}) {
-    const raw = String(o.name || '').trim();
-    const name = cleanName(raw);
-    if (letters(name) < 2 || name !== raw.replace(/\s+/g, ' ')) return { ok: false, reason: 'name' };
-    if (this.list.some((m) => nameKey(m.name) === nameKey(name))) return { ok: false, reason: 'name_taken' };
     if (!MIRACLE_SHAPES.includes(o.shape)) return { ok: false, reason: 'shape' };
     const ess = [...new Set((o.essences || []).filter(Boolean))];
     const allowed = miracleEssences();
@@ -108,6 +122,9 @@ export class Miracles {
     if (!MIRACLE_GLYPHS.includes(o.glyph)) return { ok: false, reason: 'glyph' };
     const v = safe(() => validateWeave({ shape: o.shape, essences: ess, twists: tw }, { maxEssences: 2, maxTwists: 2 }), { ok: false });
     if (!v.ok) return { ok: false, reason: 'weave', detail: v.reason };
+    const name = this.nameFor({ shape: o.shape, essences: ess, twists: tw });
+    if (!name) return { ok: false, reason: 'name_taken' };
+    void letters;
     return { ok: true, def: { name, shape: o.shape, essences: ess, twists: tw, color: o.color, glyph: o.glyph } };
   }
 

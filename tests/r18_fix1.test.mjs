@@ -646,3 +646,21 @@ test('item 12: the bolt strikes anything in reach: a person, a raider, a great o
   const rg = g.god.signs.make('bolt', { x: sq.x + 300, y: sq.y + 40 });
   assert.ok(rg.ok, JSON.stringify(rg));
 });
+
+// ---------------------------------------------------------------- item 11
+
+test('item 11: a miracle takes its name from the Weave\'s naming (the Spellbook\'s), never free text', async () => {
+  const { weaveName } = await import('../src/magic/naming.js');
+  const { compileWeave } = await import('../src/magic/compile.js');
+  const g = world();
+  g.god.levels.setLevel(5);
+  g.god.levels.addMight(300);
+  const parts = { shape: 'beam', essences: ['light', 'fire'], twists: ['pierce'], color: '#f2d36b', glyph: '✶', name: 'My Own Typed Name' };
+  const plan = compileWeave({ shape: 'beam', essences: ['light', 'fire'], twists: ['pierce'] }, { maxEssences: 2, maxTwists: 2 });
+  const r = g.god.miracles.compose(parts);
+  assert.ok(r.ok);
+  assert.equal(r.power.name, weaveName(plan), 'the same name the Spellbook gives those parts');
+  assert.notEqual(r.power.name, 'My Own Typed Name');
+  const v3 = (await import('node:fs')).readFileSync(new URL('../src/god/view3.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(v3, /placeholder: 'Its name…'/, 'no name box in the composer');
+});

@@ -342,7 +342,7 @@ export const Step3View = {
     el.append(close, h('h2', { class: 'god-card-title', text: 'A power of your own' }));
     const can = mi.check();
     if (!can.ok && can.reason === 'level') {
-      el.append(h('p', { class: 'god-card-sub', text: `Opens at level ${MIRACLE_LEVEL} (you are level ${lv.level})` }), h('p', { class: 'god-card-text', text: `At the last level you can make a power that is in no book: a shape of the Weave, one or two essences, up to two twists, a name, a colour and a glyph of your own. It costs ${MIRACLE_COST} might and must rest ${3} days before the next.` }));
+      el.append(h('p', { class: 'god-card-sub', text: `Opens at level ${MIRACLE_LEVEL} (you are level ${lv.level})` }), h('p', { class: 'god-card-text', text: `From level ${MIRACLE_LEVEL} you can make a power that is in no book: a shape of the Weave, one or two essences, up to two twists (the Weave names it, as the Spellbook names a weave), a colour and a glyph of your own. It costs ${MIRACLE_COST} might and must rest ${3} days before the next.` }));
       this.miracleOwn(el);
       return;
     }
@@ -365,15 +365,9 @@ export const Step3View = {
       }
       el.append(h('div', { class: 'god-label', text: label }), row);
     };
-    // Name first: typing it never moves the camera.
-    const name = h('input', { type: 'text', class: 'god-input god-mir-name', maxlength: '24', placeholder: 'Its name…', 'aria-label': 'Its name' });
-    name.value = m.name;
-    name.addEventListener('input', () => {
-      m.name = name.value;
-      setText(preview, this.miraclePreview());
-      this.updateMakeBtn(make);
-    });
-    el.append(h('div', { class: 'god-label', text: 'Its name' }), name);
+    // Fix round 1 (item 11): the Weave names it, as the Spellbook names a weave.
+    const nm = this.god.miracles.nameFor(m);
+    el.append(h('div', { class: 'god-label', text: 'Its name (the Weave names it)' }), h('p', { class: 'god-card-text god-mir-name', text: nm || 'You have one by that name already.' }));
     pick('Shape', MIRACLE_SHAPES, (x) => m.shape === x, (x) => (m.shape = x), '', (x) => SHAPE_WORDS[x] || x);
     pick('Essences (one or two)', miracleEssences(), (x) => m.essences.includes(x), (x) => {
       if (m.essences.includes(x)) m.essences = m.essences.filter((y) => y !== x);
@@ -413,7 +407,7 @@ export const Step3View = {
   miraclePreview() {
     const m = this.mir;
     if (!m) return '';
-    return `${m.glyph} ${m.name.trim() || 'Nameless'}: a ${SHAPE_WORDS[m.shape] || m.shape} of ${m.essences.join(' and ') || '…'}${m.twists.length ? `, ${m.twists.join(' and ')}` : ''}.`;
+    return `${m.glyph} ${this.god.miracles.nameFor(m) || 'Nameless'}: a ${SHAPE_WORDS[m.shape] || m.shape} of ${m.essences.join(' and ') || '…'}${m.twists.length ? `, ${m.twists.join(' and ')}` : ''}.`;
   },
 
   miracleOwn(el) {

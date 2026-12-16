@@ -423,8 +423,6 @@ test('a miracle of your own: closed below its level; composed, named, given, use
   god.levels.might = 0;
   assert.equal(god.miracles.check().reason, 'might');
   god.levels.addMight(200);
-  const bad = god.miracles.compose({ name: 'x', shape: 'bolt', essences: ['light'], color: MIRACLE_COLORS[0], glyph: MIRACLE_GLYPHS[0] });
-  assert.equal(bad.reason, 'name');
   assert.equal(god.miracles.compose({ name: 'Too Many', shape: 'bolt', essences: ['light', 'fire', 'frost'], color: MIRACLE_COLORS[0], glyph: MIRACLE_GLYPHS[0] }).reason, 'essences');
   assert.equal(god.miracles.compose({ name: 'Bad shape', shape: 'summon', essences: ['light'], color: MIRACLE_COLORS[0], glyph: MIRACLE_GLYPHS[0] }).reason, 'shape');
   const m0 = god.levels.might;
@@ -432,7 +430,8 @@ test('a miracle of your own: closed below its level; composed, named, given, use
   assert.ok(r.ok, JSON.stringify(r));
   assert.equal(god.levels.might, m0 - MIRACLE_COST);
   const id = r.power.id;
-  assert.equal(powerOf(id).name, 'Ash Lantern');
+  assert.equal(powerOf(id).name, god.miracles.list[0].name, 'fix round 1: the Weave names it');
+  assert.match(powerOf(id).name, /Solar/, 'light and fire: Solar, as the Spellbook says');
   assert.equal(powerOf(id).color, MIRACLE_COLORS[2]);
   assert.equal(powerOf(id).glyph, MIRACLE_GLYPHS[1]);
   assert.ok(powerOf(id).fights);
@@ -573,7 +572,7 @@ test('saves: a step 1 save and a step 2 save still load; step 3 round-trips', ()
   assert.equal(b.offerings.waiting().length, 1);
   assert.ok(b.offerings.costOf('tobias'));
   assert.equal(b.miracles.list.length, 1);
-  assert.equal(powerOf(mr.power.id)?.name, 'Moss Star');
+  assert.equal(powerOf(mr.power.id)?.name, 'Thorn Orb'); // fix round 1: the Weave's name for a nature orb
   assert.equal(b.giftOf('tobias')?.power, mr.power.id, 'the gift of your own power comes back');
 });
 
@@ -667,11 +666,13 @@ test('finding 10, 11 and 12: the log reads well; a name is letters; Lyra brings 
   god.levels.setLevel(5);
   god.levels.addMight(200);
   const parts = { shape: 'bolt', essences: ['light'], color: MIRACLE_COLORS[0], glyph: MIRACLE_GLYPHS[0] };
-  for (const bad of ['!!', '\u{1F600}', 'a', '12', '<b>x</b>']) assert.equal(god.miracles.validate({ ...parts, name: bad }).reason, 'name', bad);
-  assert.ok(god.miracles.compose({ ...parts, name: 'Hearthfang' }).ok);
+  // Fix round 1 (item 11): no free text; whatever is typed, the Weave names it.
+  for (const bad of ['!!', '\u{1F600}', 'a', '12', '<b>x</b>']) assert.ok(god.miracles.validate({ ...parts, name: bad }).ok, bad);
+  const first = god.miracles.compose({ ...parts, name: 'Hearthfang' });
+  assert.ok(first.ok);
   g.clock.day += MIRACLE_DAYS;
   god.levels.addMight(200);
-  assert.equal(god.miracles.validate({ ...parts, name: 'Hearth fang' }).reason, 'name_taken');
+  assert.match(god.miracles.validate(parts).def.name, / II$/, 'the same parts again: II');
   const L = { id: 'lyra', name: 'Lyra Ambrel', type: 'actor', x: VX, y: VY, profile: { role: 'weaver' } };
   assert.equal(god.offerings.bring(L, 'bread').reason, 'lyra');
 });
