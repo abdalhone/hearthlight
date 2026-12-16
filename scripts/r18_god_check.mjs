@@ -1325,6 +1325,11 @@ async function run8(w, h) {
     const j = window.__game.god.economy.jobOf('oswin');
     return j?.steps[j.i]?.k === 'work' && j.steps[j.i].place === 'far_coppice';
   }, null, { timeout: 90000 }).catch(() => {});
+  // He must really walk there (the camera follows him), not only have the step.
+  await page.waitForFunction(() => {
+    const e = window.__game.entities.get('oswin');
+    return Math.hypot(e.x / 16 - 60, e.y / 16 - 22) < 8;
+  }, null, { timeout: 60000 }).catch(() => {});
   await page.keyboard.press('Space');
   await page.waitForTimeout(500);
   const far = await ev(() => {
@@ -1333,7 +1338,7 @@ async function run8(w, h) {
     const j = g.god.economy.jobOf('oswin');
     return { step: j.steps[j.i]?.k, place: j.steps[j.i]?.place, known: g.god.economy.memOf('oswin').known.no_trees?.text, tile: [Math.round(e.x / 16), Math.round(e.y / 16)] };
   });
-  check(`[${tag}] knowing why, he goes farther: work at the far coppice`, far.step === 'work' && far.place === 'far_coppice' && /cut out/.test(far.known || ''), JSON.stringify(far));
+  check(`[${tag}] knowing why, he goes farther: he walks to the far coppice and works there`, far.step === 'work' && far.place === 'far_coppice' && /cut out/.test(far.known || '') && Math.hypot(far.tile[0] - 60, far.tile[1] - 22) < 8, JSON.stringify(far));
   await shot('61-woodcutter-far');
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__game.god.economy.jobOf('oswin')?.sold || window.__game.god.economy.jobOf('oswin')?.state === 'stopped', null, { timeout: 120000 }).catch(() => {});
