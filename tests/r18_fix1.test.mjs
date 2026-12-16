@@ -798,3 +798,39 @@ test('item 18: the god may try any follower\'s body; below a full vessel the ris
   const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
   assert.match(v6, /Risk of failing: \$\{chance\}%/, 'the risk is shown on the card');
 });
+
+// ---------------------------------------------------------------- item 20
+
+test('item 20: a healer stays back, keeps out of reach and heals the hurt; a fighter goes to the front', async () => {
+  const { spawnCreature } = await import('../src/entities/monsters.js');
+  const { roleOf, KEEP } = await import('../src/god/roles.js');
+  const g = world({ hour: 12 });
+  const sq = g.locations.get('town_square').center;
+  const rowan = person(g, 'rowan', { share: 100, power: 'strength', level: 4, x: sq.x, y: sq.y });
+  const mira = person(g, 'mira', { share: 100, power: 'healing', level: 2, x: sq.x - 30, y: sq.y });
+  assert.equal(roleOf(mira), 'healer');
+  assert.equal(roleOf(rowan), 'front');
+  const wolves = [0, 1, 2].map((i) => {
+    const w = spawnCreature(g, 'wolf', sq.x + 60 + i * 8, sq.y + (i - 1) * 10, {});
+    w.raider = true;
+    return w;
+  });
+  rowan.startFight(wolves[0]);
+  rowan.hp = Math.round(rowan.maxHp * 0.5);
+  let fought = 0;
+  let close = 0;
+  let samples = 0;
+  for (let t = 0; t < 20; t += DT) {
+    simStep(g, DT);
+    g.god.update(DT);
+    if (mira.mode === 'fight') fought++;
+    const near = wolves.filter((w) => !w.dead && !w.removed).reduce((m, w) => Math.min(m, Math.hypot(w.x - mira.x, w.y - mira.y)), Infinity);
+    if (Number.isFinite(near)) {
+      samples++;
+      if (near < KEEP * 0.5) close++;
+    }
+  }
+  assert.equal(fought, 0, 'she never went into the fight');
+  assert.ok(g.god.use.heals > 0, `she healed (${g.god.use.heals} touches)`);
+  assert.ok(close / Math.max(1, samples) < 0.25, `she kept out of reach (${close}/${samples} frames close)`);
+});

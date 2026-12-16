@@ -51,6 +51,7 @@ import { shortName } from './names.js';
 import { reachPx } from './levels.js';
 import { kinIds, mourners, warmth } from './kin.js';
 import { XP } from './prowess.js';
+import { roleOf } from './roles.js';
 import { Inventory } from '../entities/items.js';
 
 const XP_GREAT = XP.great;
@@ -729,6 +730,16 @@ export class Hunts {
 
   engage(h, e, b) {
     const a = this.arena(h.boss) || b.arena;
+    // Fix round 1 (item 20): a healer or a warden goes in behind the others and helps.
+    const role = roleOf(e);
+    if (role === 'healer' || role === 'warden') {
+      if (e.mode !== 'support') {
+        safe(() => e.walker?.stop?.());
+        e.mode = 'support';
+        e._support = null;
+      }
+      return;
+    }
     safe(() => e.startFight?.(b, { anchor: { x: a.x, y: a.y }, leash: a.r + 220 }));
   }
 
@@ -794,7 +805,7 @@ export class Hunts {
     for (const e of fighters) {
       if (standing(e)) {
         delete h.downAt[e.id];
-        if (e.mode !== 'fight' || e.fightTarget !== b) this.engage(h, e, b);
+        if ((e.mode !== 'fight' || e.fightTarget !== b) && e.mode !== 'support') this.engage(h, e, b);
         // Fix round 1: someone who cannot get into its ground (no way through) gives up in time.
         const za = this.arena(h.boss);
         const out = za && Math.hypot(e.x - za.x, e.y - za.y) > za.r + 10;

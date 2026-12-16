@@ -180,6 +180,7 @@ export class Raids {
 
   // Do they stand against the raiders (npc.perceive asks)?
   stands(e) {
+    // A healer or a warden stands with the defenders by supporting them (item 20), never in front.
     return this.on() && this.sides[e?.id]?.side === 'stand';
   }
 

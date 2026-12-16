@@ -1,5 +1,6 @@
 import { focusOf, focusHalf } from '../god/focus.js';
 import { giftFightsThreat, giftHoldsRange, giftMeleeMul } from '../god/use.js';
+import { roleOf, supportTarget, supportStep } from '../god/roles.js';
 import { Actor, factionRelation } from './entity.js';
 import { FACTION, TILE } from '../core/constants.js';
 import { entryAt, adjustForWeather } from './npc_schedule.js';
@@ -268,6 +269,14 @@ export class NPC extends Actor {
     if (this.mode === 'rescue' || this.mode === 'patient') {
       if (this.game.survival?.stepActor?.(this, dt)) return;
       if (this.mode === 'rescue' || this.mode === 'patient') this.mode = 'routine';
+    }
+    // Fix round 1 (item 20): a healer or a warden keeps behind the fight and helps.
+    if (this.mode === 'support') {
+      if (supportStep(this, dt, tick)) return;
+      this.mode = 'routine';
+      this.speedMul = 1;
+      this._support = null;
+      this.r.key = null;
     }
     if (this.mode === 'flee') return this.fleeStep(dt, tick);
     if (this.mode === 'fight') return this.fightStep(dt, tick);
@@ -1118,6 +1127,20 @@ export class NPC extends Actor {
     if (this.gift && this.mode === 'fight' && this.fightTarget && this.fightTarget !== p) return;
     // On a hunt for a great one (DESIGN §46): they do not run from what they came to fight.
     if (this.mode === 'fight' && this.fightTarget?.boss && g.god?.hunts?.holds?.(this)) return;
+    // Fix round 1 (item 20): a healer or a warden near a fight supports it (stays back and helps);
+    // they only fight when a foe is on top of them.
+    const role = g.god?.active && (this.gift || this.gifts) ? roleOf(this) : null;
+    if ((role === 'healer' || role === 'warden') && this.state !== 'sleep' && this.mode !== 'fight') {
+      if (this.mode === 'support') return;
+      if ((threat && td > 18 * 18) || supportTarget(this)) {
+        this.walker.stop();
+        this.r.walking = false;
+        this.mode = 'support';
+        this._support = null;
+        this._supportCalm = 0;
+        return;
+      }
+    }
     // Fix round 1 (§51.5): someone who chose to stand against a raid fights its raiders.
     if (threat && threat.raider && this.state !== 'sleep' && g.god?.raids?.stands?.(this) && this.mode !== 'fight') {
       this.post = { x: this.x, y: this.y };

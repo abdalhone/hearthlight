@@ -16,6 +16,8 @@ import { hostileTo, alive, sightLine } from '../entities/creature_util.js';
 
 export const CAST_RANGE = 120; // px: how far a gift reaches for a foe
 export const NOTICE_RANGE = 150; // px: how far a gifted person looks for foes
+export const TOUCH_RANGE = 130; // px: a healer's touch reaches the most hurt friend this far (fix round 1)
+export const TOUCH_GAP = 1.4; // s between touches
 const LINES = {
   lightning: ['Stay back!', 'Get away from us!', 'Back, I said!', 'By the Hearth…'],
   fire: ['Burn, then!', 'Back! BACK!', 'Not here, you won’t!'],
@@ -96,6 +98,19 @@ export class GiftUse {
     }
   }
 
+  // A friend within reach with a foe on them (a warden's ward goes there). -> { ally, foe } | null
+  pressedFriend(e) {
+    const g = this.game;
+    const list = g.entities?.all?.() || [];
+    for (const a of list) {
+      if (a === e || a.type !== 'actor' || a.species || a.boss || a.removed || a.dead || a.presence) continue;
+      if (Math.hypot(a.x - e.x, a.y - e.y) > 110) continue;
+      const foe = this.nearestFoe(a, 60);
+      if (foe) return { ally: a, foe };
+    }
+    return null;
+  }
+
   // The nearest foe this person can see within range.
   nearestFoe(e, range) {
     const g = this.game;
@@ -126,9 +141,12 @@ export class GiftUse {
     const ready = e._giftReady || (e._giftReady = {});
     if (this.t < (ready[gift.power] ?? 0)) return;
     if (gift.power === 'ward' || p.weave?.shape === 'ward') {
-      const foe = this.nearestFoe(e, 80);
+      // Fix round 1 (item 20): a warden shields the most pressed friend near it, or itself.
+      const pressed = this.pressedFriend(e);
+      const foe = pressed?.foe || this.nearestFoe(e, 80);
       if (!foe) return;
-      this.cast(e, gift, { x: e.x, y: e.y - 6, target: e }, sc, foe);
+      const who = pressed?.ally || e;
+      this.cast(e, gift, { x: who.x, y: who.y - 6, target: who }, sc, foe);
       ready[gift.power] = this.t + sc.gap * 2.5;
       return;
     }
@@ -158,9 +176,44 @@ export class GiftUse {
     return true;
   }
 
-  // Healing: their own wounds close, and they mend the hurt near them.
+  // Healing: their own wounds close, and they mend the hurt near them; fix round 1 (item 20): and
+  // every TOUCH_GAP a strong touch on the most hurt friend in reach (seen, and a deed).
   mend(e, gift, dt) {
     const b = bodyEffect('healing', gift.share);
+    if (!asleep(e) && this.t >= (e._touchAt ?? 0)) {
+      const list0 = this.game.entities?.all?.() || [];
+      let worst = null;
+      let wf = 0.95;
+      for (const a of list0) {
+        if (a === e || a.type !== 'actor' || a.species || a.boss || a.removed || a.dead || a.presence || !(a.maxHp > 0)) continue;
+        if (Math.hypot(a.x - e.x, a.y - e.y) > TOUCH_RANGE) continue;
+        const f = a.hp / a.maxHp;
+        if (f < wf) {
+          wf = f;
+          worst = a;
+        }
+      }
+      if (worst) {
+        e._touchAt = this.t + TOUCH_GAP;
+        const amount = b.mend * 4 + worst.maxHp * 0.08 * (gift.share / 100);
+        worst.hp = Math.min(worst.maxHp, worst.hp + amount);
+        if (worst.downed && worst.hp > worst.maxHp * 0.3 && typeof this.game.combat?.revive === 'function') {
+          try {
+            this.game.combat.revive(worst, e, 0.3);
+          } catch {
+            /* still down */
+          }
+        }
+        this.heals = (this.heals || 0) + 1;
+        this.lastHeal = { id: e.id, target: worst.id, amount, t: this.t };
+        this.game.particles?.emit?.('heal', worst.x, worst.y - 10, { count: 8 });
+        this.game.bus?.emit('god_gift_used', { id: e.id, power: 'healing', share: gift.share, target: null, healed: worst.id });
+        if (this.t - (e._giftSaidAt ?? -99) > 9 && typeof e.say === 'function') {
+          e._giftSaidAt = this.t;
+          e.say(['Hold still. I have you.', 'Stay with me!', 'Back to it. You are whole.'][Math.floor(Math.random() * 3)], { kind: 'say' });
+        }
+      }
+    }
     if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + b.regen * dt);
     const list = this.game.entities?.all?.() || [];
     for (let i = 0; i < list.length; i++) {
