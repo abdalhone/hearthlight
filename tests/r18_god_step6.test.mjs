@@ -86,11 +86,11 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 // ---------------------------------------------------------------- when you can try
 
-test('take this body: only a full vessel (all eight great ones), never a child, never the dead', () => {
+test('take this body: any follower (fix round 1: a risk below a full vessel), never a child, never the dead', () => {
   const g = world();
   const P = g.god.possession;
   const seven = person(g, 'hess', { share: 50, kills: EIGHT.slice(0, 7) });
-  assert.equal(P.canTake(seven).reason, 'vessel', 'seven of eight is not a full vessel');
+  assert.equal(P.canTake(seven).ok, true, 'fix round 1 (item 18): seven of eight may be tried'); assert.ok(P.riskOf(seven).risk > 0, 'with a risk');
   const full = vessel(g, 'rowan');
   assert.equal(g.god.hunts.vesselOf('rowan').vessel, 100);
   assert.deepEqual(P.canTake(full), { ok: true });

@@ -72,15 +72,19 @@ export const Step6View = {
     const P = G.possession;
     const v = G.hunts.vesselOf(e.id);
     if (!e.dead && G.faith.can(e) && (v.kills || G.giftOf(e))) {
-      if (v.vessel >= FULL_VESSEL && P.canTake(e).reason !== 'turned') {
+      if (P.canTake(e).reason !== 'turned' && (G.faith.peek(e.id)?.stance === 'follower' || v.vessel >= FULL_VESSEL)) {
         const can = P.canTake(e);
-        el.append(h('p', { class: 'god-card-note god-full-vessel', text: 'A full vessel: their body could hold all of you. You can enter only if they believe in you wholly and nothing they carry wards them. If not, you will be thrown out, and they will know what you are.' }));
+        const R = P.riskOf(e);
+        const chance = Math.round(R.risk * 100);
+        if (v.vessel >= FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-full-vessel', text: 'A full vessel: their body could hold all of you. You can enter only if they believe in you wholly and nothing they carry wards them. If not, you will be thrown out, and they will know what you are.' }));
+        // Fix round 1 (item 18): any follower, with the risk shown.
+        el.append(h('p', { class: `god-card-note god-take-risk${chance ? ' risky' : ''}`, text: `${chance ? `Risk of failing: ${chance}% (their vessel is ${v.vessel}%): you may be thrown out, or their body may break under you and they die.` : 'Their vessel is full: no risk from the body.'}${R.causes.length ? ` And something in them resists: ${R.causes.map((c) => causeWords(c, e.id)).join('; ')}.` : ''}` }));
         const b = button('Take this body', { cls: 'god-btn god-give god-take-body', disabled: !can.ok, title: can.ok ? `Pour yourself into ${shortName(e)} and live as them` : WHY_NOT_TAKE[can.reason] || 'Not now', onClick: () => {
           const r = P.attempt(e);
           if (!r.ok) this.game.ui?.toast?.(WHY_NOT_TAKE[r.reason] || 'Not now.', 'warn');
         } });
         el.append(h('div', { class: 'god-actions' }, b));
-      } else if (v.kills && v.vessel < FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-vessel-note', text: `At ${FULL_VESSEL}% they could hold you. ${8 - v.kills} great one${8 - v.kills === 1 ? '' : 's'} more.` }));
+      } else if (v.kills && v.vessel < FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-vessel-note', text: `At ${FULL_VESSEL}% they could hold you safely. ${8 - v.kills} great one${8 - v.kills === 1 ? '' : 's'} more.` }));
     }
     if (e.dead) return;
     const B = G.betrayal;

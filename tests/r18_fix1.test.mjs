@@ -766,3 +766,35 @@ test('item 17: loyal followers strike even a friend at the stones, weighed by fa
   assert.equal(killed.length, 1);
   assert.ok(hess.dead, 'struck down for the god');
 });
+
+// ---------------------------------------------------------------- item 18
+
+test('item 18: the god may try any follower\'s body; below a full vessel the risk grows and is shown; a failure casts it out or breaks the body', async () => {
+  const { vesselRisk } = await import('../src/god/possession.js');
+  assert.equal(vesselRisk(100), 0);
+  assert.ok(vesselRisk(0) > vesselRisk(50) && vesselRisk(50) > vesselRisk(87.5));
+  const g = world();
+  const rowan = person(g, 'rowan', { share: 100, faith: 95 });
+  g.god.faith.of('rowan').fear = 0;
+  g.god.hunts.vessels.set('rowan', { kills: ['varek', 'greyjaw'], souls: [] });
+  const P = g.god.possession;
+  assert.equal(P.canTake(rowan).ok, true, 'no full vessel needed');
+  const R = P.riskOf(rowan);
+  assert.ok(R.risk > 0.5 && R.vessel === 25, JSON.stringify(R));
+  // A lucky roll: taken even at a quarter vessel.
+  const ok = P.attempt(rowan, () => 0.99);
+  assert.ok(ok.ok && ok.verdict.ok);
+  P.attempting = null;
+  g.god.paused = false;
+  // An unlucky roll: the body breaks (half the time) or it is cast out.
+  const tobias = person(g, 'tobias', { share: 100, faith: 95 });
+  g.god.faith.of('tobias').fear = 0;
+  let k = 0;
+  const rolls = [0.01, 0.9]; // fail, then 'body'
+  const r = P.attempt(tobias, () => rolls[k++]);
+  assert.equal(r.verdict.causes[0], 'body');
+  assert.equal(P.resolve(), 'body_broke');
+  assert.ok(tobias.dead, 'the body broke');
+  const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
+  assert.match(v6, /Risk of failing: \$\{chance\}%/, 'the risk is shown on the card');
+});

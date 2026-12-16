@@ -64,7 +64,18 @@ export const CAUSE_WORDS = Object.freeze({
   doubt: 'the warnings put doubt in them',
   plot: 'they mean you harm',
   ward: 'something they carry wards them',
+  vessel: 'their body could not hold all of you',
+  body: 'their body broke under you',
 });
+// Fix round 1, item 18 (DESIGN §51.18; the author: "I cannot try to take someone's body if they
+// don't have the full maximum"): the god may try any follower's body at any time. Below a full
+// vessel the chance of failing grows with what is missing: VESSEL_RISK at an empty vessel (0%),
+// nothing at a full one. A failure is half the time being cast out, half the body failing (they die
+// of it; the god is flung back into its stones). The risk is shown on the card before trying.
+export const VESSEL_RISK = 0.9;
+export function vesselRisk(vessel) {
+  return Math.max(0, Math.min(VESSEL_RISK, ((100 - (vessel || 0)) / 100) * VESSEL_RISK));
+}
 
 function safe(fn, fallback = null) {
   try {
@@ -175,7 +186,7 @@ export class Possession {
     if (isMinor(g, e)) return { ok: false, reason: 'child' }; // never a child, whatever happens
     if (!G.faith.can(e) || (!e.profile && e.id !== COMPANION_ID)) return { ok: false, reason: 'not_person' };
     if (e.dead || safe(() => g.murder?.isDead?.(e.id), false)) return { ok: false, reason: 'dead' };
-    if (this.vesselOf(e) < FULL_VESSEL) return { ok: false, reason: 'vessel' };
+    // Fix round 1 (item 18): no full vessel needed; the risk grows below it (riskOf).
     if (G.hunts?.huntOf?.(e)) return { ok: false, reason: 'busy' };
     if (e.downed || e.state === 'downed') return { ok: false, reason: 'hurt' };
     if (G.betrayal?.fight?.() || G.uprising?.active?.()) return { ok: false, reason: 'danger' };
@@ -224,12 +235,27 @@ export class Possession {
     return { ok: !causes.length, causes };
   }
 
+  // What trying now risks, shown on the card: the shortfall of the vessel, and what the god would
+  // find in them (faith, fear, wards…). -> { vessel, risk (0..1), causes, sure }
+  riskOf(e) {
+    const vessel = this.vesselOf(e);
+    const v = this.judge(e);
+    const risk = vesselRisk(vessel);
+    return { vessel, risk, causes: v.causes, sure: !v.causes.length && risk === 0 };
+  }
+
   // ---------------------------------------------------------------- the attempt
 
-  attempt(e) {
+  attempt(e, rand = Math.random) {
     const can = this.canTake(e);
     if (!can.ok) return can;
     const verdict = this.judge(e);
+    // Item 18: below a full vessel, a roll against what is missing.
+    const risk = vesselRisk(this.vesselOf(e));
+    if (verdict.ok && risk > 0 && rand() < risk) {
+      verdict.ok = false;
+      verdict.causes = [rand() < 0.5 ? 'vessel' : 'body'];
+    }
     this.attempting = { id: e.id, verdict, t: this.now, real: Date.now() };
     this.god.paused = true; // the world holds its breath while the god pours itself in
     const off = lastThought(e, verdict);
@@ -248,7 +274,28 @@ export class Possession {
       this.god.paused = false;
       return null;
     }
+    if (!A.verdict.ok && A.verdict.causes.length === 1 && A.verdict.causes[0] === 'body') return this.bodyBroke(e);
     return A.verdict.ok ? this.succeed(e) : this.castOut(e, A.verdict.causes);
+  }
+
+  // Item 18: a body too small for the god breaks under it. They die of it (a body, a funeral, the
+  // grief); the god is flung back into its stones and may try another one day.
+  bodyBroke(e) {
+    const G = this.god;
+    const name = shortName(e);
+    G.paused = false;
+    if (G.giftOf(e)) safe(() => G.take(e, 0));
+    const rec = safe(() => this.game.murder?.die?.(e, { cause: 'god_vessel', silent: false, unmarked: true }), null);
+    if (!rec) {
+      e.dead = true;
+      e.hp = 0;
+      this.game.bus?.emit('death', { entity: e, killer: null });
+    }
+    this.lost = this.lost || [];
+    G.log.push({ t: this.now, day: this.today, id: e.id, text: `${name}'s body could not hold you. It broke, and you fell back into your stones.`, kind: 'possess' });
+    safe(() => this.game.ui?.toast?.(`${name}'s body broke under you. ${name} is dead.`, 'warn', { god: true }));
+    this.game.bus?.emit('god_possess', { id: e.id, phase: 'body_broke' });
+    return 'body_broke';
   }
 
   succeed(e) {
