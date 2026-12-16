@@ -512,3 +512,15 @@ test('tester 14: someone sent away in the middle of the day stops working', () =
   assert.equal(E.jobOf('garrick').state, 'off');
   assert.match(E.summary('garrick').task, /away/);
 });
+
+test('an errand of their own (step 5) comes before the trade: the work steps aside', () => {
+  const g = world();
+  const E = g.god.economy;
+  nextDay(g);
+  hours(g, 5.75, 8.5);
+  g.god.warnings.errandAdd('hess', 'marked_bones', { from: 8, to: 14, why: 'following a deer track' });
+  assert.equal(E.entryFor(g.entities.get('hess'), { activity: 'work', at: 'whisperwood' }, 9), null);
+  hours(g, 8.75, 9.5);
+  assert.equal(E.jobOf('hess').state, 'off');
+  assert.match(E.summary('hess').task, /errand of their own/);
+});

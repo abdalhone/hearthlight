@@ -363,7 +363,13 @@ export class Economy {
     const L = this.god.living;
     if (L && (L === id || L.id === id || L.e === e || L.body === id)) return 'possessed';
     if (this.away[id] && this.away[id].until >= this.today) return 'away';
+    // An errand of their own (step 5: a deer track to the marked bones) comes before the trade.
+    if (this.storyErrand(id)) return 'errand';
     return null;
+  }
+
+  storyErrand(id) {
+    return !!safe(() => this.god.warnings?.errandOf?.(id, this.hour), null);
   }
 
   memOf(id) {
@@ -1544,6 +1550,7 @@ export class Economy {
   entryFor(npc, base, hour) {
     const job = this.jobs.get(npc.id);
     if (!job || job.state === 'off' || job.state === 'done' || job.state === 'stopped') return null;
+    if (this.storyErrand(npc.id)) return null; // their own errand first (and never a jump to work)
     if (base && base.activity === 'sleep' && hour >= 20) return null;
     const s = job.steps[job.i];
     if (!s || hour < 5.5 || hour >= 21) return null;
@@ -1776,7 +1783,7 @@ export class Economy {
 const PERISH = new Set(['food', 'fish', 'ale']); // these do not keep: never held
 const OPTIONS_DECISIONS = new Set(['rent', 'failing', 'dear', 'apprentice']);
 const RAID_PRIZE = Object.freeze({ varek: 'ember_kettle', bone_warden: 'farmhouse', mother_of_slimes: 'reed_farm', greyjaw: 'town_square' });
-const OFF_WORDS = Object.freeze({ sick: 'sick in bed: no work today', hunting: 'away after a great one', possessed: 'not themselves', away: 'away from the village', gone: 'gone' });
+const OFF_WORDS = Object.freeze({ errand: 'on an errand of their own', sick: 'sick in bed: no work today', hunting: 'away after a great one', possessed: 'not themselves', away: 'away from the village', gone: 'gone' });
 function cap(s) {
   s = String(s || '');
   return s ? s[0].toUpperCase() + s.slice(1) : s;
