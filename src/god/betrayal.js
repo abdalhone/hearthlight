@@ -707,7 +707,10 @@ export class Betrayal {
   fightHpOf(e, p = null) {
     const gift = this.god.giftOf(e);
     const v = this.god.hunts?.vesselOf?.(e.id) || { kills: 0 };
-    return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.25 * v.kills * (p?.castOut ? SHAKEN : 1)));
+    // Fix round 1: the vessel no longer grows their health, so the great ones behind them and their
+    // level count here (measured against step 6's numbers: tests/r18_god_step6.test.mjs).
+    const lv = (this.god.prowess?.levelOf?.(e) || 1) - 1;
+    return Math.round((e.maxHp || 60) * (1 + 1.5 * ((gift?.share || 0) / 100) + 0.5 * v.kills * (p?.castOut ? SHAKEN : 1) + 0.3 * lv));
   }
 
   openFight(p, e) {

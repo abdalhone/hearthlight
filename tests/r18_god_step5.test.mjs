@@ -58,8 +58,7 @@ function person(g, id, { share = 0, power = 'lightning', faith = 50, stance = 'b
     f.fear = fear;
   }
   if (kills.length) {
-    g.god.hunts.vessels.set(e.id, { kills: kills.slice(), souls: [] });
-    g.god.hunts.applyVessel(e);
+    g.god.hunts.grantKills(e, kills); // fix round 1: the vessel and the levels the kills brought
   }
   return e;
 }

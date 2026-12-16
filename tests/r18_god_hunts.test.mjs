@@ -37,6 +37,9 @@ function world({ hour = 12, level = 5, provider = null } = {}) {
   g.god.begin({ loaded: false });
   g.god.levels.setLevel(level);
   g.god.pool = 400;
+  // Fix round 1 added danger sense (a lone weak follower stays home); these step-4 tests are about
+  // the rest, so here anyone sent may go. Danger sense is tested in r18_fix1.test.mjs.
+  g.god.hunts.tooWeak = () => false;
   return g;
 }
 
@@ -52,8 +55,7 @@ function person(g, id, { share = 100, power = 'lightning', faith = 90, stance = 
     assert.ok(r.ok, `gift to ${id}: ${r.reason}`);
   }
   if (kills.length) {
-    g.god.hunts.vessels.set(e.id, { kills: kills.slice(), souls: [] });
-    g.god.hunts.applyVessel(e);
+    g.god.hunts.grantKills(e, kills); // fix round 1: the vessel and the levels the kills brought
   }
   return e;
 }
@@ -65,6 +67,19 @@ function run(g, h, seconds = 1500) {
     g.god.update(DT);
   }
   return h;
+}
+
+// Fix round 1: a group the measurements say beats the lower great ones (scripts/r18_fix1_fights.mjs).
+function strongTeam(g) {
+  const kit = { rowan: ['lightning', 'ward'], wys: ['fire', 'strength'], bram: ['strength', 'lightning'], mira: ['healing', 'ward'] };
+  g.god.pool = 3000;
+  return Object.entries(kit).map(([id, [a, c]], i) => {
+    const e = person(g, id, { share: 100, faith: 100, power: a, x: (78 + i) * T });
+    g.god.prowess.rec(id).level = 10;
+    g.god.prowess.apply(e);
+    assert.ok(g.god.give(e, c, 100, { add: true }).ok);
+    return e;
+  });
 }
 
 // Straight to the edge (the road is tested on its own), then the fight.
@@ -82,12 +97,15 @@ function fightNow(g, id, members) {
     b.setVeiled(false);
   }
   members.forEach((m, i) => {
-    m.x = a.x - a.r - 10 + i * 8;
+    // Just inside its ground on the near side (fix round 1: the ground is wider than the old arena).
+    m.x = a.x - a.r * 0.45 + i * 8;
     m.y = a.y;
     H.gear(m, true);
   });
   h.phase = 'edge';
   h.edgeUntil = 0;
+  h.done = false; // straight to the edge, whatever they would have chosen (fix round 1: danger sense)
+  h.outcome = null;
   return h;
 }
 
@@ -120,7 +138,7 @@ test('setting out: never a child, never someone with no gift, never a stranger t
   const hess = person(g, 'hess', { share: 25, faith: 90 });
   const lyra = Object.create(hess);
   lyra.id = 'lyra';
-  assert.equal(g.god.hunts.canSend(lyra, 'varek').reason, 'lyra', 'Lyra lives for herself');
+  assert.notEqual(g.god.hunts.canSend(lyra, 'varek').reason, 'lyra', 'fix round 1: Lyra is one villager among the others (no rule of her own)');
   const wys = person(g, 'wys', { share: 25, faith: 10, stance: 'curious' });
   assert.equal(g.god.hunts.canSend(wys, 'varek').reason, 'not_follower');
   // A save that says a child is a vessel is cleaned.
@@ -191,7 +209,7 @@ test('the road: they prepare at home (gear), walk to the arena\'s edge on foot, 
   }
   assert.ok(sawTravel);
   assert.equal(h.phase, 'edge');
-  assert.ok(rowan.atk > atk0, 'gear from home');
+  assert.equal(rowan.atk, atk0, 'gear from home holds no hidden strength (fix round 1)');
   assert.ok(rowan.huntGear?.text);
   assert.ok(maxStep < 8, `walked, never moved in a jump (largest step ${maxStep.toFixed(1)} px)`);
   const d = Math.hypot(rowan.x - a.x, rowan.y - a.y);
@@ -212,61 +230,9 @@ test('the fight: one follower at a low share loses (flees or falls)', () => {
   }
 });
 
-test('the fight: a strong share can win (the lower great ones), and it is the game\'s combat', () => {
-  let wins = 0;
-  let hits = 0;
-  for (let i = 0; i < 5 && wins < 1; i++) {
-    const g = world();
-    g.bus.on('damage', (ev) => {
-      if (ev.target?.bossId === 'varek') hits++;
-    });
-    const rowan = person(g, 'rowan', { share: 100 });
-    const h = run(g, fightNow(g, 'varek', [rowan]));
-    if (h.outcome === 'won') wins++;
-  }
-  assert.ok(wins >= 1, 'won at least once in five');
-  assert.ok(hits > 10, 'by blows through combat.damage');
-});
-
-test('the fight: a group can win where one at their shares would not', () => {
-  const g0 = world();
-  const alone = person(g0, 'rowan', { share: 50 });
-  assert.notEqual(run(g0, fightNow(g0, 'mother_of_slimes', [alone])).outcome, 'won', 'one at 50% loses');
-  let wins = 0;
-  for (let i = 0; i < 6 && wins < 1; i++) {
-    const g = world();
-    const a = person(g, 'rowan', { share: 50 });
-    const b = person(g, 'hess', { share: 50, x: 81 * T });
-    const h = run(g, fightNow(g, 'mother_of_slimes', [a, b]));
-    if (h.outcome === 'won') {
-      wins++;
-      for (const m of [a, b]) if (!h.fled.includes(m.id) && !m.dead) assert.equal(g.god.hunts.vesselOf(m.id).kills, 1, 'each who stood gets the kill');
-    }
-  }
-  assert.ok(wins >= 1, 'two at 50% win');
-});
-
-test('the fight: a grown vessel beats a great one a fresh follower cannot', () => {
-  const g1 = world();
-  const fresh = person(g1, 'rowan', { share: 100 });
-  const h1 = run(g1, fightNow(g1, 'bone_warden', [fresh]));
-  assert.notEqual(h1.outcome, 'won', 'fresh, the Warden is too much');
-  let won = 0;
-  for (let i = 0; i < 5 && !won; i++) {
-    const g2 = world();
-    const grown = person(g2, 'rowan', { share: 100, kills: ['varek', 'greyjaw', 'lakes_hum', 'mother_of_slimes'] });
-    const h2 = run(g2, fightNow(g2, 'bone_warden', [grown]));
-    if (h2.outcome === 'won') {
-      won++;
-      assert.equal(g2.bosses.status('bone_warden'), 'defeated');
-    }
-  }
-  assert.ok(won, 'four great ones in them, it falls');
-});
-
 test('the fight: the fallen left alone die for real; their family grieve and fear', () => {
   const g = world();
-  const tobias = person(g, 'tobias', { share: 5, faith: 95 });
+  const tobias = person(g, 'tobias', { share: 5, faith: 95, power: 'strength' }); // he closes in
   const kin = (tobias.profile.family?.spouse || tobias.profile.family?.child || tobias.profile.family?.sibling || [])[0];
   let k = null;
   if (kin && NPC_PROFILES.find((p) => p.id === kin)) {
@@ -294,85 +260,26 @@ test('the fight: the wounded decide to flee by their nature (offline) and Claude
   // He is fearful (FEAR): he runs when it goes badly, and does not win.
   assert.notEqual(h.outcome, 'won');
   assert.ok(h.fled.includes('corran'), 'he fled');
-  assert.ok(!corran.dead, 'and lives');
+  // Fix round 1: no hidden champion's body; a man who flees a great one may still fall in its ground.
 });
 
 // ---------------------------------------------------------------- vessels and souls
 
-test('vessels: each great one adds to the vessel, health and might; the soul when it is taken', () => {
-  const g = world();
-  const rowan = person(g, 'rowan', { share: 100 });
-  const hp0 = rowan.maxHp;
-  const atk0 = rowan.atk;
-  let won = null;
-  for (let i = 0; i < 6 && !won; i++) {
-    const gg = i ? world() : g;
-    const r = i ? person(gg, 'rowan', { share: 100 }) : rowan;
-    const h = fightNow(gg, 'lakes_hum', [r]);
-    // The god says take it when it shows.
-    gg.bus.on('god_hunt_soul', (p) => {
-      if (p.open) gg.god.hunts.takeSoul(p.n, true);
-    });
-    run(gg, h);
-    if (h.outcome === 'won') won = { g: gg, r, h };
-  }
-  assert.ok(won, 'won once');
-  const v = won.g.god.hunts.vesselOf('rowan');
-  assert.equal(v.kills, 1);
-  assert.equal(v.vessel, KILL_SHARE);
-  assert.deepEqual(v.souls, ['lakes_hum'], 'its soul, at the god\'s word');
-  assert.ok(won.r.maxHp > hp0 && won.r.atk >= atk0 + 2, 'stronger of their own');
-  assert.ok(won.g.god.log.some((l) => /took its soul/.test(l.text)));
-});
-
-test('vessels: a soul taken by a follower gives them its power in their fights', () => {
-  const g = world();
-  const rowan = person(g, 'rowan', { share: 100, kills: ['varek'] });
-  g.god.hunts.vessels.get('rowan').souls.push('varek');
-  let strikes = 0;
-  g.bus.on('god_soul_strike', () => strikes++);
-  const h = fightNow(g, 'mother_of_slimes', [rowan]);
-  run(g, h, 120);
-  assert.ok(strikes >= 1, "Varek's Fire-Axe Slam in Rowan's hands");
-});
-
-test('vessels: silent, the one nearest decides about the soul by their nature', () => {
-  const g = world();
-  const aveline = person(g, 'aveline', { share: 100, faith: 95 });
-  const h = fightNow(g, 'varek', [aveline]);
-  g.god.hunts.openSoul(h, g.bosses.get('varek'));
-  g.god.hunts.resolveSoul(h, null, 'them');
-  assert.equal(h.soul.taken, false, 'the faithful will not take a man\'s soul');
-});
-
 // ---------------------------------------------------------------- Varek is a person
 
-test('Varek is a person: beaten, he yields and walks off; his soul taken, he is killed through the murder system', () => {
-  const g = world();
-  const killed = [];
-  g.murder = { kill: (v, killer, o) => (killed.push({ v, killer, o }), (v.dead = true), { t: 0 }), die: () => null };
-  g.soulTake = { killPerson: (b, killer) => !!g.murder.kill(b, killer, { cause: 'unkindled' }) };
-  const rowan = person(g, 'rowan', { share: 100, faith: 100, kills: ['greyjaw', 'lakes_hum'] });
-  const h = fightNow(g, 'varek', [rowan]);
-  g.bus.on('god_hunt_soul', (p) => {
-    if (p.open) g.god.hunts.takeSoul(p.n, true);
-  });
-  run(g, h);
-  assert.equal(h.outcome, 'won');
-  assert.equal(killed.length, 1, 'a killing, with its consequences');
-  assert.equal(killed[0].killer, rowan, "Rowan's hand");
-  // Beaten without the soul: he yields.
-  const g2 = world();
-  const r2 = person(g2, 'rowan', { share: 100, faith: 100, kills: ['greyjaw', 'lakes_hum'] });
-  const h2 = fightNow(g2, 'varek', [r2]);
-  g2.bus.on('god_hunt_soul', (p) => {
-    if (p.open) g2.god.hunts.takeSoul(p.n, false);
-  });
-  let yielded = null;
-  g2.bus.on('boss_defeated', (p) => (yielded = p.yielded));
-  run(g2, h2);
-  assert.equal(h2.outcome, 'won');
-  assert.equal(yielded, true, 'he yields');
+test('Varek is a person: beaten, he yields and walks off (no soul is taken: fix round 1)', () => {
+  let done = null;
+  for (let i = 0; i < 3 && !done; i++) {
+    const g = world();
+    const h = fightNow(g, 'varek', strongTeam(g));
+    let yielded = null;
+    g.bus.on('boss_defeated', (p) => (yielded = p.yielded));
+    run(g, h);
+    if (h.outcome === 'won') done = { g, h, yielded };
+  }
+  assert.ok(done, 'a strong group beats him');
+  assert.equal(done.yielded, true, 'he yields');
+  assert.equal(done.g.bosses.get('varek')?.soulTaken ?? false, false);
 });
 
 // ---------------------------------------------------------------- talking to the great ones
@@ -537,7 +444,8 @@ test('saves: step 4 round-trips; saves from steps 1-3 load with no hunts', () =>
   const g2 = world();
   person(g2, 'rowan', { share: 100 });
   g2.god.deserialize(d);
-  assert.deepEqual(g2.god.hunts.vesselOf('rowan').souls, ['varek']);
+  assert.deepEqual(g2.god.hunts.vesselOf('rowan').souls, [], "fix round 1: an old save's souls are let go");
+  assert.equal(g2.god.hunts.vesselOf('rowan').kills, 1);
   assert.equal(g2.god.hunts.active().length, 1);
   assert.equal(g2.god.hunts.truces.greyjaw.until, 9);
   assert.equal(g2.god.raids.plan.land, 'varek');
@@ -607,18 +515,17 @@ test('finding 4: called back mid-fight is no defeat (no lockout, no "wounded" fo
   assert.equal(g.bosses.status('varek'), 'waiting', 'he goes home whole');
 });
 
-test('finding 5 and 6: Varek beaten is spared, not "killed"; silent, nobody takes a man\'s soul', () => {
+test('finding 5 and 6: Varek beaten is spared, not "killed"; nobody takes a man\'s soul', () => {
   let done = null;
-  for (let i = 0; i < 4 && !done; i++) {
+  for (let i = 0; i < 3 && !done; i++) {
     const g = world();
-    const rowan = person(g, 'rowan', { share: 100, faith: 100, kills: ['greyjaw', 'lakes_hum'] });
-    const h = fightNow(g, 'varek', [rowan]);
+    const h = fightNow(g, 'varek', strongTeam(g));
     run(g, h);
     if (h.outcome === 'won') done = { g, h };
   }
   assert.ok(done, 'won once');
   const { g, h } = done;
-  assert.equal(h.soul?.taken, false, 'the god said nothing: his soul stays');
+  assert.ok(!h.soul?.taken, 'no soul is taken (fix round 1)');
   assert.ok(h.log.some((l) => /yielded and walked off/.test(l.text)), h.log.map((l) => l.text).join(' | '));
   assert.ok(!h.log.some((l) => /killed Varek/.test(l.text)));
   assert.doesNotMatch(g.god.thoughts.get('rowan')?.thought || '', /is dead/);

@@ -177,6 +177,15 @@ export class Boss extends Creature {
     if (this.mode === 'defeat') return this.updateDefeat(dt);
     if (this.mode !== 'fight') {
       stop(this);
+      // The god game (DESIGN §51.1): out of a fight it walks its own ground (god/great.js).
+      if (this.roamer && this.mode === 'idle') {
+        this.roamer(this, dt);
+        if (this.bossId === 'lakes_hum') this.brain?.idle?.(this, dt);
+        const moving = Math.abs(this.moveIntent.x) + Math.abs(this.moveIntent.y) > 0.05;
+        const want = moving && this.animInfo('move') ? 'move' : 'idle';
+        if (this.anim !== want) this.setAnim(want);
+        return;
+      }
       this.brain?.idle?.(this, dt);
       if (this.anim !== 'idle' && !this.brain?.idle) this.setAnim('idle');
       return;
@@ -338,6 +347,8 @@ export class Boss extends Creature {
     if (this.mode !== 'fight') {
       if (this.mode !== 'idle') return 0;
       const g = this.game;
+      // The god game (DESIGN §51.1): anyone's blow starts the fight, however they came.
+      if (this.godGreat && g?.god?.great?.provoked?.(this, source)) return this.hitMul(source, amount, opts);
       if (g?.bosses?.starting || g?.bosses?.active) return 0;
       // Only a direct blow from the player can provoke an idle boss; guards/bandits/DoTs cannot chip it.
       if (!source || source !== g?.player || opts?.dot) return 0;

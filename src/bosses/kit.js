@@ -298,7 +298,8 @@ export function pickFoe(b) {
   const reach = (a?.r || 120) + 72;
   const cur = b.target;
   const p = g.player;
-  const pOk = p && alive(p) && hostileTo(g, b, p) && (!a || Math.hypot(p.x - a.x, p.y - a.y) < reach);
+  const ok = (e) => !b.foeOk || b.foeOk(e);
+  const pOk = p && alive(p) && ok(p) && hostileTo(g, b, p) && (!a || Math.hypot(p.x - a.x, p.y - a.y) < reach);
   // The player is who it came for: it turns on someone else only while they are much
   // closer (Lyra in its face), and back to the player the moment that stops.
   if (pOk && cur !== p) {
@@ -308,7 +309,7 @@ export function pickFoe(b) {
       return p;
     }
   }
-  if (cur && alive(cur) && hostileTo(g, b, cur) && (!a || Math.hypot(cur.x - a.x, cur.y - a.y) < reach)) return cur;
+  if (cur && alive(cur) && ok(cur) && hostileTo(g, b, cur) && (!a || Math.hypot(cur.x - a.x, cur.y - a.y) < reach)) return cur;
   let best = null;
   let bd = Infinity;
   const list = g.entities?.all?.() || g.entities?.list || [];
@@ -316,6 +317,7 @@ export function pickFoe(b) {
     const e = list[i];
     if (e === b || e.type !== 'actor' || e.removed || !alive(e)) continue;
     if (a && Math.hypot(e.x - a.x, e.y - a.y) > reach) continue;
+    if (!ok(e)) continue;
     if (!hostileTo(g, b, e)) continue;
     const d = dist(b, e) * (e === g.player ? 0.7 : 1);
     if (d < bd) {

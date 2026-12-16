@@ -62,8 +62,7 @@ function person(g, id, { share = 0, power = 'lightning', faith = 95, stance = 'f
   f.stance = stance;
   f.fear = fear;
   if (kills.length) {
-    g.god.hunts.vessels.set(e.id, { kills: kills.slice(), souls: [] });
-    g.god.hunts.applyVessel(e);
+    g.god.hunts.grantKills(e, kills); // fix round 1: the vessel and the levels the kills brought
   }
   void s;
   return e;
@@ -222,7 +221,7 @@ test('live as them: the stranger\'s body in their skin, their health and weapon,
   assert.equal(p.name, e.name);
   assert.equal(p.spriteKey, e.spriteKey);
   assert.equal(p.faction, 'player');
-  assert.ok(p.maxHp >= e.maxHp - 1 && p.maxHp > 200, `the vessel's health (${p.maxHp})`);
+  assert.ok(p.maxHp >= e.maxHp - 1 && p.maxHp > 150, `their health with the levels the great ones brought (${p.maxHp})`);
   assert.ok(p.atk > e.atk - 5, 'their might and the watch\'s spear');
   assert.match(P.taken.weapon, /spear/);
   // Lightning, at full strength, in the first weave slot.

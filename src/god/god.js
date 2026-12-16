@@ -52,6 +52,8 @@ import { Uprising, SHRINELESS_POOL, Altar } from './uprising.js';
 import { Possession } from './possession.js';
 import { Households } from './households.js';
 import { Economy } from './economy.js';
+import { GreatOnes } from './great.js';
+import { Prowess } from './prowess.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -76,6 +78,9 @@ export class God {
     this.active = false;
     this.pool = POOL_START;
     this.gifts = new Map();
+    // Fix round 1 (item 7, §51.7): a person may hold several gifts. `gifts` keeps the first (the
+    // one every older system reads through giftOf); `extra` the others; giftsOf(e) all of them.
+    this.extra = new Map(); // id -> [{ power, share, since }]
     this.speed = 1;
     this.paused = false;
     this.log = []; // what happened with gifts: { t, day, id, text, kind }
@@ -119,6 +124,9 @@ export class God {
     this.households = new Households(this);
     // Step 8 (DESIGN §50): jobs as real tasks, the mind when a step fails, the village economy.
     this.economy = new Economy(this);
+    // Fix round 1 (DESIGN §51): the great ones live in their own ground; people have levels.
+    this.great = new GreatOnes(this);
+    this.prowess = new Prowess(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -164,6 +172,7 @@ export class God {
     this.uprising.listen();
     this.households.listen();
     this.economy.listen();
+    this.prowess.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -190,6 +199,8 @@ export class God {
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
+    safe(() => this.prowess.afterBegin()); // fix round 1: levels into bodies
+    safe(() => this.great.install()); // fix round 1: the great ones roam their ground
     safe(() => this.economy.ensure()); // step 8: the woodcutter walks in the god's game
     safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
     safe(() => this.economy.afterBegin()); // step 8: the market seeded, today's work planned
@@ -279,7 +290,16 @@ export class God {
   given() {
     let n = 0;
     for (const g of this.gifts.values()) n += g.share;
+    for (const list of this.extra.values()) for (const g of list) n += g.share;
     return n;
+  }
+
+  // Every gift a person holds (the first, then the others).
+  giftsOf(e) {
+    const id = typeof e === 'string' ? e : e?.id;
+    if (!id) return [];
+    const main = this.gifts.get(id);
+    return main ? [main, ...(this.extra.get(id) || [])] : [];
   }
 
   left() {
@@ -309,13 +329,19 @@ export class God {
     return { ok: true };
   }
 
-  give(e, powerId, share) {
+  // opts.add: lay this power beside what they already hold (several gifts at once, item 7)
+  // instead of replacing it. The same power they hold already is raised or lowered either way.
+  give(e, powerId, share, opts = {}) {
     const can = this.canEmpower(e);
     if (!can.ok) return can;
     if (!powerOf(powerId)) return { ok: false, reason: 'no_power' };
     share = Number(share);
     if (!isShare(share)) return { ok: false, reason: 'bad_share' };
-    const had = this.gifts.get(e.id) || null;
+    const main = this.gifts.get(e.id) || null;
+    const ex = this.extra.get(e.id) || [];
+    const exIdx = ex.findIndex((x) => x.power === powerId);
+    if (main && main.power !== powerId && (opts.add || exIdx >= 0)) return this.giveExtra(e, powerId, share, exIdx);
+    const had = main;
     // Step 3: the level sets how big a share can be given and how many may carry it (a gift
     // given before, under an older save, is kept; it can be lowered, never raised past it).
     const L = this.levels.info;
@@ -338,6 +364,29 @@ export class God {
     return { ok: true, kind };
   }
 
+  // A second (third…) gift beside the first (item 7).
+  giveExtra(e, powerId, share, idx) {
+    const ex = this.extra.get(e.id) || [];
+    const had = idx >= 0 ? ex[idx] : null;
+    const L = this.levels.info;
+    if (share > L.maxShare && !(had && share <= had.share)) return { ok: false, reason: 'level', need: this.levelFor('share', share) };
+    if (!fits(this.pool, this.given(), share, had ? had.share : 0)) return { ok: false, reason: 'pool' };
+    if (had && had.share === share) return { ok: false, reason: 'same' };
+    const rec = { power: powerId, share, since: this.game.clock?.day ?? 1 };
+    if (had) ex[idx] = rec;
+    else ex.push(rec);
+    this.extra.set(e.id, ex);
+    this._unapply(e);
+    this._apply(e);
+    const kind = !had ? 'add' : share > had.share ? 'grow' : 'shrink';
+    const p = powerOf(powerId);
+    this.note(e, kind, rec, had, !had ? `You gave ${shortName(e)} another gift: ${p?.name || 'power'} (${share}%).` : null);
+    this.faith.onGift(e, kind === 'add' ? 'give' : kind, share);
+    react(this.game, e, { kind: kind === 'add' ? 'give' : kind, power: powerId, share, was: had?.share || 0 });
+    this.game.bus?.emit('god_gift', { id: e.id, power: powerId, share, kind });
+    return { ok: true, kind };
+  }
+
   // Take back part of a gift (down to a smaller share) or all of it (toShare 0).
   // The lowest level that allows a share, or a number of people carrying power.
   levelFor(what, n) {
@@ -349,9 +398,29 @@ export class God {
     return MAX_LEVEL;
   }
 
-  take(e, toShare = 0) {
-    const had = this.giftOf(e);
-    if (!had) return { ok: false, reason: 'none' };
+  // power: take back one of their other gifts only (item 7); without it, the first gift — and taking
+  // it all takes everything they hold.
+  take(e, toShare = 0, power = null) {
+    const main = this.giftOf(e);
+    if (!main) return { ok: false, reason: 'none' };
+    if (power && power !== main.power) {
+      const ex = this.extra.get(e.id) || [];
+      const i = ex.findIndex((x) => x.power === power);
+      if (i < 0) return { ok: false, reason: 'none' };
+      const was = ex[i];
+      toShare = Number(toShare) || 0;
+      if (toShare && (!isShare(toShare) || toShare >= was.share)) return { ok: false, reason: 'bad_share' };
+      if (toShare) ex[i] = { ...was, share: toShare };
+      else ex.splice(i, 1);
+      if (ex.length) this.extra.set(e.id, ex);
+      else this.extra.delete(e.id);
+      this._unapply(e);
+      this._apply(e);
+      this.note(e, toShare ? 'take_part' : 'take_all', { power, share: toShare }, was);
+      this.game.bus?.emit('god_take', { id: e.id, power, share: toShare, was: was.share });
+      return { ok: true, kind: toShare ? 'take_part' : 'take_all' };
+    }
+    const had = main;
     toShare = Number(toShare) || 0;
     if (toShare && (!isShare(toShare) || toShare >= had.share)) return { ok: false, reason: 'bad_share' };
     this._unapply(e);
@@ -359,7 +428,10 @@ export class God {
     if (toShare) {
       this.gifts.set(e.id, { ...had, share: toShare });
       this._apply(e);
-    } else this.gifts.delete(e.id);
+    } else {
+      this.gifts.delete(e.id);
+      this.extra.delete(e.id); // all of it: every gift they held
+    }
     this.note(e, kind, { power: had.power, share: toShare }, had);
     this.faith.onGift(e, kind, toShare);
     react(this.game, e, { kind, power: had.power, share: toShare, was: had.share });
@@ -392,10 +464,12 @@ export class God {
 
   // What a gift does to the body while it is held (speed); weaves are cast by use.js.
   _apply(e) {
-    const rec = e && this.gifts.get(e.id);
-    if (!rec) return;
-    e.gift = rec;
-    if (rec.power === 'speed') {
+    const main = e && this.gifts.get(e.id);
+    if (!main) return;
+    e.gift = main;
+    e.gifts = this.giftsOf(e);
+    const rec = e.gifts.find((x) => x.power === 'speed');
+    if (rec) {
       const S = this.game.stats;
       if (S?.isManaged?.(e)) {
         // Lyra's pace is the stat pipeline's (it rewrites speed): the gift is a source there.
@@ -413,16 +487,17 @@ export class God {
     if (!S?.addSource || this._speedSrc) return;
     this._speedSrc = true;
     S.addSource('god_gift', 'A gift', (a) => {
-      const r = a?.gift;
-      if (!r || r.power !== 'speed' || !this.active) return null;
+      const r = (a?.gifts || [a?.gift]).find((x) => x?.power === 'speed');
+      if (!r || !this.active) return null;
       return { add: {}, pct: { speed: bodyEffect('speed', r.share).speedMul - 1 } };
     }, 60);
   }
 
   _unapply(e) {
     if (!e) return;
-    if (e.gift?.power === 'speed' && this.game.stats?.isManaged?.(e)) {
+    if ((e.gifts || [e.gift]).some((x) => x?.power === 'speed') && this.game.stats?.isManaged?.(e)) {
       e.gift = null;
+      e.gifts = null;
       this.game.stats.refresh(e);
     }
     if (Number.isFinite(e._godBaseSpeed)) {
@@ -430,6 +505,7 @@ export class God {
       e._godBaseSpeed = undefined;
     }
     e.gift = null;
+    e.gifts = null;
     e.magicPower = undefined;
   }
 
@@ -460,6 +536,7 @@ export class God {
     // gifts others still carry go on working, and those who know the one you wear notice.
     if (this.living) {
       this.use.update(dt);
+      safe(() => this.great.update(dt));
       safe(() => this.possession.update(dt));
       safe(() => this.households.update(dt)); // the village's houses go on living
       safe(() => this.economy.update(dt)); // and its work
@@ -477,12 +554,14 @@ export class God {
       const e = g.entities.get(id);
       if (!e || e.removed || e.dead) {
         this.gifts.delete(id);
+        this.extra.delete(id);
         if (e) this._unapply(e);
         this.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id, text: `${e ? shortName(e) : id} is gone; your ${powerOf(rec.power)?.name || 'power'} came back to you.`, kind: 'lost' });
         g.bus?.emit('god_take', { id, power: rec.power, share: 0, was: rec.share, lost: true });
       }
     }
     this.use.update(dt);
+    safe(() => this.great.update(dt));
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
@@ -541,6 +620,7 @@ export class God {
       v: 1,
       pool: this.pool,
       gifts: [...this.gifts].map(([id, r]) => ({ id, power: r.power, share: r.share, since: r.since })),
+      extra: [...this.extra].map(([id, list]) => ({ id, list: list.map((r) => ({ power: r.power, share: r.share, since: r.since })) })),
       speed: this.speed,
       log: this.log.slice(-30),
       openingSeen: this.openingSeen,
@@ -568,6 +648,7 @@ export class God {
       possession: this.possession.serialize(),
       households: this.households.serialize(),
       economy: this.economy.serialize(),
+      prowess: this.prowess.serialize(),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
   }
@@ -602,6 +683,8 @@ export class God {
     this.households.deserialize(d.households);
     // Step 8. A step 1–7 save has no economy: the market is seeded and today's work planned.
     this.economy.deserialize(d.economy);
+    // Fix round 1. An older save has everyone at level 1.
+    this.prowess.deserialize(d.prowess);
     this.talks = Array.isArray(d.talks) ? d.talks.slice(-40) : [];
     this.prayers = Array.isArray(d.prayers) ? d.prayers.slice(-20) : [];
     this._creditedLoaded = Object.fromEntries((Array.isArray(d.heard) ? d.heard : []).map((k) => [k, 1]));
@@ -614,6 +697,13 @@ export class God {
       if (e && isMinor(this.game, e)) continue; // never a child, whatever a save says
       this.gifts.set(r.id, { power: r.power, share: r.share, since: r.since ?? 1 });
     }
+    this.extra.clear();
+    for (const x of Array.isArray(d.extra) ? d.extra : []) {
+      if (!x?.id || !this.gifts.has(x.id)) continue;
+      const list = (Array.isArray(x.list) ? x.list : []).filter((r) => powerOf(r?.power) && isShare(r.share) && r.power !== this.gifts.get(x.id).power);
+      if (list.length) this.extra.set(x.id, list.map((r) => ({ power: r.power, share: r.share, since: r.since ?? 1 })));
+    }
+    while (this.given() > this.pool && this.extra.size) this.extra.delete([...this.extra.keys()].pop());
     // A save never holds more than the pool.
     while (this.given() > this.pool && this.gifts.size) this.gifts.delete([...this.gifts.keys()].pop());
     this.speed = SPEEDS.includes(d.speed) ? d.speed : 1;

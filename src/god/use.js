@@ -45,13 +45,18 @@ function foeFor(game, e, t) {
   return hostileTo(game, t, e) || hostileTo(game, e, t);
 }
 
+// Every gift they hold (fix round 1, item 7: several at once).
+export function giftsOfNpc(npc) {
+  return npc?.gifts?.length ? npc.gifts : npc?.gift ? [npc.gift] : [];
+}
+
 export function giftFightsThreat(npc, threat) {
-  if (!npc?.gift || !isFightGift(npc.gift) || !threat) return false;
+  if (!giftsOfNpc(npc).some(isFightGift) || !threat) return false;
   return foeFor(npc.game, npc, threat);
 }
 
 export function giftHoldsRange(npc, t, d) {
-  if (!npc?.gift || !t || !isWeaveFight(npc.gift)) return false;
+  if (!t || !giftsOfNpc(npc).some(isWeaveFight)) return false;
   if (!foeFor(npc.game, npc, t)) return false;
   // On a hunt (DESIGN §46): a great one keeps to its ground, so they fight on it, not from outside.
   if (npc.game.god?.hunts?.outsideArena?.(npc)) return false;
@@ -59,8 +64,8 @@ export function giftHoldsRange(npc, t, d) {
 }
 
 export function giftMeleeMul(npc) {
-  const g = npc?.gift;
-  if (g?.power !== 'strength') return { damage: 1, knock: 1 };
+  const g = giftsOfNpc(npc).find((x) => x.power === 'strength');
+  if (!g) return { damage: 1, knock: 1 };
   const b = bodyEffect('strength', g.share);
   return { damage: b.damageMul, knock: b.knockMul };
 }
@@ -77,11 +82,11 @@ export class GiftUse {
   update(dt) {
     this.t += dt;
     const g = this.game;
-    for (const [id, gift] of this.god.gifts) {
+    for (const [id] of this.god.gifts) {
       const e = g.entities.get(id);
       if (!e || e.removed || e.dead || e.downed || !alive(e)) continue;
       try {
-        this.step(e, gift, dt);
+        for (const gift of this.god.giftsOf ? this.god.giftsOf(id) : [this.god.gifts.get(id)]) this.step(e, gift, dt);
       } catch (err) {
         if (!this._warned) {
           this._warned = true;
@@ -118,19 +123,20 @@ export class GiftUse {
     if (gift.power === 'darksight') return this.see(e, gift);
     if (p.kind !== 'weave') return;
     if (asleep(e)) return;
-    if (this.t < (e._giftReadyAt ?? 0)) return;
+    const ready = e._giftReady || (e._giftReady = {});
+    if (this.t < (ready[gift.power] ?? 0)) return;
     if (gift.power === 'ward' || p.weave?.shape === 'ward') {
       const foe = this.nearestFoe(e, 80);
       if (!foe) return;
       this.cast(e, gift, { x: e.x, y: e.y - 6, target: e }, sc, foe);
-      e._giftReadyAt = this.t + sc.gap * 2.5;
+      ready[gift.power] = this.t + sc.gap * 2.5;
       return;
     }
     const fighting = e.mode === 'fight' && e.fightTarget && foeFor(g, e, e.fightTarget) ? e.fightTarget : null;
     const t = fighting && Math.hypot(fighting.x - e.x, fighting.y - e.y) < CAST_RANGE ? fighting : this.nearestFoe(e, CAST_RANGE);
     if (!t) return;
     this.cast(e, gift, { x: t.x, y: t.y - 6, target: t }, sc, t);
-    e._giftReadyAt = this.t + sc.gap;
+    ready[gift.power] = this.t + sc.gap;
   }
 
   cast(e, gift, aim, sc, foe) {

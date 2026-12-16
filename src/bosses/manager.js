@@ -150,16 +150,8 @@ export class BossManager {
         if (!(a > 0)) return 0;
         amount = a;
       }
-      // The god game, step 4 (DESIGN §46.3): a follower on a hunt is the god's champion.
-      const H = this.game?.god?.hunts;
-      if (H && target) {
-        try {
-          amount *= H.damageMul(source && source.type === 'projectile' ? source.owner || source : source, target);
-        } catch (err) {
-          console.error('[bosses] hunt hook failed', err);
-        }
-        if (!(amount > 0)) return 0;
-      }
+      // Fix round 1 (DESIGN §51.6): no hidden champion's numbers on a hunt any more; a follower's
+      // strength is their level and the gifts the god gave.
       return orig.call(this, source, target, amount, opts);
     };
     combat._bossHook = true;
@@ -341,6 +333,22 @@ export class BossManager {
     const b = this.list.get('greyjaw');
     if (!b || b.removed || this.active?.id === 'greyjaw' || this.isDefeated('greyjaw')) return;
     const night = isNightish(g);
+    // The god game (DESIGN §51.1): no jump to his den. By day he walks home and lies down there;
+    // at dusk he gets up where he lay.
+    if (g.god?.active && b.godGreat) {
+      if (night && b.mode === 'hidden') {
+        b.mode = 'idle';
+        b.setVeiled(false);
+      } else if (!night && b.mode === 'idle') {
+        const d = Math.hypot(b.x - b.home.x, b.y - b.home.y);
+        if (d < 14) {
+          b.mode = 'hidden';
+          b.setVeiled(true);
+          b.roamMem = null;
+        } else b.roamMem = { to: { x: b.home.x, y: b.home.y }, since: 0, wait: 0 };
+      }
+      return;
+    }
     const p = g.player;
     const watched = p && Math.hypot(p.x - b.home.x, p.y - b.home.y) < 260;
     if (night && b.mode === 'hidden') {
