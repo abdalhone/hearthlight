@@ -25,7 +25,23 @@ export const LEVELS = Object.freeze([
   Object.freeze({ n: 4, name: 'A presence', at: 250, reach: Infinity, maxShare: 100, people: 8, dreams: 6, pool: 75, mightCap: 110, brings: 'Reach everywhere. The whole power (100%), 8 people, 6 dreams a night. A bolt on a tree, the dead well running.' }),
   Object.freeze({ n: 5, name: 'A power', at: 420, reach: Infinity, maxShare: 100, people: 10, dreams: 7, pool: 100, mightCap: 160, brings: 'Miracles of your own: a power that is in no book. 10 people, 7 dreams a night.' }),
 ]);
-export const MAX_LEVEL = LEVELS.length;
+// Fix round 1, item 8 (DESIGN §51.8; the author: "leveling should have no limit"): past the five
+// named levels the god keeps rising with faith, offerings and deeds, without end. Each further level
+// needs more renown and brings a bigger pool (+60), more people (+2), more might (+50) and a dream
+// more every second level; a share is still at most 100% of one whole power, so a large enough pool
+// gives 100% to many people at once.
+export const MAX_LEVEL = Infinity;
+export const NAMED_LEVELS = LEVELS.length;
+const RISEN = ['A dominion', 'An old god', 'A god remembered', 'A god of the vale', 'A god of Halcyre'];
+const BEYOND = new Map();
+function beyond(n) {
+  if (BEYOND.has(n)) return BEYOND.get(n);
+  const k = n - NAMED_LEVELS;
+  const name = k <= RISEN.length ? RISEN[k - 1] : `${RISEN[RISEN.length - 1]}, ${k - RISEN.length + 1} times over`;
+  const L = Object.freeze({ n, name, at: 420 + 220 * k + 30 * k * (k - 1), reach: Infinity, maxShare: 100, people: 10 + 2 * k, dreams: 7 + Math.floor(k / 2), pool: 100 + 60 * k, mightCap: 160 + 50 * k, brings: `A pool of ${100 + 60 * k}, ${10 + 2 * k} people, more might. There is no top.` });
+  BEYOND.set(n, L);
+  return L;
+}
 export const SHRINELESS_LEVEL = 2; // the level a god with no shrine is held at (uprising.js)
 export const MIGHT_START = 10;
 // How much renown each thing brings (and might, where it feeds both).
@@ -45,11 +61,14 @@ export const MIGHT = Object.freeze({
 export function levelAt(renown) {
   let n = 1;
   for (const L of LEVELS) if (renown >= L.at) n = L.n;
+  if (n < NAMED_LEVELS) return n;
+  while (renown >= beyond(n + 1).at && n < 10000) n++;
   return n;
 }
 
 export function levelInfo(n) {
-  return LEVELS[Math.max(1, Math.min(MAX_LEVEL, Math.round(n) || 1)) - 1];
+  n = Math.max(1, Math.round(n) || 1);
+  return n <= NAMED_LEVELS ? LEVELS[n - 1] : beyond(n);
 }
 
 // Reach in world pixels (Infinity at the top).
@@ -76,7 +95,7 @@ export class Levels {
   }
 
   next() {
-    return this.level < MAX_LEVEL ? levelInfo(this.level + 1) : null;
+    return levelInfo(this.level + 1); // fix round 1: there is always a next
   }
 
   mightCap() {

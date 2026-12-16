@@ -79,7 +79,7 @@ test('levels: five, rising with renown; each opens reach, shares, people, dreams
   assert.equal(LEVELS[3].maxShare, 100, 'the whole share opens at level 4');
   assert.equal(levelAt(0), 1);
   assert.equal(levelAt(LEVELS[2].at), 3);
-  assert.equal(levelAt(1e9), MAX_LEVEL);
+  assert.ok(levelAt(1e9) > 5 && MAX_LEVEL === Infinity, 'fix round 1: no top (item 8)');
   const g = world();
   const god = g.god;
   assert.equal(god.levels.level, 1);
@@ -224,6 +224,7 @@ test('candles at the stones: lit and snuffed; a wind; seen by those at the stone
   const s = god.shrine;
   const wenna = person(g, 'wenna');
   near(wenna, s.x, s.y, 30);
+  god.warnings.remember = () => null; // step 5's verse is a chance on seeing a sign: not this test's subject
   assert.ok(god.signs.make('candles').ok);
   assert.equal(god.signs.candlesLit, true);
   assert.ok(god.faith.of('wenna').faith >= SIGNS.candles.faith, 'awe for the faithful');

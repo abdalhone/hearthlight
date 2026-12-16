@@ -33,11 +33,11 @@ import { placeShrine } from './shrine.js';
 import { GiftUse } from './use.js';
 import { Raids } from './raids.js';
 import { react } from './reactions.js';
-import { Faith, POOL_MAX } from './faith.js';
+import { Faith } from './faith.js';
 import { Dreams } from './dreams.js';
 import { atShrine, prayerFor } from './talk.js';
 import { installGodGossip, credit } from './gossip.js';
-import { Levels, RENOWN, MIGHT, levelInfo, MAX_LEVEL } from './levels.js';
+import { Levels, RENOWN, MIGHT, levelInfo } from './levels.js';
 import { Signs, SignFx, DeadWell } from './signs.js';
 import { Offerings } from './offerings.js';
 import { Miracles } from './miracles.js';
@@ -143,7 +143,8 @@ export class God {
   recountPool() {
     this.basePool = this.levels.info.pool; // step 3: the level sets what the god starts from
     // Step 5: a god with no shrine has a smaller pool (and its level is held: levels.js).
-    this.pool = Math.min(this.shrineless ? SHRINELESS_POOL : POOL_MAX, this.basePool + this.faith.poolBonus());
+    // Fix round 1 (item 8): no cap but a god with no shrine's (the level sets the base and has no top).
+    this.pool = this.shrineless ? Math.min(SHRINELESS_POOL, this.basePool + this.faith.poolBonus()) : this.basePool + this.faith.poolBonus();
     this.game.bus?.emit('god_pool', { pool: this.pool });
     return this.pool;
   }
@@ -391,12 +392,12 @@ export class God {
   // Take back part of a gift (down to a smaller share) or all of it (toShare 0).
   // The lowest level that allows a share, or a number of people carrying power.
   levelFor(what, n) {
-    for (let lv = 1; lv <= MAX_LEVEL; lv++) {
+    for (let lv = 1; lv <= 200; lv++) {
       const info = levelInfo(lv);
       if (what === 'share' && info.maxShare >= n) return lv;
       if (what === 'people' && info.people >= n) return lv;
     }
-    return MAX_LEVEL;
+    return 200;
   }
 
   // power: take back one of their other gifts only (item 7); without it, the first gift — and taking

@@ -34,7 +34,7 @@ export const DECIDE_AT = 40;
 export const LAPSE_UNDER = 20;
 export const REFUSE_DAYS = 3;
 export const POOL_PER_FOLLOWER = 5;
-export const POOL_MAX = 200; // step 3: the base pool grows with the level (levels.js)
+export const POOL_MAX = Infinity; // fix round 1 (item 8): no cap; the level sets the base (levels.js)
 export const LYRA_DECIDE_AT = 70;
 export const SHRINE_PLACE = 'old_shrine';
 // The hours a follower goes to pray (from, to), and a curious person to look once.

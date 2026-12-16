@@ -101,7 +101,7 @@ export const Step3View = {
       this.levelFill.style.width = '100%';
       setText(this.levelNext, 'The highest level. Your own miracles are open to you.');
     }
-    this.levelBox.title = LEVELS.map((x) => `Level ${x.n}, ${x.name} (${x.at}): ${x.brings}`).join('\n');
+    this.levelBox.title = [...LEVELS, levelInfo(LEVELS.length + 1), levelInfo(LEVELS.length + 2)].map((x) => `Level ${x.n}, ${x.name} (${x.at}): ${x.brings}`).join('\n') + '\n… and on, without end.';
     const cap = lv.mightCap();
     this.mightFill.style.width = `${Math.min(100, (lv.might / cap) * 100)}%`;
     setText(this.mightText, `Might ${Math.floor(lv.might)} / ${cap} · spent on signs`);

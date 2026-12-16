@@ -587,3 +587,29 @@ test('item 10: the deadline is the provider\'s own (not 20 s); a page waiting on
     assert.equal(out.say, 'I hear you, voice.');
   }
 });
+
+// ---------------------------------------------------------------- item 8
+
+test('item 8: the god\'s level and pool have no top: with enough renown it gives 100% to many', async () => {
+  const { levelAt, levelInfo } = await import('../src/god/levels.js');
+  assert.ok(levelAt(5000) > 8, `renown 5000 is level ${levelAt(5000)}`);
+  assert.ok(levelInfo(20).pool > levelInfo(19).pool, 'each level a bigger pool');
+  const g = world();
+  g.god.levels.gain(6000, 'test');
+  g.god.recountPool();
+  assert.ok(g.god.levels.level > 10, `level ${g.god.levels.level}`);
+  assert.ok(g.god.pool > 600, `pool ${g.god.pool} (was held under 200)`);
+  const ids = ['rowan', 'hess', 'wys', 'bram', 'tobias', 'garrick'];
+  for (const [i, id] of ids.entries()) {
+    const e = person(g, id, { share: 0, x: (70 + i) * T });
+    const r = g.god.give(e, 'lightning', 100);
+    assert.ok(r.ok, `${id} 100%: ${r.reason}`);
+  }
+  assert.equal(g.god.given(), 600);
+  assert.ok(g.god.levels.next(), 'there is always a next level');
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world();
+  for (const [i, id] of ids.entries()) person(g2, id, { share: 0, x: (70 + i) * T });
+  g2.god.deserialize(d);
+  assert.equal(g2.god.gifts.size, 6, 'a save keeps them all');
+});
