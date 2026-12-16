@@ -258,7 +258,14 @@ async function run(w, h) {
       g.godView.openPerson(e);
       return e.id;
     });
-    await page.waitForSelector('.god-talk-input', { timeout: 5000 });
+    await page.waitForSelector('.god-talk-input', { timeout: 5000 }).catch(async () => {
+      const why = await ev((id) => {
+        const g = window.__game;
+        const e = g.entities.get(id);
+        return { id, state: e.state, downed: e.downed, dead: e.dead, at: g.godView.card?.e?.id, card: document.querySelector('.god-card')?.textContent.slice(0, 260) };
+      }, pilgrim);
+      throw new Error(`no talk box: ${JSON.stringify(why)}`);
+    });
     await page.click('.god-talk-input');
     await page.keyboard.type('Do not be afraid. I want to keep your village safe.');
     const camBefore = await ev(() => window.__game.camera.x);
