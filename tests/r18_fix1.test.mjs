@@ -734,3 +734,35 @@ test('item 14: a betrayer\'s reasons are in their plan, their mind, their though
   assert.ok(g2.god.memoryOf('hess').length > 0);
   assert.ok(g2.god.betrayal.plotOf(g2.entities.get('hess'))?.reasons?.length >= 2);
 });
+
+// ---------------------------------------------------------------- item 17
+
+test('item 17: loyal followers strike even a friend at the stones, weighed by faith against the bond; some refuse; a zealot may strike a friend down', async () => {
+  const { adjust } = await import('../src/god/kin.js');
+  const g = world();
+  const B = g.god.betrayal;
+  const hess = person(g, 'hess', { share: 100, faith: 30 });
+  const rowan = person(g, 'rowan', { share: 50, faith: 95 });
+  const bram = person(g, 'bram', { share: 25, faith: 60 });
+  const aveline = person(g, 'aveline', { share: 50, faith: 100 });
+  adjust(g.god, 'bram', 'hess', { warmth: 80, trust: 60 }, 'old friends');
+  adjust(g.god, 'rowan', 'hess', { warmth: 40, trust: 30 }, 'friends');
+  const p = { n: 1, id: 'hess', allies: [], fight: { defenders: [] }, stage: 'fight' };
+  const sRowan = B.sideOf(p, rowan, hess);
+  const sBram = B.sideOf(p, bram, hess);
+  assert.notEqual(sRowan, 'refuse', 'the captain strikes his friend for the stones');
+  assert.equal(sBram, 'refuse', 'Bram will not strike his old friend');
+  assert.match(g.god.thoughts.get('bram').thought, /not raise a hand/);
+  assert.match(g.god.thoughts.get('rowan').thought, /friend|Forgive|Not while/);
+  assert.ok(g.god.log.some((l) => /would not strike/.test(l.text)));
+  // A zealot standing when a friend yields may strike them down.
+  p.fight.sides = { aveline: 'zealot' };
+  p.fight.defenders = ['aveline'];
+  B.rand = () => 0;
+  const killed = [];
+  g.bus.on('god_defender_killed', (x) => killed.push(x));
+  B.plots.push({ ...p, done: false });
+  B.fail(p, hess, 'beaten');
+  assert.equal(killed.length, 1);
+  assert.ok(hess.dead, 'struck down for the god');
+});

@@ -284,7 +284,7 @@ test('betrayal: the tells — a dream refused, a lie at the stones, a visit to a
   assert.ok(atShrine(g, rowan));
   const s = await speak(g, rowan, 'Are you loyal to me?');
   assert.ok(s.ok);
-  assert.equal(s.thought, LIE_THOUGHT);
+  assert.ok(s.thought.startsWith(LIE_THOUGHT.split(' It cannot')[0]), 'fix round 1: the lie\'s thought carries their reason'); // item 14
   assert.equal(s.delta, 0);
   assert.equal(p.lies, 1);
   // Next day: gathering — a visit to a warning, allies chosen (offline: the afraid who know).

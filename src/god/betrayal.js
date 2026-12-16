@@ -32,7 +32,8 @@
 import { COMPANION_ID, DAY_SECONDS, TILE } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { backstoryOf, bentOf } from './backstories.js';
-import { confidants, warmth } from './kin.js';
+import { confidants, warmth, kinIds } from './kin.js';
+import { AWE } from './reactions.js';
 import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
 import { REACT_LIMIT_MS } from './reactions.js';
@@ -49,6 +50,12 @@ export const DEFEND_REACH = 90; // px from the betrayer that a defender fights i
 export const STRIKE = Object.freeze({ base: 0.5, share: 2.5, kill: 1.5, soul: 0.8, ward: 0.7, ally: 0.4 });
 export const HOLD = Object.freeze({ base: 50, level: 30, follower: 5 });
 export const GUARD = Object.freeze({ base: 0.8, share: 4, kill: 1.5 }); // a defender's harm a second
+// Fix round 1, item 17 (DESIGN §51.17; the author: "even people with power do not kill their friend
+// to save me"): each defender weighs faith against their bond with the one at the stones: they
+// strike (STRIKE_AT), or refuse and stand aside; a zealot (ZEALOT_AT, faith 85+) strikes harder and,
+// when a friend yields, may strike them down for good. Never a child, either way.
+export const STRIKE_AT = 0.55;
+export const ZEALOT_AT = 1.05;
 export const SIGN_HIT = Object.freeze({ bolt: { stun: 5, hurt: 0.22 }, statue_move: { stun: 2.5 }, statue_turn: { stun: 2 }, wind: { stun: 1.5 }, crows: { stun: 1, scatter: 0.5 }, shrine_light: { stun: 3 }, candles: { stun: 0.5 } });
 
 const WARD = 'a charm of iron and salt at the neck';
@@ -289,7 +296,10 @@ export class Betrayal {
     const p = c.parts || {};
     const out = [];
     const known = Object.keys(this.god.warnings?.knows?.(e.id) || {}).filter((w) => WARNINGS[w]);
-    for (const w of known.slice(0, 3)) out.push({ kind: 'learned', text: `I know about ${WARNINGS[w].name.toLowerCase()}: ${String(WARNINGS[w].text || '').split(/(?<=\.)\s/)[0]}` });
+    for (const w of known.slice(0, 3)) {
+      const gist = String(WARNINGS[w].text || '').split(/[.;:]/)[0].split(',').slice(0, 2).join(',').trim();
+      out.push({ kind: 'learned', text: `I have seen ${WARNINGS[w].name.toLowerCase()}${gist && gist.length < 90 ? ` (${gist.charAt(0).toLowerCase()}${gist.slice(1)})` : ''}; I know what it does to the ones it fills.` });
+    }
     const fear = Math.round(this.god.faith.peek(e.id)?.fear || 0);
     if (p.fear >= 0.2 || fear >= 30) out.push({ kind: 'fear', text: `I am afraid of what it is${fear >= 50 ? ', more every day' : ''}, and of what it wants with the ones it fills.` });
     const bs = backstoryOf(e.id);
@@ -805,6 +815,37 @@ export class Betrayal {
     return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + Math.cos(ang) * 34, y: s.y + 12 + Math.sin(ang) * 18 }, face: { x: s.x, y: s.y }, vl: `god-defend-${Math.round(this.defenders.at)}`, doing: 'standing at the stones for you' };
   }
 
+  // Will they strike this one (their friend, their kin) for the god? -> { side, will }
+  loyalty(d, e) {
+    const fr = this.god.faith.peek(d.id) || { faith: 0 };
+    const g = this.god.giftOf(d);
+    const w = safe(() => warmth(this.god, d.id, e.id), 0) || 0;
+    const kin = safe(() => kinIds(this.god, d.id).has(e.id), false);
+    let will = fr.faith / 100 + 0.2 * ((g?.share || 0) / 100) - 0.7 * Math.max(0, w) + 0.3 * Math.max(0, -w) - (kin ? 0.35 : 0) + (AWE.has(d.id) ? 0.15 : 0);
+    will = Math.round(will * 100) / 100;
+    return { side: will >= STRIKE_AT ? (will >= ZEALOT_AT && fr.faith >= 85 ? 'zealot' : 'strike') : 'refuse', will, kin, warmth: w };
+  }
+
+  // Each defender, once a fight: strike or refuse, said and remembered.
+  sideOf(p, d, e) {
+    const F = p.fight;
+    F.sides = F.sides || {};
+    if (F.sides[d.id]) return F.sides[d.id];
+    const L = this.loyalty(d, e);
+    F.sides[d.id] = L.side;
+    const name = shortName(e);
+    const close = L.kin ? 'my own blood' : L.warmth > 0.3 ? 'my friend' : null;
+    const off = L.side === 'refuse'
+      ? { thought: `${name} is ${close || 'one of us'}. I will not raise a hand to ${name}, not even for the stones.`, say: `I can't. Not ${name}. Don't ask me.` }
+      : close ? { thought: `${name} is ${close}, and ${name} came to kill what I believe in. Forgive me.`, say: `Stop, ${name}! I'll put you down if I must!` } : { thought: `${name} came to break the stones. Not while I stand.`, say: `Get away from the stones, ${name}!` };
+    this.god.thoughts.set(d.id, { id: d.id, feeling: L.side === 'refuse' ? 'fear' : 'awe', thought: off.thought, say: off.say, by: 'offline', kind: 'defend', t: this.now });
+    sayOver(d, off.say, 'shout');
+    this.god.remember?.(d.id, off.thought, 'defend');
+    this.note(L.side === 'refuse' ? `${shortName(d)} would not strike ${name}${close ? `, ${close.replace('my ', L.kin ? 'their ' : 'their ')}` : ''}.` : close ? `${shortName(d)} struck at ${name}, ${L.kin ? 'their own kin' : 'their friend'}, for you.` : `${shortName(d)} stands against ${name}.`, d.id, L.side === 'refuse' ? 'warn' : 'good');
+    this.game.bus?.emit('god_defend_side', { id: d.id, against: e.id, side: L.side, will: L.will });
+    return L.side;
+  }
+
   defendersNear(x, y, r, p = null) {
     return this.god.people().filter((o) => this.can(o) && standing(o) && !this.plotOf(o) && !this.allyOf(o) && (this.defending(o) || (p && this.chaseOf(o)?.target === p.id && this.chaseOf(o).phase === 'going')) && Math.hypot(o.x - x, o.y - y) <= r);
   }
@@ -837,11 +878,17 @@ export class Betrayal {
     if (!near && F.stun <= 0 && standing(e) && defs.length) this.hitBack(p, e, defs, dt);
     const allies = p.allies.map((id) => this.game.entities.get(id)).filter((o) => standing(o) && !F.fled.includes(o.id));
     let harm = 0;
-    defs.forEach((d, i) => {
+    let k = 0;
+    defs.forEach((d) => {
+      // Item 17: faith against the bond; those who refuse stand aside and harm nobody.
+      const side = this.sideOf(p, d, e);
+      if (side === 'refuse') return;
+      const i = k++;
       const g = this.god.giftOf(d);
       const v = this.god.hunts?.vesselOf?.(d.id) || { kills: 0 };
       let h = GUARD.base + GUARD.share * ((g?.share || 0) / 100) + GUARD.kill * v.kills;
       if (g?.power === 'strength') h *= 1.3;
+      if (side === 'zealot') h *= 1.25;
       if (this.chaseOf(d)?.target === p.id) h *= CHASE_HARM;
       const pin = allies[i];
       if (pin) {
@@ -906,6 +953,22 @@ export class Betrayal {
     this.god.recountPool?.();
     safe(() => this.god.levels?.gain?.(10, 'stood', { might: 5 }));
     sayOver(e, why === 'spent' ? 'It will not break… why will it not break?' : 'Enough… enough. I yield.', 'shout');
+    // Item 17: a zealot standing over a friend who yields may strike them down for good.
+    if (why !== 'spent' && !isMinor(this.game, e)) {
+      const z = (p.fight?.defenders || []).map((id) => this.game.entities.get(id)).find((d) => d && standing(d) && p.fight?.sides?.[d.id] === 'zealot');
+      if (z && this.rand() < 0.6) {
+        sayOver(z, `For the stones. I'm sorry, ${name}.`, 'shout');
+        const rec = safe(() => this.game.murder?.die?.(e, { cause: 'god_defender', killer: z, silent: false, unmarked: false }), null);
+        if (!rec) {
+          e.dead = true;
+          e.hp = 0;
+          this.game.bus?.emit('death', { entity: e, killer: z });
+        }
+        this.note(`${shortName(z)} struck ${name} down at the stones, for you.`, z.id, 'warn');
+        this.god.remember?.(z.id, `I killed ${name} at the stones to save it. I cannot take it back.`, 'defend');
+        this.game.bus?.emit('god_defender_killed', { by: z.id, id: e.id });
+      }
+    }
     this.god.minds?.think?.(e, { kind: 'plot', feeling: 'fear', offline: { thought: why === 'spent' ? 'I struck until my arms gave out, and the stones held. It is still there. It knows.' : 'They stood for it. Against me. And it is still there.', say: '' }, quiet: true, prompt: `You went to the old stones in the night to destroy the power there and keep what it gave you, and you failed (${why === 'spent' ? 'the stones held until your strength gave out' : 'its followers beat you back'}). What do you think now?` });
     for (const id of p.allies) {
       const o = this.game.entities.get(id);
