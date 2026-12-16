@@ -125,7 +125,7 @@ export const Step8View = {
     const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeEconomy() });
     close.append(h('span', { text: '✕' }));
     this.econBody = h('div', { class: 'god-econ-body' });
-    this.econEl = h('div', { class: 'god-econ', role: 'dialog', 'aria-label': 'The village’s work and trade' }, close, h('h2', { class: 'god-card-title', text: 'Hearthvale’s work and trade' }), this.econSub = h('p', { class: 'god-card-sub' }), this.econBody);
+    this.econEl = h('div', { class: 'god-econ', role: 'dialog', 'aria-label': 'The village’s work and trade' }, close, h('h2', { class: 'god-card-title', text: 'Hearthvale’s work and trade' }), this.econSub = h('p', { class: 'god-econ-sub' }), this.econBody);
     this.el.append(this.econEl);
     this._econKey = '';
     this.refreshEconomy(true);
@@ -203,7 +203,7 @@ export const Step8View = {
       for (const t of th) tq.append(h('p', { class: 'god-econ-thought' }, h('b', { text: `${E.name(t.id)}: ` }), h('span', { text: `“${t.text}” ` }), h('small', { text: `→ ${t.choice}${t.by === 'claude' ? ' (Claude)' : ''}` })));
       work.append(tq);
     }
-    this.econBody.append(prices, poor, work);
+    this.econBody.append(h('div', { class: 'god-econ-col' }, prices, poor), h('div', { class: 'god-econ-col' }, work));
   },
 
   spark(hist, now) {

@@ -111,7 +111,7 @@ export const HOUSEHOLDS = Object.freeze([
     id: 'tolley', flame: 'Tolley', house: 'tolley_house', tenure: 'rents', head: 'oswin', members: ['oswin'],
     kinEat: 2.4,
     kin: ['Nell Tolley, his wife (a Brindlecombe child, married in)', 'Kit, their boy', 'old Tolley the thatcher, his father'],
-    store: { coin: 22, food: 12, firewood: 9, repair: 60, tools: ['the felling axe', 'a splitting maul', 'thatching spars'], things: ['Nell’s Brindlecombe shawl', 'old Tolley’s silver buckle'] },
+    store: { coin: 40, food: 22, firewood: 9, repair: 60, tools: ['the felling axe', 'a splitting maul', 'thatching spars'], things: ['Nell’s Brindlecombe shawl', 'old Tolley’s silver buckle'] },
     income: 4.5, note: 'Woodcutters and thatchers on Weavers’ Row. Oswin cuts the near coppice; they rent the house from Garrick Hale.',
   },
 ]);
