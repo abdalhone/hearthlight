@@ -4,7 +4,7 @@ Branch `r18/god-fix1`, from `main` (`fde5c46`). Not pushed to `main` or `integra
 request: the coordinating session checks it and moves it.
 
 The author played steps 1–7 and asked for 23 things. All 23 are in, each with a test in
-`tests/r18_fix1.test.mjs` (40 tests) and, where it can be seen, in the browser check
+`tests/r18_fix1.test.mjs` (37 tests) and the tester's findings in `tests/r18_fix1_tester.test.mjs` (15 tests) and, where it can be seen, in the browser check
 (`node scripts/r18_god_check.mjs --fix1`, also part of the full run). DESIGN §51 is the contract
 (it overrides §43–§50 where they differ, and those sections now point to it).
 
@@ -15,8 +15,8 @@ The author played steps 1–7 and asked for 23 things. All 23 are in, each with 
 | 1 | Great ones roam their own zone; anyone can fight them; no snap-back, no free heal | `src/god/great.js`: each great one walks its widened ground (no jump; walks back in if a chase took it out); any grown person who comes in as its foe, or strikes it, starts a fight (sent or not; the old idle boss took no harm from anyone but the stranger: the Slime King "stuck" bug); several fight at once; it calms where it stands keeping its wounds (1% an hour mending out of a fight, all eight alike); Greyjaw walks home by day; the fallen rule for everyone; every striker gets the kill | Watch the Mother of Slimes in her quarry: she wanders; put anyone with a fighting gift in her ground and she fights them; walk them away and she keeps her wounds | `item 1:` ×6 (all eight roam with no jump and stay in their ground; all eight fight a villager who came alone and keep their wounds; a struck great one fights an ungifted villager; children are never its foe; slow mending; Greyjaw walks home; every striker gets the kill) |
 | 2 | Roofs off when zoomed or hovered | `map.drawRoofs` + `roofView`: at zoom 4+ roofs in view fade to 0.3; the house under the mouse (or a followed person's) to 0.08 | Wheel in over the square; point at a house | `item 2:` |
 | 3 | Visible villager talk | `src/god/chatter.js`: greetings when people meet; with a reason (news, kin, a house in need, the god, the work) a short exchange; news told aloud passes the gossip; one line at a time; L opens "The village talking"; close friends may have a Claude-written exchange (4 a day) | Watch the square; press L | `item 3:` |
-| 4 | Danger sense; companions; not "only because given power" | `DANGER` per great one (measured) against the group's strength (level + gifts + relics); they ask the strongest and dearest until strong enough (up to 8); too weak, nobody goes | Give one villager a gift and send them at the Iron Shepherd: they refuse ("Not alone. Not against that.") | `item 4:` |
-| 5 | Raids wake the village; stand or flee; into the centre; Send to the raid | An alarm wakes the grown (never children); the gifted choose by nature; great raids march to the square first; raiders keep to the lanes and spawn on open ground (they spawned inside walls and never moved); "Send to the raid" on any grown person's card | Wait for a raid's red box (or skip to night): people wake, some stand, some hide; the bandits come into the square | `item 5:` ×2 |
+| 4 | Danger sense; companions; not "only because given power" | `DANGER` per great one (measured) against the group's strength (0.6 × level + gifts + relics; ×0.75 with nobody to heal or shield); they ask the strongest and dearest until strong enough (up to 8); under 0.9 of the danger, nobody goes | Give one villager a gift and send them at the Iron Shepherd: they refuse ("Not alone. Not against that.") | `item 4:` |
+| 5 | Raids wake the village; stand or flee; into the centre; Send to the raid | The alarm wakes everyone; the gifted choose by nature and one line says who stands and who keeps clear; everyone else (every child too) stays up indoors; great raids march to the square first; raiders keep to the lanes and spawn on open ground (they spawned inside walls and never moved); "Send to the raid" on any grown person's card | Wait for a raid's red box (or skip to night): people wake, some stand, some hide; the bandits come into the square | `item 5:` ×2 |
 | 6 | Villagers learn to dodge, get smarter | Fight experience per person and foe (wind-ups seen, what hurt them); a seen wind-up may be dodged (more with each one seen and each level) | Watch a follower fight Varek twice | `item 6:` |
 | 7 | Levels for people; the god gives levels; several gifts | `src/god/prowess.js`: levels with no top from fights and great ones; "Make them stronger · N might"; "Add another gift"; "Take back …" per gift; all on the card | Open any grown person's card | `item 7:` |
 | 8 | No limit on the god | Levels past five without end (pool +60, people +2 each); no pool cap | The level bar keeps showing a next level | `item 8:` |
@@ -56,7 +56,33 @@ Also fixed on the way: a hunt that meets its great one on the road and kills it 
 
 ## What the tester tried and what I fixed
 
-(filled in below once the tester's report is back)
+One tester agent played the built game in Chromium (1920x1080 and 1280x720, keys and mouse), not
+trusting this report. It confirmed items 1 (Varek chased a lone Garrick, calmed, kept his wounds and
+mended 1% an hour; no jumps), 2, 3, 6, 7, 8 (level 500, pool 29800), 9, 11, 12, 14, 15, 16, 19, 20 (Mira
+made 28 heals and never fought), 22 and 23, children protected everywhere it checked, and every panel
+closing with ✕ and Esc. It found these, each now fixed with a test in `tests/r18_fix1_tester.test.mjs`:
+
+| # | Found | Fix | Test |
+|---|---|---|---|
+| 1 | Lyra walked into the Mother's ground on day 1 of every game and "died" every 6 s (13 death notices, grief each time; Hobb, Bram, Wys lapsed), because `murder.die` refused her and she never stayed dead; "Lyra saw that" toasts | `murder.die` takes Lyra (and the woodcutter) as villagers in a god game; her stranger-judging deeds are silent; she never explores, patrols or guards there | `tester 1` |
+| 2 | A load healed every great one, lost a raid in progress, and raised a dead Oswin (and dropped his level) | Saves keep `great` (health, place) and `raids.on` (warned of again after the load); the woodcutter made after a load gets his level and his body (`murder.restoreBody`) | `tester 2` ×2 |
+| 3 | The raid warning woke nobody; the ungifted slept through; nobody saw who stood | Everyone wakes; the gifted choose; the rest keep indoors awake (`hide`); one line and a notice say who stands and who keeps clear | `tester 3`, `item 5` |
+| 4 | Birthdays, "the watch is searching", "turned up safe", "a muffled cry for help", "Lyra saw that", "found dead… his time had come" after a death to a great one | All dropped in a god game (`stranger_only.js` keys and words); no "time had come" for a `boss:` death | `tester 4` |
+| 5 | Tansy (15) stood inside the Mother's ground during a hunt fight | A child in a great one's ground runs out of it at once | `tester 5` |
+| 6 | Danger sense let weak groups go (six at level 6–8 with half a fire gift died to the Mother) | Strength re-measured (0.6 × level + gifts; no healer or ward ×0.75; go at 0.9 of `DANGER`); the fight table's winning group goes, the losing ones do not | `tester 6`, `item 4` |
+| 7 | Full-health fighters "could find no way onto the ground" and fell back (one's spouse then died alone); my own browser check hit it too | The great ones fight at the edge of their ground: anyone who struck it lately, is near it, or supports is never "shut out" (the probe: Rowan now wins) | `tester 7` |
+| 7–8 | "You can speak to it now" (no such button); "Waiting in its place" while it roams; Varek "left things where it fell"; "the family grieve" | True words; sentence case | `tester 7-9` |
+| 9 | Taking a body that held one great one spoke of eight; Lyra "at her bench in the chandlery"; the HUD showed level 1 | Counted from the body's vessel; "at her work"; the HUD shows the worn person's level and experience | `tester 9` |
+| 10 | The Lake's Hum never moved and lay outside its own ground | Its ground holds where it lies; it moves under its veil | `tester 10` |
+| 11 | Called defenders walked back to bed; "Hess is dead" before "yielded" | Calling re-reads their day at once; the yield is told before a zealot's blow | `tester 11` |
+| 12 | Card thoughts said "Offline rules" with no reason | Every offline thought says why (no Claude here, or a passing thought Claude is not asked for, or too many at once) | `tester 12` |
+| 13 | At 1280x720 the talk log ran under the card; the bonds stacked over both; the raid line twice in the work panel; talk lines clipped | The talk log sits beside the card; opening the bonds closes the talk log and the card; news said once a day; talk lines wrap | `tester 14` (news), browser check |
+| 14 | "Fisherman Of Mirror Lake"; "Me says…"; "I want Strength enough…"; "a Nova of frost and storm, chain."; "”."; "You made Captain stronger"; raid chat 12 answers from 4 lines | Sentence case; one's own news in one's own words; plain miracle words; names, not titles; more lines, never repeated in a raid | `tester 14` |
+| 15 | `[combat] onHurt failed … reading 'source'` | A hurt with no source is safe | `tester 15` |
+
+Not changed: toasts can still cover the bottom of a panel for a few seconds (they fade); a lone
+follower sent with nobody strong enough to go says "would not go alone" at once rather than after a
+gathering wait (the group is gathered from who is awake and near, in one step).
 
 ## Checks
 
@@ -85,7 +111,8 @@ fire + strength, Bram strength + lightning, Mira healing + ward).
 
 One ungifted villager never kills a great one; a well-gifted group of four at level 8 kills each of
 them. Nothing was tuned with a hidden number: only levels and gifts. Danger sense uses these
-(`DANGER`, 40–60: group E is about 59 strength, D about 34).
+(`DANGER` 44–58; after the tester's play strength is 0.6 × level + gifts, ×0.75 with no healer or
+ward: group E is about 55 and may go against every great one, D about 31 against none).
 
 ### Claude calls per in-game day
 

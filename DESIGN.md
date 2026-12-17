@@ -6708,3 +6708,30 @@ never call Claude.
 
 `god.serialize()` adds `prowess`, `drops`, `chatter`, `memory`, `extra` (gifts), and `betrayal.deadKin`;
 drops `bossTalk`. Older saves: everyone level 1, no drops, no talk log, souls let go, gifts kept.
+`great` (each living great one's health and place) and `raids.on` (a raid on when saved: the same
+band is warned of and comes again after the load) were added after the tester's play (§51.26).
+
+### 51.26 After the tester's play
+
+- **Lyra dies like anyone in the god's game**: `murder.die` takes her (and anyone with a profile
+  living in the vale there, such as the woodcutter) as a villager; one death, one grief. Her old
+  companion judging of the stranger (`autonomy.recordDeed`) is silent, and she never takes an
+  explore, patrol or guard directive there (a villager's day; she walked into the Mother's ground).
+- **Saves**: great ones' wounds and places (`great`), a raid in progress (`raids.on`); the woodcutter
+  made after a load gets his level and, if he died, his body (`murder.restoreBody`).
+- **Raids**: the warning wakes everyone; those with power choose (one line says who stands and
+  who keeps clear); everyone else, every child too, keeps indoors awake (`side: 'hide'`, never sent).
+- **Children** in a great one's ground run out of it at once.
+- **Danger sense** (measured): strength = 0.6 × level + gifts (a fighting gift 5, healing 4, a ward
+  3.5, others 1.5, by share) + relics; a group with nobody to heal or shield counts 0.75 of its sum;
+  `DANGER` 44–58; a group under 0.9 of the danger does not set out. The fight table's group E
+  (about 55) goes against every great one; D (31) against none.
+- **The fight at the edge**: someone who struck it in the last 12 s, is within 140 px of it, or is
+  in support is never "shut out" of its ground (great ones fight at their edge).
+- **Words**: nothing offers speaking to a great one; Varek leaves things "where he yielded"; the
+  pour and the ending count the great ones the body really held; the HUD shows the worn body's
+  level; the yield is told before a zealot's blow; an offline thought says why; raid chat lines
+  never repeat in a raid; miracle blurbs in plain words; titles never stand for names.
+- **Stranger notices**: birthdays, deeds, searches, missing people, cries for help are dropped
+  in a god game (`stranger_only.js`); "found dead … his time had come" is not said of a death
+  to a great one.
