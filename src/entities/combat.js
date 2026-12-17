@@ -8,6 +8,7 @@ import { canReach } from '../world/walls.js';
 import { swingAtProps } from '../world/breakables.js';
 import { holderOf, isParty as isPartyOf } from '../core/party.js';
 import { foeDamageMul, foeTypeResist } from '../core/foe_power.js';
+import { isMinor } from '../core/people.js';
 
 // Combat rules for every actor: melee arcs, projectiles, damage, healing, death,
 // knock-outs, crimes, items that heal, experience. Contract in DESIGN.md ("Combat", §16.7).
@@ -321,6 +322,8 @@ export class Combat {
     if (!target || target === attacker || target.type !== 'actor' || target.removed || target.dead) return false;
     // The god's presence (DESIGN §43.1) is no body: nothing harms it, and it harms nothing.
     if (target.presence || attacker?.presence) return false;
+    // The god game (step 9, tester): no blow lands on a baby or a child, from anyone.
+    if (this.game?.god?.active && (target.profile || target.id === COMPANION_ID) && isMinor(this.game, target)) return false;
     if (!attacker) return true;
     if (this.isPlayer(attacker)) return true;
     // Waiting bosses (idle/hidden) only fight when their boss battle begins — never let

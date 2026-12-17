@@ -306,6 +306,8 @@ export class Households {
     h.house = locId;
     for (const m of Object.keys(h.sleeps)) if (h.sleeps[m] === was || h.sleeps[m] === locId) delete h.sleeps[m];
     h.movedFrom = was;
+    const L = safe(() => this.game.locations?.get?.(locId), null);
+    h.note = `${h.note ? `${h.note.replace(/ Moved on day \d+ into .*$/, '')} ` : ''}Moved on day ${this.today} into ${String(L?.name || 'a new house').replace(/^The /, 'the ').replace(/^A /, 'a ')}.`;
     if (h.tenure === 'rents' || h.tenure === 'lodges') h.tenure = 'owns';
     this.game.bus?.emit('god_family', { house: h.id, kind: 'moved', to: locId });
     return h;

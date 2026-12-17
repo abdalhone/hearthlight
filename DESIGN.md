@@ -6938,3 +6938,24 @@ sites of the unfinished drawn, statues raised placed, burned houses scorched and
 lodged; babies, foundlings and newcomers are made again at home (their age from their birth day);
 a call in flight is decided offline. A step 1–8 or fix-round save has none: nothing built, no
 babies, the history counted from the load, 38 flames.
+
+### 52.7 After the tester (step 9)
+
+- A project's own marked plot is never "taken" by itself (`isFree(…, { skip })`): build farther
+  stays on the edge of the vale when there is land there.
+- The name chosen at the labour (rules or Claude) is the baby's name.
+- A burned roof lodges every flame under it (two flames, one roof: one rebuild); someone already
+  bunking elsewhere keeps their bunk; a lodger sleeps where they lodge (`npc.spotFor` skips their
+  own bed in the burned house); the rebuild brings them home.
+- A mother resting after a birth stays home whatever errand her day had.
+- A newcomer lodging at the Kettle is no flame of their own (they count under the Thornbury flame
+  while they stay), and leaves the Kettle for an empty house only while a flame is free.
+- One who went up to ask for a child leaves the ask when standing by the stones.
+- B, E and L close the village view (one panel at a time).
+- Background kin are counted as people ("his three younger sisters" is three) and named for the
+  one the game shows under the flame ("Wys's younger sister").
+- Words: no capital "The" mid-sentence; "by him" / "by her"; "a shed for the Reed house"; no Work
+  section on a baby's card; "Starting on the frame up" at 0%; whole numbers for materials; a project
+  given up shows only that day.
+- In a god game no blow lands on a baby or a child (`combat.canHarm`), from anyone.
+- A household that moves says so in its note; the village view is opaque; the chart's legend clear.

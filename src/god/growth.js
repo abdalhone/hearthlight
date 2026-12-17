@@ -46,6 +46,18 @@ const COMERS = Object.freeze([
 ]);
 const BUILDER = Object.freeze({ first: 'Rook', last: 'Mason', sex: 'm', age: 40, role: 'builder', from: 'Brightwater', why: 'a builder sent for from Brightwater' });
 
+// How many people a household's background kin lines stand for ("his three younger sisters" is
+// three; tester, step 9: lines were counted, not people).
+const NUMS = { two: 2, three: 3, four: 4, five: 5, six: 6 };
+export function kinCount(h) {
+  let n = 0;
+  for (const k of h?.kin || []) {
+    const m = /\b(two|three|four|five|six)\b/i.exec(k);
+    n += m && /s\b|s,|s$/.test(k.split(',')[0]) ? NUMS[m[1].toLowerCase()] : 1;
+  }
+  return n;
+}
+
 export class Growth {
   constructor(god) {
     this.god = god;
@@ -276,11 +288,13 @@ export class Growth {
       const k = h.kin[i];
       const m = /^(his|her|their) (two|three|four|five) (younger |older )?(sisters|brothers|daughters|sons)$/i.exec(k);
       if (m) {
-        const n = NUM.indexOf(m[2].toLowerCase());
+        const n = NUM.indexOf(m[2].toLowerCase()) + 1;
         const noun = m[4].replace(/s$/, '');
         name = `the eldest of ${m[1].toLowerCase()} ${m[3] || ''}${m[4]}`.replace(/\s+/g, ' ');
-        h.kin[i] = n - 1 >= 2 ? `${m[1]} ${NUM[n - 1]} ${m[3] || ''}${m[4]}`.replace(/\s+/g, ' ') : `${m[1]} ${m[3] || ''}${noun}`.replace(/\s+/g, ' ');
-        const head = h.head ? shortName(this.entity(h.head) || { name: h.head }) : h.headKin || 'the house';
+        h.kin[i] = n - 1 >= 2 ? `${m[1]} ${NUM[n - 2]} ${m[3] || ''}${m[4]}`.replace(/\s+/g, ' ') : `${m[1]} ${m[3] || ''}${noun}`.replace(/\s+/g, ' ');
+        // "his" is the one the game shows under the flame (Wys), not its head (Nan Pike).
+        const shown = (h.members || []).map((id) => this.entity(id)).find((e) => e && this.alive(e));
+        const head = shown ? shortName(shown) : h.head ? shortName(this.entity(h.head) || { name: h.head }) : 'the house';
         name = `${head === 'the house' ? 'A' : `${head}'s`} ${m[3] || ''}${noun}`.replace(/\s+/g, ' ').replace(/^(\w)/, (c) => c.toUpperCase());
       }
     }
@@ -411,7 +425,7 @@ export class Growth {
       pop: ppl.length,
       kids: kids.length,
       babies: babies.length,
-      bg: (H?.all?.() || []).reduce((n, h) => n + (H.isEmpty(h) ? 0 : h.kin?.length || 0), 0),
+      bg: (H?.all?.() || []).reduce((n, h) => n + (H.isEmpty(h) ? 0 : kinCount(h)), 0),
       houses: (H?.all?.() || []).filter((h) => !H.isEmpty(h)).length,
       flames: safe(() => this.god.building?.flamesNow?.(), null),
       built: Object.values(this.god.building?.houses || {}).filter((x) => x.kind === 'house').length,

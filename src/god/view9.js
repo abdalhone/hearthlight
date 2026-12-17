@@ -67,6 +67,7 @@ export const Fix1View = {
   // The village's talk (item 3): who said what to whom, newest last. L or ✕ or Esc closes it.
   openTalkLog() {
     if (this.talkEl) return this.closeTalkLog();
+    if (this.villEl) this.closeVillage?.(); // step 9
     if (this.econEl) this.closeEconomy();
     if (this.netEl) this.closeNetwork();
     const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeTalkLog() });

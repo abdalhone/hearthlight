@@ -180,14 +180,16 @@ export class BuildSite extends Entity {
       }
       return;
     }
-    // Walls up: rafters rising over them, and a ladder at the front corner.
-    ctx.fillStyle = wood;
-    for (let i = 0; i < posts * 2; i++) {
-      const px = x0 + Math.round((i / (posts * 2 - 1)) * (w - 2));
-      ctx.fillRect(px, y0 - 22, 2, 14);
+    // Walls up: a ladder at the front corner; rafters only while the thatch goes on (tester: a
+    // row of posts floated over the back wall).
+    if (st === 'roof') {
+      ctx.fillStyle = wood;
+      for (let i = 0; i < posts * 2; i++) {
+        const px = x0 + Math.round((i / (posts * 2 - 1)) * (w - 2));
+        ctx.fillRect(px, y0 - 14, 2, 10);
+      }
     }
     ctx.fillStyle = dark;
-    ctx.fillRect(x0, y0 - 22, w, 2);
     ctx.fillRect(x0 + w - 6, front - 34, 2, 34);
     ctx.fillRect(x0 + w - 1, front - 34, 2, 34);
     for (let yy = front - 32; yy < front; yy += 4) ctx.fillRect(x0 + w - 6, yy, 7, 1);
@@ -277,7 +279,9 @@ export class Building {
   // The family flames on the chapel altar (LORE §5: thirty-eight at the start; the Wellstone
   // bears forty-one): one for each household the village keeps, background ones too.
   flamesNow() {
-    const live = (this.H?.all?.() || []).filter((h) => !this.H.isEmpty(h)).length;
+    // A newcomer lodging at the Kettle counts under the Thornbury flame while they stay (LORE §5:
+    // travellers lodging at the inn count there), not as a flame of their own (tester, step 9).
+    const live = (this.H?.all?.() || []).filter((h) => !this.H.isEmpty(h) && !(h.founded && h.tenure === 'lodges')).length;
     return FLAMES_START + live - HOUSEHOLDS.length;
   }
 
@@ -316,7 +320,7 @@ export class Building {
   // round, two below for the door), no building within two tiles, no great one's ground, no
   // statue, stone, well or altar of the god's, no project's plot, and not in a named place that
   // is not open ground (the square, a field, the lake, a camp, a road).
-  isFree(x, y, w, h, { wilds = false } = {}) {
+  isFree(x, y, w, h, { wilds = false, skip = null } = {}) {
     const g = this.game;
     for (let ty = y - 1; ty < y + h + 2; ty++) {
       for (let tx = x - 1; tx < x + w + 1; tx++) {
@@ -340,7 +344,7 @@ export class Building {
       if (e.x >= (x - 2) * TILE && e.x <= (x + w + 2) * TILE && e.y >= (y - 2) * TILE && e.y <= (y + h + 3) * TILE) return false;
     }
     for (const P of this.projects) {
-      if (!P.plot || P.state === 'abandoned' || P.state === 'done') continue;
+      if (P === skip || !P.plot || P.state === 'abandoned' || P.state === 'done') continue;
       const q = P.plot;
       if (x < q.x + q.w + 2 && x + w + 2 > q.x && y < q.y + q.h + 3 && y + h + 3 > q.y) return false;
     }
@@ -440,7 +444,11 @@ export class Building {
   what(P) {
     if (P.kind === 'rebuild' || P.kind === 'repair') {
       const h = this.H?.byHouse?.(P.loc)?.[0];
-      return P.kind === 'rebuild' ? `${h ? houseTitle(h) : 'the house'} again` : `the roof of ${h ? houseTitle(h).replace(/^The /, 'the ') : 'the house'}`;
+      return P.kind === 'rebuild' ? `${h ? houseTitle(h).replace(/^The /, 'the ') : 'the house'} again` : `the roof of ${h ? houseTitle(h).replace(/^The /, 'the ') : 'the house'}`;
+    }
+    if (P.kind === 'shed' && P.for) {
+      const h = this.H?.get(P.for);
+      return h ? `a shed for ${houseTitle(h).replace(/^The /, 'the ')}` : KINDS.shed.name;
     }
     if (P.kind === 'house' && P.for) {
       const h = this.H?.get(P.for);
@@ -548,7 +556,8 @@ export class Building {
       return this.next(P, 'coin');
     }
     if (P.plot) {
-      if (!this.isFree(P.plot.x, P.plot.y, P.plot.w, P.plot.h, { wilds: P.plot.tier === 2 })) {
+      // (Its own plot is not "taken": tester, step 9, it pushed every house out to the wilds.)
+      if (!this.isFree(P.plot.x, P.plot.y, P.plot.w, P.plot.h, { wilds: P.plot.tier === 2, skip: P })) {
         P.plot = null;
         return this.fail(P, 'land_taken');
       }
@@ -940,10 +949,11 @@ export class Building {
       safe(() => g.occupation?.mend?.(P.loc));
       const rec = this.burned[P.loc];
       delete this.burned[P.loc];
-      const h = this.H?.get(rec?.hid) || this.H?.byHouse?.(P.loc)?.[0];
-      if (h) {
-        for (const m of h.members) if (h.sleeps[m] && h.sleeps[m] !== h.house) delete h.sleeps[m];
-        h.store.repair = 100;
+      const hs = (rec?.hids || [rec?.hid]).map((id) => this.H?.get(id)).filter(Boolean);
+      const h = hs[0] || this.H?.byHouse?.(P.loc)?.[0];
+      for (const x of hs.length ? hs : h ? [h] : []) {
+        for (const m of x.members) if (x.sleeps[m] && x.sleeps[m] === (rec?.lodge?.[m] ?? null)) delete x.sleeps[m];
+        x.store.repair = 100;
       }
       this.note(P, `${h ? houseTitle(h) : 'The house'} stands again, new rafters and new thatch, and the family is home.`);
     } else if (P.kind === 'repair') {
@@ -1367,14 +1377,23 @@ export class Building {
   // A raid's bandits fire a house on their way out (the house nearest their prize, new ones too).
   burn(locId, by = 'raiders') {
     if (!locId || this.burned[locId]) return null;
-    const h = this.H?.byHouse?.(locId)?.[0] || null;
-    this.burned[locId] = { day: this.today, by, hid: h?.id || null };
+    const all = (this.H?.byHouse?.(locId) || []).filter((x) => !this.H.isEmpty(x));
+    const h = all[0] || null;
+    this.burned[locId] = { day: this.today, by, hid: h?.id || null, hids: all.map((x) => x.id) };
     safe(() => this.game.occupation?.burn?.(locId, null, { any: true }));
+    // Every flame under the roof lodges with kin (or under the chapel roof) until it is raised
+    // again; someone who already sleeps elsewhere (Wys at the guardhouse) keeps their bunk.
+    for (const x of all) {
+      x.store.repair = 0;
+      const to = this.lodgingFor(x);
+      for (const m of x.members) {
+        if (x.sleeps[m] && x.sleeps[m] !== locId) continue;
+        x.sleeps[m] = to;
+        this.burned[locId].lodge = { ...(this.burned[locId].lodge || {}), [m]: to };
+      }
+    }
     if (h) {
-      h.store.repair = 0;
-      // The family lodges with kin (or under the chapel roof) until the house is raised again.
-      const to = this.lodgingFor(h);
-      for (const m of h.members) h.sleeps[m] = to;
+      const to = h.members.map((m) => h.sleeps[m]).find(Boolean) || 'chapel';
       this.H.moment(h, null, 'burned', `${houseTitle(h)} burned in the raid. They sleep ${to === 'chapel' ? 'under the chapel roof' : `at ${this.H.byHouse(to)[0] ? houseTitle(this.H.byHouse(to)[0]).replace(/^The /, 'the ') : 'a neighbour’s'}`} until it is rebuilt.`, h.head);
       this.propose('rebuild', { for: h.id, by: h.head, loc: locId, why: 'the raid burned it' });
     }
@@ -1455,6 +1474,7 @@ export class Building {
     // for those it let in (when its chest allows), else they save for their own.
     for (const h of H.all()) {
       if (h.tenure !== 'lodges' || h.house !== 'ember_kettle' || H.isEmpty(h) || this.projectFor(h.id) || !h.founded) continue;
+      if (this.flamesNow() >= FLAMES_BEAR + this.wardThin) continue; // a roof of their own is a new flame
       const empty = this.emptyHouse(H.members(h).length);
       if (empty) {
         H.move(h, empty);

@@ -12,6 +12,7 @@ import { houseTitle } from './households.js';
 import { isMinor, lifeStage } from '../core/people.js';
 import { STAGE_WORDS, OPTION_WORDS } from './building_data.js';
 import { stageWord } from './newfolk.js';
+import { kinCount } from './growth.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function s(tag, attrs = {}) {
@@ -59,11 +60,11 @@ export const Step9View = {
     const box = h('section', { class: 'god-build', 'data-project': String(sum.n), 'data-stage': sum.stage, 'data-state': sum.state });
     if (title) box.append(h('div', { class: 'god-label', text: `Building · ${sum.title}` }));
     box.append(this.stageStrip(sum));
-    const now = sum.state === 'done' ? `Finished on day ${sum.doneDay}.` : sum.step === 'build' ? `${cap(sum.stageWord)}${sum.frac > 0 ? ` (${Math.round(sum.frac * 100)}% of this stage)` : ''}.` : `Now: ${sum.stepWord}.`;
-    box.append(h('p', { class: 'god-build-now', text: `${now} ${cap(STATE_WORDS[sum.state] || sum.state)}.` }));
+    const now = sum.state === 'done' ? `Finished on day ${sum.doneDay}.` : sum.state === 'abandoned' ? 'Given up.' : sum.step === 'build' ? (sum.frac > 0 ? `${cap(sum.stageWord)}: ${Math.round(sum.frac * 100)}% of this stage.` : `Starting on ${sum.stageWord}.`) : `Now: ${sum.stepWord}.`;
+    box.append(h('p', { class: 'god-build-now', text: sum.state === 'done' || sum.state === 'abandoned' ? now : `${now} ${cap(STATE_WORDS[sum.state] || sum.state)}.` }));
     if (sum.held) box.append(h('p', { class: 'god-build-held', text: `Held up: ${sum.held}.` }));
     const mats = [];
-    for (const k of ['wood', 'stone', 'thatch']) if (sum.need[k] > 0) mats.push(`${k} ${Math.round(sum.have[k])}/${sum.need[k]}`);
+    for (const k of ['wood', 'stone', 'thatch']) if (sum.need[k] > 0) mats.push(`${k} ${Math.round(sum.have[k])}/${Math.round(sum.need[k])}`);
     const who = sum.builders.map((id) => safe(() => shortName(this.game.entities.get(id)), id)).filter(Boolean);
     box.append(h('p', { class: 'god-build-mats', text: `${mats.length ? `Materials: ${mats.join(', ')}. ` : ''}${who.length ? `Building: ${who.join(', ')}.` : 'Nobody building yet.'}` }));
     if (sum.thought) box.append(h('blockquote', { class: 'god-thought' }, h('span', { text: `“${sum.thought.text}”` }), h('small', { class: `god-who god-who-${sum.thought.by === 'claude' ? 'claude' : 'offline'}`, text: ` → ${OPTION_WORDS[sum.thought.choice] || sum.thought.choice} · ${sum.thought.by === 'claude' ? 'Claude answered' : 'offline rules'}` })));
@@ -103,10 +104,14 @@ export const Step9View = {
     const Bu = this.god.building;
     if (!H || !Bi || !Bu) return;
     const out = [];
+    const seen = new Set(); // two flames under one roof share one project (tester: it showed twice)
     for (const x of H.byHouse(loc.id)) {
       for (const p of Bi.preg) if (!p.done && p.house === x.id) out.push(h('p', { class: 'god-card-note god-with-child', text: `${p.motherName} is with child: due ${p.due - Bi.today <= 0 ? 'today' : `on day ${p.due}`}${p.labour ? ' (in labour now)' : ''}.` }));
       const P = Bu.projectFor(x.id) || Bu.active().find((Q) => Q.loc === loc.id);
-      if (P) out.push(this.projectBox(Bu.summary(P)));
+      if (P && !seen.has(P.n)) {
+        seen.add(P.n);
+        out.push(this.projectBox(Bu.summary(P)));
+      }
     }
     const built = Bu.houses[loc.id];
     if (built) out.unshift(h('p', { class: 'god-card-note', text: `Built in your time (finished day ${Bu.projects.find((P) => P.n === built.n)?.doneDay ?? '?'}), on land that was free.` }));
@@ -205,7 +210,8 @@ export const Step9View = {
     left.append(es);
     // Right: building projects, then the people by household.
     const right = h('div', { class: 'god-econ-col' });
-    const projs = Bu.projects.filter((P) => P.state !== 'abandoned' || Bu.today - P.day < 4).slice(-8).reverse();
+    // Under way first, then the last finished; a project given up shows only the day it was given up.
+    const projs = Bu.projects.filter((P) => (P.state === 'abandoned' ? (P.history[P.history.length - 1]?.day ?? P.day) === Bu.today : P.state !== 'done' || Bu.today - (P.doneDay ?? 0) <= 6)).slice(-8).reverse();
     const bs = h('section', { class: 'god-vill-build' }, h('div', { class: 'god-label', text: projs.length ? 'Building' : 'Building · nothing under way' }));
     for (const P of projs) {
       const sum = Bu.summary(P);
@@ -238,7 +244,7 @@ export const Step9View = {
         else if (isMinor(this.game, m)) tag.push(lifeStage(this.game, m) === 'teen' ? 'youth' : 'child');
         li.append(...[this.villLink(m), tag.length ? h('small', { class: 'god-vill-tag', text: ` (${tag.join(', ')})` }) : null, i < mem.length - 1 ? h('span', { text: ', ' }) : null].filter(Boolean));
       });
-      if (x.kin?.length) li.append(h('small', { text: ` + ${x.kin.length} more` }));
+      if (x.kin?.length) li.append(h('small', { text: ` + ${kinCount(x)} more` }));
       ul.append(li);
     }
     hs.append(ul);
@@ -259,7 +265,7 @@ export const Step9View = {
     const pts = hist.slice(-60);
     const svg = s('svg', { class: 'god-vill-chart', width: w, height: ht, viewBox: `0 0 ${w} ${ht}`, role: 'img', 'aria-label': 'The village’s size over time' });
     if (!pts.length) return svg;
-    const hi = Math.max(10, ...pts.map((r) => r.pop)) + 2;
+    const hi = Math.max(10, ...pts.map((r) => r.pop)) * 1.35;
     const x = (i) => (pts.length <= 1 ? w / 2 : 22 + (i / (pts.length - 1)) * (w - 30));
     const y = (v) => ht - 12 - (v / hi) * (ht - 20);
     svg.append(s('line', { x1: 20, y1: ht - 12, x2: w - 4, y2: ht - 12, stroke: 'currentColor', 'stroke-opacity': 0.3 }));
@@ -273,8 +279,9 @@ export const Step9View = {
     d0.textContent = `day ${pts[0].day}`;
     const d1 = s('text', { x: w - 40, y: ht - 1, class: 'lab' });
     d1.textContent = `day ${last.day}`;
-    svg.append(d0, d1);
-    const key = s('text', { x: w - 120, y: 10, class: 'lab' });
+    svg.append(d0);
+    if (last.day !== pts[0].day) svg.append(d1);
+    const key = s('text', { x: 22, y: 8, class: 'lab' });
     key.textContent = 'people · children';
     svg.append(key);
     return svg;

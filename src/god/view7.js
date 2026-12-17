@@ -219,6 +219,7 @@ export const Step7View = {
 
   openNetwork() {
     if (this.netEl) return this.closeNetwork();
+    if (this.villEl) this.closeVillage?.(); // step 9: one panel at a time (tester)
     if (this.econEl) this.closeEconomy(); // step 8: one panel at a time (tester, step 8)
     if (this.talkEl) this.closeTalkLog?.(); // fix round 1: the bonds and the talk never stack
     const H = this.god.households;

@@ -129,7 +129,7 @@ test('the pregnancy runs over game days and shows on the cards; labour brings th
   assert.equal(p.mother, 'mira');
   assert.equal(p.due - p.since, 9, 'three quarters of a twelve-day year');
   assert.match(B.cardFor('mira')[0], /With child: due in 9 days \(day \d+\)/);
-  assert.match(B.cardFor('rowan')[0], /Mira is with child by them/);
+  assert.match(B.cardFor('rowan')[0], /Mira is with child by him/);
   // The due day: labour from six, the attendant goes to the house.
   g.clock.day = p.due;
   g.clock.hour = 6.5;
@@ -702,4 +702,133 @@ test('asking at the stones for a child: the follower brings a candle with the as
   G.offerings.accept(o.n);
   assert.equal(B.couples_[c.key].blessed, true, 'taking it is the blessing');
   assert.equal(B.preg.length, 0, 'the god cannot make a child: still only a chance');
+});
+
+// ---------------------------------------------------------------- the tester's findings (step 9)
+
+test('tester 1: "build farther" takes the vale plot it found (its own plot is not "taken")', () => {
+  const g = village();
+  const Bu = g.god.building;
+  const P = Bu.propose('house', { for: 'reed', by: 'tobias' });
+  const plot = Bu.findPlot(7, 7, 1);
+  P.offerPlot = plot;
+  P.fail = { cause: 'no_land' };
+  Bu.apply(P, 'build_farther');
+  assert.equal(P.plot, plot);
+  Bu.stepLand(P);
+  assert.equal(P.step, 'coin', JSON.stringify(P.fail));
+  assert.equal(P.plot.tier, 1, 'the edge of the vale, not the wilds');
+});
+
+test('tester 2: the name the parents chose at the labour is the baby’s name', () => {
+  const g = village();
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  B.hooks.conceive('oswin+bg');
+  const p = B.hooks.labour('oswin+bg', 1);
+  const chosen = p.nameChoice;
+  const baby = B.hooks.born('oswin+bg');
+  assert.equal(baby.name.split(' ')[0], chosen);
+});
+
+test('tester 3: a burned roof shared by two flames lodges both; a bunk elsewhere is kept; nobody sleeps in the ashes', () => {
+  const g = village();
+  const Bu = g.god.building;
+  const H = g.god.households;
+  const morrow = H.get('morrow');
+  const coll = H.get('coll');
+  Bu.burn('dye_cottage');
+  for (const x of [coll, morrow]) for (const m of x.members) assert.ok(x.sleeps[m] && x.sleeps[m] !== 'dye_cottage', `${m} lodges elsewhere`);
+  const sab = g.entities.get('sabeth');
+  const sp = sab.spotFor({ activity: 'sleep', at: coll.sleeps.sabeth });
+  assert.ok(!sp.bed || sp.bed.footprint?.x == null || !g.map.buildingAt(Math.floor(sp.x / 16), Math.floor(sp.y / 16)) || g.map.buildingAt(Math.floor(sp.x / 16), Math.floor(sp.y / 16)).id !== 'dye_cottage', 'not in her own bed in the burned house');
+  // The Pike house burns: Wys keeps his bunk at the guardhouse.
+  Bu.burn('pike_house');
+  assert.equal(H.get('pike').sleeps.wys, 'guardhouse');
+  // One rebuild for the shared roof, and both come home.
+  const P = Bu.active().filter((Q) => Q.kind === 'rebuild' && Q.loc === 'dye_cottage');
+  assert.equal(P.length, 1);
+  comfortable(g, P[0].for).store.coin = 200;
+  Bu.hooks.advance(P[0].n);
+  assert.equal(P[0].state, 'done');
+  for (const x of [coll, morrow]) for (const m of x.members) assert.ok(!x.sleeps[m] || x.sleeps[m] === 'dye_cottage', `${m} home`);
+});
+
+test('tester 4: a mother resting after a birth stays home even when an errand would take her out', () => {
+  const { g } = withBaby();
+  const e = g.entities.get('mira');
+  const en = g.god.births.entryFor(e, { activity: 'visit', at: 'town_square', doing: 'Taking Petra her knee salve' }, 10);
+  assert.equal(en.activity, 'rest');
+  assert.match(en.doing, /resting after the birth/);
+});
+
+test('tester 5: newcomers lodging at the Kettle are no flames of their own; the count stays within what the Wellstone bears', () => {
+  const g = village();
+  const Gr = g.god.growth;
+  for (let i = 0; i < 6; i++) Gr.hooks.arrive(i);
+  assert.ok(g.god.building.flamesNow() <= 41, `${g.god.building.flamesNow()} flames`);
+});
+
+test('tester 6: one who went up for a child and stands by the stones leaves the ask', () => {
+  const g = village();
+  const G = g.god;
+  const B = G.births;
+  const r = G.faith.of('oswin');
+  r.stance = 'follower';
+  r.faith = 90;
+  comfortable(g, 'tolley');
+  B.resolve(B.hooks.couple('oswin+bg'), 'ask_stones', 'offline', { thought: '', say: '' });
+  const o = g.entities.get('oswin');
+  o.x = G.shrine.x + 80;
+  o.y = G.shrine.y;
+  B._t = 1;
+  B.update(0.1);
+  assert.ok(G.offerings.waiting().some((x) => x.id === 'oswin' && x.ask?.kind === 'child'));
+});
+
+test('tester 8, 9: a background son or daughter is named for the one shown under the flame; kin lines count people', async () => {
+  const { kinCount } = await import('../src/god/growth.js');
+  const g = village();
+  const h = g.god.households.get('pike');
+  assert.equal(kinCount(h), 4, 'Nan and three sisters');
+  g.god.growth.leaveKin(h, 'test');
+  assert.match(g.god.growth.events.at(-1).text, /^Wys's younger sister/);
+  assert.equal(kinCount(h), 3);
+});
+
+test('tester 10: plain words (no capital The mid-sentence, him/her, a shed for whom, no Work on a baby’s card)', () => {
+  const { g, B } = withBaby();
+  const Bu = g.god.building;
+  const P = Bu.propose('rebuild', { for: 'coll', by: 'sabeth', loc: 'dye_cottage', why: 'x' });
+  assert.match(Bu.what(P), /^the Coll house again$/);
+  const S = Bu.propose('shed', { for: 'reed', by: 'tobias' });
+  assert.equal(Bu.what(S), 'a shed for the Reed house');
+  comfortable(g, 'tolley');
+  B.hooks.conceive('oswin+bg');
+  void B;
+  const g2 = village();
+  for (const [a, b] of [['mira', 'rowan'], ['rowan', 'mira']]) setTag(g2.god, a, b, 'partner');
+  g2.god.households.threads.join('mira', 'rowan');
+  comfortable(g2, g2.god.births.hooks.couple('mira+rowan').house);
+  g2.god.births.hooks.conceive('mira+rowan');
+  assert.match(g2.god.births.cardFor('rowan')[0], /with child by him/);
+});
+
+test('tester 12: in the god game no blow lands on a baby or a child', () => {
+  const { g, baby } = withBaby();
+  g.god.active = true;
+  const wolf = { type: 'actor', id: 'w', faction: 'monster', hp: 10, isAlive: () => true };
+  assert.equal(g.combat.canHarm(wolf, baby, true), false);
+  assert.equal(g.combat.damage(wolf, baby, 50), 0);
+  assert.equal(g.combat.canHarm(wolf, g.entities.get('pip'), true), false);
+  assert.ok(baby.hp > 0);
+});
+
+test('tester 13: a household that moves says so in its note', () => {
+  const g = village();
+  const Bu = g.god.building;
+  comfortable(g, 'pike').store.coin = 220;
+  const P = Bu.propose('house', { for: 'pike', by: 'wys' });
+  Bu.hooks.advance(P.n);
+  assert.match(g.god.households.get('pike').note, /Moved on day \d+ into the new Pike house\./);
 });

@@ -611,6 +611,7 @@ export class NPC extends Actor {
     const loc = this.locFor(e.at);
     if (!loc) return { x: this.anchor.x + (reroll ? (rand(this.game) - 0.5) * 32 : 0), y: this.anchor.y };
     const id = this.profile.id;
+    const g = this.game;
     const salt = reroll ? Math.floor(rand(this.game) * 97) : 0;
     // A schedule entry may name what to stand at or sit on (npc_data_more.js `near`).
     if (e.near?.length && e.activity !== 'sleep') {
@@ -623,10 +624,13 @@ export class NPC extends Actor {
     }
     switch (e.activity) {
       case 'sleep': {
-        const bed = this.ownBed();
+        // The god game (step 9): someone lodging away from home (a burned house) sleeps where they
+        // lodge, never in their own bed in the burned house (tester).
+        const away = g.god?.active && e.at && e.at !== this.profile.home && !g.god.building?.bedFor?.(id) && !!g.god.building?.burned?.[this.profile.home];
+        const bed = away ? null : this.ownBed();
         if (bed) return { ...this.bedSide(bed), bed, face: 'down' };
         // No bed of their own (DESIGN §19.8): home, and doze in a chair by the hearth.
-        const home = this.locFor(this.profile.home) || loc;
+        const home = (away ? loc : null) || this.locFor(this.profile.home) || loc;
         const fire = this.objectsIn(home, ['hearth', 'campfire'])[0];
         const chairs = this.objectsIn(home, ['chair', 'bench', 'stool']);
         if (chairs.length) {

@@ -49,6 +49,7 @@ export const Step8View = {
     const box = h('section', { class: 'god-person-work' });
     const minor = safe(() => isMinor(this.game, e), false);
     // Fix round 1 (item 13): Lyra's card reads like anyone's (a trade, or none of her own).
+    if (minor && (e.profile?.stage === 'baby' || e.profile?.stage === 'small')) return; // step 9: no Work for a baby
     if (minor) {
       const ap = E.apprentices[e.id];
       box.append(h('div', { class: 'god-label', text: 'Work' }), h('p', { class: 'god-card-note', text: ap ? `A child, learning ${ap.what} with ${E.name(ap.with)}. Never dangerous work.` : 'A child: chores and play, never a trade’s dangerous work.' }));
@@ -119,6 +120,7 @@ export const Step8View = {
 
   openEconomy() {
     if (this.econEl) return this.closeEconomy();
+    if (this.villEl) this.closeVillage?.(); // step 9
     if (this.talkEl) this.closeTalkLog?.();
     if (this.netEl) this.closeNetwork();
     const E = this.god.economy;

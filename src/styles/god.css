@@ -1105,3 +1105,4 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-build-held { color: #f2b778; font-size: var(--fs-s); margin: 2px 0; }
 .god-with-child { color: #f7c6d9; }
 .god-person-family9 { margin: 6px 0; }
+.god-econ.god-vill { background: rgba(24, 18, 14, 0.99); }

@@ -1897,6 +1897,14 @@ async function run9(w, h) {
   await page.click('.god-vill .god-close');
   await page.waitForTimeout(200);
   check(`[${tag}] the ✕ closes the village view`, !(await ev(() => !!document.querySelector('.god-vill'))));
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('KeyB');
+  await page.waitForTimeout(300);
+  const pb = await ev(() => ({ vill: !!document.querySelector('.god-vill'), net: !!window.__game.godView.netEl }));
+  check(`[${tag}] B over the village view: one panel at a time (tester)`, !pb.vill && pb.net, JSON.stringify(pb));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
   // The grown village: more people (newcomers, babies) and fps at x4.
   const grown = await ev(() => {
     const g = window.__game;

@@ -486,8 +486,8 @@ export class Births {
     if (p.done) return null;
     const id = `born_${++this.seq}`;
     const sex = p.sex || (this.rand() < 0.5 ? 'f' : 'm');
-    const choices = this.nameChoices(p, sex);
-    const first = (p.nameChoice && choices.includes(p.nameChoice) && p.nameChoice) || choices[0] || (sex === 'f' ? 'Mae' : 'Tam');
+    // The name they chose at the labour (tester, step 9: it was chosen again, and lost).
+    const first = p.nameChoice || this.nameChoices(p, sex)[0] || (sex === 'f' ? 'Mae' : 'Tam');
     const name = `${first} ${this.surname(p)}`;
     const h = this.H.get(p.house);
     const parents = [p.mother, p.father].filter((x) => x && !String(x).startsWith('bg:'));
@@ -694,7 +694,7 @@ export class Births {
       if (p.father === npc.id && hour >= 6) return { activity: 'rest', at: home, vl: `god-wait-${p.n}`, doing: 'waiting by the door' };
     }
     const why = this.restingWhy(npc.id);
-    if (why && hour >= 6 && hour < 21 && (base?.activity === 'work' || base?.activity === 'wander' || base?.activity === 'socialize')) {
+    if (why && hour >= 6 && hour < 21 && base?.activity !== 'sleep' && base?.activity !== 'eat') {
       const home = this.H?.of(npc.id)?.house || npc.profile?.home;
       return { activity: 'rest', at: home, vl: `god-rest-${npc.id}`, doing: why };
     }
@@ -709,7 +709,8 @@ export class Births {
     if (p) {
       const left = p.due - this.today;
       const when = left <= 0 ? (p.labour ? 'in labour now' : 'due today') : left === 1 ? 'due tomorrow' : `due in ${left} days (day ${p.due})`;
-      out.push(p.mother === id ? `With child: ${when}.${p.blessed ? ' Blessed.' : ''}` : `${p.motherName} is with child by them: ${when}.`);
+      const him = (this.sexOf(this.entity(id)) || D.SEX[id]) === 'f' ? 'her' : 'him';
+      out.push(p.mother === id ? `With child: ${when}.${p.blessed ? ' Blessed.' : ''}` : `${p.motherName} is with child by ${him}: ${when}.`);
     }
     const r = this.restingWhy(id);
     if (r && !p) out.push(cap(r) + (this.rest[id] ? `, until day ${this.rest[id].until}.` : '.'));
@@ -771,6 +772,16 @@ export class Births {
       if (p.labour && (hour >= p.birthHour || day > p.due)) this.birth(p);
     }
     for (const id of Object.keys(this.rest)) if (this.rest[id].until < day) delete this.rest[id];
+    // Someone who went up to ask for a child, standing by the stones, brings the ask even if
+    // the prayer's spot left them a few strides short (tester, step 9).
+    const s = this.god.shrine;
+    if (s && !this.god.shrineless) {
+      for (const C of Object.values(this.couples_)) {
+        if (!C.asker || C.askedDone || this.today - (C.asked ?? -99) > 2) continue;
+        const e = this.entity(C.asker);
+        if (e && !e.dead && Math.hypot(e.x - s.x, e.y - s.y) < 150) this.onPrayer({ id: e.id });
+      }
+    }
   }
 
   morning() {
