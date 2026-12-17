@@ -842,6 +842,7 @@ async function step5(page, tag, ev, shot) {
       // The god this scene was made for (step 5: level 4). setLevel only raises, and step 4 made it 12
       // (the stones would hold 440 against his ~8 a second), so it is set back for this scene.
       g.god.levels.level = 4; // the stones' hold reads only this (betrayal.holdMax)
+      g.god.levels.renown = 250; // level 4's threshold, or the next gain raises it back to 12
       const s = g.god.shrine;
       r.x = s.x;
       r.y = s.y + 70;
