@@ -147,7 +147,8 @@ export class Prowess {
     const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
     // Measured against the fight table (scripts/r18_fix1_fights.mjs; tester's fights): a level is
     // worth less than a gift that fights, and a healer or a ward holds a group up.
-    let s = 0.6 * this.levelOf(e);
+    const L = this.levelOf(e);
+    let s = 0.5 * L + 0.01 * L * L; // health and might both grow with a level, so its worth grows too
     s += safe(() => this.god.drops?.relicPower?.(e), 0) || 0; // a relic holds a little of the god
     for (const g of gifts) {
       const p = this.god.powerOf?.(g.power);

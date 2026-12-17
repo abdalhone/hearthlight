@@ -195,6 +195,14 @@ test('tester 6: danger sense matches the fights: six of level 7 with half a fire
     person(g2, 'mira', { gifts: [['healing', 100], ['ward', 100]], level: 8, x: 83 * T }),
   ];
   for (const id of Object.keys(DANGER)) assert.ok(g2.god.hunts.teamStrength(four) / DANGER[id] >= ODDS_AT, `the group that won every fight may go against ${id}`);
+  // A seasoned fighter (level 45, three gifts) may go alone against the Mother: she wins that.
+  const g3 = world();
+  const vet = person(g3, 'rowan', { gifts: [['lightning', 100], ['strength', 100], ['healing', 100]], level: 45 });
+  assert.ok(g3.god.hunts.teamStrength([vet]) / DANGER.mother_of_slimes >= ODDS_AT);
+  // Three at level 15 with lightning and strength, nobody to heal: not against the Bone Warden.
+  const g4 = world();
+  const trio = ['hess', 'wys', 'bram'].map((id, i) => person(g4, id, { gifts: [['lightning', 100], ['strength', 100]], level: 15, x: (80 + i) * T }));
+  assert.ok(g4.god.hunts.teamStrength(trio) / DANGER.bone_warden < ODDS_AT, 'the tester saw all three die');
   // Three with no one to heal or shield count for less than their sum.
   const three = four.slice(0, 3).map((e) => e);
   const sum = three.reduce((n, e) => n + g2.god.prowess.strength(e), 0);

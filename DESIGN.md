@@ -6722,7 +6722,7 @@ band is warned of and comes again after the load) were added after the tester's 
 - **Raids**: the warning wakes everyone; those with power choose (one line says who stands and
   who keeps clear); everyone else, every child too, keeps indoors awake (`side: 'hide'`, never sent).
 - **Children** in a great one's ground run out of it at once.
-- **Danger sense** (measured): strength = 0.6 × level + gifts (a fighting gift 5, healing 4, a ward
+- **Danger sense** (measured): strength = 0.5 × level + 0.01 × level² + gifts (a fighting gift 5, healing 4, a ward
   3.5, others 1.5, by share) + relics; a group with nobody to heal or shield counts 0.75 of its sum;
   `DANGER` 44–58; a group under 0.9 of the danger does not set out. The fight table's group E
   (about 55) goes against every great one; D (31) against none.
