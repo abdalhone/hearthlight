@@ -6851,7 +6851,7 @@ child. Tested in `tests/r18_god_step9.test.mjs`; numbers by `scripts/r18_step9_s
   chooses among the same options; off-list is never obeyed. `apply` carries it out: build farther
   (the next tier), share a roof (given up), go down to Brightwater (only people the game made),
   ask the Moot (coin for a burned house or a roof, a plot on the commons, a flame past the count
-  while safe and fed: `wardThin`), borrow from kin (a step-7 debt thread), build smaller, ask at
+  while safe and fed: `wardThin`; each such flame makes a great raid 15% likelier, `raids.js`), borrow from kin (a step-7 debt thread), build smaller, ask at
   the stones, cut the wood ourselves (the near coppice), pay dear (Garrick's cart, ×1.5), go to the
   quarry anyway (a builder may come back hurt), build in timber instead, buy straw, ask the
   neighbours, send for a builder (Rook Mason comes in two days), work alone, work on in the wet,

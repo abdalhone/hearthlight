@@ -254,7 +254,9 @@ export class Raids {
     if (keys.length > 10) for (const k of keys.slice(0, keys.length - 10)) delete this.rolled[k];
     const lands = this.lands();
     if (!lands.length || day < 2) return; // the first day is quiet
-    if (this.rand() >= greatChance(this.god.levels?.level, this.villageFear())) return;
+    // Step 9 (DESIGN §52.2): each flame the Moot allowed past the Wellstone's count thins the ward.
+    const thin = 1 + 0.15 * (this.god.building?.wardThin || 0);
+    if (this.rand() >= Math.min(0.85, greatChance(this.god.levels?.level, this.villageFear()) * thin)) return;
     const hour = GREAT_HOURS[0] + this.rand() * (GREAT_HOURS[1] - GREAT_HOURS[0]);
     if (hour < c.hour) return; // the day is too far gone
     this.plan = { day, hour, land: lands[Math.floor(this.rand() * lands.length)] };
