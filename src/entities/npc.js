@@ -2364,8 +2364,10 @@ export class NPC extends Actor {
     // God game, step 5: at the stones to break them, or to stand for them, nobody makes small talk.
     if (/^vl:god-(betray|burn|defend)/.test(String(this.r?.key || ''))) return;
     // In a conversation the village is playing: stand still and face them.
-    if (village?.isTalking?.(this)) {
-      const other = village.partnerOf?.(this);
+    // God game, step 10 (DESIGN §53): in a conversation of the village's own, the same.
+    const godTalk = g.god?.active ? g.god.convo?.partnerOf?.(this) : null;
+    if (village?.isTalking?.(this) || godTalk) {
+      const other = godTalk || village.partnerOf?.(this);
       if (this.r.phase !== 'travel') {
         if (this.r.walking) {
           this.walker.stop();

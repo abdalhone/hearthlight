@@ -56,6 +56,7 @@ import { GreatOnes } from './great.js';
 import { Prowess } from './prowess.js';
 import { Drops } from './drops.js';
 import { Chatter } from './chatter.js';
+import { Converse } from './converse.js';
 import { Births } from './births.js';
 import { Building } from './building.js';
 import { Growth } from './growth.js';
@@ -135,6 +136,7 @@ export class God {
     this.memory = new Map(); // id -> [{ text, day, kind }]: what they keep in mind (Claude's briefs read it)
     this.prowess = new Prowess(this);
     this.chatter = new Chatter(this); // fix round 1 (item 3): the village talks where the god can see
+    this.convo = new Converse(this); // step 10 (DESIGN §53): real conversations, with outcomes, memory and groups
     this.drops = new Drops(this); // fix round 1 (item 9): what a fallen great one leaves for the village
     // Step 9 (DESIGN §52): births, building as chains of steps, the village growing.
     this.births = new Births(this);
@@ -605,6 +607,7 @@ export class God {
     safe(() => this.great.update(dt));
     safe(() => this.drops.update(dt));
     safe(() => this.chatter.update(dt));
+    safe(() => this.convo.update(dt)); // step 10
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
@@ -697,6 +700,7 @@ export class God {
       prowess: this.prowess.serialize(),
       drops: this.drops.serialize(),
       chatter: this.chatter.serialize(),
+      convo: this.convo.serialize(),
       great: this.great.serialize(),
       births: this.births.serialize(),
       building: this.building.serialize(),
@@ -739,6 +743,8 @@ export class God {
     // Fix round 1. An older save has everyone at level 1.
     this.drops.deserialize(d.drops);
     this.chatter.deserialize(d.chatter);
+    // Step 10. A step 1–9 (or fix round) save has none: no conversations remembered yet.
+    this.convo.deserialize(d.convo);
     this.great.deserialize(d.great);
     // Step 9. A step 1–8 (or fix round) save has none: no babies yet, nothing built, the
     // village's history starts from the load.

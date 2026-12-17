@@ -40,6 +40,9 @@ export const GOD_RUMORS = {
   god_raid_saved: { text: '{v} stood against the raiders with a power out of nowhere and saved people', you: '{v} saved people from the raiders', valence: 0.5, severity: 0.75, about: 'village' },
   god_raid_hurt: { text: "{v}'s strange power hurt one of our own in the raid", you: "{v}'s power hurt one of us", valence: -0.4, severity: 0.7, about: 'village', fear: 2 },
   god_raid_took: { text: 'the raiders took what they came for and nobody stood; {v} saw it', you: 'the raiders took what they wanted', valence: -0.3, severity: 0.6, about: 'village', fear: 1 },
+  // Step 10 (DESIGN §53.5): a dream told aloud, an offering the stones kept.
+  god_dream_told: { text: '{v} told everyone of a dream the stones sent them', you: '{v} told of a dream from the stones', valence: 0.05, severity: 0.5, about: 'village' },
+  god_offering_kept: { text: '{v} left an offering at the old stones, and the old stones took their offering', you: 'the stones took what {v} left', valence: 0.15, severity: 0.55, about: 'village', fear: 1 },
   god_miracle: { text: '{v} used a power nobody has ever seen, a light with no name in any book', you: '{v} used a power no one has seen', valence: 0.2, severity: 0.75, about: 'village', fear: 1 },
   // Step 5 (DESIGN §47): the warnings (built from WARNINGS below), a betrayal, the burning.
   god_betrayed: { text: '{v} went up to the old stones in the night to break them, and was beaten off', you: '{v} tried to break the old stones', valence: -0.5, severity: 0.9, about: 'village', fear: 3, faith: -2, adultsOnly: true },

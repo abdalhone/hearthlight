@@ -26,8 +26,10 @@ import { RUMOR_KINDS } from '../ai/social/rumors.js';
 export const MEET = 34; // px
 export const GREET_GAP = 6; // game hours before a pair greets again
 export const LINE_GAP = 1.6; // world seconds between lines on screen
-export const LOG_MAX = 80;
-export const CLAUDE_DAY = 4; // real conversations Claude may write in a day
+export const LOG_MAX = 160; // step 10: whole conversations (the last 80 saved)
+export const CLAUDE_DAY = 4; // real conversations Claude may write in a day (step 10: converse_data.js holds the budget)
+export const SCREEN_GAP = 1.1; // world seconds between two lines from different conversations on screen
+export const URGENT_GAP = 1; // game hours: fresh news of the god is told sooner than a greeting comes again
 const HOUR = DAY_SECONDS / 24;
 
 function safe(fn, fallback = null) {
@@ -64,6 +66,10 @@ export class Chatter {
     this.queue = []; // { e, text, a, b, kind, by }
     this.met = {}; // 'a|b' -> clock t of their last greeting
     this.nextAt = 0;
+    this.screenNext = 0;
+    this.convNext = {}; // conversation id -> world t its next line may show
+    this.seq = 0;
+    this.lastGreet = {}; // pair -> the greeting lines last used (never twice in a row)
     this.t = 0;
     this.claudeDay = null;
     this.claudeN = 0;
@@ -91,8 +97,9 @@ export class Chatter {
     this.pump();
     if (this.t - (this._scanAt || 0) < 1) return;
     this._scanAt = this.t;
-    if (this.queue.length > 6) return;
-    const people = this.god.people().filter((e) => this.can(e));
+    if (this.queue.length > 14) return;
+    const V = this.god.convo;
+    const people = this.god.people().filter((e) => this.can(e) && !V?.inTalk?.(e));
     for (let i = 0; i < people.length; i++) {
       for (let j = i + 1; j < people.length; j++) {
         const a = people[i];
@@ -100,7 +107,9 @@ export class Chatter {
         if (Math.abs(a.x - b.x) > MEET || Math.abs(a.y - b.y) > MEET) continue;
         if (Math.hypot(a.x - b.x, a.y - b.y) > MEET || !this.sameRoof(a, b)) continue;
         const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-        if (this.now - (this.met[key] ?? -1e9) < GREET_GAP * HOUR) continue;
+        const since = this.now - (this.met[key] ?? -1e9);
+        if (since < GREET_GAP * HOUR && !(since >= URGENT_GAP * HOUR && V?.urgent?.(a, b))) continue;
+        if (V?.avoids?.(a, b)) continue;
         this.met[key] = this.now;
         this.meet(a, b);
         return; // one meeting a beat
@@ -118,14 +127,26 @@ export class Chatter {
     const h = this.game.clock?.hour ?? 12;
     const set = w > 40 || kin ? GREET.warm : w < -20 ? GREET.cold : h < 11 ? GREET.morning : h > 17 ? GREET.evening : GREET.day;
     const name = (e) => shortName(e);
-    this.say(a, pick(set, this.rand).replace('{b}', name(b)), { a, b, kind: 'greet' });
-    this.say(b, w < -20 ? 'Hm.' : pick(GREET.answer, this.rand), { a: b, b: a, kind: 'greet' });
-    // A reason to talk?
+    const conv = `m${++this.seq}`;
+    const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+    const last = this.lastGreet[key] || [];
+    const fresh = (list, fill = (t) => t) => {
+      const opts = list.map(fill).filter((t) => !last.includes(t));
+      return pick(opts.length ? opts : list.map(fill), this.rand);
+    };
+    const g1 = fresh(set, (t) => t.replace('{b}', name(b)));
+    const g2 = w < -20 ? (last.includes('Hm.') ? '…' : 'Hm.') : fresh(GREET.answer);
+    this.lastGreet[key] = [g1, g2];
+    this.say(a, g1, { a, b, kind: 'greet', conv });
+    this.say(b, g2, { a: b, b: a, kind: 'greet', conv });
+    // Step 10 (DESIGN §53): a reason to talk becomes a real conversation, with an outcome.
+    const c = safe(() => this.god.convo?.begin?.(a, b, { meet: conv }), null);
+    if (c) return;
+    if (this.god.convo) return; // nothing to say: a greeting is enough
+    // (Without the conversations module: the fix round's one-line talk.)
     const news = this.newsFor(a, b) || this.newsFor(b, a);
-    if (news) return this.tell(news.teller, news.hearer, news.rumor);
+    if (news) return this.tell(news.teller, news.hearer, news.rumor, conv);
     if (w < -20) return;
-    const close = w > 40 || kin;
-    if (close && this.claudeOk()) return this.claudeTalk(a, b);
     const r = this.rand();
     if (r < 0.3) return this.topicGod(a, b);
     if (r < 0.5) return this.topicNeed(a, b);
@@ -143,15 +164,15 @@ export class Chatter {
     return { teller: a, hearer: b, rumor: known[0] };
   }
 
-  tell(a, b, r) {
+  tell(a, b, r, conv = null) {
     const R = this.game.village?.rumors;
     let text = safe(() => R?.render?.(r, a.id), null) || null;
     if (!text) return;
     // Their own news in their own mouth: "I saw…", never "Me says…" (tester).
     if (r.victim === a.id) text = String(text).replace(/^me says\b/i, 'I say').replace(/^me\b/i, 'I');
     text = String(text).replace(/^./, (c) => c.toUpperCase());
-    this.say(a, `${TOPICS.news.ask} ${text}.`, { a, b, kind: 'news' });
-    this.say(b, pick(TOPICS.news.after, this.rand), { a: b, b: a, kind: 'news' });
+    this.say(a, `${TOPICS.news.ask} ${text}.`, { a, b, kind: 'news', conv });
+    this.say(b, pick(TOPICS.news.after, this.rand), { a: b, b: a, kind: 'news', conv });
     // They pass it on, said aloud (the gossip's own rule: a hearing).
     safe(() => (this.game.village?.onHeard ? this.game.village.onHeard(b.id, r, a.id) : r.heardBy.push(b.id)));
     if (!r.heardBy.includes(b.id)) r.heardBy.push(b.id);
@@ -204,29 +225,59 @@ export class Chatter {
     }, () => this.topicGod(a, b));
   }
 
-  say(e, text, { a = e, b = null, kind = 'talk', by = 'offline' } = {}) {
+  say(e, text, { a = e, b = null, kind = 'talk', by = 'offline', conv = null } = {}) {
     if (!e || !text) return;
-    this.queue.push({ e, text, a: a?.id, b: b?.id, kind, by });
+    this.queue.push({ e, text, a: a?.id, b: b?.id, kind, by, conv });
   }
 
-  // One line on screen at a time.
+  onScreen(e) {
+    const c = this.game.camera;
+    if (!c || !Number.isFinite(c.x) || !c.vw) return false;
+    return e.x >= c.x - 16 && e.x <= c.x + c.vw + 16 && e.y >= c.y - 24 && e.y <= c.y + c.vh + 16;
+  }
+
+  // Each conversation says its lines in turn, a LINE_GAP apart; on screen, two lines from
+  // different conversations are at least SCREEN_GAP apart, and the one the god follows goes first.
   pump() {
-    if (!this.queue.length || this.t < this.nextAt) return;
-    const q = this.queue.shift();
-    this.nextAt = this.t + LINE_GAP;
+    if (!this.queue.length) return;
+    const f = this.god.cam?.follow;
+    const order = f ? [...this.queue].sort((x, y) => (y.a === f.id || y.b === f.id) - (x.a === f.id || x.b === f.id)) : this.queue.slice();
+    const heads = new Set();
+    let shown = false;
+    for (const q of order) {
+      const key = q.conv || 'loose';
+      if (heads.has(key)) continue;
+      heads.add(key);
+      if (this.t < (this.convNext[key] ?? 0)) continue;
+      const on = this.onScreen(q.e);
+      if (on && (shown || this.t < this.screenNext)) continue;
+      this.queue.splice(this.queue.indexOf(q), 1);
+      this.convNext[key] = this.t + LINE_GAP;
+      this.nextAt = this.t + LINE_GAP;
+      if (on) {
+        shown = true;
+        this.screenNext = this.t + SCREEN_GAP;
+      }
+      this.show(q);
+    }
+    if (Object.keys(this.convNext).length > 40) for (const k of Object.keys(this.convNext)) if (this.convNext[k] < this.t - 5 && !this.queue.some((q) => (q.conv || 'loose') === k)) delete this.convNext[k];
+  }
+
+  show(q) {
     if (!q.e || q.e.dead || q.e.removed) return;
     safe(() => (typeof q.e.say === 'function' ? q.e.say(q.text, { kind: 'say' }) : this.game.bubbles?.say?.(q.e, q.text, { kind: 'say', duration: 2.6 })));
-    this.log.push({ t: this.now, at: this.t, day: this.game.clock?.day ?? 1, hour: this.game.clock?.hour ?? 12, a: q.a, b: q.b, text: q.text, by: q.by, kind: q.kind });
+    this.log.push({ t: this.now, at: this.t, day: this.game.clock?.day ?? 1, hour: this.game.clock?.hour ?? 12, a: q.a, b: q.b, text: q.text, by: q.by, kind: q.kind, conv: q.conv || null });
     if (this.log.length > LOG_MAX) this.log.shift();
-    this.game.bus?.emit('god_village_talk', { a: q.a, b: q.b, text: q.text, kind: q.kind });
+    this.game.bus?.emit('god_village_talk', { a: q.a, b: q.b, text: q.text, kind: q.kind, conv: q.conv || null });
   }
 
   serialize() {
-    return { log: this.log.slice(-40) };
+    return { log: this.log.slice(-80), seq: this.seq };
   }
 
   deserialize(d) {
-    this.log = Array.isArray(d?.log) ? d.log.filter((x) => x && typeof x.text === 'string').slice(-40) : [];
+    this.log = Array.isArray(d?.log) ? d.log.filter((x) => x && typeof x.text === 'string').slice(-80) : [];
+    this.seq = Number(d?.seq) || this.log.length;
     this.queue = [];
     this.met = {};
   }
