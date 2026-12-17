@@ -151,6 +151,15 @@ export class Calendar {
     this.pace = null; // the pace the ages were last counted at (null: the setting, unchanged)
     this.anchors = {}; // id -> { age, day }: their age on that day (set when the pace changes)
     this.player = null; // { age, day, by }: Petra's reckoning, the morning they woke
+    // Step 9 (god game, DESIGN §52.1): people born (or come) after the first morning, by the day
+    // they were born on: id -> { day, age } (age: their age that day; 0 for a baby).
+    this.born = {};
+  }
+
+  // A person born in this game (a baby) or come into it with a known age (a newcomer).
+  registerBorn(id, day, age = 0) {
+    if (!id || !Number.isFinite(day)) return;
+    this.born[id] = { day, age: Number.isFinite(age) ? age : 0 };
   }
 
   day() {
@@ -183,6 +192,7 @@ export class Calendar {
 
   birthdayOf(id) {
     if (id === 'player') return this.player ? dayOfYear(this.player.day, this.yearDays()) : null;
+    if (this.born[id]) return dayOfYear(this.born[id].day, this.yearDays());
     return birthdayOf(id, this.yearDays());
   }
 
@@ -203,7 +213,9 @@ export class Calendar {
       return p.age + birthdaysBetween('player', p.day, upTo, Y, dayOfYear(p.day, Y));
     }
     const a = this.anchors[id];
-    if (a && Number.isFinite(a.age)) return a.age + birthdaysBetween(id, a.day, upTo, Y);
+    const bn = this.born[id];
+    if (a && Number.isFinite(a.age)) return a.age + birthdaysBetween(id, a.day, upTo, Y, bn ? dayOfYear(bn.day, Y) : null);
+    if (bn) return bn.age + birthdaysBetween(id, bn.day, upTo, Y, dayOfYear(bn.day, Y));
     const b = baseAge(id);
     return b == null ? null : b + birthdaysBetween(id, 1, upTo, Y);
   }
@@ -229,7 +241,7 @@ export class Calendar {
       return false;
     }
     const day = this.day();
-    for (const id of [...BASE.keys(), 'lyra']) {
+    for (const id of [...BASE.keys(), 'lyra', ...Object.keys(this.born)]) {
       const age = this.ageOf(id, day);
       if (age != null) this.anchors[id] = { age, day };
     }
@@ -245,6 +257,11 @@ export class Calendar {
       const p = e.profile;
       if (!p || !BASE.has(p.id)) continue;
       p.age = this.ageOf(p.id);
+    }
+    // Step 9: the people born (or come) in this game.
+    for (const id of Object.keys(this.born)) {
+      const e = g.entities?.get?.(id);
+      if (e?.profile) e.profile.age = this.ageOf(id);
     }
     // The profiles of people not standing in the world (yet) grow older too.
     for (const p of [...NPC_PROFILES, ...MORE_PROFILES]) if (BASE.has(p.id)) p.age = this.ageOf(p.id);
@@ -284,7 +301,7 @@ export class Calendar {
     if (first) return;
     // A god game (fix round 1, item 21): there is no stranger, so no birthday of "yours".
     const godGame = !!this.game?.god?.active || !!this.game?.flags?.god_game;
-    for (const id of [...BASE.keys(), 'lyra', ...(godGame ? [] : ['player'])]) {
+    for (const id of [...BASE.keys(), 'lyra', ...Object.keys(this.born), ...(godGame ? [] : ['player'])]) {
       if (!this.isBirthday(id) || this.celebrated[id] === day || this.isDead(id)) continue;
       this.celebrated[id] = day;
       this.celebrate(id, day);
@@ -347,7 +364,7 @@ export class Calendar {
   }
 
   serialize() {
-    return { celebrated: { ...this.celebrated }, yearDays: this.yearDays(), anchors: { ...this.anchors }, player: this.player ? { ...this.player } : null };
+    return { celebrated: { ...this.celebrated }, yearDays: this.yearDays(), anchors: { ...this.anchors }, player: this.player ? { ...this.player } : null, born: { ...this.born } };
   }
 
   deserialize(d) {
@@ -359,6 +376,10 @@ export class Calendar {
       for (const [id, a] of Object.entries(d.anchors)) if (a && Number.isFinite(a.age) && Number.isFinite(a.day)) this.anchors[id] = { age: a.age, day: a.day };
     }
     this.player = d?.player && Number.isFinite(d.player.age) && Number.isFinite(d.player.day) ? { age: d.player.age, day: d.player.day, by: d.player.by || 'petra' } : null;
+    this.born = {};
+    if (d?.born && typeof d.born === 'object') {
+      for (const [id, b] of Object.entries(d.born)) if (b && Number.isFinite(b.day)) this.born[id] = { day: b.day, age: Number.isFinite(b.age) ? b.age : 0 };
+    }
     this.lastDay = null; // apply ages for the loaded day on the next update
   }
 

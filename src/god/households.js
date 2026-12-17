@@ -261,11 +261,65 @@ export class Households {
     return t ? { from: t.a, to: t.b, owed: t.owed } : null;
   }
 
+  // Step 9 (DESIGN §52.2): a new household lit under a new flame (a young couple, a newcomer)
+  // in a house. Its people leave their old households; the parents' house sends a little with
+  // them. -> the household, or null.
+  found({ members = [], house, flame = null, note = '', tenure = 'owns', store = null, income = 2.5 } = {}) {
+    const live = members.filter((id) => this.alive(this.entity(id)) || !this.entity(id));
+    if (!live.length || !house) return null;
+    const from = this.of(live[0]);
+    for (const id of live) {
+      const old = this.of(id);
+      if (!old) continue;
+      old.members = old.members.filter((m) => m !== id);
+      delete old.sleeps[id];
+      if (old.head === id) old.head = null;
+      this.fixHead(old);
+    }
+    const grown = live.filter((id) => !this.minor(this.entity(id)));
+    const head = grown[0] || live[0];
+    const e = this.entity(head);
+    const parts = String(e?.name || head).replace(/"[^"]*"\s*/g, '').trim().split(' ');
+    const name = flame || (parts.length > 1 ? parts[parts.length - 1] : parts[0]);
+    let n = 1;
+    while (this.houses.has(`flame_${name.toLowerCase()}_${n}`)) n++;
+    const hid = `flame_${name.toLowerCase()}_${n}`;
+    const h = freshHouse({ id: hid, flame: name, house, tenure, head, members: live, store: store || { coin: 10, food: 6, firewood: 4, repair: 95, tools: [], things: [] }, income, note: note || 'A new flame.' });
+    h.founded = this.today;
+    // The old house sends a little with them (coin and a few days of food), if it can spare it.
+    if (from && !store) {
+      const c = Math.min(10, Math.max(0, from.store.coin - 20));
+      if (c > 0 && this.spend(from, c, 'a new flame')) this.deposit(h, c, 'from home');
+      const f = Math.min(4, Math.max(0, from.store.food - this.eaters(from) * 5));
+      if (f > 0) this.stock(h, 'food', this.draw(from, 'food', f));
+    }
+    this.houses.set(hid, h);
+    h.st = this.standing(h);
+    this.moment(h, null, 'founded', `${grown.map((id) => shortName(this.entity(id) || { name: id })).join(' and ') || 'They'} lit a new flame: ${houseTitle(h).replace(/^The /, 'the ')}.`, head);
+    return h;
+  }
+
+  // Step 9: a household moves into another house (a new one, or an empty one).
+  move(h, locId) {
+    if (!h || !locId || h.house === locId) return h;
+    const was = h.house;
+    h.house = locId;
+    for (const m of Object.keys(h.sleeps)) if (h.sleeps[m] === was || h.sleeps[m] === locId) delete h.sleeps[m];
+    h.movedFrom = was;
+    if (h.tenure === 'rents' || h.tenure === 'lodges') h.tenure = 'owns';
+    this.game.bus?.emit('god_family', { house: h.id, kind: 'moved', to: locId });
+    return h;
+  }
+
   // ---------------------------------------------------------------- the purse and the larder
 
   eaters(h) {
     let n = 0;
-    for (const e of this.members(h)) n += this.minor(e) ? 0.6 : FRAIL.has(e.id) ? 0.8 : 1;
+    for (const e of this.members(h)) {
+      // Step 9: a baby at the breast eats little of the larder (births.eats).
+      const w = safe(() => this.god.births?.eats?.(e), null);
+      n += w != null ? w : this.minor(e) ? 0.6 : FRAIL.has(e.id) ? 0.8 : 1;
+    }
     // Background kin under the flame eat too (Nan Pike and the girls; the Holloways).
     n += h.kinEat || 0;
     return Math.max(0.6, n);
@@ -712,9 +766,11 @@ export class Households {
   // A member who sleeps away from their schedule's house (a child taken under a flame, two
   // who joined flames).
   entryFor(npc, base) {
-    if (!base || (base.activity !== 'sleep' && base.activity !== 'rest')) return null;
+    if (!base || (base.activity !== 'sleep' && base.activity !== 'rest' && base.activity !== 'eat')) return null;
     const h = this.of(npc.id);
-    const at = h?.sleeps?.[npc.id] || null;
+    // Step 9: a household that moved into another house lives there now (not their old home).
+    const moved = h && h.house !== npc.profile?.home && base.at === npc.profile?.home ? h.house : null;
+    const at = (base.activity !== 'eat' && h?.sleeps?.[npc.id]) || moved || null;
     if (!at || at === base.at || !this.game.locations?.get?.(at)) return null;
     return { ...base, at };
   }
@@ -724,7 +780,7 @@ export class Households {
   serialize() {
     const houses = {};
     for (const h of this.houses.values()) {
-      houses[h.id] = { flame: h.flame, house: h.house, tenure: h.tenure, head: h.head, members: [...h.members], sleeps: { ...h.sleeps }, kin: [...h.kin], store: { ...h.store, tools: [...h.store.tools], things: [...h.store.things] }, income: h.income, note: h.note, gone: h.gone.slice(-8), joined: [...h.joined], lean: h.lean, adopted: [...(h.adopted || [])], st: h.st || null, headKin: h.headKin, kinEat: h.kinEat, bg: h.bg, moved: h.moved || [] };
+      houses[h.id] = { founded: h.founded || null, movedFrom: h.movedFrom || null, flame: h.flame, house: h.house, tenure: h.tenure, head: h.head, members: [...h.members], sleeps: { ...h.sleeps }, kin: [...h.kin], store: { ...h.store, tools: [...h.store.tools], things: [...h.store.things] }, income: h.income, note: h.note, gone: h.gone.slice(-8), joined: [...h.joined], lean: h.lean, adopted: [...(h.adopted || [])], st: h.st || null, headKin: h.headKin, kinEat: h.kinEat, bg: h.bg, moved: h.moved || [] };
     }
     return { v: 1, day: this._day, houses, sick: { ...this.sick }, moments: this.moments.slice(-40), threads: this.threads.serialize(), bonds: this._bonds ? this._bonds.serialize() : null };
   }
@@ -764,6 +820,8 @@ export class Households {
       if (Number.isFinite(x.kinEat)) h.kinEat = clamp(x.kinEat, 0, 12);
       if (typeof x.bg === 'boolean') h.bg = x.bg;
       h.moved = Array.isArray(x.moved) ? x.moved.filter((m) => m && typeof m.id === 'string').slice(-4) : [];
+      if (Number.isFinite(x.founded)) h.founded = x.founded;
+      if (typeof x.movedFrom === 'string') h.movedFrom = x.movedFrom;
       this.houses.set(id, h);
     }
     // One household each, whatever a save says.

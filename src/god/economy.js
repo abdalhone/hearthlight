@@ -367,6 +367,9 @@ export class Economy {
     if (this.away[id] && this.away[id].until >= this.today) return 'away';
     // An errand of their own (step 5: a deer track to the marked bones) comes before the trade.
     if (this.storyErrand(id)) return 'errand';
+    // Step 9: a mother resting after a birth (or labouring); a builder on a building day.
+    if (safe(() => this.god.births?.restingWhy?.(id), null)) return 'resting';
+    if (safe(() => this.god.building?.buildingToday?.(id), false)) return 'building';
     return null;
   }
 
@@ -471,6 +474,8 @@ export class Economy {
   morning() {
     this.ensure();
     this.background();
+    // Step 9: fields dug in this game bring food to market each morning (building.js).
+    if (this.fieldBonus > 0) this.stock.food = r1(this.stock.food + this.fieldBonus);
     // The places grow back (a blessed field twice as fast).
     for (const [id, p] of Object.entries(this.places)) {
       const P = PLACES[id];
@@ -1789,7 +1794,7 @@ export class Economy {
 const PERISH = new Set(['food', 'fish', 'ale']); // these do not keep: never held
 const OPTIONS_DECISIONS = new Set(['rent', 'failing', 'dear', 'apprentice']);
 const RAID_PRIZE = Object.freeze({ varek: 'ember_kettle', bone_warden: 'farmhouse', mother_of_slimes: 'reed_farm', greyjaw: 'town_square' });
-const OFF_WORDS = Object.freeze({ errand: 'on an errand of their own', sick: 'sick in bed: no work today', hunting: 'away after a great one', possessed: 'not themselves', away: 'away from the village', gone: 'gone' });
+const OFF_WORDS = Object.freeze({ resting: 'resting at home (a new baby)', building: 'building today', errand: 'on an errand of their own', sick: 'sick in bed: no work today', hunting: 'away after a great one', possessed: 'not themselves', away: 'away from the village', gone: 'gone' });
 function cap(s) {
   s = String(s || '');
   return s ? s[0].toUpperCase() + s.slice(1) : s;

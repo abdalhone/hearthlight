@@ -504,6 +504,9 @@ export class NPC extends Actor {
   // Their own bed, wherever the world put it (a back room, a loft, the second cot).
   ownBed() {
     const g = this.game;
+    // The god game, step 9: a household that moved into a new house sleeps in its new beds.
+    const gb = g.god?.active ? g.god.building?.bedFor?.(this.profile.id) : null;
+    if (gb && !gb.removed) return gb;
     const b = this._bed;
     if (b && !b.removed) return b;
     const t = now(g);

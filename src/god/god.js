@@ -56,6 +56,9 @@ import { GreatOnes } from './great.js';
 import { Prowess } from './prowess.js';
 import { Drops } from './drops.js';
 import { Chatter } from './chatter.js';
+import { Births } from './births.js';
+import { Building } from './building.js';
+import { Growth } from './growth.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -133,6 +136,10 @@ export class God {
     this.prowess = new Prowess(this);
     this.chatter = new Chatter(this); // fix round 1 (item 3): the village talks where the god can see
     this.drops = new Drops(this); // fix round 1 (item 9): what a fallen great one leaves for the village
+    // Step 9 (DESIGN §52): births, building as chains of steps, the village growing.
+    this.births = new Births(this);
+    this.building = new Building(this);
+    this.growth = new Growth(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -196,6 +203,9 @@ export class God {
     this.economy.listen();
     this.prowess.listen();
     this.drops.listen();
+    this.births.listen();
+    this.building.listen();
+    this.growth.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -228,6 +238,9 @@ export class God {
     safe(() => this.great.install()); // fix round 1: the great ones roam their ground
     safe(() => this.economy.ensure()); // step 8: the woodcutter walks in the god's game
     safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
+    safe(() => this.building.afterBegin()); // step 9: the houses built in this game stand again (by position)
+    safe(() => this.births.afterBegin()); // step 9: the babies and foundlings, at home
+    safe(() => this.growth.afterBegin()); // step 9: the newcomers; the village's size
     safe(() => this.economy.afterBegin()); // step 8: the market seeded, today's work planned
     this.cam.start(loaded ? null : this.shrine);
     // Step 6: a save made in a body goes on in it; an attempt saved mid-pour is decided as it was.
@@ -565,6 +578,9 @@ export class God {
       safe(() => this.possession.update(dt));
       safe(() => this.households.update(dt)); // the village's houses go on living
       safe(() => this.economy.update(dt)); // and its work
+      safe(() => this.births.update(dt)); // step 9: births, building, the village growing
+      safe(() => this.building.update(dt));
+      safe(() => this.growth.update(dt));
       this._t += dt;
       if (this._t >= 1) {
         this._t = 0;
@@ -601,6 +617,9 @@ export class God {
     safe(() => this.uprising.update(dt));
     safe(() => this.households.update(dt));
     safe(() => this.economy.update(dt));
+    safe(() => this.births.update(dt)); // step 9 (DESIGN §52)
+    safe(() => this.building.update(dt));
+    safe(() => this.growth.update(dt));
     this.minds.pump();
     safe(() => this.raidChat.update());
     // Who stands at the shrine: once a day each, they pray aloud, and the god hears.
@@ -679,6 +698,9 @@ export class God {
       drops: this.drops.serialize(),
       chatter: this.chatter.serialize(),
       great: this.great.serialize(),
+      births: this.births.serialize(),
+      building: this.building.serialize(),
+      growth: this.growth.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -718,6 +740,11 @@ export class God {
     this.drops.deserialize(d.drops);
     this.chatter.deserialize(d.chatter);
     this.great.deserialize(d.great);
+    // Step 9. A step 1–8 (or fix round) save has none: no babies yet, nothing built, the
+    // village's history starts from the load.
+    this.births.deserialize(d.births);
+    this.building.deserialize(d.building);
+    this.growth.deserialize(d.growth);
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));

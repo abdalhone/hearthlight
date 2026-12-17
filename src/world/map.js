@@ -517,11 +517,20 @@ export class TileMap {
       if (inside === b) target = 0.1;
       else if (viewer && viewer.x > g.x + 2 && viewer.x < g.x + g.w - 2 && viewer.y > g.roofTop && viewer.y < g.eaveY + 8) target = 0.5;
       b._alpha += (target - b._alpha) * Math.min(1, fdt * 7);
+      // A house still being built (the god game, step 9): no roof yet, or part of one.
+      if (b.unroofed) continue;
       const roof = this._roofOf(b);
       if (!roof) continue;
       if (b._alpha < 0.02) continue;
       const prev = ctx.globalAlpha;
       ctx.globalAlpha = prev * b._alpha;
+      if (b.roofPart != null && b.roofPart < 1) {
+        const rh = roof.canvas.height;
+        const vis = Math.max(0, Math.round(rh * b.roofPart));
+        if (vis > 0) ctx.drawImage(roof.canvas, 0, rh - vis, roof.canvas.width, vis, Math.round(g.x - ox), Math.round(g.y - oy) + rh - vis, roof.canvas.width, vis);
+        ctx.globalAlpha = prev;
+        continue;
+      }
       ctx.drawImage(roof.canvas, Math.round(g.x - ox), Math.round(g.y - oy));
       // What a plugin draws on a roof (a burned building's scorch: src/world/occupation.js).
       if (typeof this.roofDecor === 'function') {

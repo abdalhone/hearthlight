@@ -169,9 +169,10 @@ export class Occupation {
     return this.burn(loc.id, src || g.player);
   }
 
-  burn(locId, by = this.game?.player) {
+  // opts.any (the god game, step 9): a raid may burn any house, a new one too.
+  burn(locId, by = this.game?.player, opts = {}) {
     const g = this.game;
-    if (!BURNABLE.includes(locId) || this.burns[locId]) return null;
+    if ((!opts.any && !BURNABLE.includes(locId)) || this.burns[locId]) return null;
     const rec = { day: dayOf(g), t: Math.round(g.clock?.t ?? 0), by: by ? (by === g.player ? 'player' : by.id) : null };
     this.burns[locId] = rec;
     const loc = safe(() => g.locations?.get?.(locId), null);
@@ -192,6 +193,13 @@ export class Occupation {
     safe(() => g.bus?.emit?.('store_burned', { id: locId, by: rec.by, seen: rec.seen || [] }));
     safe(() => g.ui?.toast?.(`${loc?.name || 'The building'} is burning.`, 'warn', { key: `burn:${locId}` }));
     return rec;
+  }
+
+  // A burned house rebuilt (the god game, step 9): the scorch and the closed shop are gone.
+  mend(locId) {
+    if (!this.burns[locId]) return false;
+    delete this.burns[locId];
+    return true;
   }
 
   // ---------------------------------------------------------------- houses
