@@ -8,6 +8,7 @@ import { need, GRANT_COST } from './prowess.js';
 import { whoAnswered } from './ask.js';
 import { MAX_PER_RAID, MAX_WORDS } from './raid_chat.js';
 import { powerOf } from './powers.js';
+import { shortName } from './names.js';
 
 const RAID_WHY = {
   no_raid: 'No raid is on.',
@@ -42,7 +43,7 @@ export const Fix1View = {
       const ok = R.canSendTo(e);
       acts.append(button(side === 'stand' ? 'At the raid' : 'Send to the raid', { cls: 'god-btn god-send-raid', disabled: !ok.ok, title: ok.ok ? 'Ask them to stand against the raid (they choose)' : side === 'stand' ? 'They are standing against it' : 'They cannot go', onClick: () => {
         const r = R.sendTo(e);
-        if (r.ok && r.side === 'flee') this.game.ui?.toast?.(`${e.name.split(' ')[0]} would not go: they are keeping clear of it.`, 'warn', { god: true });
+        if (r.ok && r.side === 'flee') this.game.ui?.toast?.(`${shortName(e)} would not go: they are keeping clear of it.`, 'warn', { god: true });
         this.renderCard();
       } }));
     }
@@ -96,8 +97,8 @@ export const Fix1View = {
       const row = h('p', { class: `god-talklog-line kind-${l.kind}` });
       const hh = Math.floor(l.hour || 0);
       row.append(h('small', { text: `Day ${l.day}, ${String(hh).padStart(2, '0')}:${String(Math.floor(((l.hour || 0) - hh) * 60)).padStart(2, '0')} ` }));
-      row.append(a ? button(a.name.split(' ')[0], { cls: 'god-link', onClick: () => this.openPerson(a) }) : h('b', { text: String(l.a) }));
-      if (b) row.append(h('span', { text: ' to ' }), button(b.name.split(' ')[0], { cls: 'god-link', onClick: () => this.openPerson(b) }));
+      row.append(a ? button(shortName(a), { cls: 'god-link', onClick: () => this.openPerson(a) }) : h('b', { text: String(l.a) }));
+      if (b) row.append(h('span', { text: ' to ' }), button(shortName(b), { cls: 'god-link', onClick: () => this.openPerson(b) }));
       row.append(h('span', { text: `: “${l.text}”` }));
       if (l.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: ' · Claude' }));
       this.talkBody.append(row);
@@ -117,7 +118,7 @@ export const Fix1View = {
     const C = this.god.raidChat;
     C.ensureRaid();
     const R = this.god.raids;
-    el.append(close, h('h2', { class: 'god-card-title', text: 'The raid' }), h('p', { class: 'god-card-sub', text: R.on() ? 'Speak to everyone in it at once' : 'It is over' }));
+    el.append(close, h('h2', { class: 'god-card-title', text: 'The raid' }), h('p', { class: 'god-card-sub god-raid-sub', text: R.on() ? 'Speak to everyone in it at once' : 'It is over' }));
     const members = C.members();
     const who = h('div', { class: 'god-raid-members' });
     for (const m of members) {

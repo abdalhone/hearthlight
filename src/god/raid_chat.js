@@ -23,6 +23,7 @@ import { tone } from './talk.js';
 import { AWE, FEAR } from './reactions.js';
 import { isMinor } from '../core/people.js';
 import { alive } from '../entities/creature_util.js';
+import { shortName } from './names.js';
 
 export const TALKERS = new Set(['bandit', 'bandit_archer', 'bandit_chief', 'brigand', 'cultist', 'raider']);
 export const MAX_PER_RAID = 4;
@@ -103,9 +104,9 @@ export class RaidChat {
       const d = Math.hypot(e.x - p.x, e.y - p.y);
       const fighting = e.mode === 'fight' && e.fightTarget?.raider;
       if (side === 'stand' || fighting) {
-        if (d < NEAR * 2 || side === 'stand') out.push({ id: e.id, e, role: 'defender', name: e.name.split(' ')[0] });
-      } else if (side === 'flee' && d < NEAR * 3) out.push({ id: e.id, e, role: 'hiding', name: e.name.split(' ')[0] });
-      else if (d < NEAR && e.state !== 'sleep') out.push({ id: e.id, e, role: side === 'flee' ? 'hiding' : 'defender', name: e.name.split(' ')[0] });
+        if (d < NEAR * 2 || side === 'stand') out.push({ id: e.id, e, role: 'defender', name: shortName(e) });
+      } else if (side === 'flee' && d < NEAR * 3) out.push({ id: e.id, e, role: 'hiding', name: shortName(e) });
+      else if (d < NEAR && e.state !== 'sleep') out.push({ id: e.id, e, role: side === 'flee' ? 'hiding' : 'defender', name: shortName(e) });
     }
     return out.slice(0, 12);
   }

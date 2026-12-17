@@ -17,6 +17,7 @@ const url = `http://localhost:${port}/dist/index.html`;
 const OUT = 'screenshots/r18';
 const ONLY7 = process.argv.includes('--step7');
 const ONLY8 = process.argv.includes('--step8');
+const ONLYF = process.argv.includes('--fix1');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -409,11 +410,9 @@ async function step3(page, tag, w, h, shot, ev) {
   await page.waitForTimeout(400);
   const answered = await ev(() => ({ status: window.__game.god.offerings.asks.at(-1)?.status, faith: window.__game.god.faith.of('elda').faith }));
   check(`[${tag}] the ask answered with a healing touch on Pip, chosen with the mouse`, !!hint && answered.status === 'granted', JSON.stringify({ hint, ...answered }));
-  // A miracle of your own: M, a name, its parts, make it.
+  // A miracle of your own: M, its parts, make it (fix round 1: the Weave names it).
   await page.keyboard.press('KeyM');
   await page.waitForSelector('.god-mir-name', { timeout: 5000 });
-  await page.click('.god-mir-name');
-  await page.keyboard.type('Ash Lantern');
   await page.click('.god-mir-row .god-mir-opt[data-v="beam"]');
   await page.click('.god-mir-row .god-mir-opt[data-v="fire"]');
   await page.click('.god-mir-colors .god-mir-opt[data-v="#6fe3ff"]');
@@ -425,18 +424,17 @@ async function step3(page, tag, w, h, shot, ev) {
     return { ok: b.bottom <= c.bottom + 1 && b.bottom <= window.innerHeight, b: Math.round(b.bottom), c: Math.round(c.bottom) };
   });
   check(`[${tag}] the miracle's Make button is in sight`, fitM.ok, JSON.stringify(fitM));
-  // Tester finding 9: Esc in the name box closes the composer at once (then open it again).
-  await page.click('.god-mir-name');
+  // Esc closes the composer at once (then open it again).
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  check(`[${tag}] Esc in the miracle's name closes it`, await page.$eval('.god-card', (e) => e.hidden));
+  check(`[${tag}] Esc closes the miracle composer`, await page.$eval('.god-card', (e) => e.hidden));
   await page.keyboard.press('KeyM');
   await page.waitForSelector('.god-mir-make', { timeout: 5000 });
   const camM = await ev(() => window.__game.camera.x);
   await page.click('.god-mir-make');
   await page.waitForTimeout(300);
   const made = await ev(() => ({ list: window.__game.god.miracles.list.map((m) => ({ id: m.id, name: m.name, shape: m.shape, essences: m.essences })), cam: window.__game.camera.x }));
-  check(`[${tag}] a miracle composed and named (typing did not pan)`, made.list.length === 1 && made.list[0].name === 'Ash Lantern' && made.list[0].shape === 'beam' && Math.abs(made.cam - camM) < 1, JSON.stringify(made));
+  check(`[${tag}] a miracle composed, named by the Weave (no free text)`, made.list.length === 1 && /Beam|Ray/.test(made.list[0].name) && made.list[0].shape === 'beam' && Math.abs(made.cam - camM) < 1, JSON.stringify(made));
   // Give it like any power, through a card.
   const giver = await ev(() => {
     const g = window.__game;
@@ -476,15 +474,18 @@ async function step4(page, tag, ev, shot) {
     g.god.recountPool();
     g.god.pool = Math.max(g.god.pool, 200);
     g.god.give(e, 'lightning', 100);
+    g.god.give(e, 'strength', 100, { add: true });
     const f = g.god.faith.of(e.id);
     f.faith = 95;
     f.stance = 'follower';
     f.fear = 0;
     if (e.downed) g.combat?.revive?.(e, null, 1); // the wood's wolves may have had him down
+    // One great one already in him (a test hook), so the vessel is seen to grow; fix round 1: and
+    // strong enough by his level to go alone (danger sense) and win (no hidden buff any more).
+    g.god.hunts.grantKills(e, ['varek']);
+    g.god.prowess.rec(e.id).level = 30;
+    g.god.prowess.apply(e);
     e.hp = e.maxHp;
-    // One great one already in him (a test hook), so the vessel is seen to grow.
-    g.god.hunts.vessels.set(e.id, { kills: ['varek'], souls: [] });
-    g.god.hunts.applyVessel(e);
     g.clock.skipTo(10);
     g.godView.openPerson(e);
     window.__h4 = [];
@@ -521,21 +522,14 @@ async function step4(page, tag, ev, shot) {
     if (i === 20) await shot('21-road');
   }
   check(`[${tag}] he walked the road to the arena's edge (no jump while watched; largest step ${Math.round(maxJump)} px in 0.25 s at x4)`, phase === 'edge' && maxJump < 140, JSON.stringify({ phase, maxJump }));
-  // Speak to the great one: the hunt's card, typing and Enter.
+  // Fix round 1 (item 22): no talking to the great ones; its card has no box for it.
   await page.keyboard.press('Digit1');
   await page.click('.god-hunts .god-hunt-look');
-  await page.waitForSelector('.god-card:not([hidden]) .god-boss-input', { timeout: 5000 });
-  await page.click('.god-boss-input');
-  await page.keyboard.type('What are you? Leave the village alone.');
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(() => (window.__game.god.bossTalk.talks.mother_of_slimes || []).some((t) => t.from === 'boss'), null, { timeout: 25000 }).catch(() => {});
-  await page.waitForTimeout(300);
-  const talk = await ev(() => window.__game.god.bossTalk.talks.mother_of_slimes || []);
-  const lines = await page.$$eval('.god-boss-talk .god-talk-line', (els) => els.map((e) => e.textContent));
-  check(`[${tag}] spoke to the Mother of Slimes; it answered (not a person: no bargain)`, talk.length >= 2 && lines.some((l) => l.startsWith('The Mother of Slimes:')) && !(await ev(() => !!window.__game.god.bossTalk.offers.mother_of_slimes)), JSON.stringify(lines.slice(-2)));
-  await shot('22-boss-talk');
-  // Go in now; watch the fight at x4; take its soul at the word.
-  await page.click('.god-go-in');
+  await page.waitForSelector('.god-card:not([hidden])', { timeout: 5000 });
+  check(`[${tag}] the great one's card has no talk box (boss talk removed)`, !(await page.$('.god-card:not([hidden]) .god-boss-input')));
+  await shot('22-boss-card');
+  // Go in now; watch the fight at x4 (fix round 1: no soul to take).
+  if (await page.$('.god-go-in')) await page.click('.god-go-in');
   await page.keyboard.press('Digit3');
   let soul = false;
   let fightShot = false;
@@ -554,23 +548,16 @@ async function step4(page, tag, ev, shot) {
       await shot('23-fight');
       await page.keyboard.press('Digit3');
     }
-    if (st.soul && !soul) {
-      soul = true;
-      await page.keyboard.press('Space');
-      await shot('24-soul');
-      const btn = (await page.$('.god-card:not([hidden]) .god-soul-yes')) || (await page.$('.god-hunts .god-soul-yes'));
-      if (btn) await btn.click();
-      await page.keyboard.press('Space');
-    }
+    if (st.soul) soul = true;
     if (st.outcome && st.phase !== 'fight') end = st;
   }
-  check(`[${tag}] the fight watched to its end: won, its soul taken at your word`, end?.outcome === 'won' && soul, JSON.stringify({ end, soul }));
+  check(`[${tag}] the fight watched to its end: won, and no soul offered (item 16)`, end?.outcome === 'won' && !soul, JSON.stringify({ end, soul }));
   await page.keyboard.press('Digit1');
   await ev((id) => window.__game.godView.openPerson(window.__game.entities.get(id)), who);
   await page.waitForSelector('.god-card:not([hidden]) .god-vessel', { timeout: 5000 });
   const v1 = await page.$eval('.god-vessel .god-label', (e) => e.textContent);
   const vNum = await ev((id) => window.__game.god.hunts.vesselOf(id), who);
-  check(`[${tag}] the vessel grew on his card (${v0} → ${v1})`, v0 !== v1 && vNum.kills === 2 && vNum.souls.includes('mother_of_slimes'), JSON.stringify(vNum));
+  check(`[${tag}] the vessel grew on his card (${v0} → ${v1})`, v0 !== v1 && vNum.kills === 2 && !vNum.souls.length, JSON.stringify(vNum));
   await shot('25-vessel');
   // A great raid: the warning, then the raiders, seen by the whole village.
   await ev(() => {
@@ -823,7 +810,7 @@ async function step5(page, tag, ev, shot) {
       const f = g.god.faith.of('rowan');
       f.stance = 'follower';
       f.faith = 40;
-      g.god.hunts.vessels.set('rowan', { kills: ['varek', 'mother_of_slimes', 'greyjaw'], souls: ['mother_of_slimes'] });
+      g.god.hunts.grantKills(g.entities.get('rowan'), ['varek', 'mother_of_slimes', 'greyjaw']); // fix round 1
       const s = g.god.shrine;
       r.x = s.x;
       r.y = s.y + 70;
@@ -898,7 +885,7 @@ async function run6(w, h) {
       return e;
     };
     const r = mk('rowan', 96, 'lightning', 50);
-    g.god.hunts.vessels.set('rowan', { kills: ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'], souls: [] });
+    g.god.hunts.grantKills(g.entities.get('rowan'), ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd']); // fix round 1
     g.god.hunts.applyVessel(r);
     for (const id of ['bram', 'hess', 'wys']) mk(id, 80, 'strength', 50);
     g.god.paused = true;
@@ -1047,7 +1034,7 @@ async function run6(w, h) {
       return e;
     };
     const t = mk('tobias', 70, 'fire', 50);
-    g.god.hunts.vessels.set('tobias', { kills: ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'], souls: [] });
+    g.god.hunts.grantKills(g.entities.get('tobias'), ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd']); // fix round 1
     g.god.hunts.applyVessel(t);
     for (const id of ['bram', 'hess', 'wys']) mk(id, 85, 'strength', 100);
     g.god.paused = true;
@@ -1382,19 +1369,292 @@ async function run8(w, h) {
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- fix round 1 (DESIGN §51)
+// The Slime King roams and fights a villager who came on his own; roofs fade on zoom and hover; two
+// villagers talk (L opens the log); the raid's group chat; five sent against one great one; a
+// healer stays back and heals. Keys and mouse; screenshots at deviceScaleFactor 1.
+async function runFix1(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} fix1] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} fix1] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await ev(() => {
+    const g = window.__game;
+    g.god.levels.setLevel(30); // item 8: no top; a pool to give 100% to many
+    g.god.levels.might = 400;
+    g.god.recountPool();
+    g.clock.skipTo(10);
+  });
+  // 1. The Slime King walks her ground; a villager who came on his own fights her.
+  const b0 = await ev(() => {
+    const g = window.__game;
+    const b = g.bosses.get('mother_of_slimes');
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(b.x, b.y);
+    window.__mPath = [];
+    return { x: b.x, y: b.y, hp: b.hp };
+  });
+  await page.keyboard.press('Digit3');
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(250);
+    await ev(() => {
+      const b = window.__game.bosses.get('mother_of_slimes');
+      window.__mPath.push([b.x, b.y]);
+    });
+  }
+  const path = await ev(() => window.__mPath);
+  let walked = 0;
+  let jump = 0;
+  for (let i = 1; i < path.length; i++) {
+    const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
+    walked += d;
+    jump = Math.max(jump, d);
+  }
+  check(`[${tag}] the Slime King walks her own ground (walked ${Math.round(walked)} px, no jump)`, walked > 30 && jump < 80, JSON.stringify({ walked, jump }));
+  const rowan = await ev(() => {
+    const g = window.__game;
+    const b = g.bosses.get('mother_of_slimes');
+    const z = g.god.great.zoneOf('mother_of_slimes');
+    const e = g.entities.get('rowan');
+    g.god.faith.of('rowan').faith = 95;
+    g.god.faith.of('rowan').stance = 'follower';
+    g.god.prowess.rec('rowan').level = 8;
+    g.god.prowess.apply(e);
+    g.god.give(e, 'lightning', 100);
+    e.x = z.x - z.r * 0.4;
+    e.y = z.y;
+    if (e.r) e.r.key = null;
+    e.startFight(b);
+    return { hunt: !!g.god.hunts.huntOf(e) };
+  });
+  await page.waitForFunction(() => {
+    const b = window.__game.bosses.get('mother_of_slimes');
+    return b.mode === 'fight' && b.hp < b.maxHp * 0.99;
+  }, null, { timeout: 30000 }).catch(() => {});
+  const f1 = await ev(() => {
+    const b = window.__game.bosses.get('mother_of_slimes');
+    return { mode: b.mode, hp: Math.round(b.hp), max: b.maxHp };
+  });
+  await page.keyboard.press('Digit1');
+  await page.waitForTimeout(300);
+  await shot('70-slime-fights');
+  check(`[${tag}] Rowan came on his own (no hunt) and she fights him: her health falls`, !rowan.hunt && f1.mode === 'fight' && f1.hp < f1.max, JSON.stringify({ ...rowan, ...f1 }));
+  // 2. Roofs fade when the god zooms in, and under the mouse.
+  await ev(() => {
+    const g = window.__game;
+    const sq = g.locations.get('town_square').center;
+    g.god.cam.centerOn(sq.x, sq.y - 40);
+  });
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(600);
+  const inView = () => ev(() => {
+    const g = window.__game;
+    const c = g.camera;
+    const vw = c.vw || innerWidth / g.renderer.scale;
+    const vh = c.vh || innerHeight / g.renderer.scale;
+    const list = g.map.buildings.filter((b) => b._geo && b._geo.x < c.x + vw && b._geo.x + b._geo.w > c.x && b._geo.y < c.y + vh && b._geo.y + b._geo.h > c.y);
+    return { n: list.length, faded: list.filter((b) => b._alpha < 0.5).length };
+  });
+  const far = (await inView()).faded;
+  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(900);
+  const zoom = { scale: await ev(() => window.__game.renderer.scale), ...(await inView()) };
+  await shot('71-roofs-zoomed');
+  check(`[${tag}] roofs fade when you zoom in (scale ${zoom.scale}: ${zoom.faded} of ${zoom.n} in view faded; far out ${far})`, zoom.n >= 1 && zoom.faded === zoom.n && far === 0, JSON.stringify({ far, zoom }));
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(500);
+  const hov = await ev(() => {
+    const g = window.__game;
+    const sq = g.locations.get('town_square').center;
+    for (let r = 2; r < 30; r++) for (let k = 0; k < 16; k++) {
+      const x = sq.x + Math.cos(k / 2.5) * r * 16;
+      const y = sq.y + Math.sin(k / 2.5) * r * 16;
+      const b = g.map.buildingAt(Math.floor(x / 16), Math.floor(y / 16));
+      if (b) {
+        const c = g.renderer.worldToCss(x, y);
+        if (c.x > 40 && c.y > 40 && c.x < innerWidth - 40 && c.y < innerHeight - 40) return { x: c.x, y: c.y, id: b.id ?? null };
+      }
+    }
+    return null;
+  });
+  if (hov) {
+    await page.mouse.move(hov.x, hov.y);
+    await page.waitForTimeout(900);
+  }
+  const hovA = await ev((id) => {
+    const g = window.__game;
+    const b = g.map.buildings.find((x) => (x.id ?? null) === id);
+    return b ? b._alpha : null;
+  }, hov?.id ?? null);
+  await shot('71b-roof-hover');
+  check(`[${tag}] the house under the mouse nearly vanishes`, hov && hovA != null && hovA < 0.3, JSON.stringify({ hov, hovA }));
+  await page.mouse.move(w / 2, h / 2);
+  // 3. Two villagers meet and talk; L opens the village's talk.
+  await ev(() => {
+    const g = window.__game;
+    const sq = g.locations.get('town_square').center;
+    for (const [id, dx] of [['bram', 0], ['elda', 16]]) {
+      const e = g.entities.get(id);
+      e.x = sq.x + dx;
+      e.y = sq.y + 30;
+      e.state = 'idle';
+      if (e.r) e.r.key = null;
+    }
+    g.god.chatter.met = {};
+    g.god.cam.centerOn(sq.x, sq.y + 30);
+  });
+  await page.waitForFunction(() => window.__game.god.chatter.log.length >= 2, null, { timeout: 30000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(200);
+  await shot('72-talk-bubbles');
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(300);
+  const talk = await page.$eval('.god-talklog', (n) => ({ lines: n.querySelectorAll('.god-talklog-line').length, text: n.textContent.slice(0, 200), box: n.getBoundingClientRect().toJSON() })).catch(() => null);
+  await shot('72-talk-log');
+  check(`[${tag}] two villagers met and talked; L shows the village talking`, talk && talk.lines >= 2 && talk.box.bottom <= h && talk.box.right <= w, JSON.stringify(talk));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check(`[${tag}] Esc closes the talk log`, !(await page.$('.god-talklog')));
+  await page.keyboard.press('Space');
+  // 4. A raid: the warning wakes the village, it comes into the square; the raid's group chat.
+  await ev(() => {
+    const g = window.__game;
+    const R = g.god.raids;
+    if (R.great && R.great.phase !== 'over') R.endGreat('faded');
+    R.warnGreat('varek', { n: 3 });
+    R.startGreat();
+    const sq = g.locations.get('town_square').center;
+    for (const c of R.great.raiders) {
+      c.x = sq.x + 40 + Math.random() * 20;
+      c.y = sq.y;
+    }
+    g.god.cam.centerOn(sq.x, sq.y);
+  });
+  await page.waitForTimeout(700);
+  await page.keyboard.press('Space');
+  const box = await page.$('.god-raid-chat-open');
+  if (box) await box.click();
+  await page.waitForSelector('.god-card:not([hidden]) .god-raid-input', { timeout: 6000 }).catch(() => {});
+  const members = await page.$$eval('.god-raid-member', (els) => els.map((e) => e.textContent)).catch(() => []);
+  await page.click('.god-raid-input').catch(() => {});
+  await page.keyboard.type('Go back to your hills, or the stones will break you.');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__game.god.raidChat.lines.length >= 3, null, { timeout: 25000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  const chat = await page.$$eval('.god-raid-lines .god-talk-line:not(.god-waiting)', (els) => els.map((e) => e.textContent)).catch(() => []);
+  await shot('73-raid-chat');
+  check(`[${tag}] the raid's group chat: everyone in it listed, you speak once, each answers (marked who answered)`, members.length >= 2 && chat.length >= 3 && chat.slice(1).every((l) => /Offline rules|Claude answered/.test(l)), JSON.stringify({ members, chat: chat.slice(0, 4) }));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check(`[${tag}] Esc closes the raid's chat`, await page.$eval('.god-card', (e) => e.hidden).catch(() => true));
+  await ev(() => window.__game.god.raids.endGreat('faded'));
+  // 5. Five sent against one great one: each card's "Send against", all join one hunt.
+  const five = ['hess', 'wys', 'bram', 'tobias', 'garrick'];
+  await ev((ids) => {
+    const g = window.__game;
+    for (const id of ids) {
+      const e = g.entities.get(id);
+      if (!e) continue;
+      const f = g.god.faith.of(id);
+      f.faith = 95;
+      f.stance = 'follower';
+      f.fear = 0;
+      g.god.prowess.rec(id).level = 12;
+      g.god.prowess.apply(e);
+      e.hp = e.maxHp;
+      if (e.state === 'sleep') e.wake?.();
+      g.god.give(e, 'fire', 100);
+    }
+    g.god.hunts.findCompanion = (hh) => ((hh.odds = 2), null); // the god sends each one itself here
+  }, five);
+  const why5 = await ev((ids) => ids.map((i) => `${i}:${window.__game.god.hunts.canSend(window.__game.entities.get(i), 'mother_of_slimes').reason || 'ok'}`), five);
+  for (const id of five) {
+    await ev((i) => window.__game.godView.openPerson(window.__game.entities.get(i)), id);
+    const btn = await page.waitForSelector('.god-card:not([hidden]) .god-send[data-boss="mother_of_slimes"]', { timeout: 5000 }).catch(() => null);
+    if (btn) await btn.click();
+    await page.waitForTimeout(250);
+  }
+  const hunt = await ev(() => {
+    const H = window.__game.god.hunts;
+    const h = H.active().find((x) => x.boss === 'mother_of_slimes');
+    return h ? { members: h.members, phase: h.phase } : null;
+  });
+  await shot('74-five-sent');
+  const log5 = await ev(() => window.__game.god.log.slice(-8).map((l) => l.text));
+  check(`[${tag}] five sent against the Mother of Slimes: one hunt, five in it`, hunt && hunt.members.length >= 5, JSON.stringify({ hunt, why5, log5 }));
+  await ev(() => window.__game.godView.closeCard());
+  // 6. A healer stays back and heals.
+  const heal0 = await ev(() => {
+    const g = window.__game;
+    const sq = g.locations.get('town_square').center;
+    const mira = g.entities.get('mira');
+    const fighter = g.entities.get('rowan');
+    g.god.faith.of('mira').faith = 90;
+    g.god.give(mira, 'healing', 100);
+    mira.x = sq.x - 30;
+    mira.y = sq.y + 10;
+    fighter.x = sq.x;
+    fighter.y = sq.y + 10;
+    fighter.hp = Math.round(fighter.maxHp * 0.5);
+    g.god.raids.raid({ target: fighter, species: 'wolf', n: 3 });
+    g.god.cam.centerOn(sq.x, sq.y);
+    window.__miraFight = 0;
+    g.god.paused = false; // the raid's chat was read paused
+    g.god.setSpeed(2);
+    return g.god.use.heals || 0;
+  });
+  for (let i = 0; i < 24; i++) {
+    await page.waitForTimeout(250);
+    await ev(() => {
+      if (window.__game.entities.get('mira').mode === 'fight') window.__miraFight++;
+    });
+  }
+  const healer = await ev(() => {
+    const g = window.__game;
+    const m = g.entities.get('mira');
+    const f = g.entities.get('rowan');
+    return { heals: g.god.use.heals || 0, fought: window.__miraFight, mode: m.mode, gift: g.god.giftsOf(m).map((x) => x.power), state: m.state, d: Math.round(Math.hypot(m.x - f.x, m.y - f.y)), fhp: `${Math.round(f.hp)}/${f.maxHp}` };
+  });
+  await shot('75-healer');
+  check(`[${tag}] the healer stays back (never in the fight) and heals`, healer.fought === 0 && healer.heals > heal0, JSON.stringify(healer));
+  await ctx.close();
+}
+
 try {
-  if (!ONLY7 && !ONLY8) {
+  if (ONLYF) {
+    await runFix1(1920, 1080);
+    await runFix1(1280, 720);
+  }
+  if (!ONLY7 && !ONLY8 && !ONLYF) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8) {
+  if (!ONLY8 && !ONLYF) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  await run8(1920, 1080);
-  await run8(1280, 720);
+  if (!ONLYF) {
+    await run8(1920, 1080);
+    await run8(1280, 720);
+    await runFix1(1920, 1080);
+    await runFix1(1280, 720);
+  }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);
 }
