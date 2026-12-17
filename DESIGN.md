@@ -7088,7 +7088,8 @@ Babies and small children never talk (`chatter.can`).
 Claude: 4 conversations a day (pairs and groups), one in flight; everything works offline. Over a
 fast 10-day simulation with a stand-in provider: 4 calls a day, never more. Conversations: 40–70 a
 day in the simulation (the real game has fewer: people must meet). Frame rate at x4 with the grown
-village (28 people): 48–60 fps at 1920x1080 and 60 at 1280x720 (the browser check).
+village (28 people): 48–60 fps at 1920x1080 and 60 at 1280x720 in the browser check; the tester saw
+dips to 36–41 for some seconds at 1920 (headless software drawing, other browsers running).
 
 ### 53.8 Saves
 
@@ -7097,3 +7098,28 @@ village (28 people): 48–60 fps at 1920x1080 and 60 at 1280x720 (the browser ch
 who told whom, gatherings' times, talk's faith moves today, the day's counts, Claude's count, calls in
 flight. Chatter's log keeps 80 lines (160 live) with their conversation ids. A step 1–9 or
 fix-round save has none: no conversations remembered, the old talk log shown as small talk.
+
+### 53.9 After the tester (step 10)
+
+- Only the one who heard it refers back ("you told me…"); memory keeps the hearer's words
+  (`gistYou`), the log a third-person form (`gist3`).
+- A conversation ends unsaid when its two part (farther than three meeting distances, or under
+  different roofs) or one sleeps (`chatter.together`); while Claude writes, the two are held by real
+  time (at most 45 s), not world time.
+- Words are whole exchanges (`ex`: open, reply, more, answer), with variants for one's own news, a
+  birth in one's own house, and a pregnancy (never talked of as a birth); placeholders at a
+  sentence's start capitalise; ids are never said for names.
+- A warning travels only as a warning (never as news; a warning rumor passed teaches it,
+  `warnings.heard`); children never hear news of the god.
+- Gatherings talk as their place does (the Kettle, the square, the Moot, a birth, the stones, a
+  funeral); nobody calls Elda by name; a child is in a gathering only for a toast, a funeral, or the
+  square's or a birth's talk; in an argument or a speech each answers by their own side; the gist of
+  a speech comes from what happened.
+- One person talks of one death at most twice (`GRIEF_TALKS`), and only mourners after the first day.
+- A reported plot whispers no more; the first to report it stays named.
+- Claude's lines only from the speakers there, placeholders stripped, cut at a word; one line is
+  not enough (the rules' words, not marked Claude); a late answer after a load never lowers another
+  call's count; the day's count loads bounded.
+- Plans never touch a child when carried out; a greeting holds the two a moment and its answer fits
+  the hour; L's filters refill when it opens again, Esc in a filter closes it; the one followed stays
+  between the talk log and the card (`cam.followShiftCss`).

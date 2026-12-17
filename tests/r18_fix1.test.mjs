@@ -965,7 +965,7 @@ test('item 3: two villagers who meet greet; with news they tell it aloud (the go
   }
   assert.ok(said.length >= 3, said.join(' | '));
   // Step 10: the news opens a real conversation (its opener varies; DESIGN §53.1).
-  assert.match(said.join(' | '), /(heard|believe it|Listen|saying)[^|]*lightning/, 'the news, said aloud');
+  assert.match(said.join(' | '), /bram: [^|]*lightning/, 'the news, said aloud by the one who saw it');
   assert.ok(g.village.rumors.list[0].heardBy.includes('elda'), 'and she has heard it now');
   assert.ok(C.log.length >= 3 && C.log.every((l) => l.text));
   // One at a time: never two lines in the same beat.

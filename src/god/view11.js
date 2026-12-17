@@ -270,7 +270,7 @@ export const Step10View = {
     const m = V.memOf(e.id).filter((x) => x.gist && !x.said).slice(-1)[0];
     if (m) {
       const who = this.game.entities.get(m.with);
-      box.append(h('p', { class: 'god-card-note god-talk-mem', text: m.lie ? `Remembers ${who ? shortName(who) : 'someone'} lied: ${m.gist}.` : `Remembers ${who ? shortName(who) : 'someone'} saying ${m.gist}.` }));
+      box.append(h('p', { class: 'god-card-note god-talk-mem', text: m.lie ? `Remembers ${who ? shortName(who) : 'someone'} lied: “${m.gist}”.` : `Remembers what ${who ? shortName(who) : 'someone'} told them: “${m.gist}”.` }));
     }
     const sec = V.secretsOf(e.id);
     if (sec.length) box.append(h('p', { class: 'god-card-note god-talk-secret', text: `Keeps ${sec.length === 1 ? 'a secret' : `${sec.length} secrets`}: ${sec.slice(-2).map((x) => `“${x.retell || x.text}”`).join('; ')}` }));
