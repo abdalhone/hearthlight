@@ -779,6 +779,12 @@ export class Births {
     for (const rec of Object.values(this.people)) {
       const e = this.entity(rec.id);
       if (!e) continue;
+      // The family may have moved (a new house, an empty one): home is where the household is.
+      const hh = this.H?.of(rec.id);
+      if (hh) {
+        rec.house = hh.id;
+        rec.home = hh.house;
+      }
       const r = refreshPerson(this.game, e, { ...rec, born: rec.kind === 'foundling' && Number.isFinite(rec.age0) ? (rec.arrived ?? rec.born) - rec.age0 * Y : rec.born }, Y);
       if (r?.grew && (r.stage === 'adult')) {
         const h = this.H?.of(rec.id);
