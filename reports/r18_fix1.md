@@ -1,15 +1,122 @@
-# Round 18, the playtest fix round (draft, in progress)
+# Round 18, the playtest fix round
 
-Branch `r18/god-fix1`, from `main`. Not pushed to `main` or `integration`; no pull request.
+Branch `r18/god-fix1`, from `main` (`fde5c46`). Not pushed to `main` or `integration`, and no pull
+request: the coordinating session checks it and moves it.
 
-Done so far (each with tests in `tests/r18_fix1.test.mjs`):
-- 1 great ones roam their own ground, fight anyone however they came, keep their wounds
-- 4 danger sense and company; 23 any number sent join one hunt
-- 5 raids wake the village, go to the centre; Send to the raid
-- 10 Claude really answers (ask.js), every answer marked
-- 15 the Bone Warden's gate (force, fetch the key, carry it)
-- 16 no souls; 19 no hidden fight buff (fights measured: scripts/r18_fix1_fights.mjs)
-- 21 no stranger-era notices; 22 no boss talk, a raid group chat
-- 7 (part) levels, several gifts, "Make them stronger"
+The author played steps 1–7 and asked for 23 things. All 23 are in, each with a test in
+`tests/r18_fix1.test.mjs` (40 tests) and, where it can be seen, in the browser check
+(`node scripts/r18_god_check.mjs --fix1`, also part of the full run). DESIGN §51 is the contract
+(it overrides §43–§50 where they differ, and those sections now point to it).
 
-Still to do: 2, 3, 6, 7 (rest), 8, 9, 11, 12, 13, 14, 17, 18, 20; docs; browser check; tester.
+## The 23 items
+
+| # | What the author asked | What changed | How to see it in the game | Test |
+|---|---|---|---|---|
+| 1 | Great ones roam their own zone; anyone can fight them; no snap-back, no free heal | `src/god/great.js`: each great one walks its widened ground (no jump; walks back in if a chase took it out); any grown person who comes in as its foe, or strikes it, starts a fight (sent or not; the old idle boss took no harm from anyone but the stranger: the Slime King "stuck" bug); several fight at once; it calms where it stands keeping its wounds (1% an hour mending out of a fight, all eight alike); Greyjaw walks home by day; the fallen rule for everyone; every striker gets the kill | Watch the Mother of Slimes in her quarry: she wanders; put anyone with a fighting gift in her ground and she fights them; walk them away and she keeps her wounds | `item 1:` ×6 (all eight roam with no jump and stay in their ground; all eight fight a villager who came alone and keep their wounds; a struck great one fights an ungifted villager; children are never its foe; slow mending; Greyjaw walks home; every striker gets the kill) |
+| 2 | Roofs off when zoomed or hovered | `map.drawRoofs` + `roofView`: at zoom 4+ roofs in view fade to 0.3; the house under the mouse (or a followed person's) to 0.08 | Wheel in over the square; point at a house | `item 2:` |
+| 3 | Visible villager talk | `src/god/chatter.js`: greetings when people meet; with a reason (news, kin, a house in need, the god, the work) a short exchange; news told aloud passes the gossip; one line at a time; L opens "The village talking"; close friends may have a Claude-written exchange (4 a day) | Watch the square; press L | `item 3:` |
+| 4 | Danger sense; companions; not "only because given power" | `DANGER` per great one (measured) against the group's strength (level + gifts + relics); they ask the strongest and dearest until strong enough (up to 8); too weak, nobody goes | Give one villager a gift and send them at the Iron Shepherd: they refuse ("Not alone. Not against that.") | `item 4:` |
+| 5 | Raids wake the village; stand or flee; into the centre; Send to the raid | An alarm wakes the grown (never children); the gifted choose by nature; great raids march to the square first; raiders keep to the lanes and spawn on open ground (they spawned inside walls and never moved); "Send to the raid" on any grown person's card | Wait for a raid's red box (or skip to night): people wake, some stand, some hide; the bandits come into the square | `item 5:` ×2 |
+| 6 | Villagers learn to dodge, get smarter | Fight experience per person and foe (wind-ups seen, what hurt them); a seen wind-up may be dodged (more with each one seen and each level) | Watch a follower fight Varek twice | `item 6:` |
+| 7 | Levels for people; the god gives levels; several gifts | `src/god/prowess.js`: levels with no top from fights and great ones; "Make them stronger · N might"; "Add another gift"; "Take back …" per gift; all on the card | Open any grown person's card | `item 7:` |
+| 8 | No limit on the god | Levels past five without end (pool +60, people +2 each); no pool cap | The level bar keeps showing a next level | `item 8:` |
+| 9 | Drops villagers can take up | `src/god/drops.js`: a weapon, armour, a trophy, coin, a relic per great one; the one who fought it walks over and takes them; "Carries" on the card; weapons and armour go into the body; no glyph- or price-shards in a god game | Kill a great one; follow the killer | `item 9:` |
+| 10 | The AI does not answer | `src/god/ask.js`: the real causes were a fixed 20 s give-up (claude.ai quick allows 25 s, your own key 90 s and it first asks which models), a "starting" claude.ai page going offline at once, and replies with words around the JSON failing `JSON.parse`; now the provider's own deadline, a 4 s wait for claude.ai, JSON from text, calls counted per day, and every answer marked "Claude answered" or "Offline rules · <why>" | Speak at the stones: the line under the answer says who answered | `item 10:` ×2 (claude.ai sample path and own-key path reach the same call; a reply in text is used; a failure is offline with its reason; nothing set is "no Claude here"; a waiting claude.ai page is waited for) |
+| 11 | Miracle names from the Weave's naming | The compiler's `autoName` names it (as the Spellbook does); no name box | M at level 5 | `item 11:` |
+| 12 | Bolts on anything | "A bolt from the sky": whatever is under the point (a person, a raider, a beast, a great one, a house, a tree, the ground); never a child | X, the bolt, click anything | `item 12:` |
+| 13 | Lyra is just a villager | Every Lyra-only rule gone (sending, faith, prayer hours, offerings, betrayal, crowds, households, bonds, signs, her card, Weave bolts of her own, the old murder reactions that weighed deaths against the stranger) | Lyra's card reads like anyone's | `item 13:` ×2 |
+| 14 | A betrayer knows why | `reasonsOf`: what they saw, fear, want, what it cost them (by name), strength; in the plan, their memory, their thought, the lie, and every Claude brief | A betrayer's thought at the stones names their reason | `item 14:` |
+| 15 | The Bone Warden's gate | A hunt opens the ruins gate with a carried key, fetches it from the bandit chest once Varek's ground is safe (villagers carry items now), or forces the lock | Send a group at the Bone Warden | `item 15:` ×2 |
+| 16 | No souls without the dark deal | No soul is offered or taken by followers; killed outright; old saves' souls let go | Win a hunt: no soul prompt | `item 16:` |
+| 17 | Loyal followers strike a friend | Each defender weighs faith against bond: strike, refuse (said and logged), or a zealot who may strike a yielding friend down | A betrayal at the stones: the log says who would not strike | `item 17:` |
+| 18 | Possession below a full vessel | Any follower; risk = (100 − vessel)% × 0.9, shown on the card; failing casts you out or breaks the body | A follower's card: "Take this body" and the risk line | `item 18:` |
+| 19 | No hidden fight buff | The champion's numbers, the hunt's body and mending, gear stats, vessel health and souls' boosts are gone | Health on the card does not change when they set out | `item 19:` ×2 (no buff; measured: one ungifted villager loses, four well-gifted win) |
+| 20 | Healers heal | `src/god/roles.js`: a healer or warden supports (behind the fight, never within 90 px of a foe); a healer's touch mends the most hurt; a warden wards the most pressed | Give Mira healing near a fight | `item 20:` |
+| 21 | No stranger-era messages | `stranger_only.js` on every notice; no "your" birthday; Lyra's parting/letters stand down; people never "speak to you" in a god game | Play days: no birthday, letter or message to you | `item 21:` ×2 |
+| 22 | No boss talk; a raid group chat | Boss talk removed (module, card, calls, save field; old saves load); "Speak to the raid" opens one chat with the raiders who are people and the villagers there; one message, each answers once, one line at a time; a raider may break, a defender take heart | Click "Speak to the raid" on the red raid box | `item 22:` ×2, `items 22 and 10:` |
+| 23 | Send many against one | Anyone sent who says yes joins the hunt already out | Send five from their cards | `item 23:` |
+
+Also fixed on the way: a hunt that meets its great one on the road and kills it there now wins
+(test `tester fix: … on the road`); the old candles test no longer flakes on Wenna's verse.
+
+## How to play
+
+- **The great ones walk their own ground.** Each wanders its lair and turns back at its edge. Whoever goes onto that ground as its enemy, sent by you or not, it fights; a blow starts the fight. When nobody is left it stops where it is and walks on, still hurt: wounds close slowly, over days.
+- **Send your people, many at once.** Open a follower's card and choose a great one under "Send against…". Send as many as you like: they go together. They weigh the danger: one weak person alone will not go, and they ask friends to come (the strongest and dearest first). For the Bone Warden they open the ruins gate (the key from the bandit chest once Varek's camp is safe, or by forcing the lock).
+- **Strength is real now.** Nobody gets a hidden boost in a fight. People grow by level (every fight teaches them; a great one most of all) and by what you give them. On a card: **Make them stronger** lays a level on them for might; **Add another gift** gives a second power; **Take back** a single gift. Healers stay behind the fight and heal; ward-carriers shield the most pressed; fighters go in front. People who have seen a blow wound up before may step out of it.
+- **What a great one leaves:** a weapon, armour, a trophy, coin, a relic. The one who fought it carries them home; the card shows "Carries".
+- **No top.** Your level and your pool keep rising.
+- **Raids:** the warning wakes the village; those carrying your power stand or get clear; raiders come into the square and then go for what they came for. **Send to the raid** from any grown person's card. **Speak to the raid** (on the red raid box, or a raider's card): one message to everyone in it; each answers once, and you see who answered (Claude or the offline rules).
+- **The village talks.** People greet when they meet and tell each other news. Press **L** for "The village talking".
+- **Roofs:** zoom in, or point at a house, and its roof fades.
+- **The bolt** strikes whatever you point at (never a child). **Miracles** are named by the Weave.
+- **Lyra** is one of the village like anyone.
+- **Taking a body:** any follower's card offers "Take this body" with the risk; below a full vessel you may be thrown out or their body may break.
+- **At the stones**, when someone comes to break them, your defenders weigh faith against friendship: some strike, some refuse.
+
+## What the tester tried and what I fixed
+
+(filled in below once the tester's report is back)
+
+## Checks
+
+(filled in below)
+
+## Numbers
+
+### The great-one fights (no hidden buff; `node scripts/r18_fix1_fights.mjs 2`)
+
+Each cell: wins of 2, the great one's health left. Groups: **A** one villager, no gift, level 1;
+**B** one follower, lightning 100%, level 1; **C** four, one gift each at 100% (lightning, fire,
+strength, lightning), level 1; **D** four at level 5, one gift each at 100% with a healer (lightning,
+fire, strength, healing); **E** four at level 8, two gifts each at 100% (Rowan lightning + ward, Wys
+fire + strength, Bram strength + lightning, Mira healing + ward).
+
+| Great one | A | B | C | D | E |
+|---|---|---|---|---|---|
+| Varek One-Eye | 0/2 (100%) | 0/2 (93%, 81%) | 0/2 (69%, 37%) | 0/2 (72%, 74%) | **2/2** (52 s, 49 s) |
+| Greyjaw | 0/2 (100%) | 0/2 (99%, 96%) | 0/2 (87%, 90%) | 2/2 (107 s, 93 s) | **2/2** (67 s, 63 s) |
+| The Mother of Slimes | 0/2 (100%) | 0/2 (98%) | 0/2 (92%, 87%) | 0/2 (91%) | **2/2** (58 s, 50 s) |
+| The Lake's Hum | 0/2 (100%) | 0/2 (95%, 96%) | 0/2 (78%, 26%) | 0/2 (55%, 63%) | **2/2** (43 s, 41 s) |
+| The Bone Warden | 0/2 (100%) | 0/2 (94%, 99%) | 0/2 (83%, 86%) | 1/2 (0%, 78%) | **2/2** (56 s, 54 s) |
+| The Hollow Stag | 0/2 (100%) | 0/2 (99%, 96%) | 0/2 (89%, 78%) | 0/2 (79%, 78%) | **2/2** (43 s, 45 s) |
+| The Thundercrown | 0/2 (100%) | 0/2 (100%) | 0/2 (78%, 94%) | 0/2 (70%, 68%) | **2/2** (123 s, 125 s) |
+| The Iron Shepherd | 0/2 (100%) | 0/2 (96%, 99%) | 0/2 (89%, 93%) | 0/2 (82%, 92%) | **2/2** (61 s, 59 s) |
+
+One ungifted villager never kills a great one; a well-gifted group of four at level 8 kills each of
+them. Nothing was tuned with a hidden number: only levels and gifts. Danger sense uses these
+(`DANGER`, 40–60: group E is about 59 strength, D about 34).
+
+### Claude calls per in-game day
+
+- Measured with a stand-in provider over three in-game days with the village and five followers:
+  **25 calls in 3 days** (15 the first day, when the gifts' reactions come; about 5 a day after), all
+  from the budgeted minds and work; the village's small talk made 80 lines a day with **no** calls.
+- Caps: the minds 6 a minute (queue 8); work 10 a day; the raid chat 1 a message, 4 a raid, **12 a
+  day**; the village's Claude exchanges **4 a day**; words at the stones and dreams are the player's
+  own acts, one at a time. Greetings and small talk never call Claude.
+
+## Screenshots I looked at (deviceScaleFactor 1, `screenshots/r18/`)
+
+(filled in below)
+
+## IMPACT axes (docs/IMPACT.md §11, row "Fix round 1")
+
+- **1. Builds:** no champion's numbers; strength is level (no top), gifts (several), carried drops; the god's level and pool have no top; roles by gift.
+- **2. Terrain:** raiders never path through doors or buildings and spawn on open ground; roofs fade (no tile change); great ones walk their zone.
+- **3. Places:** each great one's zone; the ruins gate opens for a hunt; raids go to the square first; no tile moved, the vale keeps its coordinates.
+- **4. Characters:** anyone grown can fight a great one and get the kill; Lyra has no rule of her own; villagers talk, carry items, remember; never a child (no foe of a great one, raid side, level, grant, bolt, grave news, body).
+- **5. States:** great ones roaming / fighting / calm with wounds; levels, experience, fight experience; raid sides; support mode; loyalty at the stones; possession's risk.
+- **6. Devices:** L, the raid chat, Send to the raid, Make them stronger, Add another gift, Carries, the risk line; computer only, checked at 1920x1080 and 1280x720.
+- **7. Time:** great ones mend 1% a game hour; Greyjaw walks home by day; greetings once in 6 game hours a pair; all at the god's pace.
+- **8. Claude:** `ask.js` (real deadline, waiting page, JSON from text, who answered, calls per day); the raid chat and the village's exchanges budgeted; small talk is rules; boss talk gone.
+- **9. Saves:** `prowess`, `drops`, `chatter`, `memory`, extra gifts, `deadKin` saved; `bossTalk` dropped; older saves load (level 1, souls let go, gifts kept).
+- **10. Story:** no souls, no bargains; betrayers' reasons; loyal defenders may strike a friend; any follower's body may be tried; nothing addressed to the stranger.
+
+## Final head
+
+(filled in at the end)
+
+## Still weak
+
+(filled in at the end)

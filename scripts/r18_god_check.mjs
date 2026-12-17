@@ -469,10 +469,9 @@ async function step4(page, tag, ev, shot) {
     const g = window.__game;
     const e = g.entities.get('rowan');
     if (g.god.giftOf(e)) g.god.take(e, 0);
-    g.god.levels.setLevel(5);
+    g.god.levels.setLevel(12); // fix round 1: a pool for three gifts (item 8: no top)
     g.god.levels.might = 150;
     g.god.recountPool();
-    g.god.pool = Math.max(g.god.pool, 200);
     g.god.give(e, 'lightning', 100);
     g.god.give(e, 'strength', 100, { add: true });
     const f = g.god.faith.of(e.id);
@@ -540,7 +539,7 @@ async function step4(page, tag, ev, shot) {
     const st = await ev((id) => {
       const g = window.__game;
       const h = g.god.hunts.list.find((x) => x.members.includes(id) && x.boss === 'mother_of_slimes');
-      return { phase: h?.phase, outcome: h?.outcome, soul: !!h?.soul?.open, done: !!h?.done };
+      const e = g.entities.get(id); return { phase: h?.phase, outcome: h?.outcome, soul: !!h?.soul?.open, done: !!h?.done, log: h?.log?.slice(-4).map((l) => l.text), hp: e ? `${Math.round(e.hp)}/${e.maxHp}` : null, lv: g.god.prowess.levelOf(id), gifts: g.god.giftsOf(id).map((x) => x.power) };
     }, who);
     if (st.phase === 'fight' && !fightShot && i > 12) {
       fightShot = true;
@@ -602,10 +601,20 @@ async function step5(page, tag, ev, shot) {
     const hess = g.entities.get('hess');
     const tob = g.entities.get('tobias');
     // The living village may have her resting or down (a fever, a wolf): up and well for this.
+    // Fix round 1: whatever the earlier steps left (raiders about, raid sides, a fight, a walk to a
+    // drop) is cleared, so her own day is hers.
+    for (const c of g.god.raids.raiders) c.removed = true;
+    g.god.raids.clearSides?.();
+    if (g.god.raids.great && g.god.raids.great.phase !== 'over') g.god.raids.endGreat('faded');
     for (const e of [hess, tob]) {
       if (e.downed) g.combat?.revive?.(e, null, 1);
+      if (e.mode === 'fight' || e.mode === 'flee' || e.mode === 'support') {
+        e.endFight?.(e.fightTarget);
+        e.mode = 'routine';
+      }
       e.wake?.();
       e.hp = e.maxHp;
+      if (e.r) e.r.key = null;
     }
     hess.x = p.x + 20;
     hess.y = p.y + 12;
