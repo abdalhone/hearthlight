@@ -9,7 +9,7 @@
 import { h, button, clear } from '../ui/dom.js';
 import { shortName } from './names.js';
 import { houseTitle } from './households.js';
-import { isMinor } from '../core/people.js';
+import { isMinor, lifeStage } from '../core/people.js';
 import { STAGE_WORDS, OPTION_WORDS } from './building_data.js';
 import { stageWord } from './newfolk.js';
 
@@ -235,7 +235,7 @@ export const Step9View = {
         const tag = [];
         if (Bi.pregnancyOf(m.id)?.mother === m.id) tag.push('with child');
         if (Bi.people[m.id]) tag.push(stageWord(Bi.ageOf(m) ?? 0));
-        else if (isMinor(this.game, m)) tag.push('child');
+        else if (isMinor(this.game, m)) tag.push(lifeStage(this.game, m) === 'teen' ? 'youth' : 'child');
         li.append(...[this.villLink(m), tag.length ? h('small', { class: 'god-vill-tag', text: ` (${tag.join(', ')})` }) : null, i < mem.length - 1 ? h('span', { text: ', ' }) : null].filter(Boolean));
       });
       if (x.kin?.length) li.append(h('small', { text: ` + ${x.kin.length} more` }));
