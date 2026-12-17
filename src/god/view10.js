@@ -210,10 +210,11 @@ export const Step9View = {
     for (const P of projs) {
       const sum = Bu.summary(P);
       const head = h('div', { class: 'god-vill-proj-head' }, button(sum.title, { cls: 'god-link', onClick: () => {
+        this.closeVillage();
         this.card = { kind: 'project', n: P.n };
         this.renderCard();
         if (P.plot) this.god.cam.centerOn?.((P.plot.x + P.plot.w / 2) * 16, (P.plot.y + P.plot.h / 2) * 16);
-      } }), h('small', { text: ` · ${STAGE_WORDS[P.stage] || P.stage} · ${STATE_WORDS[P.state] || P.state}` }));
+      } }), h('small', { text: P.state === 'done' ? ` · finished on day ${P.doneDay}` : ` · ${STAGE_WORDS[P.stage] || P.stage} · ${STATE_WORDS[P.state] || P.state}` }));
       const box = h('div', { class: 'god-vill-proj', 'data-project': String(P.n), 'data-state': P.state }, head, this.stageStrip(sum));
       if (sum.held && P.state !== 'done') box.append(h('small', { class: 'god-build-held', text: `Held up: ${sum.held}` }));
       bs.append(box);
@@ -226,6 +227,7 @@ export const Step9View = {
       const li = h('li', { 'data-house': x.id });
       const loc = safe(() => this.game.locations.get(x.house), null);
       li.append(button(houseTitle(x), { cls: 'god-link god-vill-house', onClick: () => {
+        this.closeVillage();
         if (loc) this.openHouse?.(loc);
       } }), h('small', { text: ' · ' }));
       const mem = H.members(x);
@@ -234,7 +236,7 @@ export const Step9View = {
         if (Bi.pregnancyOf(m.id)?.mother === m.id) tag.push('with child');
         if (Bi.people[m.id]) tag.push(stageWord(Bi.ageOf(m) ?? 0));
         else if (isMinor(this.game, m)) tag.push('child');
-        li.append(this.villLink(m), tag.length ? h('small', { class: 'god-vill-tag', text: ` (${tag.join(', ')})` }) : null, i < mem.length - 1 ? h('span', { text: ', ' }) : null);
+        li.append(...[this.villLink(m), tag.length ? h('small', { class: 'god-vill-tag', text: ` (${tag.join(', ')})` }) : null, i < mem.length - 1 ? h('span', { text: ', ' }) : null].filter(Boolean));
       });
       if (x.kin?.length) li.append(h('small', { text: ` + ${x.kin.length} more` }));
       ul.append(li);
@@ -245,7 +247,10 @@ export const Step9View = {
   },
 
   villLink(e, name = null) {
-    return button(name || shortName(e), { cls: 'god-link', onClick: () => this.openPerson(e) });
+    return button(name || shortName(e), { cls: 'god-link', onClick: () => {
+      this.closeVillage();
+      this.openPerson(e);
+    } });
   },
 
   sizeChart(hist) {

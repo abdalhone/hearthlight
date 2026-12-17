@@ -682,3 +682,24 @@ test('Claude calls per in-game day stay within budget (births and building, with
   const total = Object.values(byDay).reduce((a, b) => a + b, 0);
   assert.ok(total / 20 <= 12, `about ${(total / 20).toFixed(1)} calls a day in all`);
 });
+
+test('asking at the stones for a child: the follower brings a candle with the ask; taking it is the blessing', () => {
+  const g = village();
+  const G = g.god;
+  const B = G.births;
+  const r = G.faith.of('oswin');
+  r.stance = 'follower';
+  r.faith = 80;
+  comfortable(g, 'tolley');
+  const c = B.hooks.couple('oswin+bg');
+  assert.ok(B.options(c).includes('ask_stones'));
+  assert.equal(B.offlineChoice(c), 'ask_stones', 'a devout follower asks');
+  B.resolve(c, 'ask_stones', 'offline', { thought: '', say: '' });
+  assert.ok(G.faith.of('oswin').seekDay, 'he goes up to the stones');
+  g.bus.emit('god_prayer', { id: 'oswin', text: 'hear me' });
+  const o = G.offerings.waiting().find((x) => x.id === 'oswin');
+  assert.ok(o && o.ask?.kind === 'child', 'a candle with the ask for a child');
+  G.offerings.accept(o.n);
+  assert.equal(B.couples_[c.key].blessed, true, 'taking it is the blessing');
+  assert.equal(B.preg.length, 0, 'the god cannot make a child: still only a chance');
+});

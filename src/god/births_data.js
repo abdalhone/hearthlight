@@ -31,11 +31,11 @@ export const CALLS_PER_DAY = 4; // births' Claude calls a day (decisions and nam
 // Hearthvale's naming (LORE §5, §6): old valley names, and a child is often named for someone
 // dear who is gone. Each list is a pool the parents choose from.
 export const NAMES = Object.freeze({
-  f: ['June', 'Hanna', 'Rose', 'Mae', 'Briar', 'Elsie', 'Ivy', 'Linnet', 'Clary', 'Wren', 'Maud', 'Fern', 'Tamsin', 'Bess', 'Orla', 'Meg'],
-  m: ['Ansel', 'Edric', 'Davin', 'Bryn', 'Hollis', 'Jory', 'Cade', 'Rafe', 'Tam', 'Owen', 'Gil', 'Ned', 'Alric', 'Corin', 'Lew', 'Piers'],
+  f: ['Rose', 'Mae', 'Briar', 'Elsie', 'Ivy', 'Linnet', 'Clary', 'Wren', 'Maud', 'Fern', 'Tamsin', 'Bess', 'Orla', 'Meg'],
+  m: ['Ansel', 'Bryn', 'Hollis', 'Jory', 'Cade', 'Rafe', 'Tam', 'Owen', 'Gil', 'Ned', 'Alric', 'Corin', 'Lew', 'Piers'],
 });
 // The village's own dead the lore names (a child may carry one of their names).
-export const REMEMBERED = Object.freeze({ edric: { name: 'Edric', sex: 'm', of: ['garrick'] }, davin: { name: 'Davin', sex: 'm', of: ['hess'] }, hanna: { name: 'Hanna', sex: 'f', of: ['bram'] }, gerda: { name: 'Gerda', sex: 'f', of: ['elda'] }, june: { name: 'June', sex: 'f', of: ['tobias', 'tansy'] } });
+export const REMEMBERED = Object.freeze({ edric: { name: 'Edric', sex: 'm', of: ['garrick'] }, davin: { name: 'Davin', sex: 'm', of: ['hess'] }, hanna: { name: 'Hanna', sex: 'f', of: ['bram'] }, gerda: { name: 'Gerda', sex: 'f', of: ['elda'] } });
 
 // What a baby, a small child and a child do with their days (by life stage).
 export const LOOKS = Object.freeze({

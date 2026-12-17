@@ -18,6 +18,7 @@ const OUT = 'screenshots/r18';
 const ONLY7 = process.argv.includes('--step7');
 const ONLY8 = process.argv.includes('--step8');
 const ONLYF = process.argv.includes('--fix1');
+const ONLY9 = process.argv.includes('--step9');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -1669,26 +1670,292 @@ async function runFix1(w, h) {
   await ctx.close();
 }
 
+
+// ---------------------------------------------------------------- step 9 (DESIGN §52)
+// A couple decides; a pregnancy on the card; labour, the midwife, the birth; a house goes up from
+// marked ground to roof and a household moves in; the village view (P); fps at x4 with the grown
+// village. Keys and mouse; test hooks only speed time. Screenshots at deviceScaleFactor 1.
+async function run9(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} step 9] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} step 9] console.error: ${t}`);
+  });
+  page.on('dialog', (d) => {
+    problems.push(`[${tag} step 9] a dialog opened: ${d.message()}`);
+    d.dismiss();
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const cardText = () => page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await ev(() => {
+    const g = window.__game;
+    g.god.paused = true;
+    g.clock.skipTo(9);
+  });
+  // A couple decides (Oswin and Nell): the rules weigh their house; the thought is on his card.
+  const dec = await ev(() => {
+    const g = window.__game;
+    const B = g.god.births;
+    Object.assign(g.god.households.get('tolley').store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+    const r = B.hooks.decide('oswin+bg');
+    const e = g.entities.get('oswin');
+    g.god.cam.follow = null;
+    g.god.cam.centerOn(e.x, e.y);
+    return { r, C: B.couples_['oswin+bg'] };
+  });
+  check(`[${tag}] a couple decides (Oswin and Nell): ${dec.C?.choice} by ${dec.C?.by}`, ['try', 'ask_stones', 'wait'].includes(dec.C?.choice) && !!dec.C?.thought, JSON.stringify(dec));
+  await page.waitForTimeout(300);
+  const op = await ev(() => {
+    const e = window.__game.entities.get('oswin');
+    return window.__game.renderer.worldToCss(e.x, e.y - 10);
+  });
+  await page.mouse.click(op.x, op.y);
+  await page.waitForTimeout(400);
+  let card = await cardText();
+  if (!/Oswin/.test(card)) {
+    await ev(() => window.__game.godView.openPerson(window.__game.entities.get('oswin')));
+    await page.waitForTimeout(300);
+    card = await cardText();
+  }
+  check(`[${tag}] his card says what they thought about a child`, /Thought on a child/.test(card), card.slice(0, 260));
+  await shot('80-couple-decides');
+  // Mira and Rowan (joined flames): with child, on her card and the house card.
+  const preg = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    const { setTag } = window.__godKin || {};
+    for (const [a, b] of [['mira', 'rowan'], ['rowan', 'mira']]) (setTag || ((god, x, y, t) => g.village.bonds.setTag(x, y, t)))(G, a, b, 'partner');
+    G.households.threads.join('mira', 'rowan');
+    const c = G.births.couples().find((x) => x.key === 'mira+rowan');
+    if (!c) return { ok: false, couples: G.births.couples().map((x) => x.key) };
+    Object.assign(G.households.get(c.house).store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+    const p = G.births.hooks.conceive('mira+rowan');
+    G.godView = g.godView;
+    g.godView.openPerson(g.entities.get('mira'));
+    return { ok: !!p, due: p?.due, house: G.households.get(c.house).house };
+  });
+  await page.waitForTimeout(400);
+  card = await cardText();
+  check(`[${tag}] Mira is with child: her card says when it is due`, preg.ok && /With child: due in 9 days/.test(card), JSON.stringify(preg) + card.slice(0, 200));
+  await shot('81-with-child');
+  // Labour: the midwife walks to the house; the baby is born (time sped at x4).
+  const lab = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    const p = G.births.hooks.labour('mira+rowan', 1.2);
+    const L = g.locations.get(G.households.get(p.house).house);
+    G.cam.follow = null;
+    G.cam.centerOn(L.center.x, L.center.y);
+    g.godView.closeCard();
+    return { attend: p.attend, at: L.center };
+  });
+  check(`[${tag}] labour: someone attends (the healer, the midwife or a neighbour)`, !!lab.attend?.id, JSON.stringify(lab));
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(2500);
+  const walk = await ev((a) => {
+    const g = window.__game;
+    const e = g.entities.get(a.attend.id);
+    return { d: Math.round(Math.hypot(e.x - a.at.x, e.y - a.at.y) / 16), doing: g.godView.doingOf?.(e) || '' };
+  }, lab);
+  check(`[${tag}] the attendant is on the way or there ("attending")`, /attending/i.test(walk.doing) || walk.d < 6, JSON.stringify(walk));
+  await page.waitForFunction(() => window.__game.god.births.preg.find((p) => p.key === 'mira+rowan')?.done, null, { timeout: 120000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const born = await ev(() => {
+    const g = window.__game;
+    const p = g.god.births.preg.find((x) => x.key === 'mira+rowan');
+    const e = p?.born && g.entities.get(p.born);
+    if (!e) return { ok: false };
+    const h = g.god.households.of(e.id);
+    return { ok: true, id: e.id, name: e.name, house: h?.id, minor: e.profile.age < 16, cradle: !!g.objects.get(`cradle_${e.id}`), canGive: g.god.canEmpower(e).reason };
+  });
+  check(`[${tag}] the baby is born: a new person in the household, with a cradle, never empowered`, born.ok && born.house && born.minor && born.cradle && born.canGive === 'child', JSON.stringify(born));
+  await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get(g.god.births.preg.find((x) => x.key === 'mira+rowan').born);
+    g.god.cam.scale = 4;
+    g.renderer.resize?.();
+    g.god.cam.centerOn(e.x, e.y);
+    g.godView.openPerson(e);
+  });
+  await page.waitForTimeout(500);
+  card = await cardText();
+  check(`[${tag}] the baby's card: born to Mira and Rowan, a baby; "A child. You will not lay power on a child."`, /Born on day \d+ to Mira and Rowan/.test(card) && /not lay power on a child/.test(card), card.slice(0, 260));
+  await shot('82-birth');
+  // A house goes up: marked ground, the frame, the walls, the roof; the household moves in.
+  const P0 = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    g.godView.closeCard();
+    Object.assign(G.households.get('pike').store, { coin: 260, food: 40, firewood: 10, repair: 90 });
+    G.economy.stock.wood = Math.max(G.economy.stock.wood, 80);
+    const P = G.building.hooks.propose('house', { for: 'pike', by: 'wys', why: 'too many under one roof' });
+    G.building.hooks.advance(P.n, 'marked');
+    G.cam.scale = 3;
+    g.renderer.resize?.();
+    if (P.plot) G.cam.centerOn((P.plot.x + P.plot.w / 2) * 16, (P.plot.y + P.plot.h / 2) * 16);
+    g.clock.skipTo(10);
+    return { n: P.n, stage: P.stage, plot: P.plot, step: P.step };
+  });
+  check(`[${tag}] a house is planned and its ground marked (${P0.plot ? `${P0.plot.x},${P0.plot.y}` : 'no plot'})`, P0.stage === 'marked' && !!P0.plot, JSON.stringify(P0));
+  await page.waitForTimeout(500);
+  await shot('83-house-marked');
+  // Builders walk to the site at x4.
+  await page.keyboard.press('Space');
+  await page.waitForFunction((n) => {
+    const g = window.__game;
+    const P = g.god.building.projects.find((x) => x.n === n);
+    return P.builders.some((id) => {
+      const e = g.entities.get(id);
+      return e && Math.hypot(e.x / 16 - (P.plot.x + P.plot.w / 2), e.y / 16 - (P.plot.y + P.plot.h / 2)) < 7;
+    });
+  }, P0.n, { timeout: 60000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const near = await ev((n) => {
+    const g = window.__game;
+    const P = g.god.building.projects.find((x) => x.n === n);
+    return P.builders.map((id) => {
+      const e = g.entities.get(id);
+      return `${id}:${Math.round(Math.hypot(e.x / 16 - (P.plot.x + P.plot.w / 2), e.y / 16 - (P.plot.y + P.plot.h / 2)))}`;
+    });
+  }, P0.n);
+  check(`[${tag}] the builders come to the site`, near.some((x) => Number(x.split(':')[1]) < 7), JSON.stringify(near));
+  for (const [stage, name] of [['frame', '84-house-frame'], ['walls', '85-house-walls'], ['roof', '86-house-roof']]) {
+    const st = await ev(([n, s]) => {
+      const g = window.__game;
+      const B = g.god.building;
+      const P = B.hooks.advance(n, s);
+      if (s === 'roof') for (let i = 0; i < 6; i++) B.tick(P);
+      const b = (g.map.buildings || []).find((x) => x.id === P.locId);
+      return { stage: P.stage, state: P.state, b: !!b, unroofed: !!b?.unroofed, part: b?.roofPart ?? null, wall: g.map.tileAt(P.plot.x, P.plot.y), fail: P.fail, thought: P.thought, builders: P.builders, step: P.step };
+    }, [P0.n, stage]);
+    await page.mouse.move(w - 40, h / 2); // off the house: its roof would fade under the mouse
+    check(`[${tag}] the house rises: ${stage}`, st.stage === stage && (stage === 'frame' || (st.b && st.wall === 4)) && (stage !== 'walls' || st.unroofed) && (stage !== 'roof' || (st.part > 0 && st.part < 1)), JSON.stringify(st));
+    await page.waitForTimeout(500);
+    await shot(name);
+    if (stage === 'frame') {
+      // The site is clickable: its card.
+      const sp = await ev((n) => {
+        const g = window.__game;
+        const P = g.god.building.projects.find((x) => x.n === n);
+        return g.renderer.worldToCss((P.plot.x + P.plot.w / 2) * 16, (P.plot.y + P.plot.h - 1) * 16);
+      }, P0.n);
+      await page.mouse.click(sp.x, sp.y);
+      await page.waitForTimeout(300);
+      const pc = await ev(() => ({ kind: window.__game.godView.card?.kind, text: document.querySelector('.god-card')?.textContent || '' }));
+      check(`[${tag}] clicking the site opens the project's card (stages, builders)`, pc.kind === 'project' && /the frame up/.test(pc.text), JSON.stringify({ ...pc, text: pc.text.slice(0, 200) }));
+      await ev(() => window.__game.godView.closeCard());
+    }
+  }
+  const done = await ev((n) => {
+    const g = window.__game;
+    const G = g.god;
+    const P = G.building.hooks.advance(n);
+    const L = g.locations.get(P.locId);
+    return { state: P.state, house: G.households.get('pike').house, loc: P.locId, center: L?.center, name: L?.name };
+  }, P0.n);
+  check(`[${tag}] the house is finished and the Pike house moves in`, done.state === 'done' && done.house === done.loc, JSON.stringify(done));
+  const hp = await ev((c) => window.__game.renderer.worldToCss(c.x, c.y), done.center);
+  await page.mouse.click(hp.x, hp.y);
+  await page.waitForTimeout(400);
+  card = await cardText();
+  check(`[${tag}] its house card: the Pike house, built in your time`, /Pike house/.test(card) && /Built in your time/.test(card), card.slice(0, 220));
+  await shot('87-house-moved-in');
+  // The village view: P.
+  await ev(() => window.__game.godView.closeCard());
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(400);
+  const vv = await page.$eval('.god-vill', (n) => ({ text: n.textContent, box: n.getBoundingClientRect().toJSON(), houses: n.querySelectorAll('.god-vill-hl li').length, chart: !!n.querySelector('.god-vill-chart path.pop'), projs: n.querySelectorAll('.god-vill-proj').length })).catch(() => null);
+  check(`[${tag}] P: the village view (people by household, with child, births and deaths, building, size over time), on screen`, vv && /The people, by household/.test(vv.text) && /With child/.test(vv.text) && /Births, deaths/.test(vv.text) && /Building/.test(vv.text) && /size over time/.test(vv.text) && vv.houses >= 12 && vv.chart && vv.projs >= 1 && vv.box.right <= w && vv.box.bottom <= h && vv.box.top >= 0, JSON.stringify({ ...vv, text: vv?.text.slice(0, 200) }));
+  await shot('88-village-view');
+  const link = await page.$('.god-vill-hl li .god-link:not(.god-vill-house)');
+  if (link) await link.click();
+  await page.waitForTimeout(300);
+  const after = await ev(() => ({ vill: !!document.querySelector('.god-vill'), card: window.__game.godView.card?.kind || null }));
+  check(`[${tag}] a name in the village view opens their card`, !after.vill && after.card === 'person', JSON.stringify(after));
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const closed = await ev(() => ({ vill: !!document.querySelector('.god-vill'), card: !!window.__game.godView.card }));
+  check(`[${tag}] Esc closes the village view first, the card stays`, !closed.vill && closed.card, JSON.stringify(closed));
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(200);
+  await page.click('.god-vill .god-close');
+  await page.waitForTimeout(200);
+  check(`[${tag}] the ✕ closes the village view`, !(await ev(() => !!document.querySelector('.god-vill'))));
+  // The grown village: more people (newcomers, babies) and fps at x4.
+  const grown = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.growth.hooks.crowd(8);
+    Object.assign(G.households.get('tolley').store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+    G.births.hooks.conceive('oswin+bg');
+    G.births.hooks.born('oswin+bg');
+    g.godView.closeCard();
+    G.cam.scale = 2;
+    g.renderer.resize?.();
+    G.cam.centerOn(80 * 16, 62 * 16);
+    return G.growth.population();
+  });
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(1500);
+  const fps = await ev(() => new Promise((res) => {
+    let n = 0;
+    const t0 = performance.now();
+    const steps0 = window.__game.clock.t;
+    const tick = () => {
+      n++;
+      if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
+      else res({ fps: Math.round((n / (performance.now() - t0)) * 1000), loopFps: Math.round(window.__game.loop?.fps || 0), gameSeconds: Math.round(window.__game.clock.t - steps0) });
+    };
+    requestAnimationFrame(tick);
+  }));
+  check(`[${tag}] x4 with the grown village (${grown} people): ${fps.fps} fps (game ${fps.gameSeconds}s in 6s)`, fps.fps >= 24 && grown >= 28, JSON.stringify(fps));
+  await shot('89-grown-x4');
+  await page.keyboard.press('Space');
+  await ctx.close();
+}
+
 try {
+  if (ONLY9) {
+    await run9(1920, 1080);
+    await run9(1280, 720);
+  }
   if (ONLYF) {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF) {
+  if (!ONLY8 && !ONLYF && !ONLY9) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF) {
+  if (!ONLYF && !ONLY9) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
+    await run9(1920, 1080);
+    await run9(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

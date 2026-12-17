@@ -6735,3 +6735,206 @@ band is warned of and comes again after the load) were added after the tester's 
 - **Stranger notices**: birthdays, deeds, searches, missing people, cries for help are dropped
   in a god game (`stranger_only.js`); "found dead … his time had come" is not said of a death
   to a great one.
+
+## 52. The god game, step 9: births, building and the village growing (round 18; the living village, part 3; the author: "I think about the village: it should be able to expand and build stuff, and also give birth"; and "a villager's day should run by the game's rules, without AI; the AI is the brain, the thinking pattern, when something goes wrong and when they think")
+
+Code: `src/god/births.js` (`god.births`) with `births_data.js`; `src/god/building.js` (`god.building`)
+with `building_data.js`; `src/god/growth.js` (`god.growth`); `src/god/newfolk.js` (a person the
+game makes: profile, placing, growing up); the view in `src/god/view10.js` (mixed into `GodView`).
+Seams touched: `households.found` / `move` / `eaters` / `entryFor`, `economy.offReason` and
+`fieldBonus`, `npc.currentEntry` and `npc.ownBed`, `calendar.born`, `map.drawRoofs`
+(`unroofed`, `roofPart`), `occupation.burn(…, { any })` / `mend`, `chatter.can`, `offerings` (a
+child's ask is an ordinary offering's ask). Babies and children are minors to every system
+(`people.js isMinor`): never killable, empowered, sacrificed, offered, sent, taken, possessed or put
+in a fight, by any system, old or new; nothing ever harms a baby, and no birth goes wrong for the
+child. Tested in `tests/r18_god_step9.test.mjs`; numbers by `scripts/r18_step9_sim.mjs`; seen in
+`scripts/r18_god_check.mjs --step9`.
+
+### 52.1 Births (`births.js`)
+
+- **Couples** (`couples()`): two grown living people with a spouse or partner bond (step 7's
+  bonds; joining flames sets `partner`), or a man the game shows and his wife under the same
+  flame whom it does not (`BG_SPOUSE`: Oswin and Nell Tolley, 24). The one who can carry is a
+  woman of `CARRY_AGE` 18–44 (`SEX`; a person the game made carries `profile.sex`). A pair where
+  neither can carry (Hess and Sabeth; anyone past it) may **take in** a foundling instead; a pair
+  both past sixty has no decision to make.
+- **The decision point** (`decide`): a couple comes to it now and then (a third of the mornings,
+  not within `DECIDE_GAP` 6 days of the last, not while trying, with child, or within
+  `AFTER_BIRTH` 1.5 years of a birth, not while either is on a hunt or worn by the god). `weigh`
+  (offline): 0.45 + the house's standing (comfortable +0.25 … desperate −0.7) + food's price
+  ((1 − price) × 0.4) − crowding (`room`: members, background kin and those due against
+  `building.capacityOf`) − age (38+ −0.2, 42+ −0.4) − sickness − weakness − grief (a grief thread
+  of 40+) − danger (`growth.danger` × 0.35) − fear − the children they have (0.12 each, 0.25 for a
+  small one) + 0.15 with none − `growth.pressure` × 0.3, ± nature. Choices (`CHOICES`): `try`,
+  `ask_stones` (a follower with faith 40+, not shrineless), `wait`; or `take_in`, `ask_stones`,
+  `wait`. Offline: under 0.5 wait; else a follower of faith 50+ asks at the stones, else try (or
+  take in). With Claude reachable, the minds' budget free, under `CALLS_PER_DAY` 4 today and under
+  2 in flight, ONE call (`askChoice`, a JSON enum) chooses among the same options; an off-list
+  answer is never obeyed (the offline choice stands). The thought goes to the card and
+  `god.thoughts`; a moment on the house. A call out when saved is decided offline on load.
+- **Trying** lasts `TRY_DAYS` 8: each morning `CONCEIVE` 0.3 (doubled when blessed, halved when
+  desperate). **Asking at the stones**: the follower goes up (`toTheStones(e, 'child')`) and, at
+  their prayer, leaves a candle with the ask `{ kind: 'child' }` (`ASK_KINDS` has `child`).
+- **The blessing** (no new power): the god takes that offering, or lays a healing touch (`mend`)
+  on either of the couple: `bless` marks them (the chance doubles; the birth goes easy), and a
+  healing touch on a weak mother ends her weakness. The god cannot make a child.
+- **The pregnancy** (`conceive`): due in `CARRY_YEAR` 0.75 of a year (9 days at 12 a year); on both
+  their cards ("With child: due in N days (day D)"; "… is with child by them"), the house card and
+  the village view.
+- **Labour** (`startLabour`, the due day from 6:00): the attendant is the healer (Mira, or anyone
+  carrying a healing gift), else Petra (the old midwife), else a grown neighbour or kin
+  (`entryFor`: "attending … labour" at the house; the mother abed; the father by the door). Hard
+  (`HARD_CHANCE` 0.12, ×1.5 with no healer or midwife; never when blessed): the labour runs 9
+  hours, not 5. The name: `nameChoices` (a dear one gone from the house, a `REMEMBERED` name of
+  their own dead, then `NAMES` nobody here carries); one budgeted call may choose among them.
+- **The birth** (`birth`): `born_N`, a profile from `newfolk.makeProfile` (sex, the father's or
+  mother's family name, looks that run in the family), placed in the house; `calendar.born`; a
+  household member; a cradle (`cradle_<id>`, a cot on free floor inside the house: never on or
+  moving an object); kin bonds (parent and child tags and warmth; grandparents `family`; brothers
+  and sisters `sibling`; the parents' `profile.family.child`). The house pays `BIRTH_FOOD` 3 days
+  of meals and `BIRTH_COIN` 4 (to the healer's or midwife's house); the mother rests `REST_DAYS`
+  4 (a hard birth: weak for `HARD_REST` 7) (`restingWhy`: economy's `offReason` 'resting'; her
+  work entries become rest at home). A baby eats 0.3 (`eats`), a child 0.6. A moment, a toast, the
+  log, a rumour (`birth`), one quiet thought for a parent (the minds).
+- **Foundlings** (`takeIn`): two days after a couple chose to take one in, a child of 1–8 comes
+  up the road from Brindlecombe or Saltmere with a name of their own, under the couple's flame
+  (`ward` / `family` tags; `adopted`).
+- **Growing up** (`newfolk.refreshPerson`, each morning and on load): age from the birth day
+  (`ageFrom`; the calendar agrees: `born` saved with it); stage `baby` (0–1: asleep in the cradle
+  all day), `small` (2–4: at home), `child` (5–12) and `teen` (13–15: the square and the lanes,
+  home at the bell), then grown at 16 (Tansy's road; a day of their own); a new look per stage
+  (`tiny`, `child`, `teen`, grown builds; a new sprite key). A baby or small child holds no
+  conversation (`chatter.can`).
+
+### 52.2 Building as chains of steps (`building.js`)
+
+- **Kinds** (`KINDS`): a house (7×7, wood 30, stone 16, thatch 10, coin 6; stages marked, frame,
+  walls, roof; work 1, 3, 4, 3 builder-days; 3 beds), a rebuild (a burned house: cleared, frame,
+  roof), a repair (the roof), a shed (4×4), a field (6×5: marked, dug, sown), a statue (1×1:
+  marked, carved, raised), the shrine (cleared, raised, kindled).
+- **Who decides** (`morning`): a roof falling in (repair under 22 and under 28 coin, neighbours
+  help); a grown couple neither of whom heads a house (both 45 or under) wants a roof of their own
+  (an empty house first, the Wayhouse first, while the flames allow; else a new house, the
+  parents' purse paying, a new flame lit at the end); a house two or more over its room (an empty
+  house that fits, else a new house when it has 30 coin); a newcomer lodging at the Kettle (an
+  empty house, else the Moot raises one when its chest has 70, else their own at 30 coin); a house
+  short of firewood builds a woodshed (24 coin, now and then); the Moot every 7th day: a field
+  when food is 1.15× dear and the village 22+, a spare house when there is no empty one, 24+ people,
+  120 in the chest and room; followers (faith 70+, two or more): a statue (level 2+, at most three,
+  10 days apart) and, when the stones were burned, the stones raised again. A raid's bandits
+  (`god_raid_took`, Varek's) fire a house near their prize (0.45; new houses too): the family
+  lodges with kin (or the chapel) and a rebuild starts.
+- **The chain** (`STEPS`, an hourly tick in working hours 7–16): `land` (`findPlot`: free land,
+  nearest the square, tier by tier: inside the village, the rest of the vale within 60 tiles,
+  then the near wilds outside the vale; `isFree`: open ground in the footprint, nothing in it or a
+  tile around it or two below, no building within two tiles, not water, no great one's zone (+4
+  tiles), not within 12 tiles of the stones, no god's entity, no other plot, not the square, a
+  lane, a road, a camp, the ruins, the lake, Reed Farm, the quarry, the glade or the hives); a new
+  flame past the Wellstone's 41 (`flamesNow`: 38 + the households now − the households at the
+  start) stops it; `coin` (60% of what is left to pay; the stakes and the builder's due paid now);
+  `wood` (bought at the market at today's price: `economy.stock`); `stone` (a day's carting from
+  the quarry by a builder; the quarry is the Mother of Slimes' pools); `thatch` (from the Tolleys,
+  24 bundles a week, 0.6 coin each; or straw from the Reeds at 1); `hands` (`pickBuilders`: a
+  builder by trade, the house's own grown folk, followers for the god's works, then neighbours and
+  kin who help for the bond (warmth 45+) or for a wage of 2 a day; never a child, never the sick,
+  hurt (under half health), resting, away or hunting); `build` (each builder a ninth of a day an
+  hour, a gift of strength half again, working alone 0.6, in the wet 0.5; a stage done moves to the
+  next); `move`.
+- **Failure causes** (`CAUSES`, each real in the world, each stops the chain): `no_land`,
+  `land_taken` (the marked ground is no longer free), `no_coin`, `no_wood` (the shop has under 8),
+  `no_stone` (the quarry unsafe: the Mother of Slimes lives, or a raid), `no_thatch`, `no_hands`,
+  `builder_hurt` (a builder hurt, sick, away or gone mid-build), `rain`, `raid`, `flames`.
+- **The mind**: on a failure the project stops (`thinking`); `possible` filters `OPTIONS[cause]`
+  to what can be done now (a lender among kin or Garrick, the coppice standing, the purse for dear
+  wood, a builder not yet sent for…); `offlineChoice` answers at once by rules; with a provider,
+  the budget free, under `CALLS_PER_DAY` 4 today and none in flight, ONE call (`askChoice`)
+  chooses among the same options; off-list is never obeyed. `apply` carries it out: build farther
+  (the next tier), share a roof (given up), go down to Brightwater (only people the game made),
+  ask the Moot (coin for a burned house or a roof, a plot on the commons, a flame past the count
+  while safe and fed: `wardThin`), borrow from kin (a step-7 debt thread), build smaller, ask at
+  the stones, cut the wood ourselves (the near coppice), pay dear (Garrick's cart, ×1.5), go to the
+  quarry anyway (a builder may come back hurt), build in timber instead, buy straw, ask the
+  neighbours, send for a builder (Rook Mason comes in two days), work alone, work on in the wet,
+  wait (tomorrow, or two hours for rain or a raid). At most `THINKS_PER_DAY` 2 stops a day.
+- **On the map**: a `BuildSite` entity (marked ground with stakes and string, timber and stone by
+  the plot, the frame rising post by post with plates and braces, then rafters and a ladder; a
+  field's rows; a statue under the chisel), clickable (the project's card). At `walls` the house is
+  stamped (`stamp`): wall and floor tiles on the free footprint (anyone standing there steps out to
+  the door first), a door object, windows, `map.addBuilding` (`unroofed` until the roof stage,
+  then `roofPart` rising from the eaves), a location (`built_N`, kind `home`). Done: the roof
+  whole, beds (`bed_<loc>_<id>`, owned; `npc.ownBed` asks `bedFor`), the household moves in
+  (`households.move`) or a new flame is lit (`households.found`). A rebuild mends the scorch
+  (`occupation.mend`) and brings the family home; a field becomes farmland and feeds the market
+  (`economy.fieldBonus` +6 food a morning); a statue joins the god's statues (`raised_N`: a sign
+  can turn or move it); the shrine raised unbreaks the stones and ends the shrineless state (the
+  god has its stones to speak at again; `god_shrine_raised`).
+- **People's days** (`entryFor`): builders at the site (or the quarry) in working hours ("raising
+  the frame (a new house for …)"); a builder's trade is off for the day (`buildingToday`:
+  economy's 'building').
+
+### 52.3 The village grows (`growth.js`)
+
+- `population()`: the living people the game shows (babies and newcomers too); the background
+  folk are counted apart (`h.kin`).
+- `danger()` 0..1: a raid today 0.5, in 4 days 0.3, in 8 0.12; deaths in 6 days 0.12 each (to
+  0.35); the ward thinned 0.1 a flame; a raid on 0.3. `pressure()` −1..1: food's price ((p − 1) ×
+  0.8), the share of houses struggling or desperate (× 0.6 − 0.1), crowding (0.06 a person over),
+  the flames at 41 (+0.15), the village's size against `FEEDS` 34.
+- **Newcomers** (`arrive`): when pressure is under 0.15 and danger under 0.4, `NEWCOMER_CHANCE`
+  0.05 × (1 − pressure) × (1 − danger) a morning, `COMER_GAP` 6 days apart, from `COMERS` (a widow
+  from Brindlecombe with her boy, a carter, a traveller from Saltmere, a cooper, a shepherd, a
+  farmhand); a builder only when sent for. They keep threshold night under the chapel roof (LORE
+  §5), then live in an empty house (a new flame, while the flames allow) or lodge at the Kettle.
+- **Leaving** (`leave`): when pressure is over 0.45 or danger over 0.7, `LEAVE_CHANCE` 0.06 ×
+  (1 + pressure) a morning, a grown person the game made goes down to Brightwater (with their
+  children if they were the only grown one); else a background son or daughter of the leanest
+  house (`leaveKin`); a house desperate five mornings may send one too. Never a canon villager,
+  never a child alone.
+- **Matches** (`maybeMatch`, `MATCH_GAP` 8 days): two unattached grown people (18–60, within 12
+  years, not kin, not the chapel's keeper) who like each other (warmth 25+ both ways) start a step-7
+  match (courting, then joining flames; partners can have children).
+- **History** (`census`, each morning): day, people, children, babies, background folk, houses,
+  flames, houses built, births and deaths; the last 120. **Events**: births, deaths, comings and
+  goings (the last 60).
+
+### 52.4 The god sees it (`view10.js`)
+
+- **A person's card** (`personStep9`, above Work): "With child: due in N days (day D)" (and
+  "Blessed"), "… is with child by them", "Resting after the birth, until day D" / "Weak after a
+  long labour", "Born on day D to A and B. Baby, not a year old." (a foundling: "Taken in on day
+  D"), "Hoping for a child", the last thought on a child (who answered), and the building they work
+  on (`projectBox`: the stage strip with the current stage's progress, the step, what holds it
+  up, materials, builders, the thought and the choice).
+- **A house's card** (`houseStep9`): with child there, its project, "Built in your time", burned.
+  A house built in this game is a house to click (`isHouse`).
+- **A building site**: click it for the project's card (its plan, stages, history).
+- **P**: "Hearthvale, as it grows": the counts (people, children, under two, background, households,
+  flames of the 41 the Wellstone bears), the size over time (a line of people and one of children),
+  with child (and hoping), births, deaths, comings and goings of late, every building project
+  (stage strip, held up by), the people by household (names open cards; tags: with child, baby,
+  child). ✕ and Esc (before the card) close it; B, E and L close it and it closes them. Rebuilt
+  only when something on it changes, never under the mouse.
+- The god's acts touch it: blessed fields (food cheaper: room for children, fewer leave),
+  a healing touch or a taken offering (a blessing on a couple, a birth, a weak mother), driving off
+  a raid (no burning; danger falls), a gift of strength (a builder works half again as fast).
+
+### 52.5 Numbers (`node scripts/r18_step9_sim.mjs 60 3`; the report has the tables)
+
+A quiet god and a god who blesses a lot (fields every third day, a touch on every couple, every
+offering taken) both stay between about 19 and 35 people over 60 days; neither dies out nor
+explodes (tested). Claude: births ≤ 4 calls a day, building ≤ 4, through the minds' budget (6 a
+minute); everything past it is the offline rules.
+
+### 52.6 Saves
+
+`god.serialize()` adds `births` (the pregnancies, the babies and foundlings by id with their birth
+day, parents, house and cradle footprint, the couples' last decisions, who rests, the births'
+log, calls in flight, foundlings awaited), `building` (every project with its plot by position,
+stage, progress, materials, builders and thought; the houses built, burned houses, raised
+statues, the ward thinned, thatch used, calls), `growth` (history, events, the newcomers by id,
+who is expected). Households save `founded`, `movedFrom`. The calendar saves `born`. On load
+(begin): every house this game built is stamped again where it stood (by tile position; idempotent),
+sites of the unfinished drawn, statues raised placed, burned houses scorched and their families
+lodged; babies, foundlings and newcomers are made again at home (their age from their birth day);
+a call in flight is decided offline. A step 1–8 or fix-round save has none: nothing built, no
+babies, the history counted from the load, 38 flames.

@@ -14,7 +14,7 @@
 // kept by the stones after a day.
 //
 //   OFFERINGS[kind]        { kind, name, worth, hurts }   (no child, no person: never)
-//   ASK_KINDS              heal | harvest | safety
+//   ASK_KINDS              heal | harvest | safety | child (step 9: a child for the house; the god only blesses)
 //   Offerings              god.offerings
 //     bring(e, kind, ask?) -> { ok, reason, offering }  (a pilgrim at the stones)
 //     maybeBring(e, rng)   their own choice, after their prayer
@@ -39,7 +39,7 @@ export const OFFERINGS = Object.freeze({
   precious: Object.freeze({ kind: 'precious', name: 'something precious', worth: 11, hurts: 3 }),
 });
 export const OFFERING_KINDS = Object.freeze(Object.keys(OFFERINGS));
-export const ASK_KINDS = Object.freeze(['heal', 'harvest', 'safety']);
+export const ASK_KINDS = Object.freeze(['heal', 'harvest', 'safety', 'child']);
 export const ASK_DAYS = 2;
 export const HARVEST_REACH = 480; // px from the asker's home or work a blessing must fall
 // Faith: accepting, refusing, answering, ignoring.

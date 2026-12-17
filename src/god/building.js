@@ -110,26 +110,48 @@ export class BuildSite extends Entity {
       }
       return;
     }
-    if (st === 'marked' || st === 'cleared') {
-      this.stakes(ctx, x0, y0, w, h);
-      ctx.fillStyle = 'rgba(150,110,60,0.35)';
+    // The ground marked (stakes and string) until the walls stand.
+    if (st === 'marked' || st === 'cleared' || st === 'frame') {
+      ctx.fillStyle = 'rgba(150,110,60,0.38)';
       ctx.fillRect(x0 + 2, y0 + 2, w - 4, h - 4);
-      return;
+      this.stakes(ctx, x0, y0, w, h);
+      if (st !== 'frame') {
+        // A pile of timber and a heap of stone waiting by the plot.
+        ctx.fillStyle = '#8a5a2b';
+        for (let i = 0; i < 3; i++) ctx.fillRect(x0 + w + 3, y0 + h - 8 - i * 3, 14, 2);
+        ctx.fillStyle = '#8a918a';
+        ctx.fillRect(x0 - 12, y0 + h - 8, 8, 6);
+        ctx.fillRect(x0 - 10, y0 + h - 11, 5, 4);
+        return;
+      }
     }
     // The frame (posts and beams); with the walls up, a scaffold and rafters while the roof goes on.
     const wood = '#8a5a2b';
     const dark = '#5e3b1a';
     const posts = Math.max(2, Math.round(p.w / 2));
-    const upto = st === 'frame' ? Math.max(1, Math.ceil(frac * (posts + 1))) : posts + 1;
+    const upto = st === 'frame' ? Math.max(2, Math.ceil(0.2 + frac * (posts + 1))) : posts + 1;
+    const xs = [];
+    for (let i = 0; i <= posts; i++) xs.push(x0 + Math.round((i / posts) * (w - 3)));
+    const order = [0, posts, ...xs.map((_, i) => i).filter((i) => i !== 0 && i !== posts)];
     ctx.fillStyle = wood;
-    for (let i = 0; i <= posts && i < upto; i++) {
-      const px = x0 + Math.round((i / posts) * (w - 3));
-      ctx.fillRect(px, y0 - 14, 3, h + 14 - 2);
+    for (const i of order.slice(0, upto)) {
+      ctx.fillRect(xs[i], y0 - 14, 3, h + 12); // the front post
+      ctx.fillRect(xs[i], y0 - 22, 3, 10); // the back post's top, behind
     }
-    if (st !== 'frame' || frac > 0.4) {
-      ctx.fillStyle = dark;
+    // Sill and wall plates.
+    ctx.fillStyle = dark;
+    ctx.fillRect(x0, y0 + h - 4, w, 3);
+    if (st !== 'frame' || frac > 0.35) {
       ctx.fillRect(x0, y0 - 14, w, 3);
-      ctx.fillRect(x0, y0 + h - 6, w, 2);
+      ctx.fillRect(x0, y0 - 22, w, 2);
+    }
+    if (st === 'frame' && frac > 0.65) {
+      // Braces in the corners.
+      ctx.fillStyle = wood;
+      for (let k = 0; k < 8; k++) {
+        ctx.fillRect(x0 + 3 + k, y0 - 11 + k, 2, 2);
+        ctx.fillRect(x0 + w - 6 - k, y0 - 11 + k, 2, 2);
+      }
     }
     if (st === 'walls' || st === 'roof') {
       // Rafters over the walls, and a ladder.
@@ -933,7 +955,7 @@ export class Building {
       return;
     }
     this.placeBeds(loc, h);
-    this.note(P, `${houseTitle(h)} moved into ${this.houses[loc]?.name || 'their new house'}.`);
+    this.note(P, `${houseTitle(h)} moved into ${(this.houses[loc]?.name || 'their new house').replace(/^The /, 'the ').replace(/^A /, 'a ')}.`);
     for (const id of P.builders) {
       if (P.helpers[id] === 'bond' && h.head) adjust(this.god, h.head, id, { warmth: 5, trust: 5 }, 'helped raise our roof');
     }
@@ -1499,7 +1521,8 @@ export class Building {
     if (P.step === 'stone') return { activity: 'work', at: 'stonecut_quarry', vl: `god-build-stone-${P.n}`, doing: `carting stone for ${this.what(P)}` };
     const spot = this.siteSpot(P, npc);
     if (!spot) return null;
-    return { activity: 'work', at: P.locId || P.loc || npc.profile?.home, spot, vl: `god-build-${P.n}-${P.stage}`, doing: `${STAGE_DOING[P.kind]?.[P.stage] || 'building'} (${this.what(P)})` };
+    const at = P.loc || (P.kind === 'shrine' ? 'whisperwood' : safe(() => this.game.locations.at(spot.x, spot.y)?.id, null)) || 'hearthvale';
+    return { activity: 'work', at, spot, vl: `god-build-${P.n}-${P.stage}`, doing: `${STAGE_DOING[P.kind]?.[P.stage] || 'building'} (${this.what(P)})` };
   }
 
   siteSpot(P, npc) {

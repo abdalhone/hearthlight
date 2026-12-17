@@ -346,6 +346,13 @@ export class NPC extends Actor {
       } catch (err) {
         console.warn('[npc] the work entry failed', err);
       }
+      // Step 9 (DESIGN §52): a builder at the site; a midwife at a labour, a mother resting.
+      try {
+        const o = g.god.building?.entryFor?.(this, e, hour) || g.god.births?.entryFor?.(this, e, hour);
+        if (o) e = o;
+      } catch (err) {
+        console.warn('[npc] the step 9 entry failed', err);
+      }
       try {
         const o = g.god.faith.entryFor(this, e, hour);
         if (o) e = o;
