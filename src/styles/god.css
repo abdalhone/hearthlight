@@ -1073,3 +1073,5 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-talklog-line { margin: 2px 0; font-size: 0.92em; }
 .god-talklog-line small { opacity: 0.6; }
 .god-raid-sub { text-transform: none; }
+/* Fix round 1: "Speak to the raid" on its own row under the raid box (it covered Look). */
+.god-raid-box .god-btn.god-raid-chat-open { grid-column: 1 / -1; grid-row: 3; justify-self: start; }

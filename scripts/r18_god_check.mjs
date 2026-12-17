@@ -483,7 +483,8 @@ async function step4(page, tag, ev, shot) {
     // One great one already in him (a test hook), so the vessel is seen to grow; fix round 1: and
     // strong enough by his level to go alone (danger sense) and win (no hidden buff any more).
     g.god.hunts.grantKills(e, ['varek']);
-    g.god.prowess.rec(e.id).level = 30;
+    g.god.give(e, 'healing', 100, { add: true });
+    g.god.prowess.rec(e.id).level = 45;
     g.god.prowess.apply(e);
     e.hp = e.maxHp;
     g.clock.skipTo(10);
