@@ -49,6 +49,27 @@ import { RUMOR_KINDS } from '../ai/social/rumors.js';
 import * as D from './converse_data.js';
 
 const HOUR = DAY_SECONDS / 24;
+// What someone says of the god: as they say it, as the hearer remembers it ("you told me…"), and
+// as the log tells it.
+const GOD_GISTS = {
+  for: [
+    ['the stones were warm under my hand', 'the stones were warm under your hand', 'the stones were warm under {a}\'s hand'],
+    ['it answered me, once', 'it answered you, once', 'it answered {a} once'],
+    ['it gave power to one of ours; I saw it', 'it gave power to one of ours, and you saw it', 'it gave power to one of the village'],
+    ['it watches over us', 'it watches over us', 'it watches over the village'],
+  ],
+  against: [
+    ['the shrine is cursed', 'the shrine is cursed', 'the shrine is cursed'],
+    ['the stones want something of us', 'the stones want something of us', 'the stones want something of the village'],
+    ['it sends our people off to die', 'it sends our people off to die', 'it sends people off to die'],
+    ['nothing that old gives for free', 'nothing that old gives for free', 'nothing that old gives for free'],
+  ],
+  unsure: [
+    ['I felt something in the wood, and I don\'t know what it is', 'you felt something in the wood', '{a} felt something in the wood'],
+    ['something up there is awake', 'something up there is awake', 'something up there is awake'],
+    ['the old stones feel different lately', 'the old stones feel different lately', 'the old stones feel different lately'],
+  ],
+};
 const LINE_SECONDS = 1.7; // a line's turn in the talk (chatter's LINE_GAP and a little)
 
 function safe(fn, fallback = null) {
@@ -80,6 +101,8 @@ export class Converse {
     this.chains = {}; // rumor id -> [{ from, to, day, bent }]
     this.talking = {}; // id -> { until, with }
     this.faithMoved = {}; // id -> { day, n } (talk's faith changes today)
+    this.griefTalks = {}; // 'id:dead' -> times they talked of that death
+    this.calls = new Set(); // conversations whose Claude call this session made (in flight)
     this.groupAt = {}; // gathering id -> clock t
     this.stats = {}; // day -> { convs, groups, claude, byOutcome, byKind, byTopic }
     this.claudeDay = null;
@@ -138,11 +161,12 @@ export class Converse {
   }
   inTalk(e) {
     const r = this.talking[e?.id];
-    return !!r && r.until > this.t;
+    return !!r && r.until > this.t && !(r.since && Date.now() - r.since > 45000);
   }
   partnerOf(e) {
     const r = this.talking[e?.id];
     if (!r || r.until <= this.t) return null;
+    if (r.since && Date.now() - r.since > 45000) return null; // Claude never kept them standing longer
     return this.ent(r.with);
   }
   avoids(a, b) {
@@ -183,6 +207,7 @@ export class Converse {
       const v = r.victim ? (r.victim === speaker.id ? 'I' : this.name(r.victim)) : 'someone';
       t = String(version || this.versionOf(r, speaker.id)).replace(/\{v\}/g, v).replace(/\{beast\}/g, r.beast || 'a beast').replace(/\{lyra\}/g, 'Lyra').replace(/\{stranger\}/g, 'the stranger');
     }
+    if (r.victim && r.victim !== speaker.id) t = String(t).replace(new RegExp(`\\b${r.victim}\\b`, 'g'), this.name(r.victim));
     t = String(t).replace(/^me says\b/i, 'I say').replace(/(^|[;,:] |and |, )me (?=[a-z])/gi, '$1I ').replace(/\s+/g, ' ').trim();
     return t.replace(/[.!]$/, '');
   }
@@ -200,6 +225,10 @@ export class Converse {
       if (!this.knows(r, s.id) || this.knows(r, h.id) || r.victim === h.id) continue;
       if (kid && !this.childSafe(r)) continue;
       const isGod = !!GOD_RUMORS[r.kind];
+      // A warning travels only as a warning (the warnings' own rules), never as news (tester, step 10).
+      if (String(r.kind).startsWith('god_warn')) continue;
+      // A child hears of the god only as their parents speak of it (DESIGN §53.6).
+      if (kid && isGod) continue;
       if (god === true && !isGod) continue;
       if (god === false && isGod) continue;
       const age = this.now - (Number.isFinite(r.t) ? r.t : this.now);
@@ -238,6 +267,7 @@ export class Converse {
       if (list.length > 4) list.shift();
     }
     safe(() => this.game.village?.onHeard?.(h.id, r, s.id));
+    if (String(r.kind).startsWith('god_warn_')) safe(() => this.god.warnings?.heard?.(h.id, r.kind.slice(9)));
     this.game.bus?.emit('god_village_news', { a: s.id, b: h.id, kind: r.kind, bent });
     return { bent, text: this.newsText(r, h, now !== straight ? now : null) };
   }
@@ -260,27 +290,28 @@ export class Converse {
     const kid = kidS || kidH;
     // News first (it is anyone's, a child's too when it is child-safe).
     const gn = !kid && this.newsFor(s, h, { god: true });
-    if (gn) add('godnews', 2.6 + Math.max(0, 1 - gn.age / (12 * HOUR)) * 1.5 + (gn.rumor.severity || 0), { rumor: gn.rumor, news: this.newsText(gn.rumor, s), told: this.newsText(gn.rumor, { id: 'narrator' }) });
+    if (gn) add('godnews', 2.6 + Math.max(0, 1 - gn.age / (12 * HOUR)) * 1.5 + (gn.rumor.severity || 0), { ex: gn.rumor.victim === s.id ? 'own' : 'ex', rumor: gn.rumor, news: this.newsText(gn.rumor, s), told: this.newsText(gn.rumor, { id: 'narrator' }) });
     const nw = this.newsFor(s, h, { god: kid ? null : false });
-    if (nw) add('news', 1 + (nw.rumor.severity || 0.3) * 1.5, { rumor: nw.rumor, news: this.newsText(nw.rumor, s), told: this.newsText(nw.rumor, { id: 'narrator' }) });
+    if (nw) add('news', 1 + (nw.rumor.severity || 0.3) * 1.5, { ex: nw.rumor.victim === s.id ? 'own' : 'ex', rumor: nw.rumor, news: this.newsText(nw.rumor, s), told: this.newsText(nw.rumor, { id: 'narrator' }) });
     // The great ones (children tell them as stories).
     const beast = this.liveBeast();
     if (kid) {
       if (kidS && kidH) add('play', 1.4 + this.rand() * 0.4, nw ? { news: this.newsText(nw.rumor, s), rumor: nw.rumor } : {});
       if (kidH && !kidS && this.isKin(s, h)) add('chores', 1.3);
-      if (beast && kidS) add('stories', 0.8 + this.rand() * 0.4, { beast });
+      if (beast && kidS) add('stories', 1 + this.rand() * 0.4, { beast });
       if (kidS && kidH) {
         const par = this.parentOf(s);
-        if (par) add('godkid', 1.0, { k: this.kinWord(par, s), gist: this.forGod(par) ? 'the stones look after us' : 'the stones are bad and we mustn\'t go near' });
+        if (par) add('godkid', 1.05, { k: this.kinWord(par, s), gist: this.forGod(par) ? 'the stones look after us' : 'the stones are bad and we mustn\'t go near' });
       }
       return;
     }
     // A betrayer's whisper (step 5): only between two, never to a child.
     const plot = G.betrayal?.plotOf?.(s);
-    if (plot && (plot.stage === 'brooding' || plot.stage === 'gathering') && !plot.allies.includes(h.id) && !(plot.asked || []).includes(h.id) && G.betrayal.can(h) && !G.betrayal.plotOf(h)) {
+    if (plot && !plot.reportedBy && (plot.stage === 'brooding' || plot.stage === 'gathering') && !plot.allies.includes(h.id) && !(plot.asked || []).includes(h.id) && G.betrayal.can(h) && !G.betrayal.plotOf(h)) {
       const ranked = safe(() => G.betrayal.rankAllies(s), []) || [];
       const me = ranked.find(([o]) => o.id === h.id);
-      if (me) add('whisper', 4 + me[1], { plot, score: me[1], stake: lower(plot.reasons?.[0]?.text || 'It wants a door, not a worshipper.') });
+      const why = (plot.reasons || []).find((x) => ['learned', 'fear', 'grudge', 'doubt'].includes(x.kind));
+      if (me) add('whisper', 4 + me[1], { plot, score: me[1], stake: lower(why?.text || 'it wants a door, not a worshipper.') });
     }
     // The truth comes out: they were told a bent version, and here is one who saw it.
     for (const x of this.heard[s.id] || []) {
@@ -310,9 +341,11 @@ export class Converse {
     const preg = (B?.preg || []).find((p) => !p.done && p.since >= this.today - 3);
     if (born) {
       const near = hs?.id === born.house || hh?.id === born.house;
-      add('birth', 1.3 + (near ? 1 : 0), { about: `the new baby, ${born.name?.split(' ')[0] || 'a little one'}`, baby: born.name?.split(' ')[0] || 'the baby', house: this.houseName(H?.get?.(born.house)), stake: `${(born.parents || []).join(' and ')} have a baby, ${born.name?.split(' ')[0] || 'a little one'}.`, blessed: !!(B.preg || []).find((p) => p.born === born.id)?.blessed, house_id: born.house });
+      const ownB = hs?.id === born.house;
+      add('birth', 1.3 + (near ? 1 : 0), { ex: ownB ? 'own' : 'ex', about: `the new baby, ${born.name?.split(' ')[0] || 'a little one'}`, baby: born.name?.split(' ')[0] || 'the baby', house: this.houseName(H?.get?.(born.house)), stake: `${(born.parents || []).join(' and ')} have a baby, ${born.name?.split(' ')[0] || 'a little one'}.`, blessed: !!(B.preg || []).find((p) => p.born === born.id)?.blessed, house_id: born.house });
     } else if (preg) {
-      add('birth', 1.1 + (hs?.id === preg.house ? 1 : 0), { about: `${preg.motherName}'s child on the way`, baby: 'the baby', house: this.houseName(H?.get?.(preg.house)), stake: `${preg.motherName} is with child, due on day ${preg.due}.`, blessed: !!preg.blessed, house_id: preg.house });
+      const ownP = hs?.id === preg.house;
+      add('birth', 1.1 + (ownP ? 1 : 0), { ex: ownP ? 'pregOwn' : 'preg', mother: String(preg.motherName || 'she').split(' ')[0], due: Math.max(1, preg.due - this.today), about: `${preg.motherName}'s child on the way`, baby: 'the baby', house: this.houseName(H?.get?.(preg.house)), stake: `${preg.motherName} is with child, due on day ${preg.due}.`, blessed: !!preg.blessed, house_id: preg.house });
     }
     // Building (step 9).
     const P = (G.building?.projects || []).filter((x) => x.state !== 'done' && x.state !== 'abandoned').sort((x, y) => (y.for === hs?.id) - (x.for === hs?.id))[0];
@@ -321,7 +354,8 @@ export class Converse {
     const death = this.lastDeath();
     if (death) {
       const mourns = safe(() => mourners(G, death.id).has(s.id), false);
-      add('grief', (mourns ? 3 : 1.2) - (this.today - death.day) * 0.3, { dead: death.name, deadId: death.id, stake: death.how || 'Gone, just like that.', byGod: !!death.byGod });
+      const gk = `${s.id}:${death.id}`;
+      if ((this.griefTalks[gk] || 0) < D.GRIEF_TALKS && (mourns || this.today - death.day <= 1)) add('grief', (mourns ? 3 : 1.2) - (this.today - death.day) * 0.3, { dead: death.name, deadId: death.id, stake: death.how || 'Gone, just like that.', byGod: !!death.byGod, griefKey: gk });
     }
     // Danger: a raid, a hunt out, a great one alive.
     const R = G.raids;
@@ -337,8 +371,8 @@ export class Converse {
     if (G.faith?.can?.(s) && ((fs.faith || 0) >= 25 || (fs.fear || 0) >= 25)) {
       const pro = this.forGod(s) && !this.againstGod(s);
       const side = pro ? 'for' : this.againstGod(s) ? 'against' : 'unsure';
-      const gist = side === 'for' ? this.pickOne(['the stones were warm under my hand', 'it answered me, once', 'it gave power to one of ours; I saw it', 'it watches over us']) : side === 'against' ? this.pickOne(['the shrine is cursed', 'the stones want something of us', 'it sends our people off to die', 'nothing that old gives for free']) : this.pickOne(['I felt something in the wood, and I don\'t know what it is', 'something up there is awake', 'the old stones feel different lately']);
-      add('god', 1.1 + Math.abs((fs.faith || 0) - (fh.faith || 0)) / 60 + (fs.fear || 0) / 120, { gist, pro, side, stake: 'They say it gives power to those it likes.' });
+      const [gist, gistYou, gist3] = this.pickOne(GOD_GISTS[side]);
+      add('god', 1.1 + Math.abs((fs.faith || 0) - (fh.faith || 0)) / 60 + (fs.fear || 0) / 120, { gist, gistYou, gist3, pro, side });
     }
     // A warning found in the world (step 5) spreads by talk.
     const W = G.warnings;
@@ -376,7 +410,7 @@ export class Converse {
     }
     // Children: grown people talk about theirs.
     const kids = hs ? safe(() => H.children(hs), []) || [] : [];
-    if (kids.length) add('kids', 0.9, { k: shortName(kids[0]) });
+    if (kids.length) add('kids', 1.1, { k: shortName(kids[0]) });
     void bh;
   }
 
@@ -495,7 +529,7 @@ export class Converse {
   // ---------------------------------------------------------------- beginning one
 
   begin(a, b, { meet = null, topic = null, force = false } = {}) {
-    if (!a || !b || a === b || a.dead || b.dead) return null;
+    if (!a || !b || a === b || a.dead || b.dead || a.removed || b.removed) return null;
     if (!force && (this.inTalk(a) || this.inTalk(b))) return null;
     if (this.avoids(a, b) && !force) return null;
     const list = this.reasons(a, b).filter((r) => !topic || r.topic === topic);
@@ -740,32 +774,37 @@ export class Converse {
     const used = new Set(this.lastLines[key] || []);
     const out = [];
     const say = (who, text) => text && out.push({ who, id: who === 'a' ? s.id : h.id, text });
-    // A conversation that mattered, referred back to.
+    // A conversation that mattered, referred back to (only by the one who heard it).
     const back = this.callbackFor(s, h);
-    let n = D.WEIGHTY.has(topic) ? 4 : 3;
-    if (this.warm(s, h) >= 45 && this.rand() < 0.5) n++;
     if (back) {
       const g = { ...ctx, facts: { ...ctx.facts, gist: back.gist } };
-      if (back.lie) say('a', this.line(D.CALLBACK.lie, g, used));
-      else say('a', this.line(D.CALLBACK.open, g, used));
+      say('a', this.line(back.lie ? D.CALLBACK.lie : D.CALLBACK.open, g, used));
       say('b', this.line(back.changed || back.lie ? D.CALLBACK.changed : D.CALLBACK.same, g, used));
-      n = Math.min(n, 4);
     }
-    const slots = n <= 2 ? [] : n === 3 ? ['reply'] : n === 4 ? ['reply', 'more'] : ['reply', 'more', 'answer'];
-    say('a', this.line(W.open, ctx, used));
-    for (const sl of slots) {
-      let list = W[sl];
-      if (topic === 'gossip' && outcome === 'secret_kept' && sl === 'more') list = W.kept;
-      say(sl === 'reply' || sl === 'answer' ? 'b' : 'a', this.line(list, ctx, used));
+    // One whole exchange (each line answers the one before), never one whose lines the pair heard
+    // last time; three lines (open, reply, the close) or five (the whole of it, then the close).
+    const list = (W[ctx.facts?.ex] || W.ex || []).map((ex) => ex.map((t) => this.fill(t, ctx))).filter((ex) => ex.every(Boolean));
+    if (!list.length) return out;
+    const fresh = list.filter((ex) => !ex.some((t) => used.has(t)));
+    const ex = (fresh.length ? fresh : list)[Math.floor(this.rand() * (fresh.length || list.length))];
+    for (const t of ex) used.add(t);
+    let long = back ? false : D.WEIGHTY.has(topic) || this.rand() < 0.5;
+    if (topic === 'truth') long = true;
+    if (topic === 'gossip' && outcome === 'secret_kept') long = false; // kept: it is never said
+    say('a', ex[0]);
+    say('b', ex[1]);
+    if (long) {
+      say('a', ex[2]);
+      say('b', ex[3]);
     }
     const closeBy = W.closeBy?.[outcome] || 'b';
     say(closeBy, this.line(W.close?.[outcome] || W.close?.warm || W.close?.none, ctx, used));
-    if (n >= 6 && out.length < D.MAX_LINES) say(closeBy === 'a' ? 'b' : 'a', this.line(['Mind how you go.', 'Take care, {a}.', 'See you, then.', 'Good. Good.'], { ...ctx, s: closeBy === 'a' ? h : s }, used));
+    if (long && out.length < D.MAX_LINES && this.warm(s, h) >= 45 && this.rand() < 0.5) say(closeBy === 'a' ? 'b' : 'a', this.line(['Mind how you go.', 'Take care, {b}.', 'See you, then.', 'Good. Good.'], closeBy === 'a' ? ctx : { ...ctx, s: h, h: s }, used));
     return out.slice(0, D.MAX_LINES);
   }
 
   callbackFor(s, h) {
-    const mine = this.memOf(s.id).filter((m) => m.with === h.id && m.gist && (this.today > m.day || this.now - m.t > 4 * HOUR)).slice(-1)[0];
+    const mine = this.memOf(s.id).filter((m) => m.with === h.id && m.gist && !m.said && (this.today > m.day || this.now - m.t > 4 * HOUR)).slice(-1)[0];
     if (!mine || this.rand() > 0.55) return null;
     // Their view since: did the one who said it change?
     let changed = false;
@@ -801,32 +840,42 @@ export class Converse {
     const B = this.briefOf(h);
     const bond = this.bond(s, h);
     this.pending.push({ id: c.id, a: s.id, b: h.id, topic, offline });
-    this.talking[s.id] = { until: this.t + 30, with: h.id };
-    this.talking[h.id] = { until: this.t + 30, with: s.id };
+    this.calls.add(c.id);
+    // Held while Claude thinks, by real time (x4 runs world time four times faster).
+    this.talking[s.id] = { until: Infinity, with: h.id, since: Date.now() };
+    this.talking[h.id] = { until: Infinity, with: s.id, since: Date.now() };
     const stake = [facts.stake, facts.news, facts.gist, facts.cause, facts.secret].filter(Boolean)[0] || '';
     const rules = 'You write a short, natural conversation between two villagers of Hearthvale, a village in a game. Answer only with JSON. Plain spoken words, no stage directions, no narration, 2 to 6 lines in all, each line one or two short sentences, as the people themselves would say it. Choose what comes of it ONLY from the outcomes listed; never invent one.';
     const task = `${A.who} and ${B.who} meet ${c.place || 'in the lane'}. ${A.who.split(' ')[0]} feels ${bond.label || (bond.warmth >= 40 ? 'close' : bond.warmth <= -20 ? 'cold' : 'easy')} toward ${B.who.split(' ')[0]}. The talk is about ${D.TOPIC_LABEL[topic] || topic}${stake ? `: ${stake}` : ''}. ${A.mind ? `${A.who.split(' ')[0]} has on their mind: ${A.mind}` : ''} ${B.mind ? `${B.who.split(' ')[0]} has on their mind: ${B.mind}` : ''} What can come of it: ${allowed.map((o) => `"${o}" (${D.OUTCOMES[o]?.say || o})`).join('; ')}. Write what they say in turn, starting with ${A.who.split(' ')[0]}; mark each line "a" (${A.who.split(' ')[0]}) or "b" (${B.who.split(' ')[0]}), and choose the outcome.`;
     const schema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { who: { type: 'string', enum: ['a', 'b'] }, say: { type: 'string' } }, required: ['who', 'say'], additionalProperties: false }, maxItems: D.MAX_LINES }, outcome: { type: 'string', enum: allowed } }, required: ['lines', 'outcome'], additionalProperties: false };
     const T0 = c.n;
     const done = (res) => {
-      this.inFlight = Math.max(0, this.inFlight - 1);
+      if (this.calls.delete(c.id)) this.inFlight = Math.max(0, this.inFlight - 1); // only a call of this session's
       const p = this.pending.findIndex((x) => x.id === c.id);
       if (p < 0 || c.n !== T0 || c.outcome) return; // decided offline already (a load)
       this.pending.splice(p, 1);
       const out = res?.ok ? this.validate(res.data, allowed) : null;
       if (!out) return this.finish(c, ctx, offline, this.offlineLines(c, ctx, offline), 'offline', res?.why || 'upstream');
       const lines = out.lines.map((l) => ({ who: l.who, id: l.who === 'a' ? s.id : h.id, text: l.say }));
-      this.finish(c, ctx, out.outcome, lines.length >= 2 ? lines : this.offlineLines(c, ctx, out.outcome), 'claude');
+      // Claude's words only when there are two lines at least; else the rules' words (marked so).
+      if (lines.length >= 2) this.finish(c, ctx, out.outcome, lines, 'claude');
+      else this.finish(c, ctx, out.outcome, this.offlineLines(c, ctx, out.outcome), 'offline', 'invalid_request');
     };
     askClaude(this.god, { rules, task, schema, kind: 'talk' }).then(done, () => done(null));
   }
 
   // Claude's answer, held to the list: an outcome outside it is never obeyed.
-  validate(data, allowed) {
+  validate(data, allowed, whos = ['a', 'b']) {
     if (!data || typeof data !== 'object') return null;
     const outcome = allowed.includes(data.outcome) ? data.outcome : null;
     if (!outcome) return null;
-    const lines = (Array.isArray(data.lines) ? data.lines : []).filter((l) => l && (l.who === 'a' || l.who === 'b' || /^[a-e]$/.test(l.who)) && typeof l.say === 'string' && l.say.trim()).slice(0, D.MAX_LINES).map((l) => ({ who: l.who, say: clean(l.say).slice(0, 160) }));
+    const cut = (t) => {
+      const c = clean(String(t).replace(/\{\w*\}/g, '').replace(/\s+([,.!?])/g, '$1'));
+      if (c.length <= 160) return c;
+      const w = c.slice(0, 160).replace(/\s+\S*$/, '');
+      return `${w}…`;
+    };
+    const lines = (Array.isArray(data.lines) ? data.lines : []).filter((l) => l && whos.includes(l.who) && typeof l.say === 'string' && l.say.trim()).slice(0, D.MAX_LINES).map((l) => ({ who: l.who, say: cut(l.say) })).filter((l) => l.say);
     return { outcome, lines };
   }
 
@@ -898,6 +947,7 @@ export class Converse {
     const giver = c.members ? null : (D.WORDS[topic]?.closeBy?.[o] === 'a' ? s : h);
     let effect = '';
     let mattered = o !== 'none' && (o !== 'warm' || D.WEIGHTY.has(topic));
+    if (topic === 'grief' && f.griefKey) this.griefTalks[f.griefKey] = (this.griefTalks[f.griefKey] || 0) + 1;
     // News of the god is said aloud whatever comes of it: the hearer has heard it now.
     if (topic === 'godnews' && f.rumor && o !== 'news' && !this.knows(f.rumor, h.id)) this.pass(f.rumor, s, h);
     switch (o) {
@@ -1029,8 +1079,10 @@ export class Converse {
       case 'reported': {
         const p = f.plot;
         (p.asked ||= []).push(h.id);
-        p.reportedBy = h.id;
-        p.reportedDay = this.today;
+        if (!p.reportedBy) {
+          p.reportedBy = h.id;
+          p.reportedDay = this.today;
+        }
         adjust(G, h.id, s.id, { trust: -15, warmth: -10 }, 'plots against the stones');
         safe(() => H.toTheStones(h, `to tell you what ${A} plans`));
         const text = `${B} refused ${A}'s whisper, and is coming up to tell you: ${A} means to break your stones.`;
@@ -1061,7 +1113,7 @@ export class Converse {
     const A = this.name(s);
     const B = this.name(h);
     const claim = {
-      god: f.gist,
+      god: (f.gist3 && this.fill(f.gist3, ctx)) || f.gist,
       godnews: f.news,
       news: f.news,
       warning: `of ${f.name}`,
@@ -1138,7 +1190,7 @@ export class Converse {
     const H = G.households;
     const a = this.ent(p.a);
     const b = p.b && this.ent(p.b);
-    if (!a || a.dead || (b && b.dead)) {
+    if (!a || a.dead || a.removed || (b && (b.dead || b.removed)) || this.minor(a) || (b && this.minor(b))) {
       p.state = 'dropped';
       return false;
     }
@@ -1285,22 +1337,28 @@ export class Converse {
     } else if (believers.length && ((G.faith?.peek?.(believers[0].id)?.faith || 0) >= 60 || gp.kind === 'stones')) kind = 'speech_for';
     else if (doubters.length && ((G.faith?.peek?.(doubters[0].id)?.fear || 0) >= 45 || (G.warnings?.knownCount?.(doubters[0].id) || 0) > 0)) kind = 'speech_against';
     // Members: a faith matter is for grown people only; children stand by for a toast or the talk.
-    const pool = kind === 'talk' || kind === 'toast' || kind === 'funeral' ? [...grown, ...kids] : grown;
+    const kidsOk = kind === 'toast' || kind === 'funeral' || (kind === 'talk' && (gp.kind === 'square' || gp.kind === 'birth'));
+    const pool = kidsOk ? [...grown, ...kids] : grown;
     let members = pool.slice(0, D.GROUP_MAX);
     if (kind === 'argument') members = [believers[0], doubters[0], ...grown.filter((e) => e !== believers[0] && e !== doubters[0])].slice(0, D.GROUP_MAX);
     if (kind === 'speech_for') members = [believers[0], ...pool.filter((e) => e !== believers[0])].slice(0, D.GROUP_MAX);
     if (kind === 'speech_against') members = [doubters[0], ...pool.filter((e) => e !== doubters[0])].slice(0, D.GROUP_MAX);
     if (members.length < D.GROUP_MIN) return null;
     const sp = members[0];
-    const news = this.rumors().find((r) => this.knows(r, sp.id) && members.some((m) => !this.knows(r, m.id)) && this.childSafe(r));
-    const facts = { third, news: news ? this.newsText(news, sp) : null, rumor: news || null, gist: kind === 'speech_for' ? 'it saved our people in the raid' : 'it sends our people off to die', stake: gp.kind === 'kettle' ? 'Another round, Elda!' : gp.kind === 'funeral' ? `${third} was the best of us.` : 'Busy day on the square.' };
+    const anyKid = members.some((m) => this.minor(m));
+    const news = this.rumors().find((r) => this.knows(r, sp.id) && members.some((m) => !this.knows(r, m.id)) && this.childSafe(r) && !String(r.kind).startsWith('god_warn') && !(anyKid && GOD_RUMORS[r.kind]));
+    const lastRaid = (G.raids?.history || []).slice(-1)[0];
+    const saved = lastRaid && lastRaid.day >= this.today - 3 && (lastRaid.outcome === 'saved' || lastRaid.outcome === 'won');
+    const died = this.rumors().some((r) => r.kind === 'god_hunt_dead');
+    const gist = kind === 'speech_for' ? (saved ? 'it saved our people in the raid' : won ? 'it gave our people the strength to kill a great one' : 'it watches over this village') : died ? 'it sends our people off to die' : 'it wants something of us, and it will take it';
+    const facts = { third, news: news ? this.newsText(news, sp) : null, rumor: news || null, gist };
     const topic = 'group';
     const allowed = kind === 'toast' ? ['toast', 'warm'] : kind === 'argument' ? ['argument', 'none'] : kind === 'speech_for' || kind === 'speech_against' ? ['speech', 'none'] : news ? ['news', 'warm'] : ['warm', 'none'];
     const offline = allowed[0];
     const c = { id: `g${++this.seq}`, n: ++this.seq, day: this.today, hour: this.hour, t: this.now, a: sp.id, b: members[1].id, members: members.map((m) => m.id), topic, kind, place: gp.name, gather: gp.id, outcome: null, by: 'offline', allowed, lines: [], summary: '' };
     this.convs.push(c);
     if (this.convs.length > D.CONV_MAX) this.convs.shift();
-    const ctx = { s: sp, h: members[1], topic, facts, members, kind, honour };
+    const ctx = { s: sp, h: members[1], topic, facts, members, kind, honour, place: gp.kind };
     if (grown.length >= 3 && members.every((m) => !this.minor(m)) && this.claudeOk()) {
       this.askGroup(c, ctx, allowed, offline);
       return c;
@@ -1310,19 +1368,39 @@ export class Converse {
   }
 
   groupLines(ctx) {
-    const W = D.WORDS.group[ctx.kind === 'funeral' ? 'talk' : ctx.kind === 'talk' && ctx.facts.news ? 'news' : ctx.kind] || D.WORDS.group.talk;
+    const G = D.WORDS.group;
     const used = new Set();
     const out = [];
     const ms = ctx.members;
-    const f = ctx.kind === 'funeral' ? { ...ctx.facts, news: null } : ctx.facts;
+    const f = ctx.facts;
+    const kindW = ctx.kind === 'talk' ? (f.news ? G.news : G[ctx.place] || G.kettle) : ctx.kind === 'funeral' ? G.funeral : G[ctx.kind] || G.kettle;
     const sayL = (e, list) => {
       const t = this.line(list, { s: e, h: ms[0] === e ? ms[1] : ms[0], facts: f }, used);
       if (t) out.push({ id: e.id, text: t });
     };
-    sayL(ms[0], ctx.kind === 'funeral' ? [`To ${f.third}. The best of us.`, `${f.third} would have laughed at us, sitting here so glum.`, `I keep thinking of ${f.third}.`] : W.open);
-    const turns = Math.min(ms.length - 1 + (ms.length > 3 ? 0 : 1), 4);
-    for (let i = 0; i < turns; i++) sayL(ms[1 + (i % (ms.length - 1))], ctx.kind === 'funeral' ? ['Aye.', 'To them.', 'Hearth keep them.', 'I miss them already.'] : W.turn);
-    sayL(ctx.kind === 'argument' ? ms[ms.length - 1] : ms[0], ctx.kind === 'funeral' ? ['We\'ll keep their flame.', 'Go gently, all of you.', 'Come, let\'s get home.'] : W.close);
+    // Each answers by who they are: a child as a child; in a matter of the stones, by their side.
+    const turnFor = (e) => {
+      if (this.minor(e)) return G.kid;
+      if (ctx.kind === 'argument' || ctx.kind === 'speech_for' || ctx.kind === 'speech_against') {
+        const pro = this.forGod(e) && !this.againstGod(e);
+        const anti = this.againstGod(e) && !this.forGod(e);
+        const agrees = ctx.kind === 'speech_against' ? anti : pro;
+        const against = ctx.kind === 'speech_against' ? pro : anti;
+        return agrees ? G.sideFor : against ? G.sideAgainst : G.sideNone;
+      }
+      return kindW.turn;
+    };
+    sayL(ms[0], kindW.open);
+    if (ctx.kind === 'argument') {
+      sayL(ms[1], G.argument.against);
+      sayL(ms[0], G.argument.for);
+      for (const m of ms.slice(2, 4)) sayL(m, G.sideNone);
+      sayL(ms[ms.length > 2 ? 2 : 1], G.argument.close);
+      return out.slice(0, D.MAX_LINES);
+    }
+    const turns = Math.min(ms.length - 1, 4);
+    for (let i = 0; i < turns; i++) sayL(ms[1 + i], turnFor(ms[1 + i]));
+    sayL(this.minor(ms[0]) ? ms.find((m) => !this.minor(m)) || ms[0] : ms[0], kindW.close);
     return out.slice(0, D.MAX_LINES);
   }
 
@@ -1333,21 +1411,23 @@ export class Converse {
     const ms = ctx.members;
     const letters = 'abcde';
     this.pending.push({ id: c.id, members: c.members, topic: 'group', offline });
-    for (const m of ms) this.talking[m.id] = { until: this.t + 30, with: ms[0].id };
+    this.calls.add(c.id);
+    for (const m of ms) this.talking[m.id] = { until: Infinity, with: (ms[0] === m ? ms[1] : ms[0]).id, since: Date.now() };
     const people = ms.map((m, i) => `"${letters[i]}" ${this.briefOf(m).who}`).join(', ');
     const rules = 'You write a short, natural conversation among villagers of Hearthvale, a village in a game, gathered together. Answer only with JSON. Plain spoken words, no stage directions, 3 to 6 lines in all, each line one or two short sentences. Choose what comes of it ONLY from the outcomes listed; never invent one.';
     const task = `At ${c.place}: ${people}. ${ctx.kind === 'toast' ? `Someone raises a toast to ${ctx.facts.third}.` : ctx.kind === 'argument' ? `"a" believes in the old power in the stones; "b" fears it. They argue.` : ctx.kind === 'speech_for' ? '"a" speaks up for the old power in the stones.' : ctx.kind === 'speech_against' ? '"a" speaks up against the old power in the stones.' : ctx.kind === 'funeral' ? `They remember ${ctx.facts.third}, who has died.` : ctx.facts.news ? `"a" brings news: ${ctx.facts.news}.` : 'An ordinary evening\'s talk.'} What can come of it: ${allowed.map((o) => `"${o}" (${D.OUTCOMES[o]?.say || o})`).join('; ')}. Mark each line with the speaker's letter, and choose the outcome.`;
     const schema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'object', properties: { who: { type: 'string', enum: letters.slice(0, ms.length).split('') }, say: { type: 'string' } }, required: ['who', 'say'], additionalProperties: false }, maxItems: D.MAX_LINES }, outcome: { type: 'string', enum: allowed } }, required: ['lines', 'outcome'], additionalProperties: false };
     const T0 = c.n;
     const done = (res) => {
-      this.inFlight = Math.max(0, this.inFlight - 1);
+      if (this.calls.delete(c.id)) this.inFlight = Math.max(0, this.inFlight - 1);
       const p = this.pending.findIndex((x) => x.id === c.id);
       if (p < 0 || c.n !== T0 || c.outcome) return;
       this.pending.splice(p, 1);
-      const out = res?.ok ? this.validate(res.data, allowed) : null;
+      const out = res?.ok ? this.validate(res.data, allowed, letters.slice(0, ms.length).split('')) : null;
       if (!out) return this.finishGroup(c, ctx, offline, this.groupLines(ctx), 'offline');
       const lines = out.lines.map((l) => ({ id: ms[letters.indexOf(l.who)]?.id, text: l.say })).filter((l) => l.id);
-      this.finishGroup(c, ctx, out.outcome, lines.length >= 2 ? lines : this.groupLines(ctx), 'claude');
+      if (lines.length >= 2) this.finishGroup(c, ctx, out.outcome, lines, 'claude');
+      else this.finishGroup(c, ctx, out.outcome, this.groupLines(ctx), 'offline');
     };
     askClaude(this.god, { rules, task, schema, kind: 'talk' }).then(done, () => done(null));
   }
@@ -1465,7 +1545,7 @@ export class Converse {
     this._scanAt = this.t;
     for (const p of this.plans) if (p.state === 'planned' && p.at <= this.now) this.carry(p);
     if (!this.god.chatter || (this.god.chatter.queue?.length || 0) < 8) this.scanGroups();
-    for (const id of Object.keys(this.talking)) if (this.talking[id].until < this.t - 5) delete this.talking[id];
+    for (const id of Object.keys(this.talking)) if (this.talking[id].until < this.t - 5 || (this.talking[id].since && Date.now() - this.talking[id].since > 60000)) delete this.talking[id];
     const old = this.today - 14;
     for (const d of Object.keys(this.stats)) if (Number(d) < old) delete this.stats[d];
   }
@@ -1487,6 +1567,7 @@ export class Converse {
       chains: Object.fromEntries(Object.entries(this.chains).slice(-30)),
       groupAt: this.groupAt,
       faithMoved: this.faithMoved,
+      griefTalks: Object.fromEntries(Object.entries(this.griefTalks).slice(-200)),
       stats: this.stats,
       claude: { day: this.claudeDay, n: this.claudeN },
       pending: this.pending.map((p) => ({ ...p })),
@@ -1510,9 +1591,11 @@ export class Converse {
     this.chains = lists(d.chains, 12);
     this.groupAt = { ...o(d.groupAt) };
     this.faithMoved = { ...o(d.faithMoved) };
+    this.griefTalks = { ...o(d.griefTalks) };
+    this.calls = new Set();
     this.stats = { ...o(d.stats) };
     this.claudeDay = d.claude?.day ?? null;
-    this.claudeN = Number(d.claude?.n) || 0;
+    this.claudeN = Math.max(0, Math.min(D.CLAUDE_DAY, Number(d.claude?.n) || 0));
     this.inFlight = 0;
     this.talking = {};
     // A conversation in flight at the save is decided offline on load.

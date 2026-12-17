@@ -15,6 +15,9 @@ import { DAY_SECONDS } from '../src/core/constants.js';
 import { isMinor } from '../src/core/people.js';
 import { bondOf, setTag, adjust } from '../src/god/kin.js';
 import { CONVERSE as D } from '../src/god/converse.js';
+import { GOD_RUMORS } from '../src/god/gossip.js';
+
+const GOD = new Set(Object.keys(GOD_RUMORS));
 
 const HOUR = DAY_SECONDS / 24;
 
@@ -338,6 +341,11 @@ test('a betrayer\'s whisper wins someone over, or is refused, or refused and rep
   assert.ok(won, 'whispered');
   assert.ok(p.allies.includes('corran'), 'Corran is with her now');
   assert.ok(G.memoryOf('corran').some((t) => /sworn/.test(t)));
+  // Sabeth: refused, said nothing.
+  faith(g, 'sabeth', 10);
+  const ref = G.convo.hooks.outcome('hess', 'sabeth', 'whisper', 'refused');
+  assert.ok(ref);
+  assert.ok(!p.allies.includes('sabeth') && !p.reportedBy);
   // Elda believes: refused, and reported.
   faith(g, 'elda', 50, 'believer');
   const rep = G.convo.hooks.outcome('hess', 'elda', 'whisper', 'reported');
@@ -346,11 +354,10 @@ test('a betrayer\'s whisper wins someone over, or is refused, or refused and rep
   assert.ok(G.log.some((l) => /Elda refused Hess's whisper/.test(l.text)), 'the god hears of it');
   assert.ok(G.faith.peek('elda').seekDay >= g.clock.day, 'she goes up to tell it');
   assert.ok(!p.allies.includes('elda'));
-  // Sabeth: refused, said nothing.
-  faith(g, 'sabeth', 10);
-  const ref = G.convo.hooks.outcome('hess', 'sabeth', 'whisper', 'refused');
-  assert.ok(ref);
-  assert.ok(!p.allies.includes('sabeth') && p.reportedBy === 'elda');
+  // Tester 17: once reported, she whispers to nobody else, and the first to tell stays the one named.
+  faith(g, 'tobias', 10, 'curious', 60);
+  assert.equal(G.convo.hooks.outcome('hess', 'tobias', 'whisper', 'won_over'), null);
+  assert.equal(p.reportedBy, 'elda');
   // The rules' own choice: high fear wins, faith reports.
   const g2 = world();
   faith(g2, 'hess', 60, 'believer');
@@ -652,3 +659,211 @@ test('greetings never repeat for a pair twice in a row either', () => {
 
 void God;
 void DAY_SECONDS;
+
+// ---------------------------------------------------------------- the tester's findings (step 10)
+
+test('tester 1: "you told me…" is said only by the one who heard it, never by the one who said it', () => {
+  const g = world();
+  const G = g.god;
+  faith(g, 'hess', 80);
+  faith(g, 'elda', 30);
+  assert.ok(G.convo.hooks.outcome('hess', 'elda', 'god', 'faith_up'));
+  g.clock.day++;
+  g.clock.t += DAY_SECONDS;
+  G.convo.rand = () => 0.1;
+  // Hess (who said it) opens: no callback of her own words.
+  const c = G.convo.begin(E(g, 'hess'), E(g, 'elda'), { topic: 'god', force: true });
+  assert.ok(c);
+  assert.ok(!c.lines.some((l) => l.id === 'hess' && /You told me|You said|what you said/.test(l.text)), c.lines.map((l) => `${l.id}: ${l.text}`).join(' / '));
+  // The hearer's callback is in her words to him ("…under your hand", "answered you").
+  const m = G.convo.memOf('elda').find((x) => x.with === 'hess' && !x.said);
+  assert.ok(m && !/\b(me|my|I)\b/.test(m.gist), `remembered as "${m?.gist}"`);
+});
+
+test('tester 3: a conversation whose two have parted or fallen asleep ends; a Claude talk holds them by real time', async () => {
+  const g = world();
+  const G = g.god;
+  faith(g, 'hess', 80);
+  const hess = E(g, 'hess');
+  const elda = E(g, 'elda');
+  const c = G.convo.begin(hess, elda, { topic: 'god', force: true });
+  assert.ok(c && c.lines.length >= 3);
+  const C = G.chatter;
+  C.t += 2;
+  C.pump(); // the first line
+  elda.x += 400; // she walks off
+  drain(g);
+  const said = C.log.filter((l) => l.conv === c.id).length;
+  assert.ok(said < c.lines.length, `the rest is not said across the lane (${said} of ${c.lines.length})`);
+  assert.equal(C.queue.filter((q) => q.conv === c.id).length, 0, 'nothing left waiting');
+  // Asleep: the same.
+  elda.x = hess.x + 16;
+  g.clock.day++;
+  const c2 = G.convo.begin(hess, elda, { force: true });
+  assert.ok(c2);
+  elda.state = 'sleep';
+  drain(g);
+  assert.ok(C.log.filter((l) => l.conv === c2.id).every((l) => l.a !== 'elda'), 'no line from one asleep');
+  elda.state = 'idle';
+  // Claude thinking: they stand together, whatever the world's clock does.
+  const prov = stub(() => new Promise(() => {}));
+  const g2 = world({ provider: prov });
+  for (const [a, b] of [['rowan', 'mira'], ['mira', 'rowan']]) setTag(g2.god, a, b, 'partner');
+  faith(g2, 'rowan', 75);
+  const c3 = g2.god.convo.begin(E(g2, 'rowan'), E(g2, 'mira'), { topic: 'god', force: true });
+  assert.ok(c3 && !c3.outcome);
+  g2.god.convo.t += 500; // world seconds race ahead at x4
+  assert.equal(g2.god.convo.partnerOf(E(g2, 'rowan'))?.id, 'mira', 'still standing with her');
+  g2.god.convo.talking.rowan.since = Date.now() - 50000;
+  assert.equal(g2.god.convo.partnerOf(E(g2, 'rowan')), null, 'but never longer than 45 real seconds');
+});
+
+test('tester 4 and 11: a warning travels only as a warning (and those who hear it know it); children never hear god news', () => {
+  const g = world();
+  const G = g.god;
+  G.warnings.find(E(g, 'hobb'), 'priest_notes', 'near');
+  const rs = G.convo.reasons(E(g, 'hobb'), E(g, 'mira'));
+  assert.ok(!rs.some((r) => (r.topic === 'godnews' || r.topic === 'news') && String(r.facts.rumor?.kind).startsWith('god_warn')), rs.map((r) => r.topic).join());
+  assert.ok(rs.some((r) => r.topic === 'warning'));
+  // A warning rumor passed any other way teaches the warning too.
+  const r = g.village.rumors.list.find((x) => x.kind === 'god_warn_priest_notes') || g.village.addRumor('god_warn_priest_notes', { victim: 'hobb', witnesses: ['hobb'] });
+  G.convo.pass(r, E(g, 'hobb'), E(g, 'tobias'));
+  assert.ok(G.warnings.knows('tobias').priest_notes, 'Tobias knows the warning now');
+  // Child-safe god news is still not a child's to hear.
+  g.village.addRumor('god_sign_candles', { victim: 'mira', witnesses: ['mira'] });
+  for (const kid of ['pip', 'tansy']) assert.ok(!G.convo.reasons(E(g, 'mira'), E(g, kid)).some((x) => x.facts.rumor && GOD.has(x.facts.rumor.kind)), kid);
+});
+
+test('tester 5 and 6: a gathering talks as its place does, never names Elda to herself, keeps children out of the Kettle\'s talk; an argument keeps its sides', () => {
+  const g = world({ hour: 12 });
+  const G = g.god;
+  const place = (loc, ids) => {
+    const L = g.locations.get(loc);
+    ids.forEach((id, i) => {
+      const e = E(g, id);
+      e.x = (L.bounds.x + 3 + i) * 16;
+      e.y = (L.bounds.y + 5) * 16;
+    });
+  };
+  place('town_square', ['bram', 'garrick', 'pip', 'wys']);
+  G.convo.rand = () => 0.9;
+  const sq = G.convo.scanGroups();
+  assert.ok(sq && sq.gather === 'square', sq?.gather);
+  assert.ok(!sq.lines.some((l) => /Elda|round|Good night/.test(l.text)), sq.lines.map((l) => l.text).join(' / '));
+  // The Kettle at night: Elda there, Pip too.
+  const g2 = world({ hour: 20 });
+  const L = g2.locations.get('ember_kettle');
+  ['elda', 'bram', 'rowan', 'pip', 'garrick'].forEach((id, i) => {
+    const e = E(g2, id);
+    e.x = (L.bounds.x + 3 + i) * 16;
+    e.y = (L.bounds.y + 6) * 16;
+  });
+  g2.god.convo.rand = () => 0.9;
+  const k = g2.god.convo.scanGroups();
+  assert.ok(k);
+  assert.ok(!k.lines.some((l) => /Elda/.test(l.text)), 'nobody calls for Elda by name');
+  if (k.kind === 'talk') assert.ok(!k.members.includes('pip'), 'a child is not in the Kettle\'s evening talk');
+  // An argument: the believer speaks for, the doubter against.
+  const g3 = world({ hour: 20 });
+  ['bram', 'elda', 'rowan', 'garrick'].forEach((id, i) => {
+    const e = E(g3, id);
+    e.x = (L.bounds.x + 3 + i) * 16;
+    e.y = (L.bounds.y + 6) * 16;
+  });
+  faith(g3, 'bram', 80);
+  faith(g3, 'elda', 5, 'curious', 70);
+  g3.god.convo.rand = () => 0.1;
+  const a = g3.god.convo.scanGroups();
+  assert.equal(a?.kind, 'argument');
+  const by = (id) => a.lines.filter((l) => l.id === id).map((l) => l.text);
+  for (const t of by('bram')) assert.ok(!/fool|die|free/.test(t), `the believer says "${t}"`);
+  for (const t of by('elda')) assert.ok(!/gave us|watches over|with us/.test(t), `the doubter says "${t}"`);
+  assert.ok(!a.lines.some((l) => /He's right|\. [a-z]/.test(l.text)), a.lines.map((l) => l.text).join(' / '));
+});
+
+test('tester 7, 8 and 9: a pregnancy is not talked of as a birth; every exchange answers itself; sentences start with a capital; no ids for names', () => {
+  const g = world();
+  const G = g.god;
+  for (const [a, b] of [['mira', 'rowan'], ['rowan', 'mira']]) setTag(G, a, b, 'partner');
+  G.households.threads.join('mira', 'rowan');
+  const cp = G.births.couples().find((x) => x.key === 'mira+rowan');
+  Object.assign(G.households.get(cp.house).store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+  G.births.conceive(cp);
+  for (let i = 0; i < 6; i++) {
+    G.convo.lastLines = {};
+    const c = G.convo.begin(E(g, 'elda'), E(g, 'bram'), { topic: 'birth', force: true });
+    assert.ok(c);
+    const text = c.lines.map((l) => l.text).join(' / ');
+    assert.ok(!/Tiny thing|new little one|Is the mother well|due on day/.test(text), text);
+  }
+  // Every word set is whole exchanges of four.
+  for (const [k, W] of Object.entries(D.WORDS)) {
+    if (k === 'group') continue;
+    for (const v of ['ex', 'own', 'preg', 'pregOwn']) for (const ex of W[v] || []) assert.equal(ex.length, 4, `${k}.${v}`);
+  }
+  // Over a fast run: no sentence starts lowercase, no bare id stands for a name.
+  return simulate({ days: 3, seed: 4 }).then((run) => {
+    const ids = run.g.god.people().map((e) => e.id);
+    for (const c of run.g.god.convo.convs) {
+      for (const l of c.lines) {
+        assert.ok(!/^[a-z]/.test(l.text) && !/[.!?] [a-z]/.test(l.text.replace(/\b(e\.g|i\.e)\./g, '')), `"${l.text}"`);
+        for (const id of ids) assert.ok(!new RegExp(`(^|[ ,])${id}\\b`).test(l.text), `${id} in "${l.text}"`);
+      }
+      if (c.topic === 'god') assert.ok(!/\b(me|my)\b/.test(c.summary), c.summary);
+    }
+  });
+});
+
+test('tester 10 and 16: one death is not the whole village\'s only talk; the children topic happens', async () => {
+  const g = world();
+  const G = g.god;
+  G.growth.note('death', 'corran', 'Corran Dell');
+  const hobb = E(g, 'hobb');
+  let griefs = 0;
+  for (const id of ['bram', 'elda', 'mira', 'rowan', 'garrick', 'wys']) {
+    for (let i = 0; i < 3; i++) {
+      G.convo.talking = {};
+      const c = G.convo.begin(hobb, E(g, id), { topic: 'grief', force: true });
+      if (c) griefs++;
+    }
+  }
+  assert.ok(griefs <= 2 * 6 + 2, `${griefs}`);
+  assert.ok((G.convo.griefTalks['hobb:corran'] || 0) <= 2, 'Hobb speaks of Corran twice at most');
+  const run = await simulate({ days: 6, seed: 3 });
+  const topics = {};
+  for (const d of run.perDay) for (const [k, v] of Object.entries(d.byTopic || {})) topics[k] = (topics[k] || 0) + v;
+  assert.ok(topics.kids > 0, JSON.stringify(topics));
+});
+
+test('tester 15 and 18: Claude\'s answer held to its speakers and words; plans never touch a child; the day\'s count loads bounded; a greeting\'s answer fits the hour', async () => {
+  const g = world();
+  const V = g.god.convo;
+  const v = V.validate({ outcome: 'warm', lines: [{ who: 'c', say: 'I am a ghost' }, { who: 'a', say: 'Junk {b} line' }, { who: 'b', say: 'x '.repeat(120) }] }, ['warm']);
+  assert.deepEqual(v.lines.map((l) => l.who), ['a', 'b'], 'only the two speak');
+  assert.equal(v.lines[0].say, 'Junk line');
+  assert.ok(v.lines[1].say.length <= 161 && v.lines[1].say.endsWith('…'), 'cut at a word, marked');
+  // One valid line from Claude: the rules' words, not marked Claude.
+  const prov = stub({ lines: [{ who: 'a', say: 'Only one.' }], outcome: 'faith_up' });
+  const g2 = world({ provider: prov });
+  for (const [a, b] of [['rowan', 'mira'], ['mira', 'rowan']]) setTag(g2.god, a, b, 'partner');
+  faith(g2, 'rowan', 75);
+  const c = g2.god.convo.begin(E(g2, 'rowan'), E(g2, 'mira'), { topic: 'god', force: true });
+  await flush();
+  assert.equal(c.by, 'offline');
+  assert.ok(c.lines.length >= 3);
+  // A plan to a child (a tampered save) is dropped.
+  V.plans.push({ n: 99, kind: 'lend', a: 'garrick', b: 'pip', from: 'hale', to: 'thornbury', amount: 8, at: 0, state: 'planned' });
+  V.carry(V.plans[V.plans.length - 1]);
+  assert.equal(V.plans[V.plans.length - 1].state, 'dropped');
+  assert.ok(!g.god.households.debtBetween('pip', 'garrick'));
+  // The count of calls loads bounded.
+  V.deserialize({ claude: { day: 1, n: 99 } });
+  assert.ok(V.claudeN <= D.CLAUDE_DAY);
+  // Greeting answers by the hour.
+  g.clock.hour = 20;
+  const C = g.god.chatter;
+  C.queue = [];
+  C.meet(E(g, 'garrick'), E(g, 'wys'));
+  const ans = C.queue.find((q) => q.kind === 'greet' && q.a === 'wys')?.text;
+  assert.ok(!/Morning/.test(ans || ''), ans);
+});

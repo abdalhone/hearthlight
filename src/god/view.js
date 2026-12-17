@@ -239,6 +239,14 @@ export class GodView {
     if (!g.god?.active || g.god.living || g.state !== 'playing') return;
     // Esc in a card's box (words, a dream, a miracle's name) closes the card at once (tester, step 3).
     if (typing(e.target)) {
+      // Step 10 (tester): Esc in the talk log's filters closes the log.
+      if (down && e.code === 'Escape' && this.talkEl?.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.target.blur?.();
+        this.closeTalkLog();
+        return;
+      }
       if (down && e.code === 'Escape' && this.card && this.cardEl?.contains(e.target)) {
         e.preventDefault();
         e.stopPropagation();
@@ -544,6 +552,7 @@ export class GodView {
     // Fix round 1: the raid's answers come one at a time, paused or not; the talk log follows.
     try {
       this.refreshTalkLog?.();
+      this.followShift10?.(); // step 10
       g.god.raidChat?.update?.();
     } catch {
       /* cosmetic */

@@ -123,7 +123,9 @@ export class GodCamera {
       const f = this.follow;
       if (f.removed || f.dead) this.follow = null;
       else {
-        const goalX = f.x - c.vw / 2;
+        // Step 10: panels open on either side shift where the followed one sits (view11).
+        const perCss = c.vw / (g.canvas?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0) || c.vw);
+        const goalX = f.x - c.vw / 2 - (this.followShiftCss || 0) * perCss;
         const goalY = f.y - 8 - c.vh / 2;
         const k = 1 - Math.exp(-dt * 6);
         c.x += (goalX - c.x) * k;

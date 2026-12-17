@@ -2063,6 +2063,18 @@ async function run10(w, h) {
     const f = (id, v, fear = 0) => Object.assign(G.faith.of(id), { faith: v, stance: v >= 60 ? 'follower' : v >= 30 ? 'believer' : 'curious', fear });
     f('bram', 5, 70);
     f('mira', 40);
+    // Each pair stands together (a conversation across the lane ends unsaid).
+    const sq = g.locations.get('town_square').center;
+    [['bram', 'mira'], ['pip', 'tansy'], ['garrick', 'wys']].forEach(([x, y], i) => {
+      const a = g.entities.get(x);
+      const b = g.entities.get(y);
+      a.x = sq.x - 200 + i * 120;
+      a.y = sq.y + 120;
+      b.x = a.x + 16;
+      b.y = a.y;
+      a.state = b.state = 'idle';
+    });
+    G.convo.talking = {};
     G.convo.hooks.talk('bram', 'mira', 'god');
     G.convo.hooks.talk('pip', 'tansy');
     G.economy.debt('wys', 'garrick', 12, 'flour on credit');
@@ -2099,11 +2111,39 @@ async function run10(w, h) {
   const ft = await ev(() => [...document.querySelectorAll('.god-talk-conv')].map((e) => e.querySelector('.god-talk-topic')?.textContent || ''));
   check(`[${tag}] filtered by topic: only quarrels (${ft.length})`, ft.length >= 1 && ft.every((t) => /quarrel/.test(t)), ft.join('|'));
   await shot('93-talk-log-filtered');
+  // Tester 2 and 14: closed with a filter set and opened again, the filters are full and can be
+  // cleared; Esc from inside a filter closes the log.
   await page.selectOption('.god-talk-topic', '');
+  await page.selectOption('.god-talk-who', 'hess');
+  await page.mouse.click(Math.round(w * 0.5), 40); // focus back on the world (a key in a filter stays there)
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(200);
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(400);
+  const reo = await ev(() => ({ who: document.querySelectorAll('.god-talk-who option').length, topic: document.querySelectorAll('.god-talk-topic option').length, convs: document.querySelectorAll('.god-talk-conv').length }));
+  check(`[${tag}] reopened, the filters are full (${reo.who} people, ${reo.topic} topics)`, reo.who >= 3 && reo.topic >= 3 && reo.convs >= 1, JSON.stringify(reo));
+  await page.selectOption('.god-talk-who', '');
+  await page.focus('.god-talk-topic');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   const lc = await ev(() => !!window.__game.godView.talkEl);
-  check(`[${tag}] Esc closes the talk log`, !lc);
+  check(`[${tag}] Esc closes the talk log, even from inside a filter`, !lc);
+  // Tester 13: with the log and a card open, the one followed stays between them.
+  const fsh = await ev(async () => {
+    const g = window.__game;
+    const e = g.entities.get('hess');
+    g.godView.openPerson(e);
+    g.god.cam.setFollow(e);
+    g.godView.openTalkLog();
+    await new Promise((r) => setTimeout(r, 1200));
+    const p = g.renderer.worldToCss(e.x, e.y - 10);
+    const L = document.querySelector('.god-talklog').getBoundingClientRect().right;
+    const R = document.querySelector('.god-card').getBoundingClientRect().left;
+    g.godView.closeTalkLog();
+    g.god.cam.setFollow(null);
+    return { x: Math.round(p.x), L: Math.round(L), R: Math.round(R) };
+  });
+  check(`[${tag}] followed with the log and the card open, she stands between them (${fsh.L} < ${fsh.x} < ${fsh.R})`, fsh.x > fsh.L + 30 && fsh.x < fsh.R - 30, JSON.stringify(fsh));
   // A sign of the god's: crows over Bram; within hours someone hears of it from him.
   const sign = await ev(() => {
     const g = window.__game;

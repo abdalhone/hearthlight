@@ -43,8 +43,19 @@ export const Step10View = {
       this._talkN = -1;
       this.refreshTalkLog();
     });
-    // Keys typed into the filters never move the god's eye.
-    for (const s of [this.talkWho, this.talkTopic]) s.addEventListener('keydown', (ev) => ev.stopPropagation());
+    // Keys typed into the filters never move the god's eye; Esc closes the log from there too (tester).
+    for (const s of [this.talkWho, this.talkTopic]) {
+      s.addEventListener('keydown', (ev) => {
+        ev.stopPropagation();
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          this.closeTalkLog();
+        }
+      });
+    }
+    // New selects are filled afresh (tester: reopened, they stayed empty under an old filter).
+    this._talkWhoSig = null;
+    this._talkTopicSig = null;
     this.talkBody = h('div', { class: 'god-talklog-body' });
     this.talkBody.addEventListener('mouseenter', () => (this._talkHover = true));
     this.talkBody.addEventListener('mouseleave', () => {
@@ -63,6 +74,27 @@ export const Step10View = {
     this.talkEl.remove();
     this.talkEl = null;
     this._talkHover = false;
+    this._talkWhoSig = null;
+    this._talkTopicSig = null;
+    this.followShift10?.(true);
+  },
+
+  // The one the god follows stays in the free part of the screen, between the talk log on the left
+  // and the card on the right (tester: at 1280x720 their words went under the log).
+  followShift10(now = false) {
+    const t = performance.now();
+    if (!now && t - (this._fsAt || 0) < 250) return;
+    this._fsAt = t;
+    const cam = this.god.cam;
+    if (!cam) return;
+    const w = window.innerWidth;
+    let L = 0;
+    let R = w;
+    if (cam.follow) {
+      if (this.talkEl) L = Math.max(L, this.talkEl.getBoundingClientRect().right);
+      if (this.cardEl && !this.cardEl.hidden && this.card) R = Math.min(R, this.cardEl.getBoundingClientRect().left);
+    }
+    cam.followShiftCss = R > L + 120 && (L > 0 || R < w) ? (L + R) / 2 - w / 2 : 0;
   },
 
   // The log's lines grouped by the meeting they belong to, with the conversation's record.

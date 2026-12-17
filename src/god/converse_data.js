@@ -14,7 +14,8 @@ export const SECRET_MAX = 4; // secrets a person holds (their own and others')
 export const PLAN_MAX = 20;
 export const CLAUDE_DAY = 4; // conversations (pairs and groups together) Claude may write a day
 export const CLAUDE_IN_FLIGHT = 1;
-export const REASON_MIN = 1; // below this, two people only greet (and maybe small talk)
+export const REASON_MIN = 1;
+export const GRIEF_TALKS = 2; // times one person talks of one death // below this, two people only greet (and maybe small talk)
 export const GROUP_GAP_H = 3; // game hours before a place gathers a group again
 export const GROUP_MIN = 3;
 export const GROUP_MAX = 5;
@@ -136,15 +137,21 @@ export const BEND = [
 // ---------------------------------------------------------------- the words
 
 const T = {};
+// Each topic's words are whole exchanges (`ex`: [open, reply, more, answer], each a reply to the
+// line before; tester, step 10), with variants for who is speaking (`own`, `preg`, `pregOwn`), and
+// closing lines chosen by the outcome (`close[outcome]`, said by `closeBy[outcome]`). Three lines
+// are open, reply and the close; five are the whole exchange and the close.
 
 T.purse = {
-  open: ['{b}, I won\'t lie to you. We\'re short at ours.', 'Rent day\'s coming and the jar is near empty, {b}.', 'The larder\'s down to crusts, {b}. I don\'t know what to do.', 'Can I tell you something? We\'re struggling. Really struggling.'],
-  reply: ['How short?', 'Since when?', 'Oh, love. Why didn\'t you say?', 'Is it the prices?'],
-  more: ['{Stake}', 'It\'s this: {stake}', 'Honestly? {Stake}', 'I\'ll tell you how it is. {Stake}'],
-  answer: ['That\'s hard.', 'Hearth keep you.', 'We\'ve all been there.', 'Mm. I know it.'],
+  ex: [
+    ['{b}, I won\'t lie to you. We\'re short at ours.', 'How short?', '{Stake}', 'That\'s hard.'],
+    ['Rent day\'s coming and the jar is near empty, {b}.', 'Since when?', 'Since the prices went up. {Stake}', 'Hearth keep you.'],
+    ['The larder\'s down to crusts, {b}. I don\'t know what to do.', 'Oh, love. Why didn\'t you say?', 'I\'m ashamed to. {Stake}', 'There\'s no shame in it.'],
+    ['Can I tell you something? We\'re struggling. Really struggling.', 'Is it the prices?', 'Prices, and everything. {Stake}', 'We\'ve all been there.'],
+  ],
   close: {
-    plan_lend: ['Here. I\'ll bring you some coin in the morning. Pay me when you can.', 'Let me lend you something. No, don\'t argue.', 'I can spare a few coin. I\'ll come by.'],
-    plan_food: ['I\'ll bring a basket over. We\'ve more than we need this week.', 'Come by ours. No: I\'ll bring it. Bread and a bit of meat.', 'I\'ll send food over tonight. That\'s settled.'],
+    plan_lend: ['Here. I\'ll bring you some coin within the hour. Pay me when you can.', 'Let me lend you something. No, don\'t argue.', 'I can spare a few coin. I\'ll come by.'],
+    plan_food: ['I\'ll bring a basket over. We\'ve more than we need this week.', 'Don\'t come to ours: I\'ll bring it. Bread and a bit of meat.', 'I\'ll send food over. That\'s settled.'],
     warm: ['You\'re not alone in it. Remember that.', 'Come and eat with us if it gets bad.', 'I\'ll keep an ear open for work for you.'],
     cool: ['Well. Everyone has their troubles.', 'I\'ve my own mouths to feed, {a}.', 'Maybe spend less at the Kettle, then.'],
   },
@@ -152,10 +159,12 @@ T.purse = {
 };
 
 T.work = {
-  open: ['Lost the whole morning today, {b}.', 'You won\'t believe the day I\'ve had.', 'Work stopped dead on me today.', 'Another wasted day, {b}.'],
-  reply: ['What happened?', 'Why, what went wrong?', 'Again?', 'Tell me.'],
-  more: ['{Cause}.', 'It\'s this: {cause}.', '{Cause}. That\'s the long and short of it.', 'Simple: {cause}.'],
-  answer: ['That\'s the way of it lately.', 'Prices are all over the place too.', 'Same story everywhere.', 'Hm. I hadn\'t heard.'],
+  ex: [
+    ['Lost the whole morning today, {b}.', 'What happened?', '{Cause}.', 'That\'s the way of it lately.'],
+    ['You won\'t believe the day I\'ve had.', 'Why, what went wrong?', '{Cause}. That\'s the long and short of it.', 'Hm. I hadn\'t heard.'],
+    ['Work stopped dead on me today.', 'Stopped? How?', 'Simple: {cause}.', 'Same story everywhere.'],
+    ['Another wasted day, {b}.', 'Again? Tell me.', 'It\'s this: {cause}.', 'Prices are all over the place too.'],
+  ],
   close: {
     share_why: ['So that\'s why. I\'ll know, if it happens to me.', 'Good to know. I\'d not have guessed.', 'Then I won\'t waste my morning on it.'],
     warm: ['It\'ll turn. It always does.', 'Come for a drink. You\'ve earned one.', 'Tomorrow\'s another day, {a}.'],
@@ -165,26 +174,44 @@ T.work = {
 };
 
 T.birth = {
-  open: ['Have you seen {baby}? Tiny thing.', 'There\'s a new little one at {house}!', 'Did you hear? {stake}', '{stake} I can hardly believe it.'],
-  reply: ['I heard! Is the mother well?', 'Hearth bless them.', 'Another mouth, in times like these.', 'Oh, that\'s lovely news.'],
-  more: ['Well enough, they say.', 'Petra says all went as it should.', 'The whole lane came to look.', 'They\'re worn out, but happy.'],
-  answer: ['Children are the best of us.', 'I remember mine at that age.', 'The village needs them.', 'A new flame for the altar, soon.'],
+  ex: [
+    ['Have you seen {baby}, the new one at {house}? Tiny thing.', 'I have! Is the mother well?', 'Well enough, they say.', 'Hearth bless them.'],
+    ['There\'s a new little one at {house}!', 'I heard! Who came for the birth?', 'Petra, and all went as it should.', 'Children are the best of us.'],
+    ['Did you hear? {Stake}', 'Another mouth, in times like these.', 'The whole lane came to look, all the same.', 'Well. The village needs them.'],
+    ['{Stake} I can hardly believe it.', 'Oh, that\'s lovely news.', 'They\'re worn out, but happy.', 'A new flame for the altar, soon.'],
+  ],
+  own: [
+    ['Have you seen our {baby}, {b}? Tiny thing.', 'Not yet! Is everyone well?', 'Tired, but well. All went as it should.', 'Hearth bless you all.'],
+    ['We have a baby, {b}! {Baby}!', 'Congratulations! How are you sleeping?', 'Sleeping? What\'s that?', 'Ha! It gets better. A little.'],
+    ['Come and see {baby} when you can.', 'I will. What a blessing.', 'Small as a loaf, and twice as loud.', 'That\'s the best kind.'],
+  ],
+  preg: [
+    ['Did you hear? {Mother} is expecting.', 'No! When is it due?', 'In about {due} days, they say.', 'Hearth keep her.'],
+    ['There\'s to be a baby at {house}.', 'That\'s lovely news.', '{Mother} is keeping well, they say.', 'Good. Children are the best of us.'],
+    ['A little one on the way at {house}!', 'Another mouth, in times like these.', 'Even so. It\'s good news.', 'It is. You\'re right.'],
+  ],
+  pregOwn: [
+    ['We\'re to have a baby, {b}!', 'Oh! When?', 'In about {due} days.', 'Hearth bless you both.'],
+    ['I\'ve news, {b}. There\'s a baby coming at ours.', 'That\'s wonderful! Are you ready?', 'Not a bit. Ha!', 'Nobody ever is.'],
+    ['There\'s to be a little one at ours, {b}.', 'Truly? How wonderful.', 'We\'re glad. Frightened, but glad.', 'That\'s how it should be.'],
+  ],
   close: {
-    warm: ['It does you good, news like that.', 'Let\'s bring them something.', 'We should all look in on them.'],
+    warm: ['I\'ll bring something round.', 'We should all look in on them.', 'It does you good, news like that.'],
     faith_up: ['They say the stones blessed it. Maybe they do listen.', 'They went up to the stones and asked. And now look.', 'Something up there was kind to them. I\'ll believe that.'],
     fond: ['You\'d make a good parent, you know.', 'Do you ever think of it? Children?', 'It makes you think, doesn\'t it. About us.'],
-    news: ['I must tell the others.', 'Wait till Elda hears.', 'Everyone will want to know.'],
   },
-  closeBy: { warm: 'a', faith_up: 'b', fond: 'a', news: 'b' },
+  closeBy: { warm: 'b', faith_up: 'b', fond: 'b' },
 };
 
 T.building = {
-  open: ['They\'re putting up {stake}.', 'Seen the work on {stake}?', 'There\'s building going on, {b}: {stake}.', 'Walls going up for {stake}.'],
-  reply: ['How\'s it coming?', 'About time.', 'Who\'s doing the work?', 'Where are they finding the coin?'],
-  more: ['Slow. They need more hands.', 'It\'s stopped and started. {cause}', 'The frame\'s up, the rest to come.', 'They could use help, honestly.'],
-  answer: ['It\'s good for the village.', 'Hard work, building.', 'Mm. Times like these.', 'Well, it\'s needed.'],
+  ex: [
+    ['They\'re putting up {stake}.', 'How\'s it coming?', 'Slow. They need more hands.', 'Hard work, building.'],
+    ['Seen the work on {stake}?', 'About time. Who\'s doing the work?', 'The family, and whoever will help.', 'Well, it\'s needed.'],
+    ['There\'s building going on, {b}: {stake}.', 'Where are they finding the coin?', 'Scraping it together. {Cause}', 'Mm. Times like these.'],
+    ['Walls going up for {stake}.', 'Good for the village.', 'If it ever gets done. {Cause}', 'It will. These things do.'],
+  ],
   close: {
-    plan_build: ['I\'ll go and lend a hand.', 'Tell them I\'ll come and carry, tomorrow.', 'I\'ve two good arms. I\'ll help.'],
+    plan_build: ['I\'ll go and lend a hand.', 'Tell them I\'ll come and carry.', 'I\'ve two good arms. I\'ll help.'],
     warm: ['Nice to see something going up for once.', 'Good for them.', 'That\'s the Hearthvale I know.'],
     cool: ['Not my roof, not my problem.', 'They\'ll want our coin next.', 'I\'ve no time for it.'],
   },
@@ -192,10 +219,12 @@ T.building = {
 };
 
 T.grief = {
-  open: ['I can\'t stop thinking about {dead}.', 'It\'s not the same without {dead}.', 'Did you go to see {dead} laid out?', '{dead}. I still can\'t believe it.'],
-  reply: ['Nor can I.', 'Oh, {a}. Come here.', 'It was too soon.', 'I keep expecting to see them.'],
-  more: ['The house is so quiet now.', 'They didn\'t deserve it.', 'We had words, the last time. I wish we hadn\'t.', 'I keep thinking someone could have stopped it.'],
-  answer: ['Grief takes its own time.', 'Don\'t carry it alone.', 'They\'d not want you like this.', 'Mm.'],
+  ex: [
+    ['I can\'t stop thinking about {dead}.', 'Nor can I.', 'They didn\'t deserve it.', 'No. They didn\'t.'],
+    ['It\'s not the same without {dead}.', 'Oh, {a}. Come here.', 'I keep expecting to see them.', 'Grief takes its own time.'],
+    ['Did you go to see {dead} laid out?', 'I did. It was too soon.', 'We had words, the last time. I wish we hadn\'t.', 'They knew you cared. Don\'t carry it.'],
+    ['{Dead}. I still can\'t believe it.', 'I keep expecting to see them.', 'I keep thinking someone could have stopped it.', 'Don\'t. Don\'t do that to yourself.'],
+  ],
   close: {
     warm: ['Come and sit with us tonight. Don\'t be alone.', 'We\'ll get through it together.', 'I\'m here. Whenever you need.'],
     faith_down: ['That thing in the stones sent them to it. Don\'t tell me it didn\'t.', 'Some god. It took them and gave nothing back.', 'I\'ll not pray to anything that lets this happen.'],
@@ -205,12 +234,14 @@ T.grief = {
 };
 
 T.danger = {
-  open: ['{stake}', '{stake} It frightens me, {b}.', 'Have you heard, {b}? {stake}', 'I keep thinking about it. {stake}'],
-  reply: ['I know.', 'Keep your door barred.', 'It\'ll come again, won\'t it.', 'Hearth keep us.'],
-  more: ['Someone has to do something.', 'If it comes for the children…', 'The watch can\'t hold them alone.', 'I keep hearing it at night.'],
-  answer: ['We stand together, or not at all.', 'Mm. I know.', 'Hearth keep us.', 'Someone always does, in the end.'],
+  ex: [
+    ['{Stake}', 'I know.', 'Someone has to do something.', 'Someone always does, in the end.'],
+    ['{Stake} It frightens me, {b}.', 'Keep your door barred.', 'If it comes for the children…', 'Not while the watch stands.'],
+    ['Have you heard, {b}? {Stake}', 'Hearth keep us.', 'The watch can\'t hold them alone.', 'We stand together, or not at all.'],
+    ['I keep thinking about it. {Stake}', 'It\'ll come again, won\'t it.', 'I keep hearing it at night.', 'Mm. So do I.'],
+  ],
   close: {
-    plan_hunt: ['Then I\'m going with them. I\'ll not wait for it to come here.', 'I\'ll join the hunt. Someone has to.', 'Count me in. We go together.'],
+    plan_hunt: ['Then I\'m going with them. I\'ll not wait for it to come here.', 'I\'ll join the hunt. Someone has to.', 'Count me in. I\'m going after it.'],
     faith_up: ['It saved us, the thing in the stones. I saw its power with my own eyes.', 'Whatever gave them that power, it\'s on our side.', 'The stones look after their own. I\'m sure of it now.'],
     doubt: ['And the stones? They didn\'t lift a finger.', 'What good is a god that lets that happen?', 'I\'m frightened, {a}. Of all of it.'],
     warm: ['Stay close to us. Safer together.', 'We look after each other. That\'s all.', 'Come to ours if it happens again.'],
@@ -219,25 +250,36 @@ T.danger = {
 };
 
 T.god = {
-  open: ['Do you believe it, {b}? The voice in the stones?', 'I went up to the old stones again.', 'Have you felt it? Something in the wood, watching?', 'They say it gives power to those it likes. Do you believe that?', 'Can I ask you something? About the old stones.'],
-  reply: ['Why do you ask?', 'I\'ve wondered.', 'Keep your voice down.', 'Go on.'],
-  more: ['{Gist}.', 'I tell you, {gist}.', 'All I know is {gist}.', 'I swear {gist}.'],
-  answer: ['Maybe.', 'I don\'t know what to think.', 'Mother Aveline wouldn\'t like it.', 'It\'s old, whatever it is.'],
+  ex: [
+    ['Do you believe it, {b}? The voice in the stones?', 'Why do you ask?', 'Because {gist}.', 'I don\'t know what to think.'],
+    ['I went up to the old stones again.', 'And?', 'I tell you, {gist}.', 'It\'s old, whatever it is.'],
+    ['Have you felt it? Something in the wood, watching?', 'I\'ve wondered.', 'All I know is {gist}.', 'Mother Aveline wouldn\'t like this talk.'],
+    ['Can I ask you something? About the old stones.', 'Keep your voice down. Go on.', 'I swear {gist}.', 'Maybe.'],
+  ],
   close: {
     faith_up: ['Then I\'ll go up and see for myself.', 'I believe you. I think I always did.', 'You\'ve given me something to think on. Something good.'],
     faith_down: ['I\'ll keep away from it. And you should too.', 'You\'ve frightened me off it for good.', 'No. Whatever it is, I don\'t want it.'],
     doubt: ['That frightens me more than I can say.', 'What does it want with us, then?', 'Something that old doesn\'t give for nothing.'],
-    plan_stones: ['Come up with me, then. Tomorrow. We\'ll both see.', 'Let\'s go together. I\'d not go alone.', 'Walk up with me in the morning?'],
+    plan_stones: ['Come up with me, then. We\'ll both see.', 'Let\'s go together. I\'d not go alone.', 'Walk up with me?'],
     none: ['Well. Each to their own.', 'Let\'s talk of something else.', 'I\'ll think on it.'],
   },
   closeBy: { faith_up: 'b', faith_down: 'b', doubt: 'b', plan_stones: 'a', none: 'b' },
 };
 
+const NEWS_OWN = [
+  ['Listen, {b}. {News}.', 'You? Truly?', 'With my own eyes.', 'What can it mean?'],
+  ['I have to tell someone. {News}.', 'When was this?', 'Not a few hours ago.', 'Hearth keep us.'],
+  ['You\'ll not believe what happened to me. {News}.', 'I don\'t believe it.', 'It\'s true. I swear it.', 'Well. That changes things.'],
+];
+
 T.godnews = {
-  open: ['Have you heard? {news}.', 'You\'ll not believe it: {news}.', 'Listen. {news}.', 'They\'re all saying {news}.'],
-  reply: ['No! Truly?', 'I don\'t believe it.', 'Who told you that?', 'When?'],
-  more: ['This very day.', 'Not a few hours ago.', 'Ask anyone.', 'I had it from one who saw.'],
-  answer: ['Hearth keep us.', 'What can it mean?', 'Well. That changes things.', 'Something\'s stirring.'],
+  ex: [
+    ['Have you heard? {News}.', 'No! Truly?', 'This very day.', 'Hearth keep us.'],
+    ['You\'ll not believe it: {news}.', 'Who told you that?', 'One who saw it.', 'Well. That changes things.'],
+    ['Listen. {News}.', 'When?', 'Not a few hours ago.', 'What can it mean?'],
+    ['They\'re all saying {news}.', 'I don\'t believe it.', 'Ask anyone.', 'Something\'s stirring.'],
+  ],
+  own: NEWS_OWN,
   close: {
     faith_up: ['It\'s real, then. Whatever\'s up there, it\'s real and it\'s with us.', 'A sign. It has to be a sign.', 'I\'ll go up and leave a candle.'],
     faith_down: ['That\'s no god. That\'s something that wants something.', 'Keep away from those stones, {b}. I mean it.', 'No good comes of a power like that.'],
@@ -248,10 +290,12 @@ T.godnews = {
 };
 
 T.warning = {
-  open: ['{b}. Not here. I found something… about the old stones.', 'Come closer. I have to tell someone.', 'You know the old stones? I\'ve seen what\'s cut there.', 'I need to tell you a thing, and you\'ll think me mad.'],
-  reply: ['What is it?', 'You look pale.', 'Tell me.', 'Go on, then.'],
-  more: ['{Gist}.', 'It says {gist}.', 'I saw it myself: {gist}.', 'Old as the hills: {gist}.'],
-  answer: ['That can\'t be true.', 'Who else knows?', 'Why are you telling me?', 'Hush.'],
+  ex: [
+    ['{b}. Not here. I found something… about the old stones.', 'What is it?', '{Gist}.', 'That can\'t be true.'],
+    ['Come closer. I have to tell someone.', 'You look pale.', 'It says {gist}.', 'Who else knows?'],
+    ['You know the old stones? I know what\'s been written of them.', 'Tell me.', 'I saw it myself: {gist}.', 'Why are you telling me?'],
+    ['I need to tell you a thing, and you\'ll think me mad.', 'Go on, then.', 'Old as the hills: {gist}.', 'Hush.'],
+  ],
   close: {
     warning: ['Then it\'s not what it says it is. Hearth help us.', 'I\'ll keep my eyes open. And my door shut.', 'I\'ll not forget that. Not ever.'],
     doubt: ['I don\'t want to believe it. But I do, a little.', 'Now I\'ll be frightened of every shadow.', 'You\'ve put a cold thing in me.'],
@@ -261,10 +305,12 @@ T.warning = {
 };
 
 T.follower = {
-  open: ['They say you\'ve a power now, {b}.', '{stake}', 'Is it true, what they say about you?', 'Show me. The power. Just once.'],
-  reply: ['It\'s true.', 'Who told you?', 'Keep your voice down.', 'It\'s not a thing for showing.'],
-  more: ['What does it feel like?', 'Where did it come from? Truly?', 'Does it hurt?', 'Could it happen to me?'],
-  answer: ['Like a fire in the hands.', 'From the stones. I know it.', 'Not as you\'d think.', 'I don\'t rightly know.'],
+  ex: [
+    ['They say you\'ve a power now, {b}.', 'It\'s true.', 'What does it feel like?', 'Like a fire in the hands.'],
+    ['{Stake}', 'Who told you?', 'Everyone\'s saying it. Where did it come from? Truly?', 'From the stones. I know it.'],
+    ['Is it true, what they say about you?', 'Keep your voice down. Yes.', 'Does it hurt?', 'Not as you\'d think.'],
+    ['Show me. The power. Just once.', 'It\'s not a thing for showing.', 'Could it happen to me?', 'I don\'t rightly know.'],
+  ],
   close: {
     faith_up: ['Then the stones are real. I\'ll go up myself.', 'Maybe it would give me something, if I asked.', 'I believe it now. Seeing you.'],
     cool: ['Must be nice. Some of us still work for a living.', 'Don\'t think it makes you better than us.', 'Hm. Power goes to people\'s heads.'],
@@ -274,10 +320,12 @@ T.follower = {
 };
 
 T.love = {
-  open: ['{b}. I was hoping I\'d see you.', 'You look well today, {b}.', 'Walk with me a while?', 'I saved you a seat at the Kettle last night.'],
-  reply: ['Oh, stop it.', 'I\'d like that.', 'You\'re blushing, {a}.', 'Well, hello to you too.'],
-  more: ['I mean it.', 'I think about you, you know.', 'Will you come to the dance on the green?', 'You\'re easy to talk to.'],
-  answer: ['So are you.', 'I might.', 'Don\'t tease me.', 'I think about you too.'],
+  ex: [
+    ['{b}. I was hoping I\'d see you.', 'Were you, now?', 'I was. I think about you, you know.', 'I think about you too.'],
+    ['You look well today, {b}.', 'Oh, stop it.', 'I mean it.', 'Then… thank you.'],
+    ['Walk with me a while?', 'I\'d like that.', 'You\'re easy to talk to.', 'So are you.'],
+    ['I saved you a seat at the Kettle last night.', 'I saw. I\'m sorry I was late.', 'Will you come to the dance on the green?', 'I might.'],
+  ],
   close: {
     fond: ['Then meet me after the dusk bell.', 'I\'ll walk you home tonight.', 'Tomorrow, then. Same place.'],
     cool: ['I\'m spoken for, {a}. In my heart.', 'You\'re kind. But no.', 'Let\'s just be friends, {a}.'],
@@ -286,10 +334,12 @@ T.love = {
 };
 
 T.quarrel = {
-  open: ['Oh. It\'s you.', 'I\'ve a bone to pick with you, {b}.', 'Don\'t think I\'ve forgotten, {b}.', 'We need to talk. Now.'],
-  reply: ['What now?', 'Here we go.', 'Not this again.', 'Say it, then.'],
-  more: ['{stake}', 'You know what I mean. {stake}', 'I\'ll say it plain. {stake}', 'Everyone saw. {stake}'],
-  answer: ['That\'s not how it was.', 'You always twist it.', 'Fine. Maybe I was wrong.', 'Oh, come on.'],
+  ex: [
+    ['Oh. It\'s you.', 'What now?', '{Stake}', 'That\'s not how it was.'],
+    ['I\'ve a bone to pick with you, {b}.', 'Here we go.', 'I\'ll say it plain. {Stake}', 'You always twist it.'],
+    ['Don\'t think I\'ve forgotten, {b}.', 'Not this again.', 'Everyone saw. {Stake}', 'Fine. Maybe I was wrong.'],
+    ['We need to talk. Now.', 'Say it, then.', 'You know what I mean. {Stake}', 'Oh, come on.'],
+  ],
   close: {
     quarrel: ['Get out of my sight.', 'I\'m done with you, {b}.', 'Don\'t speak to me again.'],
     make_up: ['Let\'s leave it. I\'m sorry. Truly.', 'Shake on it? Life\'s too short.', 'All right. All right. Friends again.'],
@@ -299,10 +349,12 @@ T.quarrel = {
 };
 
 T.secret = {
-  open: ['Can you keep a secret, {b}?', 'I need to tell someone. Swear you\'ll not repeat it.', 'You\'re the only one I trust with this.', 'Promise me this stays between us.'],
-  reply: ['Of course.', 'You know I can.', 'I swear it.', 'What is it?'],
-  more: ['{Secret}', 'The truth is, {secret}', 'It\'s this: {secret}', 'I\'ve not told a soul: {secret}'],
-  answer: ['Oh.', 'I\'d never have guessed.', 'Your secret\'s safe.', 'That\'s a lot to carry.'],
+  ex: [
+    ['Can you keep a secret, {b}?', 'Of course.', '{Secret}', 'Oh.'],
+    ['I need to tell someone. Swear you\'ll not repeat it.', 'I swear it.', 'The truth is, {secret}', 'That\'s a lot to carry.'],
+    ['You\'re the only one I trust with this.', 'You know you can.', 'It\'s this: {secret}', 'I\'d never have guessed.'],
+    ['Promise me this stays between us.', 'What is it?', 'I\'ve not told a soul: {secret}', 'Your secret\'s safe.'],
+  ],
   close: {
     confided: ['Thank you. I feel lighter.', 'I knew I could tell you.', 'Not a word, mind.'],
     cool: ['Why burden me with it?', 'I wish you\'d not told me.', 'That\'s your business, not mine.'],
@@ -311,24 +363,26 @@ T.secret = {
 };
 
 T.gossip = {
-  open: ['Can I tell you something about {third}?', 'Promise you\'ll not say I told you.', 'You\'ll never guess what {third} told me.', 'I shouldn\'t say. But…'],
-  reply: ['Go on.', 'What?', 'You shouldn\'t, then.', 'Oh?'],
-  more: ['{Secret}', 'Well. {Secret}', 'Between us: {secret}', 'It\'s this: {secret}'],
-  answer: ['No!', 'Truly?', 'I\'ll not breathe a word.', 'Does anyone else know?'],
+  ex: [
+    ['Can I tell you something about {third}?', 'Go on.', '{Secret}.', 'No!'],
+    ['Promise you\'ll not say I told you.', 'I promise.', 'Between us: {secret}.', 'I\'ll not breathe a word.'],
+    ['You\'ll never guess what {third} told me.', 'What?', 'Well. {Secret}.', 'Truly?'],
+    ['I shouldn\'t say. But…', 'Oh?', 'It\'s this: {secret}.', 'Does anyone else know?'],
+  ],
   close: {
     secret_told: ['Not a word, now.', 'You didn\'t hear it from me.', 'Keep it close.'],
     secret_kept: ['No. That\'s not mine to tell. Forget I spoke.', 'I promised. I\'ll not.', 'Never mind. It\'s nothing.'],
   },
   closeBy: { secret_told: 'a', secret_kept: 'a' },
-  // When the secret is kept, the hearer never hears it: the third slot is replaced.
-  kept: ['…no. Never mind.', 'No. I gave my word.', 'Forget it. It isn\'t mine to say.'],
 };
 
 T.truth = {
-  open: ['{third} told me {bent}. Is it true?', 'I heard {bent}. You were there?', 'They say {bent}. You saw it?', 'Was it really like {third} said? {bent}?'],
-  reply: ['Who told you that?', 'No. That\'s not how it was.', 'I was there.', 'Hm. Not quite.'],
-  more: ['{third} did.', 'It was {third}.', '{third}, at the well.', 'Everyone. {third} first.'],
-  answer: ['The truth is: {true}.', 'It was this: {true}.', 'I saw it. {true}. Nothing more.', 'No. {true}.'],
+  ex: [
+    ['{third} told me {bent}. Is it true?', 'Who told you that?', '{third} did.', 'No. The truth is: {true}.'],
+    ['I heard {bent}. You were there?', 'I was. That\'s not how it was.', '{third} said so, at the well.', 'It was this: {true}. Nothing more.'],
+    ['They say {bent}. You saw it?', 'Hm. Not quite.', 'It was {third} who told me.', 'I saw it. {True}.'],
+    ['Was it really like {third} said? {Bent}?', 'No.', 'Then how was it?', '{True}.'],
+  ],
   close: {
     lie_found: ['Then {third} lied to me. I\'ll remember that.', 'So {third} made it bigger. I\'ll not trust that mouth again.', 'I should have known. {third} always adds a bit.'],
     none: ['Well. Near enough.', 'Stories grow.', 'Hm. People talk.'],
@@ -337,81 +391,96 @@ T.truth = {
 };
 
 T.news = {
-  open: ['Have you heard? {news}.', 'Did you hear? {news}.', 'Listen to this: {news}.', 'News, {b}: {news}.'],
-  reply: ['No! Truly?', 'Hearth keep us.', 'I don\'t believe it.', 'Well. That changes things.'],
-  more: ['It\'s all over the village.', 'I had it from someone who knows.', 'Ask anyone.', 'This morning, it was.'],
-  answer: ['Who\'d have thought.', 'Hm.', 'I\'ll keep an ear open.', 'Poor souls.'],
+  ex: [
+    ['Have you heard? {News}.', 'No! Truly?', 'It\'s all over the village.', 'Who\'d have thought.'],
+    ['Did you hear? {News}.', 'Hearth keep us.', 'I had it from someone who knows.', 'Poor souls.'],
+    ['Listen to this: {news}.', 'I don\'t believe it.', 'Ask anyone.', 'Hm.'],
+    ['News, {b}: {news}.', 'Well. That changes things.', 'This morning, it was.', 'I\'ll keep an ear open.'],
+  ],
+  own: NEWS_OWN,
   close: { news: ['I\'ll pass it on.', 'Wait till I tell the others.', 'Everyone will want to know.'] },
   closeBy: { news: 'b' },
 };
 
 T.whisper = {
-  open: ['{b}. Not here. Walk with me, away from the others.', 'Can I trust you, {b}? Truly?', 'I need to ask you something, and you mustn\'t tell.', 'You\'ve felt it too, haven\'t you. What it is.'],
-  reply: ['What is it?', 'You\'re frightening me.', 'Say it.', 'Felt what?'],
-  more: ['The thing in the stones. It isn\'t what it says. {Stake}', 'It wants us. Our bodies. {Stake}', 'I mean to break those stones, one night. {Stake}', 'Someone has to stop it before it takes one of us. {Stake}'],
-  answer: ['You can\'t mean it.', 'That\'s madness.', 'Who else knows?', 'Go on.'],
+  ex: [
+    ['{b}. Not here. Walk with me, away from the others.', 'What is it?', 'The thing in the stones. It isn\'t what it says. {Stake}', 'You can\'t mean it.'],
+    ['Can I trust you, {b}? Truly?', 'You know you can.', 'It wants us. Our bodies. {Stake}', 'Who else knows?'],
+    ['I need to ask you something, and you mustn\'t tell.', 'Say it.', 'I mean to break those stones, one night. {Stake}', 'That\'s madness.'],
+    ['You\'ve felt it too, haven\'t you. What it is.', 'Felt what?', 'Someone has to stop it before it takes one of us. {Stake}', 'Go on.'],
+  ],
   close: {
     won_over: ['Then I\'m with you. Say when.', 'All right. I\'ll come. Hearth forgive us.', 'I\'ve thought the same. I\'ll stand with you.'],
     refused: ['No. I want no part of it. And I never heard it.', 'Leave me out of this.', 'I\'ll forget you said it. Don\'t ask me again.'],
-    reported: ['No. And it will hear of this, {a}. From me.', 'I\'ll not let you. I\'ll tell the stones myself.', 'You\'d kill the thing that gave you everything? No.'],
+    reported: ['No. And it will hear of this, {a}. From me.', 'I\'ll not let you. I\'ll tell the stones myself.', 'Break the stones? No. Never. And I\'ll say so.'],
   },
   closeBy: { won_over: 'b', refused: 'b', reported: 'b' },
 };
 
 T.kids = {
-  open: ['{k} is growing like a weed.', 'How are the little ones, {b}?', '{k} asked me where the stars go at night.', 'Have you seen {k} running about with the others?'],
-  reply: ['Ha! That one\'s a handful.', 'Wearing you out, I bet.', 'They grow so fast.', 'Bless them.'],
-  more: ['They grow up too fast.', 'I want better for them than we had.', 'I worry, with the way things are.', 'At least they\'re happy.'],
-  answer: ['That\'s all we can ask.', 'They\'ll be fine. They\'re ours.', 'Mm. I worry too.', 'Ha. Wise.'],
+  ex: [
+    ['{k} is growing like a weed.', 'They grow so fast.', 'Too fast. I want better for them than we had.', 'We all do.'],
+    ['Have you seen {k} lately? Up to mischief.', 'Ha! That one\'s a handful.', 'I worry, with the way things are.', 'They\'ll be fine.'],
+    ['{k} asked me where the stars go at night.', 'Ha! What did you say?', 'I said ask Mother Aveline.', 'Wise.'],
+    ['Have you seen {k} running about with the others?', 'I have. Happy as a lark.', 'At least they\'re happy.', 'That\'s all we can ask.'],
+  ],
   close: {
-    warm: ['Bring {k} round to play.', 'They\'re a blessing. Even the noise.', 'We\'re lucky, you and I.'],
+    warm: ['Bring {k} round to play.', 'They\'re a blessing. Even the noise.', 'You\'ve done well with that one.'],
     none: ['Well. Off I go.', 'I\'d best get back.', 'Same time tomorrow, then.'],
   },
   closeBy: { warm: 'b', none: 'a' },
 };
 
 T.play = {
-  open: ['{b}! Want to play hide and seek?', 'Race you to the well!', 'Bet you can\'t catch me!', 'Come and see what I found!'],
-  reply: ['Yes!', 'You\'re on!', 'I\'m faster than you!', 'What is it?'],
-  more: ['You\'re it!', 'A beetle, a huge one!', 'No cheating this time.', 'Shh, hide!'],
-  answer: ['Not fair!', 'Ew! Let me see!', 'I wasn\'t cheating!', 'Ready or not!'],
+  ex: [
+    ['{b}! Want to play hide and seek?', 'Yes!', 'You hide first. I\'ll count.', 'No peeking!'],
+    ['Race you to the well!', 'You\'re on!', 'Ready… go!', 'Not fair, you started early!'],
+    ['Bet you can\'t catch me!', 'Bet I can!', 'You\'re it!', 'Not for long!'],
+    ['Come and see what I found!', 'What is it?', 'A beetle, a huge one!', 'Ew! Let me see!'],
+  ],
   close: {
     warm: ['You\'re my best friend.', 'Tomorrow again?', 'That was the best game ever.'],
     cool: ['I\'m not playing with you any more.', 'You always win. It\'s not fair.', 'Go away, then.'],
-    news: ['Did you hear? {news}.', 'My da says {news}.', 'Guess what? {news}.'],
+    news: ['Did you hear? {News}.', 'Guess what? {News}.', 'Know what? {News}.'],
   },
   closeBy: { warm: 'a', cool: 'b', news: 'a' },
 };
 
 T.chores = {
-  open: ['Have you done your chores, {b}?', 'Fetch the water, would you, {b}?', 'Did you feed the hens, {b}?', 'Mind your jobs before you play, {b}.'],
-  reply: ['Yes!', 'Aww. In a minute.', 'Almost done!', 'Do I have to?'],
-  more: ['Good. Then off you go.', 'Now, please.', 'Good lad. Good girl.', 'You do.'],
-  answer: ['Fine.', 'Thank you!', 'Can I play after?', 'All right, all right.'],
+  ex: [
+    ['Have you done your chores, {b}?', 'Yes, all of them!', 'Good. Then you can play.', 'Thank you!'],
+    ['Fetch the water, would you, {b}?', 'Aww. In a minute.', 'Now, please.', 'All right, all right.'],
+    ['Did you feed the hens, {b}?', 'Almost done!', 'Then finish, and you can play.', 'Can I play after?'],
+    ['Mind your jobs before you play, {b}.', 'Do I have to?', 'You do.', 'Fine.'],
+  ],
   close: {
-    warm: ['That\'s my good one.', 'Off you go, then. Back by the bell.', 'You\'re a help, you know that?'],
-    none: ['Go on, then.', 'And don\'t dawdle.', 'Back before dusk.'],
+    warm: ['That\'s my good one.', 'You\'re a help, you know that?', 'Back by the dusk bell, mind.'],
+    none: ['Go on, then.', 'And don\'t dawdle.', 'Off with you.'],
   },
   closeBy: { warm: 'a', none: 'a' },
 };
 
 T.stories = {
-  open: ['Tell me about {beast} again!', 'Is {beast} real?', 'Do you think {beast} eats children?', 'I\'m going to fight {beast} when I\'m big.'],
-  reply: ['Oh, it\'s real all right.', 'Real as you and me.', 'The watch have seen its tracks.', 'Sit down and I\'ll tell you.'],
-  more: ['How big is it?', 'Has anyone ever beaten it?', 'Will it come here?', 'What does it look like?'],
-  answer: ['As big as the chapel.', 'The brave ones try.', 'Not while the watch stands.', 'Like a bad dream.'],
+  ex: [
+    ['Tell me about {beast} again!', 'Sit down and I\'ll tell you.', 'How big is it?', 'As big as the chapel.'],
+    ['Is {beast} real?', 'Oh, it\'s real all right.', 'Has anyone ever beaten it?', 'The brave ones try.'],
+    ['Do you think {beast} eats children?', 'Not while the watch stands.', 'Will it come here?', 'Not if we keep the lamps lit.'],
+    ['I\'m going to fight {beast} when I\'m big.', 'Are you now? Brave one.', 'What does it look like?', 'Like a bad dream.'],
+  ],
   close: {
     warm: ['Tell me another one tomorrow!', 'I\'m not scared. Much.', 'You tell the best stories.'],
-    none: ['Now off to bed with you.', 'That\'s enough for today.', 'Off you go.'],
+    none: ['Now off you go.', 'That\'s enough for today.', 'Run along.'],
   },
   closeBy: { warm: 'a', none: 'b' },
 };
 
 T.godkid = {
-  open: ['My {k} says there\'s a god in the old stones.', 'Is there really a monster in the wood, a stone one?', '{k} says the stones talk.', 'Do you believe in the stones?'],
-  reply: ['Mine says it\'s just old rocks.', 'I heard that too.', 'Ma says don\'t go near.', 'I don\'t know.'],
-  more: ['{Gist}.', 'Da says {gist}.', 'They say {gist}.', 'I heard {gist}.'],
-  answer: ['Spooky.', 'I\'m not scared.', 'Let\'s not talk about it.', 'Really?'],
+  ex: [
+    ['My {k} says there\'s a god in the old stones.', 'Mine says it\'s just old rocks.', 'My {k} says {gist}.', 'Spooky.'],
+    ['Is there really something in the old stones?', 'I heard that too.', 'My {k} says {gist}.', 'I\'m not scared.'],
+    ['My {k} says the stones talk.', 'My ma says don\'t go near.', 'Mine says {gist}.', 'Let\'s not talk about it.'],
+    ['Do you believe in the stones?', 'I don\'t know.', 'My {k} says {gist}.', 'Really?'],
+  ],
   close: {
     warm: ['Let\'s go play.', 'Want to share my apple?', 'Race you home.'],
     none: ['I have to go home.', 'Bye!', 'See you tomorrow.'],
@@ -419,37 +488,66 @@ T.godkid = {
   closeBy: { warm: 'a', none: 'b' },
 };
 
-// Group gatherings: who speaks first, the turns, and the close.
+// Group gatherings: who speaks first, the turns, and the close; the evening's talk by the place.
 T.group = {
   toast: {
     open: ['A toast! To {third}!', 'Raise your cups. To {third}.', 'Quiet, all of you. To {third}!'],
     turn: ['To {third}!', 'Hear, hear!', 'Long may it last.', 'And to all of us.', 'Drink, then!'],
-    close: ['Good folk, all of you.', 'Another round, Elda!', 'That\'s Hearthvale for you.'],
+    close: ['Good folk, all of you.', 'Another round!', 'That\'s Hearthvale for you.'],
   },
   speech_for: {
-    open: ['Listen to me, all of you. The stones are with us.', 'I\'ll say it plain: something in the stones watches over us.', 'You all saw it. {gist}. That\'s no accident.'],
-    turn: ['I believe it.', 'Maybe so.', 'I saw it too.', 'Hm.', 'Go on.'],
+    open: ['Listen to me, all of you. The stones are with us.', 'I\'ll say it plain: something in the stones watches over us.', 'You all saw it. {Gist}. That\'s no accident.'],
     close: ['Go up and see for yourselves.', 'That\'s all I\'ll say.', 'It\'s with us. I know it.'],
   },
   speech_against: {
-    open: ['Listen. Whatever is in those stones, it\'s not our friend.', 'I\'ll say it if nobody else will: keep away from the stones.', 'Something that old gives nothing for free. {gist}.'],
-    turn: ['Hush, you\'ll call it down.', 'He\'s right.', 'I\'ve thought the same.', 'Nonsense.', 'Go on.'],
+    open: ['Listen. Whatever is in those stones, it\'s not our friend.', 'I\'ll say it if nobody else will: keep away from the stones.', 'Something that old gives nothing for free. {Gist}.'],
     close: ['Mark my words.', 'Don\'t say I didn\'t warn you.', 'That\'s all.'],
   },
   argument: {
-    open: ['The stones gave Hearthvale power. Admit it.', 'You\'re a fool if you trust that thing.', 'Say that again, I dare you.'],
-    turn: ['It saved us in the raid!', 'It sends people off to die!', 'Stop it, both of you.', 'Not here, please.', 'You don\'t know anything.'],
+    open: ['The stones gave Hearthvale power. Admit it.', 'It watches over us, whatever you say.', 'I\'ve seen what it gives. It\'s with us.'],
+    against: ['It sends our people off to die!', 'You\'re a fool if you trust that thing.', 'Nothing that old gives for free.'],
+    for: ['It gave us power when we needed it!', 'Say that at the stones, I dare you.', 'You\'d spit on a gift.'],
     close: ['Enough! Out, the pair of you.', 'This village will tear itself apart over those stones.', 'Fine. Believe what you like.'],
   },
-  talk: {
-    open: ['Long day, wasn\'t it?', 'Who\'s buying the next round?', '{stake}', 'My feet ache. Every one of them.'],
-    turn: ['Hm.', 'Aye.', 'Long day it was.', 'Ha!', 'Same again, Elda.', 'Mm, it was.'],
+  // Listeners answer by their own side.
+  sideFor: ['I believe it.', 'I saw it too.', 'That\'s right.', 'Aye, it\'s true.'],
+  sideAgainst: ['Hm.', 'Nonsense.', 'I\'ll believe it when I see it.', 'Hush, you\'ll call it down.'],
+  sideNone: ['Maybe so.', 'Go on.', 'Stop it, both of you.', 'Not here, please.'],
+  kid: ['Ha!', 'Can I have some?', 'Mm-hm.', 'Really?'],
+  kettle: {
+    open: ['Long day, wasn\'t it?', 'Who\'s buying the next round?', 'My feet ache. Every one of them.', 'Another round over here!'],
+    turn: ['Hm.', 'Aye.', 'Long day it was.', 'Ha!', 'Same again here!', 'Mm, it was.'],
     close: ['Well. Same again tomorrow.', 'I\'d best be home.', 'Good night, all.'],
   },
+  square: {
+    open: ['Busy day on the square.', 'Have you seen the prices at Garrick\'s?', 'Fine weather for it, at least.'],
+    turn: ['Mm.', 'Aye.', 'Ha!', 'Isn\'t it just.', 'Dear as ever.'],
+    close: ['Well, back to it.', 'Mind how you go, all.', 'I\'d best get on.'],
+  },
+  moot: {
+    open: ['The Moot will want its dues today.', 'Who\'s speaking first at the Moot?', 'Rent day again, already.'],
+    turn: ['Mm.', 'Aye.', 'Don\'t remind me.', 'Alder will want it in coin.'],
+    close: ['Well, let\'s get it done.', 'Same as every week.', 'Come on, then.'],
+  },
+  birth: {
+    open: ['What a little thing it is.', 'Look at those fingers!', 'Hush, it\'s sleeping.'],
+    turn: ['Bless it.', 'Hearth keep it.', 'Aww.', 'It has the family\'s nose.'],
+    close: ['Let them rest, now.', 'Come, we\'ll leave them be.', 'A good day.'],
+  },
+  stones: {
+    open: ['Quiet up here, isn\'t it.', 'You can feel it, up here.', 'The moss is warm. Feel it.'],
+    turn: ['Mm.', 'Hush.', 'I feel it too.', 'Let\'s not stay long.'],
+    close: ['Come, let\'s go down.', 'I\'ll come back tomorrow.', 'Enough. Down we go.'],
+  },
+  funeral: {
+    open: ['To {third}. The best of us.', '{Third} would have laughed at us, sitting here so glum.', 'I keep thinking of {third}.'],
+    turn: ['Aye.', 'To them.', 'Hearth keep them.', 'I miss them already.'],
+    close: ['We\'ll keep their flame.', 'Go gently, all of you.', 'Come, let\'s get home.'],
+  },
   news: {
-    open: ['Did you hear? {news}.', 'Listen, all of you: {news}.', 'You\'ll never guess. {news}.'],
+    open: ['Did you hear? {News}.', 'Listen, all of you: {news}.', 'You\'ll never guess. {News}.'],
     turn: ['Who told you?', 'I heard.', 'No!', 'Hearth keep us.', 'Is it true?'],
-    close: ['Well. Same again tomorrow.', 'I\'d best be home.', 'Good night, all.'],
+    close: ['Well. That\'s the news.', 'Mark it, all of you.', 'Strange times.'],
   },
 };
 
@@ -458,8 +556,8 @@ export const WORDS = T;
 // Small talk between two people with no reason (the fix round's greetings, kept): see chatter.js.
 // The gist a hearer keeps of what was said, per topic and outcome, for "you told me…".
 export const GIST = {
-  god: { faith_up: '{gist}', faith_down: '{gist}', doubt: '{gist}', plan_stones: 'we would go up to the stones together', none: '{gist}' },
-  godnews: { faith_up: 'the stones are with us', faith_down: 'that power is no god', doubt: 'the stones frightened you', news: '{news}' },
+  god: { faith_up: '{gistYou}', faith_down: '{gistYou}', doubt: '{gistYou}', plan_stones: 'we would go up to the stones together', none: '{gistYou}' },
+  godnews: { faith_up: 'the stones are with us', faith_down: 'that power is no god', doubt: 'the stones frightened you', news: '{told}' },
   danger: { plan_hunt: 'you would join the hunt', faith_up: 'the stones saved us in the raid', doubt: 'the stones did nothing for us', warm: 'we look after each other' },
   warning: { warning: '{gist}', doubt: '{gist}', none: 'you had found something at the stones' },
   purse: { plan_lend: 'you would lend us coin', plan_food: 'you would bring food', warm: 'we were not alone in it', cool: 'you had your own mouths to feed' },
@@ -468,8 +566,8 @@ export const GIST = {
   quarrel: { quarrel: 'you were done with me', make_up: 'we were friends again', plan_avoid: 'we should keep apart' },
   love: { fond: 'you thought about me', cool: 'we should just be friends' },
   whisper: { won_over: 'we would break the stones', refused: 'you wanted no part of it', reported: 'you would tell the stones' },
-  secret: { confided: '{secret}', cool: 'I should not have told you' },
-  news: { news: '{news}' },
+  secret: { confided: 'your secret ({retell})', cool: 'I should not have told you' },
+  news: { news: '{told}' },
   birth: { faith_up: 'the stones blessed the baby', fond: 'you thought of children, of us', warm: 'children are the best of us', news: '{stake}' },
   follower: { faith_up: 'the power came from the stones', cool: 'power goes to people\'s heads', warm: 'you were proud of me' },
   work: { share_why: '{cause}', warm: 'it would turn', cool: 'I was making excuses' },

@@ -53,6 +53,10 @@ export const GREET = {
   warm: ['{b}! Come here, you.', 'There\'s my favourite face.', '{b}, I was hoping to see you.'],
   cold: ['{b}.', 'Hm. {b}.'],
   answer: ['Morning.', 'And you.', 'Can\'t complain.', 'Busy, busy.', 'All right, all right.', 'Same as ever.'],
+  // Step 10 (tester): the answer fits the hour.
+  answerMorning: ['Morning.', 'And to you.', 'Up with the birds.', 'Barely awake.'],
+  answerDay: ['And you.', 'Can\'t complain.', 'Busy, busy.', 'All right, all right.', 'Same as ever.'],
+  answerEvening: ['Evening.', 'Long one, yes.', 'Home at last.', 'And you. Rest well.'],
 };
 export const TOPICS = {
   news: { ask: 'Have you heard?', after: ['No! Truly?', 'Hearth keep us.', 'I don\'t believe it.', 'Well. That changes things.'] },
@@ -139,14 +143,20 @@ export class Chatter {
       return pick(opts.length ? opts : list.map(fill), this.rand);
     };
     const g1 = fresh(set, (t) => t.replace('{b}', name(b)));
-    const g2 = w < -20 ? (last.includes('Hm.') ? '…' : 'Hm.') : fresh(GREET.answer);
+    const g2 = w < -20 ? (last.includes('Hm.') ? '…' : 'Hm.') : fresh(h < 11 ? GREET.answerMorning : h > 17 ? GREET.answerEvening : GREET.answerDay);
     this.lastGreet[key] = [g1, g2];
     this.say(a, g1, { a, b, kind: 'greet', conv });
     this.say(b, g2, { a: b, b: a, kind: 'greet', conv });
     // Step 10 (DESIGN §53): a reason to talk becomes a real conversation, with an outcome.
     const c = safe(() => this.god.convo?.begin?.(a, b, { meet: conv }), null);
     if (c) return;
-    if (this.god.convo) return; // nothing to say: a greeting is enough
+    if (this.god.convo) {
+      // Nothing to say: a greeting is enough, and holds them a moment (no one greets two at once).
+      const V = this.god.convo;
+      V.talking[a.id] = { until: V.t + LINE_GAP * 2 + 1, with: b.id };
+      V.talking[b.id] = { until: V.t + LINE_GAP * 2 + 1, with: a.id };
+      return;
+    }
     // (Without the conversations module: the fix round's one-line talk.)
     const news = this.newsFor(a, b) || this.newsFor(b, a);
     if (news) return this.tell(news.teller, news.hearer, news.rumor, conv);
@@ -253,6 +263,12 @@ export class Chatter {
       if (heads.has(key)) continue;
       heads.add(key);
       if (this.t < (this.convNext[key] ?? 0)) continue;
+      // Step 10 (tester): a conversation whose two have parted, or fallen asleep, ends there.
+      if (q.conv && !this.together(q)) {
+        this.queue = this.queue.filter((x) => x.conv !== q.conv);
+        this.dropped = (this.dropped || 0) + 1;
+        return this.pump();
+      }
       const on = this.onScreen(q.e);
       if (on && (shown || this.t < this.screenNext)) continue;
       this.queue.splice(this.queue.indexOf(q), 1);
@@ -265,6 +281,15 @@ export class Chatter {
       this.show(q);
     }
     if (Object.keys(this.convNext).length > 40) for (const k of Object.keys(this.convNext)) if (this.convNext[k] < this.t - 5 && !this.queue.some((q) => (q.conv || 'loose') === k)) delete this.convNext[k];
+  }
+
+  together(q) {
+    const e = q.e;
+    if (!e || e.dead || e.removed || e.state === 'sleep' || e.downed) return false;
+    if (!q.b) return true; // a gathering: each speaks where they sit
+    const o = this.game.entities?.get?.(q.b);
+    if (!o || o.dead || o.removed || o.state === 'sleep') return false;
+    return Math.hypot(e.x - o.x, e.y - o.y) <= MEET * 3 && this.sameRoof(e, o);
   }
 
   show(q) {
