@@ -742,7 +742,8 @@ async function step5(page, tag, ev, shot) {
   await page.keyboard.press('Digit3');
   await page.waitForTimeout(3500);
   await page.keyboard.press('Digit1');
-  await page.click('.god-danger-box .god-danger-look');
+  // Called defenders now come at once (tester fix), so the fight may already be over here.
+  if (await page.isVisible('.god-danger-box .god-danger-look')) await page.click('.god-danger-box .god-danger-look');
   await page.waitForTimeout(500);
   await shot('33-betrayal-fight');
   await page.keyboard.press('Digit3');
