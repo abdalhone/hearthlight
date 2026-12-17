@@ -361,7 +361,7 @@ export class NPC extends Actor {
       }
       // Fix round 1 (DESIGN §51.5): standing against a raid, or keeping clear of it.
       try {
-        const o = g.god.raids?.entryFor?.(this, e, hour);
+        const o = g.god.raids?.entryFor?.(this, e, hour) || g.god.drops?.entryFor?.(this);
         if (o) e = o;
       } catch (err) {
         console.warn('[npc] the raid entry failed', err);

@@ -665,6 +665,12 @@ export class BossManager {
 
   dropShards(b, x, y) {
     if (b.mem.shardsDropped) return;
+    // A god game (fix round 1, item 9): no glyph-shards (they were the stranger's); god/drops.js
+    // lays things the village can take up instead.
+    if (this.game.god?.active) {
+      b.mem.shardsDropped = true;
+      return;
+    }
     b.mem.shardsDropped = true;
     const g = this.game;
     const rec = this.record(b.bossId);

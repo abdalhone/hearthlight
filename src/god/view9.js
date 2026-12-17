@@ -47,6 +47,9 @@ export const Fix1View = {
       } }));
     }
     box.append(acts);
+    // What they carry from a great one (item 9).
+    const things = G.drops?.carriedBy?.(e) || [];
+    if (things.length) box.append(h('small', { class: 'god-card-note god-carries', text: `Carries: ${things.map((x) => `${x.name}${x.atk ? ` (+${x.atk} might)` : x.def ? ` (+${x.def} armour)` : x.kind === 'relic' ? ' (a little of you in it)' : ''}`).join('; ')}` }));
     // Several gifts: take back one of the others.
     const extra = G.extra.get(e.id) || [];
     if (extra.length) {

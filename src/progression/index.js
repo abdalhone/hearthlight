@@ -135,6 +135,7 @@ function cap(t) {
 }
 
 function dropBossPrice(game, p) {
+  if (game?.god?.active) return; // a god game (fix round 1, item 9): no stranger's price-shards; god/drops.js instead
   for (const [key, v] of Object.entries(BOSS_SECOND_PRICES)) if (v.boss === p?.id) dropShard(game, p, key, v.id, 34);
   dropShard(game, p, p?.id, BOSS_PRICES[p?.id], 0);
 }

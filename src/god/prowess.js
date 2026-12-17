@@ -141,6 +141,7 @@ export class Prowess {
     if (!e) return 0;
     const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
     let s = this.levelOf(e);
+    s += safe(() => this.god.drops?.relicPower?.(e), 0) || 0; // a relic holds a little of the god
     for (const g of gifts) {
       const p = this.god.powerOf?.(g.power);
       s += (g.share / 100) * (p?.fights ? 4 : p?.id === 'ward' || g.power === 'ward' ? 2.5 : g.power === 'healing' ? 2 : 1.2);

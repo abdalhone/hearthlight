@@ -873,3 +873,39 @@ test('item 6: people who fight learn: wind-ups they have seen, they dodge; what 
   g2.god.deserialize(d);
   assert.ok(g2.god.prowess.fxOf('rowan', b).seen >= 5);
 });
+
+// ---------------------------------------------------------------- item 9
+
+test('item 9: a fallen great one leaves things villagers take up and use (weapon, armour, trophy, coin, relic); no glyph-shards', () => {
+  const g = world();
+  const b = g.bosses.get('varek');
+  const z = g.god.great.zoneOf('varek');
+  const rowan = person(g, 'rowan', { share: 100, x: b.x + 30, y: b.y });
+  const atk0 = rowan.atk;
+  g.god.great.fighters.varek = new Set(['rowan']);
+  g.god.great.engage(b, rowan);
+  const shards0 = (g.entities.all() || []).filter((e) => e.type === 'shard' || /shard/i.test(e.constructor?.name || '')).length;
+  b.beginDefeat(rowan);
+  for (let t = 0; t < 8; t += DT) {
+    simStep(g, DT);
+    g.god.update(DT);
+  }
+  assert.equal((g.entities.all() || []).filter((e) => e.type === 'shard' || /shard/i.test(e.constructor?.name || '')).length, shards0, 'no glyph-shards in a god game');
+  const D = g.god.drops;
+  assert.ok(D.ground.length + D.carriedBy('rowan').length >= 2, 'things lie where it fell');
+  // He walks to them and takes them up (his day turns to them).
+  for (const it of D.ground) assert.equal(it.for, 'rowan', 'the one who fought it goes for them');
+  const ent = rowan.currentEntry ? null : null;
+  void ent;
+  for (const it of D.ground.slice()) {
+    rowan.x = it.x;
+    rowan.y = it.y + 4;
+    D._at = -1;
+    D.update(1);
+  }
+  const carried = D.carriedBy('rowan');
+  assert.ok(carried.some((x) => x.kind === 'weapon'), "Varek's fire-axe in his hands");
+  assert.ok(rowan.atk > atk0, 'and it makes his blows harder');
+  assert.ok(g.god.log.some((l) => /took up/.test(l.text)));
+  void z;
+});

@@ -54,6 +54,7 @@ import { Households } from './households.js';
 import { Economy } from './economy.js';
 import { GreatOnes } from './great.js';
 import { Prowess } from './prowess.js';
+import { Drops } from './drops.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -129,6 +130,7 @@ export class God {
     this.great = new GreatOnes(this);
     this.memory = new Map(); // id -> [{ text, day, kind }]: what they keep in mind (Claude's briefs read it)
     this.prowess = new Prowess(this);
+    this.drops = new Drops(this); // fix round 1 (item 9): what a fallen great one leaves for the village
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -191,6 +193,7 @@ export class God {
     this.households.listen();
     this.economy.listen();
     this.prowess.listen();
+    this.drops.listen();
   }
 
   // ---------------------------------------------------------------- start
@@ -217,7 +220,8 @@ export class God {
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
-    safe(() => this.prowess.afterBegin()); // fix round 1: levels into bodies
+    safe(() => this.drops.afterBegin()); // fix round 1: what lies on the ground
+    safe(() => this.prowess.afterBegin()); // fix round 1: levels (and what they carry) into bodies
     safe(() => this.great.install()); // fix round 1: the great ones roam their ground
     safe(() => this.economy.ensure()); // step 8: the woodcutter walks in the god's game
     safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
@@ -580,6 +584,7 @@ export class God {
     }
     this.use.update(dt);
     safe(() => this.great.update(dt));
+    safe(() => this.drops.update(dt));
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
@@ -667,6 +672,7 @@ export class God {
       households: this.households.serialize(),
       economy: this.economy.serialize(),
       prowess: this.prowess.serialize(),
+      drops: this.drops.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -703,6 +709,7 @@ export class God {
     // Step 8. A step 1–7 save has no economy: the market is seeded and today's work planned.
     this.economy.deserialize(d.economy);
     // Fix round 1. An older save has everyone at level 1.
+    this.drops.deserialize(d.drops);
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));
