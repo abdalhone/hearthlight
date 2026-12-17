@@ -98,7 +98,17 @@ gathering wait (the group is gathered from who is awake and near, in one step).
 
 ## Checks
 
-(filled in below)
+All run on the code head `1d1ae3300d2b2d8926e71403ff20bf49e35c2267` (the commits after it only
+change this report and add `reports/r18_fix1.done`).
+
+| Check | Result |
+|---|---|
+| `npm test` | **2106 / 2106 pass** (the round's own: `tests/r18_fix1.test.mjs` 37, `tests/r18_fix1_tester.test.mjs` 18). One earlier full run had the old Leech-spam test fail under load; it passes on its own and in the final runs (a timing flake, not touched by this round) |
+| `npm run build` | ok (`dist/index.html` 5278 KB) |
+| `node scripts/smoke.mjs` | **SMOKE PASSED** |
+| `node scripts/r18_god_check.mjs` (full: steps 1–8 and the fix round, 1920x1080 and 1280x720, keys and mouse) | **GOD CHECK PASSED, 210 ok, 0 failed** |
+| `node scripts/r18_god_check.mjs --fix1` | **PASSED, 20 ok**: the Slime King roams and fights villagers who came alone, roofs fade (zoom and hover), two villagers talk (bubbles and the L log), the raid chat (each answers once, one line at a time), a group of five sent from their cards, the healer stays back |
+| Tester agent (one, did not trust this report) | 15 findings, all fixed with tests (above) |
 
 ## Numbers
 
@@ -161,8 +171,20 @@ ward: group E is about 55 and may go against every great one, D about 31 against
 
 ## Final head
 
-(filled in at the end)
+Code head (every check above ran on it): `1d1ae3300d2b2d8926e71403ff20bf49e35c2267`. The final head is
+the commit that adds this report's last version; its full sha is in `reports/r18_fix1.done`, with
+"green".
 
 ## Still weak
 
-(filled in at the end)
+- Danger sense is a measured rule of thumb (strength against `DANGER`), not a simulation: a group
+  just over the line can still lose (the fights are close at 0.9–1.1 of the danger), and the
+  measurements are two runs per cell.
+- A sent person with nobody strong enough to go with them is turned down at once; there is no
+  gathering wait in which friends walk over.
+- Toasts can still cover the bottom of a panel for a few seconds at 1280x720.
+- Lyra is a villager by her behaviour in the god game, but she is still the companion entity
+  underneath (her own brain, kept to a villager's day); a deeper merge was not needed for the items.
+- The god check sets up some scenes with hooks (the god's level for the ending, wolves sent off the
+  warning spot, Hess set by the bones once more if she strays); the scenes themselves play out live.
+- Claude was measured with a stand-in provider (no key or claude.ai here): 25 calls in three days.
