@@ -150,9 +150,9 @@ Before the tester, from my own runs and screenshots:
 |---|---|
 | `npm test` | **2137 / 2137 pass** (the round's own `tests/r18_god_step9.test.mjs`: 31) |
 | `npm run build` | ok, `dist/index.html` 5394 KB |
-| `node scripts/smoke.mjs` | SMOKE_RESULT |
+| `node scripts/smoke.mjs` | **SMOKE PASSED** |
 | `node scripts/r18_god_check.mjs --step9` | **PASSED** at 1920x1080 and 1280x720 (21 step-9 checks at each size) |
-| `node scripts/r18_god_check.mjs` (steps 1–9 and the fix round) | FULL_RESULT |
+| `node scripts/r18_god_check.mjs` (steps 1–9 and the fix round) | **GOD CHECK PASSED: 252 ok, 0 failed** (1920x1080 and 1280x720, keys and mouse) |
 | Tester agent (one, did not trust this report) | 13 findings, all fixed with tests |
 
 The new test file covers:
@@ -332,7 +332,7 @@ god's controls) are in step.
 
 ## Final head
 
-HEAD_SHA holds all of step 9. The commits after it only write this report and the done marker.
+`76897cb4a34d1ce1d2b511825cab68fd2132aa4f` holds all of step 9's code, and every check above ran on it. The commits after it only write this report and the done marker.
 
 ## Still weak
 
