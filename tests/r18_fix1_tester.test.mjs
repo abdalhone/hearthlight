@@ -340,3 +340,20 @@ test('check finding: a betrayer on the way to the stones (or someone on a hunt) 
   g.god.raids.warnGreat('varek', { n: 3 });
   assert.equal(g.god.raids.sides.rowan, undefined, 'his night is the stones');
 });
+
+test('screenshot finding: someone keeping indoors who then joins a hunt goes on the hunt; the hiding are not "standing" in the raid chat', async () => {
+  const g = world({ hour: 23 });
+  const sq = g.locations.get('town_square').center;
+  const elda = g.entities.get('elda') || g.entities.add(new NPC(g, NPC_PROFILES.find((p) => p.id === 'elda'), { x: sq.x, y: sq.y }));
+  elda.x = sq.x;
+  elda.y = sq.y + 20;
+  g.god.raids.warnGreat('varek', { n: 3 });
+  assert.equal(g.god.raids.sides.elda.side, 'hide');
+  assert.equal(g.god.raids.entryFor(elda, null, 23).activity, 'rest');
+  g.god.hunts.huntOf = (e) => (e === elda ? { n: 1 } : null);
+  assert.equal(g.god.raids.entryFor(elda, null, 23), null, 'the hunt comes first');
+  delete g.god.hunts.huntOf;
+  g.god.raids.startGreat();
+  const m = g.god.raidChat.members().find((x) => x.id === 'elda');
+  assert.ok(!m || m.role === 'hiding');
+});

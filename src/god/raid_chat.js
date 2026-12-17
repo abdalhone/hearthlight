@@ -113,8 +113,8 @@ export class RaidChat {
       const fighting = e.mode === 'fight' && e.fightTarget?.raider;
       if (side === 'stand' || fighting) {
         if (d < NEAR * 2 || side === 'stand') out.push({ id: e.id, e, role: 'defender', name: shortName(e) });
-      } else if (side === 'flee' && d < NEAR * 3) out.push({ id: e.id, e, role: 'hiding', name: shortName(e) });
-      else if (d < NEAR && e.state !== 'sleep') out.push({ id: e.id, e, role: side === 'flee' ? 'hiding' : 'defender', name: shortName(e) });
+      } else if ((side === 'flee' || side === 'hide') && d < NEAR * 3) out.push({ id: e.id, e, role: 'hiding', name: shortName(e) });
+      else if (d < NEAR && e.state !== 'sleep') out.push({ id: e.id, e, role: side === 'flee' || side === 'hide' ? 'hiding' : 'defender', name: shortName(e) });
     }
     return out.slice(0, 12);
   }

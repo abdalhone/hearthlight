@@ -207,6 +207,8 @@ export class Raids {
     void hour;
     const s = this.sides[npc.id];
     if (!s || !this.on()) return null;
+    // Out on a hunt, or bound for the stones: their own errand comes first (a later hunt too).
+    if (s.side !== 'stand' && (this.god.hunts?.huntOf?.(npc) || this.god.betrayal?.plotOf?.(npc))) return null;
     if (s.side === 'flee' || s.side === 'hide') return { activity: 'rest', at: npc.profile?.home, vl: `god-raid-hide-${npc.id}`, doing: s.side === 'hide' ? 'awake indoors, waiting out the raid' : 'keeping clear of the raid' };
     const p = this.point();
     if (!p) return null;
