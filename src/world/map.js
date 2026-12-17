@@ -495,16 +495,25 @@ export class TileMap {
   }
 
   // Draw roofs; the building containing `viewer` fades out so you can see inside.
+  // (roofView, below: the god's zoom and mouse fade them too.)
   drawRoofs(ctx, ox, oy, vw, vh, time, viewer) {
     const fdt = Math.min(0.1, Math.max(0, time - (this._roofT ?? time)));
     this._roofT = time;
     const vtx = viewer ? Math.floor(viewer.x / TILE) : -1;
     const vty = viewer ? Math.floor(viewer.y / TILE) : -1;
     const inside = viewer ? this.buildingAt(vtx, vty) : null;
+    // The god game (fix round 1, item 2; the author: "the roofs of houses should be removed when I
+    // zoom into it so I can see it"): close in (ROOF_ZOOM and over) and every roof in view fades;
+    // the house under the mouse, and the one a followed person is in, fade nearly away.
+    const R = roofView(viewer?.game || this.game);
     for (const b of this.buildings) {
       const g = b._geo || (b._geo = roofGeometry(b));
       if (g.x > ox + vw || g.x + g.w < ox || g.y > oy + vh || g.y + g.h < oy) continue;
       let target = 1;
+      if (R) {
+        if (R.zoomed) target = ROOF_ZOOM_ALPHA;
+        if (R.hover === b || R.follow === b) target = 0.08;
+      }
       if (inside === b) target = 0.1;
       else if (viewer && viewer.x > g.x + 2 && viewer.x < g.x + g.w - 2 && viewer.y > g.roofTop && viewer.y < g.eaveY + 8) target = 0.5;
       b._alpha += (target - b._alpha) * Math.min(1, fdt * 7);
@@ -614,3 +623,25 @@ export class TileMap {
 }
 
 export { CHUNK };
+
+// Fix round 1 (item 2): in a god game, how the god looks fades roofs. -> { zoomed, hover, follow } | null
+export const ROOF_ZOOM = 4; // the god camera's scale from which roofs fade
+export const ROOF_ZOOM_ALPHA = 0.3;
+export function roofView(game) {
+  const G = game?.god;
+  if (!G?.active || G.living) return null;
+  const cam = G.cam;
+  const map = game.map;
+  const out = { zoomed: (game.renderer?.scale || cam?.scale || 1) >= ROOF_ZOOM, hover: null, follow: null };
+  try {
+    if (cam?.mouse && game.renderer?.cssToWorld) {
+      const w = game.renderer.cssToWorld(cam.mouse.x, cam.mouse.y);
+      out.hover = map?.buildingAt?.(Math.floor(w.x / 16), Math.floor(w.y / 16)) || null;
+    }
+    const f = cam?.follow;
+    if (f && !f.removed) out.follow = map?.buildingAt?.(Math.floor(f.x / 16), Math.floor(f.y / 16)) || null;
+  } catch {
+    /* no screen (a test) */
+  }
+  return out;
+}

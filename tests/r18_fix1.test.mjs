@@ -909,3 +909,35 @@ test('item 9: a fallen great one leaves things villagers take up and use (weapon
   assert.ok(g.god.log.some((l) => /took up/.test(l.text)));
   void z;
 });
+
+// ---------------------------------------------------------------- item 2
+
+test('item 2: roofs fade when the god zooms in, and the house under the mouse (or a followed person\'s) nearly vanishes', () => {
+  const g = world();
+  const map = g.map;
+  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => ((t[k] = v), true) });
+  const b = map.buildings.find((x) => x._geo || true);
+  const geo = b._geo || {};
+  void geo;
+  const draw = (n = 30) => {
+    for (let i = 0; i < n; i++) map.drawRoofs(ctx, 0, 0, 99999, 99999, (map._roofT ?? 0) + 0.05, { x: -999, y: -999, game: g });
+  };
+  g.renderer = { scale: 2, cssToWorld: (x, y) => ({ x, y }) };
+  g.god.cam.mouse = null;
+  draw();
+  assert.ok(b._alpha > 0.9, `far out, roofs stand (${b._alpha})`);
+  g.renderer.scale = 5;
+  draw();
+  assert.ok(b._alpha < 0.4, `zoomed in, roofs fade (${b._alpha})`);
+  g.renderer.scale = 2;
+  // The mouse over a house.
+  let hx = 0;
+  let hy = 0;
+  for (let y = 0; y < 120 && !hx; y++) for (let x = 0; x < 160 && !hx; x++) if (map.buildingAt(x, y) === b) { hx = x * 16 + 8; hy = y * 16 + 8; }
+  g.god.cam.mouse = { x: hx, y: hy };
+  draw();
+  assert.ok(b._alpha < 0.15, `under the mouse it nearly vanishes (${b._alpha})`);
+  g.god.cam.mouse = null;
+  draw(60);
+  assert.ok(b._alpha > 0.9, 'and comes back');
+});
