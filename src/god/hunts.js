@@ -52,6 +52,9 @@ import { reachPx } from './levels.js';
 import { kinIds, mourners, warmth } from './kin.js';
 import { XP } from './prowess.js';
 import { roleOf } from './roles.js';
+import { SIGNS } from './signs.js';
+import { resistOf } from './prowess.js';
+import { POWERS } from './powers.js';
 import { Inventory } from '../entities/items.js';
 
 const XP_GREAT = XP.great;
@@ -75,7 +78,59 @@ export const DANGER = { mother_of_slimes: 46, varek: 48, lakes_hum: 50, greyjaw:
 export const ODDS_AT = 0.9; // a group under this share of the danger does not set out
 export const UNSUPPORTED = 0.75; // a group with nobody to heal or shield counts for less
 export const GROUP_MAX = 8; // the most who will go together
-export const GATHER_SECONDS = 40; // world seconds they spend at home asking others to come
+export const GATHER_SECONDS = 40; // world seconds the friends they asked have to come over before they decide
+// Fix round 2 (DESIGN §55.2–55.4; the author: "I give someone 50% lightning … they still did not accept
+// to go to a boss that is level 4 while they are level 5, and I will be healing them"; "they should
+// refuse every raid if they are alone", a complaint). A LONE fighter is measured by the lone fights
+// (scripts/r18_fix1_fights.mjs, fix round 2 table): how long the great one takes to fall to what they
+// strike (KILL_T seconds for one whole fighting gift, from full health, × its wounds ÷ their punch),
+// against how long they last in front of it (ALIVE seconds for each point of their hold, × the god's
+// healing touches, `healMul`). They go alone when the second beats the first by ALONE_AT; else they ask
+// friends, who come over (GATHER_SECONDS), and the group is weighed by fix round 1's measured rule
+// (DANGER, ODDS_AT), with the god's healing added. A fight that would outlast FIGHT_LIMIT is lost.
+export const KILL_T = { varek: 120, greyjaw: 230, mother_of_slimes: 190, lakes_hum: 163, bone_warden: 170, hollow_stag: 160, iron_shepherd: 228, storm_echo: 158 };
+export const ALIVE = { varek: 5.2, greyjaw: 8.3, mother_of_slimes: 3.7, lakes_hum: 11.7, bone_warden: 7.4, hollow_stag: 11.2, iron_shepherd: 12.1, storm_echo: 14.7 };
+export const ALONE_AT = 1.2; // a lone fighter's odds (time they last ÷ time it takes) to go alone
+export const FIGHT_LIMIT = 255; // seconds: a fight longer than this wears out before the great one falls
+// The god's healing touch (signs.js `mend`, 5 might, full health): counted when the god can cast it
+// at the lair (its level, its reach) and pay at least HEAL_MIN touches, and the person trusts it.
+export const HEAL_MIN = 3;
+export const HEAL_PER = 0.3; // each touch lets a lone fighter last 0.3 of their own time again (measured: 8 touches about ×3.4, 20 about ×7)
+export const TRUST_FAITH = 50; // faith at which they count on the stones' healing without having felt it
+export const STD_TOUCHES = 20; // the god's healing a great one's shown level is measured with
+export const ODDS_WORDS = [[1.3, 'in their favour'], [1, 'even'], [0.6, 'hard'], [0, 'hopeless']];
+export function oddsWord(odds) {
+  for (const [at, w] of ODDS_WORDS) if (odds >= at) return w;
+  return 'hopeless';
+}
+// The fighting gifts that strike (bolts of the Weave), for a great one's shown level.
+const STRIKERS = ['lightning', 'fire'];
+// The level a great one shows (§55.4): the level at which one person with one whole fighting gift
+// (the best against its hide) and the god's healing (STD_TOUCHES touches) has even odds against it
+// at full health, by the lone fighters' measure (KILL_T, ALIVE). -> { level, gift }
+export function shownLevelOf(id) {
+  if (!KILL_T[id]) return { level: BOSSES[id]?.level || 1, gift: 'lightning' };
+  let gift = STRIKERS[0];
+  let res = 0;
+  for (const g of STRIKERS) {
+    const r = resistOf(id, POWERS[g]);
+    if (r > res) {
+      res = r;
+      gift = g;
+    }
+  }
+  for (let n = 1; n <= 300; n++) {
+    const hold = 1 + 0.5 * n + 0.01 * n * n;
+    const tAlive = ALIVE[id] * hold * healMul(STD_TOUCHES, 1);
+    const tKill = KILL_T[id] / (res + 0.01 * n);
+    if (tKill <= FIGHT_LIMIT && tAlive >= tKill) return { level: n, gift };
+  }
+  return { level: 300, gift };
+}
+// The god's healing as a multiplier on how long they last (shared among the group).
+export function healMul(touches, n = 1) {
+  return 1 + HEAL_PER * Math.max(0, touches) / Math.max(1, n);
+}
 // Item 15 (§51.15): the Bone Warden lies behind the locked ruins gate. A hunt opens it with the
 // key one of them carries; fetches the key from the bandit chest when Varek's ground is safe; or,
 // with no key to be had, forces the rusted lock (FORCE_SECONDS at the gate).
@@ -179,6 +234,7 @@ export class Hunts {
     this.list = []; // hunts in hand (and the last few done)
     this.vessels = new Map(); // id -> { kills: [bossId], souls: [bossId] }
     this.refusedAt = {}; // `${id}:${boss}` -> clock t of a refusal or a loss
+    this.healedBy = {}; // fix round 2: person id -> times the god's healing touch closed their wounds
     this.truces = {}; // boss id -> { until (day), kind, spare } (boss_talk.js)
     // A person's own health, might and armour before anything of a hunt or a vessel touched them
     // (tester, step 4: a save keeps maxHp, and adding the vessel again on load grew it each time).
@@ -193,6 +249,10 @@ export class Hunts {
     if (this._listening) return;
     this._listening = true;
     this.game.bus?.on('boss_defeated', (p) => safe(() => this.onDefeated(p)));
+    // Fix round 2: whom the god has healed (they trust its healing in a fight after that).
+    this.game.bus?.on('god_sign', (p) => {
+      if (p?.sign === 'mend' && p.about) this.healedBy[p.about] = (this.healedBy[p.about] || 0) + 1;
+    });
   }
 
   get now() {
@@ -231,7 +291,7 @@ export class Hunts {
 
   huntOf(e) {
     const id = typeof e === 'string' ? e : e?.id;
-    return (id && this.list.find((h) => !h.done && h.members.includes(id))) || null;
+    return (id && this.list.find((h) => !h.done && (h.members.includes(id) || (h.coming || []).includes(id)))) || null;
   }
   get(n) {
     return this.list.find((h) => h.n === Number(n)) || null;
@@ -271,10 +331,10 @@ export class Hunts {
   // their nature, their fear of the god, their wounds, and the great one's dread.
   will(e, id, how = 'card') {
     const fr = this.god.faith.of(e.id);
-    const gift = this.god.giftOf(e);
+    // Fix round 2: every gift they carry (all shares, not only the first), up to one whole power.
+    const shares = (this.god.giftsOf?.(e) || [this.god.giftOf(e)].filter(Boolean)).reduce((n, x) => n + (x?.share || 0), 0);
     const v = this.vesselOf(e.id);
-    const lv = BOSSES[id]?.level || 6;
-    let s = fr.faith / 100 + ((gift?.share || 0) / 100) * 0.8 + v.kills * 0.12;
+    let s = fr.faith / 100 + (Math.min(100, shares) / 100) * 0.8 + v.kills * 0.12;
     if (AWE.has(e.id)) s += 0.15;
     if (FEAR.has(e.id)) s -= 0.25;
     if (e.isGuard || e.profile?.hunter) s += 0.15;
@@ -284,16 +344,79 @@ export class Hunts {
     if (fr.stance !== 'follower') s -= 0.15;
     s -= (fr.fear || 0) / 150;
     if (e.maxHp > 0 && e.hp / e.maxHp < 0.6) s -= 0.3;
-    void lv;
-    // Danger sense (§51.4): how dangerous it is against how strong they are, with the friends who
-    // would go (a hunt already out for it counts its people).
+    // Danger sense (§51.4, §55.2): their odds against it, with the friends who would go (a hunt
+    // already out for it counts its people) and the god's healing if they can count on it. Low odds
+    // alone do not stop them asking friends (that is weighed when the friends have come).
     const joining = this.active().find((h) => h.boss === id && h.phase !== 'home');
     const team = [...(joining ? this.members(joining, standing) : []).filter((o) => o !== e), e];
-    const odds = this.teamStrength(team) / (DANGER[id] || 10);
-    s += Math.max(-0.6, Math.min(0.3, (odds - 1) * 0.35));
+    const o = this.odds(team, id);
+    s += Math.max(-0.3, Math.min(0.3, (o.odds / o.at - 1) * 0.35));
     if (how === 'words') s += 0.1;
     if (how === 'dream') s += 0.05;
     return Math.round(s * 100) / 100;
+  }
+
+  // ---------------------------------------------------------------- the odds (fix round 2, §55.2)
+
+  // How hurt the great one is now: its health share (1 when out of sight or unknown).
+  wound(id) {
+    const b = this.game.bosses?.get?.(id);
+    if (!b || b.removed || !(b.maxHp > 0)) return 1;
+    return Math.max(0.02, Math.min(1, b.hp / b.maxHp));
+  }
+
+  // Can the god's healing touch be counted on at this great one's lair, by this group?
+  // -> { counts, touches, trusted, why }
+  godHeal(team, id) {
+    const G = this.god;
+    const S = G.signs;
+    const def = SIGNS.mend;
+    const out = { counts: false, touches: 0, trusted: false, why: null };
+    if (!S || !def || G.shrineless || G.ended) return { ...out, why: 'shrine' };
+    if (S.level() < def.level) return { ...out, why: 'level' };
+    const a = this.arena(id);
+    if (a && !S.inReach(a.x, a.y)) return { ...out, why: 'reach' };
+    out.touches = Math.floor((G.levels?.might ?? 0) / def.cost + 1e-9);
+    if (out.touches < HEAL_MIN) return { ...out, why: 'might' };
+    out.trusted = team.some((e) => (G.faith.peek(e.id)?.faith ?? 0) >= TRUST_FAITH || (this.healedBy?.[e.id] || 0) > 0);
+    if (!out.trusted) return { ...out, why: 'trust' };
+    out.counts = true;
+    return out;
+  }
+
+  // A lone fighter's odds: how long they last ÷ how long the great one takes to fall to them.
+  soloOdds(e, id, heal = this.godHeal([e], id)) {
+    const P = this.god.prowess;
+    const punch = P?.punch?.(e, id) ?? 0;
+    const w = this.wound(id);
+    const supported = heal.counts || (this.god.giftsOf?.(e) || []).some((x) => x.power === 'healing' || x.power === 'ward');
+    const hold = (P?.hold?.(e) ?? 1) * (supported ? 1 : UNSUPPORTED) * (1 + (P?.knows?.(e, id) ?? 0));
+    const tAlive = (ALIVE[id] || 6) * hold * (heal.counts ? healMul(heal.touches, 1) : 1);
+    const tKill = punch > 0 ? ((KILL_T[id] || 200) * w) / punch : Infinity;
+    const odds = tKill > FIGHT_LIMIT ? Math.min(tAlive / tKill, FIGHT_LIMIT / tKill) : tAlive / tKill;
+    return { odds: Math.round((Number.isFinite(odds) ? odds : 0) * 100) / 100, tAlive: Math.round(tAlive), tKill: Number.isFinite(tKill) ? Math.round(tKill) : Infinity, punch, hold, heal, wound: w, alone: true, at: ALONE_AT };
+  }
+
+  // A group's odds (fix round 1's measured rule): strength (with the god's healing) ÷ the danger
+  // (less as it is wounded).
+  groupOdds(team, id, heal = this.godHeal(team, id)) {
+    const st = this.teamStrength(team, id, heal);
+    const w = this.wound(id);
+    const danger = (DANGER[id] || 10) * (0.15 + 0.85 * w);
+    return { odds: Math.round((st / danger) * 100) / 100, strength: Math.round(st * 10) / 10, danger: Math.round(danger * 10) / 10, heal, wound: w, alone: false, at: ODDS_AT };
+  }
+
+  odds(team, id) {
+    const list = (team || []).filter(Boolean);
+    if (list.length <= 1) return list[0] ? this.soloOdds(list[0], id) : { odds: 0, at: ALONE_AT, alone: true, heal: { counts: false } };
+    return this.groupOdds(list, id);
+  }
+
+  // The level a great one shows (§55.4): the level at which ONE person with one whole fighting gift
+  // (the best against its hide) and the god's healing (STD_TOUCHES) has even odds against it at
+  // full health, by the lone fighters' measure. -> 1 and up
+  shownLevel(id) {
+    return shownLevelOf(id).level;
   }
 
   // ---------------------------------------------------------------- urging
@@ -345,17 +468,46 @@ export class Hunts {
     }
     hunt.phase = 'prepare';
     hunt.prepUntil = this.now + PREP_SECONDS;
-    this.say(hunt, `${name} will go against ${theName(id)}. They go home first, for their gear.`, 'good');
+    // Fix round 2 (§55.3): alone, they go if their own odds say they win (the god's healing
+    // counted when they can count on it); otherwise they ask friends, who come over first.
+    const solo = this.soloOdds(e, id);
+    hunt.solo = { odds: solo.odds, heal: !!solo.heal.counts, tAlive: solo.tAlive, tKill: solo.tKill };
+    if (solo.odds >= ALONE_AT) {
+      hunt.alone = true;
+      hunt.odds = Math.round((solo.odds / ALONE_AT) * ODDS_AT * 100) / 100;
+      hunt.heal = !!solo.heal.counts;
+      this.say(hunt, `${name} will go against ${theName(id)} alone. They go home first, for their gear.`, 'good');
+      this.god.thoughts.set(e.id, { id: e.id, feeling: 'awe', thought: solo.heal.counts ? `Alone, but the stones are with me. The stones will close my wounds. ${bossName(id)} can be beaten.` : `Alone. I can take ${theName(id)}: I have the strength for it.`, say: solo.heal.counts ? 'Alone, but not alone. The stones are with me.' : `I'll face ${bossName(id)} myself.`, by: rec.by, kind: 'hunt', t: this.now, odds: solo.odds });
+      safe(() => this.god.gossip?.('god_hunt_out', e.id, { beast: bossName(id) }));
+      this.emit(hunt);
+      return;
+    }
+    this.say(hunt, `${name} will not face ${theName(id)} alone. They ask others to come.`, 'good');
     safe(() => this.god.gossip?.('god_hunt_out', e.id, { beast: bossName(id) }));
     this.findCompanion(hunt, e);
+    if ((hunt.coming || []).length) {
+      hunt.gatherUntil = this.now + GATHER_SECONDS;
+      hunt.prepUntil = Math.max(hunt.prepUntil, hunt.gatherUntil);
+      this.god.thoughts.set(e.id, { id: e.id, feeling: 'awe', thought: `Not alone against ${theName(id)}. ${hunt.coming.map((x) => shortName(this.game.entities.get(x) || { id: x })).join(' and ')} said they would come. When they are here, we will see.`, say: 'Come quickly. We go together or not at all.', by: 'offline', kind: 'hunt', t: this.now });
+      this.emit(hunt);
+      return;
+    }
     if (this.tooWeak(hunt)) {
-      const alone = hunt.members.length === 1;
-      this.god.thoughts.set(e.id, { id: e.id, feeling: 'fear', thought: alone ? `${bossName(id)} would tear me apart on my own, and nobody will come. Not like this.` : `There are not enough of us for ${theName(id)}. We would only die there.`, say: alone ? 'Not alone. Not against that.' : 'Not enough of us. Not yet.', by: 'offline', kind: 'hunt', t: this.now });
-      this.refusedAt[`${e.id}:${id}`] = this.now;
-      this.end(hunt, 'refused', alone ? `${name} would not go against ${theName(id)} alone, and nobody would go with them.` : `${this.names(hunt)} judged ${theName(id)} too strong for them and stayed home.`);
+      this.refuseWeak(hunt, e, true);
       return;
     }
     this.emit(hunt);
+  }
+
+  // Too weak, when the friends have come (or nobody would): they stay home.
+  refuseWeak(hunt, e, nobody = false) {
+    const id = hunt.boss;
+    const name = shortName(e);
+    const alone = hunt.members.length === 1;
+    for (const m of this.members(hunt)) this.god.thoughts.set(m.id, { id: m.id, feeling: 'fear', thought: alone ? `Not alone against ${theName(id)}, and nobody would come. ${bossName(id)} would tear me apart on my own.` : `There are not enough of us for ${theName(id)}. We would only die there.`, say: alone ? 'Not alone. Not against that.' : 'Not enough of us. Not yet.', by: 'offline', kind: 'hunt', t: this.now });
+    for (const m of this.members(hunt)) this.refusedAt[`${m.id}:${id}`] = this.now;
+    void nobody;
+    this.end(hunt, 'refused', alone ? `${name} would not go against ${theName(id)} alone, and nobody would go with them.` : `${this.names(hunt)} judged ${theName(id)} too strong for them and stayed home.`);
   }
 
   // Sent to join a hunt already out (item 23): they decide by their own will; yes, they go.
@@ -405,16 +557,22 @@ export class Hunts {
     return this.teamStrength(this.members(h, standing));
   }
 
-  teamStrength(list) {
+  // Who is in it and who is on the way to them (fix round 2: friends asked come over first).
+  party(h) {
+    return [...this.members(h, standing), ...(h.coming || []).map((id) => this.game.entities.get(id)).filter((e) => e && standing(e))];
+  }
+
+  teamStrength(list, id = null, heal = null) {
     const P = this.god.prowess;
-    const sum = list.reduce((n, o) => n + (P?.strength?.(o) ?? 1), 0);
+    const sum = list.reduce((n, o) => n + (P?.strength?.(o, id) ?? 1), 0);
     const held = list.some((o) => (this.god.giftsOf?.(o) || []).some((x) => x.power === 'healing' || x.power === 'ward'));
+    // Fix round 2: the god's healing, when it can be counted on, stands in for a healer and adds.
+    if (heal?.counts) return sum * healMul(heal.touches, list.length);
     return held ? sum : sum * UNSUPPORTED;
   }
 
   findCompanion(hunt, e) {
     const g = this.game;
-    const danger = DANGER[hunt.boss] || 10;
     const cands = this.god.people().filter((p) => p !== e && !hunt.members.includes(p.id) && this.god.faith.can(p) && !isMinor(g, p) && standing(p) && p.state !== 'sleep' && !this.huntOf(p));
     const score = (p) => {
       const fr = this.god.faith.peek(p.id);
@@ -429,24 +587,31 @@ export class Hunts {
     const ranked = cands.map((p) => [p, score(p)]).sort((x, y) => y[1] - x[1]);
     const came = [];
     for (const [p, s0] of ranked) {
-      if (hunt.members.length >= GROUP_MAX) break;
-      const odds = this.groupStrength(hunt) / danger;
-      if (odds >= 1.25) break; // strong enough
+      if (hunt.members.length + (hunt.coming || []).length >= GROUP_MAX) break;
+      const party = this.party(hunt);
+      const o = this.odds(party, hunt.boss);
+      const odds = o.odds / o.at;
+      if (odds >= 1.25 && party.length > 1) break; // strong enough
       // A bigger, stronger group makes it easier to say yes.
-      const s = s0 + Math.min(0.3, (hunt.members.length - 1) * 0.08) + (odds - 0.6) * 0.2;
+      const s = s0 + Math.min(0.3, (party.length - 1) * 0.08) + (odds - 0.6) * 0.2;
       if (s < 0.45) continue;
       const yes = s >= 0.75 || this.rand() < (s - 0.45) * 2;
       if (!yes) {
         this.god.minds?.think?.(p, { kind: 'hunt', feeling: 'fear', offline: { thought: `${shortName(e)} asked me to go against ${theName(hunt.boss)} with them. I couldn't.`, say: `I can't, ${shortName(e)}. I'm sorry.` }, quiet: true });
         continue;
       }
-      hunt.members.push(p.id);
+      // They come over first (GATHER_SECONDS): the group is weighed when they are there.
+      (hunt.coming ||= []).push(p.id);
+      if (p.r) p.r.key = null;
       came.push(p);
       this.god.minds?.think?.(p, { kind: 'hunt', feeling: 'awe', offline: { thought: `${shortName(e)} won't go alone. Not while I can stand.`, say: `I'm coming with you, ${shortName(e)}.` }, prompt: `${shortName(e)} is going to face ${theName(hunt.boss)} for the old power in the stones, and asked you to come. You said yes.`, quiet: came.length > 2 });
     }
-    hunt.alone = hunt.members.length === 1;
-    hunt.odds = Math.round((this.groupStrength(hunt) / danger) * 100) / 100;
-    if (came.length) this.say(hunt, `${came.map(shortName).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${came.length > 1 ? 'go' : 'goes'} with ${shortName(e)}.`);
+    const all = this.party(hunt);
+    hunt.alone = all.length === 1;
+    const o = this.odds(all, hunt.boss);
+    hunt.odds = Math.round((o.odds / o.at) * ODDS_AT * 100) / 100; // on fix round 1's scale (tooWeak: under ODDS_AT)
+    hunt.heal = !!o.heal?.counts;
+    if (came.length) this.say(hunt, `${shortName(e)} asked ${came.map(shortName).join(', ').replace(/, ([^,]*)$/, ' and $1')} to come; ${came.length > 1 ? 'they are' : 'they are'} on their way.`);
     return came[0] || null;
   }
 
@@ -487,6 +652,11 @@ export class Hunts {
     const h = this.huntOf(npc);
     if (!h || h.done) return null;
     void hour;
+    // Fix round 2: asked to come along, they walk over to whoever asked them.
+    if ((h.coming || []).includes(npc.id) && !h.members.includes(npc.id)) {
+      const lead = this.game.entities.get(h.leader);
+      if (lead) return { activity: 'hunt', at: lead.profile?.home || npc.profile?.home, spot: { x: lead.x + 14, y: lead.y + 6 }, face: { x: lead.x, y: lead.y }, vl: `god-hunt-gather-${h.n}-${Math.round(lead.x / 64)}-${Math.round(lead.y / 64)}`, doing: `going over to ${shortName(lead)}: asked to face ${theName(h.boss)} with them` };
+    }
     if (h.fled.includes(npc.id) || h.phase === 'home' || h.phase === 'prepare') {
       return { activity: h.phase === 'prepare' ? 'rest' : 'rest', at: npc.profile?.home, vl: `god-hunt-home-${h.n}`, doing: h.phase === 'prepare' ? `getting ready to face ${theName(h.boss)}` : `coming home from ${theName(h.boss)}` };
     }
@@ -658,6 +828,38 @@ export class Hunts {
       return;
     }
     if (h.phase === 'prepare') {
+      // Fix round 2 (§55.3): the friends asked come over; who is there when the time is up joins.
+      if ((h.coming || []).length) {
+        const lead = g.entities.get(h.leader);
+        for (const id of [...h.coming]) {
+          const p = g.entities.get(id);
+          if (!p || !standing(p)) {
+            h.coming = h.coming.filter((x) => x !== id);
+            continue;
+          }
+          if ((lead && Math.hypot(p.x - lead.x, p.y - lead.y) < 72) || now >= (h.gatherUntil ?? 0)) {
+            h.coming = h.coming.filter((x) => x !== id);
+            if (!h.members.includes(id)) h.members.push(id);
+            if (p.r) p.r.key = null;
+            if (lead && Math.hypot(p.x - lead.x, p.y - lead.y) < 72) this.say(h, `${shortName(p)} came over to ${shortName(lead)}.`);
+          }
+        }
+        if (h.coming.length) return;
+        // Everyone asked is here (or the time is up): now they weigh it together.
+        const o = this.odds(this.members(h, standing), h.boss);
+        h.odds = Math.round((o.odds / o.at) * ODDS_AT * 100) / 100;
+        h.heal = !!o.heal?.counts;
+        h.alone = h.members.length === 1;
+        if (this.tooWeak(h)) {
+          if (lead) this.refuseWeak(h, lead);
+          else this.end(h, 'refused', `${this.names(h)} stayed home.`);
+          return;
+        }
+        this.say(h, `${this.names(h)} will go together against ${theName(h.boss)}.`, 'good');
+        h.prepUntil = Math.max(h.prepUntil, now + 4);
+        this.emit(h);
+        return;
+      }
       if (now >= h.prepUntil) {
         for (const e of this.members(h)) this.gear(e, true);
         h.phase = 'travel';
@@ -1125,6 +1327,7 @@ export class Hunts {
       refusedAt: { ...this.refusedAt },
       truces: { ...this.truces },
       heardOf: { ...(this.heardOf || {}) },
+      healedBy: { ...this.healedBy },
       bases: Object.fromEntries(Object.entries(this.bases).map(([k, v]) => [k, { ...v }])),
     };
   }
@@ -1135,6 +1338,8 @@ export class Hunts {
     this.refusedAt = {};
     this.truces = {};
     this.heardOf = {};
+    this.healedBy = {};
+    if (d?.healedBy && typeof d.healedBy === 'object') for (const [k, v] of Object.entries(d.healedBy)) if (Number(v) > 0) this.healedBy[k] = Math.floor(Number(v));
     if (!d || typeof d !== 'object') return;
     this.n = Number(d.n) || 0;
     const g = this.game;

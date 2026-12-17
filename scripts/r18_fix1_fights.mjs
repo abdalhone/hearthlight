@@ -45,7 +45,10 @@ export function world() {
   return g;
 }
 
-export function fight(id, group, { seed = 0, onGame = null } = {}) {
+// Fix round 2 (DESIGN §55): `heal` — the god casts the healing touch (signs.make('mend')) on anyone
+// fallen below half health (or down) whenever the might allows; `might` — the might it holds at the
+// start (the touches it can pay: 5 each); `bossHp` — the great one's health share at the start.
+export function fight(id, group, { seed = 0, onGame = null, heal = false, might = 0, bossHp = 1 } = {}) {
   void seed;
   const g = world();
   if (onGame) onGame(g);
@@ -74,15 +77,28 @@ export function fight(id, group, { seed = 0, onGame = null } = {}) {
   // They walk in and strike: the fight is theirs, however they came.
   for (const e of people) if (G.prowess.strength(e) > 0 && (G.giftsOf?.(e) || []).some((x) => x.power !== 'healing')) e.startFight?.(b);
   for (const e of people) if (!(G.giftsOf?.(e) || []).some((x) => x.power !== 'healing')) e.post = { x: e.x, y: e.y };
+  if (bossHp < 1) b.hp = Math.max(1, Math.round(b.maxHp * bossHp));
+  G.levels.might = heal ? might : 0;
   G.great.engage(b, people[0]);
   let t = 0;
+  let touches = 0;
   for (; t < MAX; t += DT) {
     step(g, DT);
     G.update(DT);
+    if (heal) {
+      for (const e of people) {
+        if (e.dead || e.removed) continue;
+        if ((e.downed || e.hp < e.maxHp * 0.5) && G.signs.make('mend', e).ok) touches++;
+      }
+    }
     if (g.bosses.isDefeated(id) || b.mode === 'defeat') break;
-    if (!people.some((e) => !e.dead && !e.downed && Math.hypot(e.x - z.x, e.y - z.y) < z.r + 120)) break;
+    // Lost: everyone dead, or down with no touch to lift them (the great one ends the fallen), or
+    // gone far from its ground. (Fix round 2: a fighter knocked just past the old 120 px line was
+    // counted lost while still fighting.)
+    const canLift = heal && G.levels.canSpend(5);
+    if (!people.some((e) => !e.dead && (!e.downed || canLift) && Math.hypot(e.x - z.x, e.y - z.y) < z.r + 400)) break;
   }
-  return { g, won: g.bosses.isDefeated(id) || b.mode === 'defeat', left: Math.max(0, Math.round((b.hp / b.maxHp) * 100)), dead: people.filter((e) => e.dead).length, t: Math.round(t) };
+  return { g, won: g.bosses.isDefeated(id) || b.mode === 'defeat', left: Math.max(0, Math.round((b.hp / b.maxHp) * 100)), dead: people.filter((e) => e.dead).length, t: Math.round(t), touches };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

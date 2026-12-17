@@ -32,6 +32,7 @@ import { Step8View } from './view8.js';
 import { Fix1View } from './view9.js';
 import { Step9View } from './view10.js';
 import { Step10View } from './view11.js';
+import { Fix2View } from './view12.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -825,6 +826,7 @@ export class GodView {
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
     if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
+    if (!this.choose) this.personFix2?.(el, e); // fix round 2: Call to the stones, and the answer
     if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep10?.(el, e); // step 10: lately talked with, and how it changed them
@@ -999,4 +1001,5 @@ Object.assign(GodView.prototype, Step7View);
 Object.assign(GodView.prototype, Step8View);
 Object.assign(GodView.prototype, Fix1View);
 Object.assign(GodView.prototype, Step9View);
-Object.assign(GodView.prototype, Step10View); // step 10: the village talking (after the fix round's log, which it replaces)
+Object.assign(GodView.prototype, Step10View);
+Object.assign(GodView.prototype, Fix2View); // fix round 2: the call to the stones // step 10: the village talking (after the fix round's log, which it replaces)

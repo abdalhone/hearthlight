@@ -24,6 +24,30 @@
 
 import { shortName } from './names.js';
 import { isMinor } from '../core/people.js';
+import { BOSSES } from '../bosses/defs.js';
+import { scaleOf } from './powers.js';
+
+// Fix round 2 (DESIGN §55.2): what a fighting weave at a share does over a fight, as a part of the
+// whole power: its blow (scaleOf.dmg) over its wait between casts (scaleOf.gap), against 100%.
+// 100%: 1; 75%: 0.37; 50%: 0.13; 25% and less: next to nothing (the great one's hide takes the first part of every blow, HIDE). (Measured: one at 50% lightning dealt about 0.13 of what one
+// at 100% dealt, and never killed a great one at full health in any fight of the table.)
+export const HIDE = 1; // a great one's hide takes about this much of every gift's blow (scaleOf.dmg units)
+export function shareWorth(share) {
+  const a = scaleOf(share);
+  const full = scaleOf(100);
+  const v = (Math.max(0, a.dmg - HIDE) / a.gap) / ((full.dmg - HIDE) / full.gap);
+  return Math.max(0.01, Math.round(v * 1000) / 1000);
+}
+
+// A great one's hide against a power: its resist for the power's essence (lightning is storm;
+// strength's blows are iron), 1 when it has none.
+export function resistOf(bossId, p) {
+  const r = bossId ? BOSSES[bossId]?.resist : null;
+  if (!r || !p) return 1;
+  const el = p.kind === 'weave' ? p.weave?.essences?.[0] : p.id === 'strength' ? 'iron' : null;
+  const v = el ? r[el] : null;
+  return Number.isFinite(v) ? v : 1;
+}
 
 export const XP = Object.freeze({ hit: 0.25, kill: 14, raider: 18, great: 90, fight: 6, survive: 25 });
 export const PER_LEVEL = Object.freeze({ hp: 0.14, atk: 1.2, def: 0.5 }); // health x(1 + 0.14 a level), might +1.2, armour +0.5
@@ -142,7 +166,12 @@ export class Prowess {
   }
 
   // How strong they are, for weighing a danger: their level and what the god put in them.
-  strength(e) {
+  // Fix round 2 (DESIGN §55.2): every gift counts; a fighting weave by what it really does at its
+  // share (`shareWorth`: 50% lightning strikes about a fifth as hard as 100% over a fight, measured:
+  // softer blows and a longer wait between them); against a named great one, each gift by that great
+  // one's hide (`resistOf`: lightning hardly marks the Thundercrown), and what they have learned of
+  // it before (fight experience) a little.
+  strength(e, bossId = null) {
     if (!e) return 0;
     const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
     // Measured against the fight table (scripts/r18_fix1_fights.mjs; tester's fights): a level is
@@ -152,9 +181,47 @@ export class Prowess {
     s += safe(() => this.god.drops?.relicPower?.(e), 0) || 0; // a relic holds a little of the god
     for (const g of gifts) {
       const p = this.god.powerOf?.(g.power);
-      s += (g.share / 100) * (g.power === 'healing' ? 4 : g.power === 'ward' ? 3.5 : p?.fights ? 5 : 1.5);
+      if (g.power === 'healing') s += (g.share / 100) * 4;
+      else if (g.power === 'ward') s += (g.share / 100) * 3.5;
+      else if (p?.fights) s += 5 * (p.kind === 'weave' ? shareWorth(g.share) : g.share / 100) * resistOf(bossId, p);
+      else s += (g.share / 100) * 1.5;
     }
+    if (bossId) s *= 1 + this.knows(e, bossId);
     return Math.round(s * 10) / 10;
+  }
+
+  // How long they can stand in front of a great one (a lone fighter's measure, hunts.soloOdds):
+  // 1 + their level's worth + what shields or mends them; fighting gifts do not hold them up.
+  hold(e) {
+    if (!e) return 0;
+    const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
+    const L = this.levelOf(e);
+    let n = 1 + 0.5 * L + 0.01 * L * L + (safe(() => this.god.drops?.relicPower?.(e), 0) || 0);
+    for (const g of gifts) {
+      if (g.power === 'healing') n += (g.share / 100) * 4;
+      else if (g.power === 'ward') n += (g.share / 100) * 3.5;
+    }
+    return Math.round(n * 100) / 100;
+  }
+
+  // What they have learned of a great one before (fights, wind-ups seen): 0..0.15.
+  knows(e, bossId) {
+    const f = this.fxOf(e, { bossId });
+    return Math.min(0.15, 0.015 * ((f.seen || 0) + 2 * (f.fights || 0)));
+  }
+
+  // How hard they can strike it, in whole fighting gifts (a great one must fall before the fight
+  // wears out: hunts.PUNCH). A level adds a little to their own blows.
+  punch(e, bossId = null) {
+    if (!e) return 0;
+    const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
+    let n = 0.01 * this.levelOf(e);
+    for (const g of gifts) {
+      const p = this.god.powerOf?.(g.power);
+      if (!p?.fights) continue;
+      n += (p.kind === 'weave' ? shareWorth(g.share) : (0.6 * g.share) / 100) * resistOf(bossId, p);
+    }
+    return Math.round(n * 100) / 100;
   }
 
   // ---------------------------------------------------------------- what a fight teaches

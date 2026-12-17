@@ -187,6 +187,15 @@ export class Dreams {
     if (this.read.length > 40) this.read.shift();
     this.god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.wake, by, why, kind: 'dream', t: g.clock?.t ?? 0 });
     g.bus?.emit('god_dream_read', out);
+    // Fix round 2 (DESIGN §55.1): "come to my shrine" in a dream is a call; they weigh it now.
+    try {
+      if (this.god.calls?.heard?.(e, p.text, 'dream')) {
+        out.called = this.god.calls.of(e.id)?.answer || null;
+        if (out.called === 'refused') rec.seekDay = 0; // they said no: they do not go to look either
+      }
+    } catch {
+      /* the dream still stands */
+    }
     // Step 4: a dream that names a great one and asks it of them is an urging (DESIGN §46.1).
     try {
       this.god.hunts?.heard?.(e, p.text, 'dream');

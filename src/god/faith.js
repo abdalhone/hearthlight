@@ -248,6 +248,10 @@ export class Faith {
   // The shrine in a person's day (npc.currentEntry asks after errands and funerals).
   entryFor(npc, base, hour) {
     if (!this.can(npc) || !npc.profile) return null;
+    // Fix round 2 (DESIGN §55.1): called to the stones and agreed: the road up and the wait there
+    // come before sleep and work (they said yes).
+    const called = this.god.calls?.entryFor?.(npc);
+    if (called) return called;
     if (base?.activity === 'sleep' || base?.activity === 'lamps') return null;
     const r = this.people.get(npc.id);
     if (!r) return null;
@@ -279,6 +283,8 @@ export class Faith {
     if (warn) return warn;
     const r = this.people.get(a.id);
     if (!r || !this.game.locations?.get?.(SHRINE_PLACE) || this.god.shrineless || this.god.seat) return null;
+    const called = this.god.calls?.entryFor?.(a);
+    if (called) return { from: 0, to: 24, activity: 'visit the old stones', at: SHRINE_PLACE, god: true, called: true };
     const day = this.game.clock?.day ?? 1;
     if (r.seekDay === day && hour >= 8 && hour < 11) return (this._lyraSeek ||= { from: 8, to: 11, activity: 'visit the old stones', at: SHRINE_PLACE, god: true });
     if (r.stance === 'follower' && hour >= PRAY_HOURS[0] && hour < PRAY_HOURS[1]) return (this._lyraGo ||= { from: PRAY_HOURS[0], to: PRAY_HOURS[1], activity: 'visit the old stones', at: SHRINE_PLACE, god: true });

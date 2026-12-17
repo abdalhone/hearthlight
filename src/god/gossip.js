@@ -17,6 +17,7 @@ export const GOD_RUMORS = {
   god_fought: { text: '{v} drove off a {beast} with a power nobody ever taught them', you: '{v} drove off a {beast} with a strange power', valence: 0.4, severity: 0.65, about: 'village' },
   god_follow: { text: '{v} walks up to the old stones in Whisperwood every afternoon now, to pray', you: '{v} prays at the old stones now', valence: 0.05, severity: 0.5, about: 'village' },
   god_voice: { text: '{v} swears the old stones in Whisperwood spoke to them', you: '{v} says the old stones spoke', valence: 0, severity: 0.55, about: 'village' },
+  god_called: { text: '{v} swears the old stones called them by name, and would not go up', you: '{v} says the stones called them', valence: -0.05, severity: 0.5, about: 'village' },
   god_dream: { text: '{v} dreamed of the old stones and went up there to look', you: '{v} dreamed of the old stones', valence: 0, severity: 0.4, about: 'village' },
   god_taken: { text: 'whatever gave {v} that power took it back', you: 'it took back what it gave {v}', valence: -0.2, severity: 0.45, about: 'village' },
   // Step 3 (DESIGN §45): signs, answered prayers, miracles. `fear` news frightens a little too.

@@ -261,7 +261,9 @@ test('item 4: a lone follower given power does not go against a great one alone;
   for (const [i, id] of ['hess', 'wys', 'bram', 'tobias', 'mira'].entries()) person(g2, id, { share: 100, power: id === 'mira' ? 'healing' : 'lightning', faith: 95, level: 8, x: (81 + i) * T }); // a healer holds a group up (tester's calibration)
   g2.god.hunts.rand = () => 0;
   const r2 = g2.god.hunts.send(lead, 'iron_shepherd', 'card');
-  assert.ok(r2.hunt.members.length >= 3, `a group of ${r2.hunt.members.length}`);
+  // Fix round 2 (§55.3): the friends asked come over first (GATHER_SECONDS); they are on their way.
+  const party = r2.hunt.members.length + (r2.hunt.coming || []).length;
+  assert.ok(party >= 3, `a group of ${party}`);
   assert.notEqual(r2.hunt.outcome, 'refused');
 });
 

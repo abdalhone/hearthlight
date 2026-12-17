@@ -60,6 +60,7 @@ import { Converse } from './converse.js';
 import { Births } from './births.js';
 import { Building } from './building.js';
 import { Growth } from './growth.js';
+import { Calls } from './calls.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -142,6 +143,8 @@ export class God {
     this.births = new Births(this);
     this.building = new Building(this);
     this.growth = new Growth(this);
+    // Fix round 2 (DESIGN §55.1): the call to the stones.
+    this.calls = new Calls(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -611,6 +614,7 @@ export class God {
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
+    safe(() => this.calls.update()); // fix round 2: the call to the stones
     this.levels.update(dt);
     this.signs.update(dt);
     this.offerings.update(dt);
@@ -705,6 +709,7 @@ export class God {
       births: this.births.serialize(),
       building: this.building.serialize(),
       growth: this.growth.serialize(),
+      calls: this.calls.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -751,6 +756,7 @@ export class God {
     this.births.deserialize(d.births);
     this.building.deserialize(d.building);
     this.growth.deserialize(d.growth);
+    this.calls.deserialize(d.calls);
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));
