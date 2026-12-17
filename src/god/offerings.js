@@ -170,7 +170,7 @@ export class Offerings {
     if (this.list.length > 40) this.list.splice(0, this.list.length - 40);
     const sayIt = a ? `I brought ${what}. ${a.text}` : `I brought ${what}. It is all I have to give.`;
     safe(() => (typeof e.say === 'function' ? e.say(sayIt, { kind: 'whisper' }) : null));
-    this.god.log.push({ t: o.t, day: o.day, id: e.id, text: `${shortName(e)} left ${what} on the stones${a ? `, asking: “${a.text}”` : ''}.`, kind: 'offering' });
+    this.god.log.push({ t: o.t, day: o.day, id: e.id, text: `${shortName(e)} left ${what} on the stones${a ? `, asking: “${a.text}”` : '.'}`, kind: 'offering' });
     this.game.bus?.emit('god_offering', { n: o.n, id: e.id, kind, ask: a });
     return { ok: true, offering: o };
   }

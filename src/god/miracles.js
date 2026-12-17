@@ -130,7 +130,9 @@ export class Miracles {
 
   register(def) {
     const ess = def.essences.join(' and ');
-    const tw = def.twists.length ? `, ${def.twists.join(' and ')}` : '';
+    // Plain words (tester: "a Nova of frost and storm, chain.").
+    const TW = { multishot: 'thrown many at once', split: 'that splits', pierce: 'that passes through', bounce: 'that bounces', chain: 'that leaps from one to the next', homing: 'that seeks its mark', echo: 'that strikes twice', big: 'made great', burst: 'that bursts', linger: 'that lingers', swift: 'made swift' };
+    const tw = def.twists.length ? `, ${def.twists.map((t) => TW[t] || t).join(' and ')}` : '';
     return registerPower({
       id: def.id,
       name: def.name,
@@ -140,7 +142,7 @@ export class Miracles {
       glyph: def.glyph,
       miracle: true,
       weave: { shape: def.shape, essences: def.essences, twists: def.twists },
-      blurb: `Your own: a ${def.shape} of ${ess}${tw}. It is in no book; nobody has seen it before.`,
+      blurb: `Your own: a ${String(def.shape).toLowerCase()} of ${ess}${tw}. It is in no book; nobody has seen it before.`,
     });
   }
 

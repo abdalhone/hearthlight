@@ -254,3 +254,70 @@ test('tester 10: the Lake\'s Hum lies inside its own ground and moves under its 
   }
   assert.ok(b.roamMem.to || moved > 0, 'it picks somewhere to go');
 });
+
+test('tester 9: taking a body that held one great one says so (not "eight"); the HUD shows their level', async () => {
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(read('god/view6.js'), /a body that has held eight great ones\.'/);
+  assert.match(read('ui/hud.js'), /g\.god\?\.living && p\.wearing/);
+  assert.doesNotMatch(read('god/possession.js'), /bench in the chandlery/);
+  const g = world();
+  const garrick = person(g, 'garrick', { level: 30 });
+  g.god.hunts.grantKills(garrick, ['varek']);
+  const lines = g.god.possession.endingLines(garrick).join(' ');
+  assert.match(lines, /A great one fell to these hands/);
+  assert.doesNotMatch(lines, /Eight great ones/);
+});
+
+test('tester 11: followers called to the stones re-read their day at once (not back to bed); the yield is told before a death', async () => {
+  const g = world({ hour: 2 });
+  const s = g.god.shrine;
+  const hess = person(g, 'hess', { level: 3, x: s.x + 30, y: s.y + 30 });
+  hess.state = 'sleep';
+  hess.r = hess.r || {};
+  hess.r.key = 'sleep-key';
+  const out = g.god.betrayal.callDefenders();
+  assert.ok(out.includes('hess'));
+  assert.equal(hess.r.key, null, 'their routine is read again');
+  assert.equal(g.god.betrayal.defendEntry(hess).doing, 'standing at the stones for you');
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/god/betrayal.js', import.meta.url), 'utf8');
+  const fail = src.slice(src.indexOf('  fail(p, e, why) {'), src.indexOf('  end(p, outcome) {'));
+  assert.ok(fail.indexOf('was beaten back from the stones and yielded') < fail.indexOf('struck ${name} down at the stones'), 'yielded, then struck down');
+});
+
+test('tester 12: a thought from the offline mind says why', async () => {
+  const { whoAnswered } = await import('../src/god/ask.js');
+  const g = world();
+  const rowan = person(g, 'rowan');
+  const quick = g.god.minds.think(rowan, { kind: 'sign', offline: { thought: 'Huh.', say: '' } });
+  assert.match(whoAnswered(quick), /^Offline rules · a passing thought/);
+  const asked = g.god.minds.think(rowan, { kind: 'sign', offline: { thought: 'Huh.', say: '' }, prompt: 'Something happened.' });
+  assert.match(whoAnswered(asked), /^Offline rules · Offline mind: no Claude here/);
+});
+
+test('tester 14: raid chat lines do not repeat in a raid; gossip never says "Me says"; plain words in miracle blurbs; news said once', async () => {
+  const { RaidChat, OFFLINE } = await import('../src/god/raid_chat.js');
+  const g = world({ hour: 23 });
+  const rc = new RaidChat(g.god);
+  const seen = new Set();
+  for (let i = 0; i < OFFLINE.defender.kind.length; i++) seen.add(rc.offlineLine({ role: 'defender' }, { kind: 1 }, 'heart'));
+  assert.equal(seen.size, OFFLINE.defender.kind.length, 'every line before any again');
+  const fs = await import('node:fs');
+  const read = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(read('god/chatter.js'), /replace\(\/\^me says\\b\/i, 'I say'\)/, 'their own news in their own mouth');
+  assert.match(read('god/miracles.js'), /chain: 'that leaps from one to the next'/);
+  const E = g.god.economy;
+  const n = E.events.length;
+  E.onRaid({ land: 'varek' });
+  E.onRaid({ land: 'varek' });
+  assert.equal(E.events.length, n + 1, 'the raid line once');
+  assert.doesNotMatch(read('god/betrayal.js'), /I want \$\{bs\.want\.replace\(\/\^To \//);
+  assert.doesNotMatch(read('styles/god.css'), /\.god-card-sub \{[^}]*capitalize/, 'job lines in sentence case');
+});
+
+test('tester 15: a hurt with no source does not throw', () => {
+  const g = world();
+  const rowan = person(g, 'rowan');
+  assert.doesNotThrow(() => rowan.onHurt(null));
+});

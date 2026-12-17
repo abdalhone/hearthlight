@@ -44,22 +44,30 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export const OFFLINE = {
   raider: {
-    harsh: ['Big words from the trees. We came for the stores and we will have them.', 'Who said that? Show yourself!', 'Voices in the air… I didn\'t sign on for this.'],
-    kind: ['Kind words don\'t fill a belly. Stand aside.', 'You can keep your blessings. We\'ll take the meal.'],
-    plain: ['Keep talking. We\'re still taking what we came for.', 'Who is that? There\'s no one there!'],
-    break: ['Witchery! I\'m done. I\'m going!', 'No. Not for a sack of meal. I\'m out of here.'],
+    harsh: ['Big words from the trees. We came for the stores and we will have them.', 'Who said that? Show yourself!', 'Voices in the air… I didn\'t sign on for this.', 'Threaten all you like. Your lot are still running.', 'Shut it, whatever you are. Keep moving, lads.', 'I don\'t answer to voices. Grab the sacks.'],
+    kind: ['Kind words don\'t fill a belly. Stand aside.', 'You can keep your blessings. We\'ll take the meal.', 'Mercy? Tell it to the winter that\'s coming.', 'Soft talk from a soft village. Out of the way.', 'Hah. Pray for yourselves, not for us.'],
+    plain: ['Keep talking. We\'re still taking what we came for.', 'Who is that? There\'s no one there!', 'Ignore it. It\'s the wind in the stones.', 'Did you hear that? Never mind. The barn, now!', 'Hurry up before the whole lane wakes.'],
+    break: ['Witchery! I\'m done. I\'m going!', 'No. Not for a sack of meal. I\'m out of here.', 'This place is cursed. I\'m not dying for it.', 'Run! The stones are talking!'],
   },
   defender: {
-    harsh: ['Then come down here and fight them yourself!', 'Is that all we are to you? Bodies in the lane?'],
-    kind: ['I hear you. We hold the square!', 'With you, then. Not one of them gets past.', 'I feel it in my hands. Stand with me!'],
-    plain: ['We\'re holding. Barely.', 'They\'re in the square. We need more hands!'],
+    harsh: ['Then come down here and fight them yourself!', 'Is that all we are to you? Bodies in the lane?', 'Easy words from the wood. We\'re the ones bleeding.', 'Shout at them, not at us!', 'I\'m doing what I can. Leave me be.'],
+    kind: ['I hear you. We hold the square!', 'With you, then. Not one of them gets past.', 'I feel it in my hands. Stand with me!', 'Then we stand. Together, all of us!', 'For the vale! Push them back!', 'I\'m not afraid. Not with you watching.'],
+    plain: ['We\'re holding. Barely.', 'They\'re in the square. We need more hands!', 'Two by the well, one at the barn. Watch them!', 'Keep your eyes on the lane.', 'Here they come again!'],
   },
   hiding: {
-    harsh: ['I won\'t go out there. Not for you.', 'Leave me be, I have little ones to keep.'],
-    kind: ['Keep them safe… whoever you are.', 'I\'m inside. Is it over? Tell me when it\'s over.'],
-    plain: ['Is it gone? Is it gone yet?', 'I can hear them in the lane.'],
+    harsh: ['I won\'t go out there. Not for you.', 'Leave me be, I have little ones to keep.', 'You want me dead in the lane? No.', 'I\'ve done enough. Ask someone else.'],
+    kind: ['Keep them safe… whoever you are.', 'I\'m inside. Is it over? Tell me when it\'s over.', 'Thank you. I\'ll keep the door barred.', 'Watch over the children, please.'],
+    plain: ['Is it gone? Is it gone yet?', 'I can hear them in the lane.', 'Shh. They\'re right outside.', 'The door\'s barred. Stay quiet.'],
   },
 };
+
+// One of the lines not yet said in this answer (a batch never says the same line twice).
+function pickFresh(list, used) {
+  const free = list.filter((l) => !used.has(l));
+  const l = pick(free.length ? free : list);
+  used.add(l);
+  return l;
+}
 
 export class RaidChat {
   constructor(god) {
@@ -115,6 +123,7 @@ export class RaidChat {
     const k = this.key();
     if (k && k !== this.raidKey) {
       this.raidKey = k;
+      this._used = new Set(); // lines said in this raid
       this.spoken = 0;
       this.lines = [];
       this.pending = [];
@@ -195,10 +204,10 @@ export class RaidChat {
     return 'hold';
   }
 
-  offlineLine(m, t, mood) {
+  offlineLine(m, t, mood, used = (this._used = this._used || new Set())) {
     const set = OFFLINE[m.role] || OFFLINE.defender;
-    if (m.role === 'raider' && mood === 'break') return pick(set.break);
-    return pick(t.kind < 0 ? set.harsh : t.kind > 0 ? set.kind : set.plain);
+    if (m.role === 'raider' && mood === 'break') return pickFresh(set.break, used);
+    return pickFresh(t.kind < 0 ? set.harsh : t.kind > 0 ? set.kind : set.plain, used);
   }
 
   // One line at a time.

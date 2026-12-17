@@ -87,6 +87,7 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
 export function whoAnswered(rec) {
   if (!rec) return '';
   if (rec.by === 'claude') return 'Claude answered';
-  const w = rec.why ? offlineWords(rec.why) : null;
+  const own = { not_asked: 'a passing thought (Claude is asked only for the bigger moments)', busy: 'too many thoughts at once (the rest wait for Claude)' };
+  const w = rec.why ? own[rec.why] || offlineWords(rec.why) : 'a passing thought (Claude is asked only for the bigger moments)';
   return w ? `Offline rules · ${w}` : 'Offline rules';
 }

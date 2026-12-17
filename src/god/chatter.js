@@ -145,6 +145,8 @@ export class Chatter {
     const R = this.game.village?.rumors;
     let text = safe(() => R?.render?.(r, a.id), null) || null;
     if (!text) return;
+    // Their own news in their own mouth: "I saw…", never "Me says…" (tester).
+    if (r.victim === a.id) text = String(text).replace(/^me says\b/i, 'I say').replace(/^me\b/i, 'I');
     text = String(text).replace(/^./, (c) => c.toUpperCase());
     this.say(a, `${TOPICS.news.ask} ${text}.`, { a, b, kind: 'news' });
     this.say(b, pick(TOPICS.news.after, this.rand), { a: b, b: a, kind: 'news' });

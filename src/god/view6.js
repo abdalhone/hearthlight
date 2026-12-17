@@ -30,6 +30,13 @@ const WHY_NOT_SEND = Object.freeze({
   child: 'A child is never sent',
 });
 
+function heldWords(n) {
+  const k = Math.max(0, Math.min(8, Number(n) || 0));
+  if (k >= 8) return 'a body that has held all eight great ones';
+  if (!k) return 'a body that has held no great one: a vessel barely begun';
+  return `a body that has held ${k === 1 ? 'one great one' : `${k} great ones`} of eight`;
+}
+
 export const Step6View = {
   mountStep6() {
     this.vesselLine = h('div', { class: 'god-power-text god-vessel-line', hidden: true });
@@ -154,7 +161,7 @@ export const Step6View = {
     this.pourEl?.remove();
     const bar = h('div', { class: 'god-pour-fill' });
     const thought = h('blockquote', { class: 'god-thought god-pour-thought' }, h('span', { text: '…' }));
-    this.pourEl = h('div', { class: 'god-ending god-scene god-pour', role: 'dialog', 'aria-label': 'Pouring' }, h('h2', { class: 'god-ending-title', text: `You pour yourself into ${e ? shortName(e) : 'them'}` }), h('p', { class: 'god-card-text', text: 'Everything you are, out of the stones and down through the dark wood, into a body that has held eight great ones.' }), thought, h('div', { class: 'god-faith-track god-pour-track' }, bar));
+    this.pourEl = h('div', { class: 'god-ending god-scene god-pour', role: 'dialog', 'aria-label': 'Pouring' }, h('h2', { class: 'god-ending-title', text: `You pour yourself into ${e ? shortName(e) : 'them'}` }), h('p', { class: 'god-card-text', text: `Everything you are, out of the stones and down through the dark wood, into ${heldWords(e ? this.god.hunts.vesselOf(e.id).kills : 0)}.` }), thought, h('div', { class: 'god-faith-track god-pour-track' }, bar));
     this.veil(true);
     this.el.append(this.pourEl);
     if (e) this.god.cam.setFollow(e);

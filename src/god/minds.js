@@ -51,6 +51,8 @@ export class Minds {
     this.god.thoughts?.set(e.id, rec);
     const p = this.provider();
     if (!p || !o.prompt) {
+      // Why the offline mind answered, shown on the card (fix round 1, tester: "Offline rules" alone).
+      rec.why = !o.prompt ? 'not_asked' : this.game.brain?.providers?.offlineReason?.() || 'no_key';
       if (!o.quiet) sayOver(e, off.say, rec.feeling === 'fear' ? 'shout' : 'say');
       this.game.bus?.emit('god_reaction', { ...rec });
       return rec;
@@ -58,6 +60,7 @@ export class Minds {
     if (this.queue.length >= QUEUE_MAX) {
       // The queue is full: their own words now, no call.
       this.dropped++;
+      rec.why = 'busy';
       if (!o.quiet) sayOver(e, off.say, rec.feeling === 'fear' ? 'shout' : 'say');
       this.game.bus?.emit('god_reaction', { ...rec });
       return rec;

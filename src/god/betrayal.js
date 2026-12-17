@@ -303,7 +303,7 @@ export class Betrayal {
     const fear = Math.round(this.god.faith.peek(e.id)?.fear || 0);
     if (p.fear >= 0.2 || fear >= 30) out.push({ kind: 'fear', text: `I am afraid of what it is${fear >= 50 ? ', more every day' : ''}, and of what it wants with the ones it fills.` });
     const bs = backstoryOf(e.id);
-    if (p.ambition >= 0.3) out.push({ kind: 'want', text: bs?.want ? `I want ${bs.want.replace(/^To /, 'to ').replace(/\.$/, '')}, and its power could give me that without it.` : 'I want more than it gives me, and I could keep what it gave.' });
+    if (p.ambition >= 0.3) out.push({ kind: 'want', text: bs?.want ? `I want ${bs.want.replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/\.$/, '')}. Its power could give me that, without it over me.` : 'I want more than it gives me, and I could keep what it gave.' });
     const dead = (this._deadKin?.[e.id] || []).slice(-1)[0];
     if (dead) out.push({ kind: 'grudge', text: `It sent ${dead} to die.` });
     else if ((this.grudges[e.id] || 0) > 0) out.push({ kind: 'grudge', text: 'It has cost me: what it gave, it took back.' });
@@ -795,7 +795,11 @@ export class Betrayal {
       out.push(e.id);
     }
     this.defenders = { ids: out, at: this.now, until: this.now + DAY_SECONDS / 6 };
-    for (const id of out) safe(() => this.game.entities.get(id)?.wake?.());
+    for (const id of out) {
+      const d = this.game.entities.get(id);
+      safe(() => d?.wake?.());
+      if (d?.r) d.r.key = null; // their day is re-read at once: to the stones, not back to bed (tester)
+    }
     this.note(out.length ? `You called ${out.map((id) => shortName(this.game.entities.get(id) || { id })).join(', ')} to the stones.` : 'You called, and nobody who would stand for you could come.', null, out.length ? 'info' : 'warn');
     this.game.bus?.emit('god_called', { ids: out, for: P ? 'betrayal' : U ? 'burning' : 'none' });
     return out;
@@ -953,7 +957,15 @@ export class Betrayal {
     this.god.recountPool?.();
     safe(() => this.god.levels?.gain?.(10, 'stood', { might: 5 }));
     sayOver(e, why === 'spent' ? 'It will not break… why will it not break?' : 'Enough… enough. I yield.', 'shout');
-    // Item 17: a zealot standing over a friend who yields may strike them down for good.
+    this.god.minds?.think?.(e, { kind: 'plot', feeling: 'fear', offline: { thought: why === 'spent' ? 'I struck until my arms gave out, and the stones held. It is still there. It knows.' : 'They stood for it. Against me. And it is still there.', say: '' }, quiet: true, prompt: `You went to the old stones in the night to destroy the power there and keep what it gave you, and you failed (${why === 'spent' ? 'the stones held until your strength gave out' : 'its followers beat you back'}). What do you think now?` });
+    for (const id of p.allies) {
+      const o = this.game.entities.get(id);
+      if (!o) continue;
+      this.god.faith.addFear(o, 10);
+      this.god.faith.add(o, -10, 'betrayed');
+    }
+    this.note(why === 'spent' ? `The stones held. ${name} struck at them until there was nothing left to strike with, and walked away into the dark.` : `Your people stood. ${name} was beaten back from the stones and yielded.`, e.id, 'good');
+    // Item 17 (after the yield is told: tester, the log said 'dead' before 'yielded'): a zealot standing over a friend who yields may strike them down for good.
     if (why !== 'spent' && !isMinor(this.game, e)) {
       const z = (p.fight?.defenders || []).map((id) => this.game.entities.get(id)).find((d) => d && standing(d) && p.fight?.sides?.[d.id] === 'zealot');
       if (z && this.rand() < 0.6) {
@@ -969,14 +981,6 @@ export class Betrayal {
         this.game.bus?.emit('god_defender_killed', { by: z.id, id: e.id });
       }
     }
-    this.god.minds?.think?.(e, { kind: 'plot', feeling: 'fear', offline: { thought: why === 'spent' ? 'I struck until my arms gave out, and the stones held. It is still there. It knows.' : 'They stood for it. Against me. And it is still there.', say: '' }, quiet: true, prompt: `You went to the old stones in the night to destroy the power there and keep what it gave you, and you failed (${why === 'spent' ? 'the stones held until your strength gave out' : 'its followers beat you back'}). What do you think now?` });
-    for (const id of p.allies) {
-      const o = this.game.entities.get(id);
-      if (!o) continue;
-      this.god.faith.addFear(o, 10);
-      this.god.faith.add(o, -10, 'betrayed');
-    }
-    this.note(why === 'spent' ? `The stones held. ${name} struck at them until there was nothing left to strike with, and walked away into the dark.` : `Your people stood. ${name} was beaten back from the stones and yielded.`, e.id, 'good');
     safe(() => this.god.gossip?.('god_betrayed', e.id, { witnesses: [...p.allies, ...(p.fight?.defenders || [])] }));
     this.game.bus?.emit('god_betrayal', { id: p.id, phase: 'over', outcome: p.outcome });
   }

@@ -66,6 +66,10 @@ export class Prowess {
     return r;
   }
 
+  need(level) {
+    return need(level);
+  }
+
   levelOf(e) {
     const k = typeof e === 'string' ? e : e?.id;
     return this.people.get(k)?.level || 1;

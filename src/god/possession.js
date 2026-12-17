@@ -141,6 +141,11 @@ export function lastThought(e, verdict) {
   return 'It is so warm. It is so very warm. I am… I…';
 }
 
+// How many great ones the body brought down (its vessel's kills).
+function T0kills(G, e) {
+  return Math.max(0, Math.min(8, Number(safe(() => G.hunts.vesselOf(e.id).kills, 0)) || 0));
+}
+
 export class Possession {
   constructor(god) {
     this.god = god;
@@ -334,10 +339,11 @@ export class Possession {
     else L.push(`Nobody is there to say ${his} name. ${He} say${they ? '' : 's'} it once, aloud, to hear how it sounds in ${his} mouth.`);
     if (kids.length) L.push(`${kids.map(shortName).join(' and ')} ${kids.length > 1 ? 'are' : 'is'} still asleep. You let ${kids.length > 1 ? 'them' : 'the child'} sleep.`);
     const L2 = g.entities.get(COMPANION_ID);
-    if (L2 && !L2.dead) L.push('Up the lane, Lyra is already at her bench in the chandlery. She does not look up. She knows nothing of what came down from the stones, and she never will, if you are careful.');
+    if (L2 && !L2.dead) L.push('Up the lane, Lyra is already at her work. She does not look up. She knows nothing of what came down from the stones, and she never will, if you are careful.');
     const fol = G.faith.followers().filter((id) => id !== e.id).length;
     L.push(fol ? `This afternoon ${fol} of your faithful will climb to the stones, and kneel, and find them quiet.` : 'Nobody will climb to the stones today. They are only stones now.');
-    L.push(`Eight great ones fell to these hands. They are your hands now.`);
+    const fell = T0kills(G, e);
+    L.push(fell >= 8 ? 'Eight great ones fell to these hands. They are your hands now.' : fell > 0 ? `${fell === 1 ? 'A great one' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][fell]} great ones`} fell to these hands. They are your hands now.` : 'These hands never brought down a great one. They are your hands now.');
     const W = G.warnings;
     const knowers = kin.filter((k) => (W?.knownCount?.(k.id) || 0) > 0 && !isMinor(g, k));
     if (knowers.length) L.push(`${shortName(knowers[0])} knows what the old stones are. ${shortName(knowers[0])} will be watching.`);

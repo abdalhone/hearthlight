@@ -300,6 +300,8 @@ export class Economy {
   }
 
   note(text) {
+    // The same news twice in a day is said once (tester: the raid line twice in the work panel).
+    if (this.events.some((x) => x.day === this.today && x.text === text)) return;
     this.events.push({ day: this.today, text });
     if (this.events.length > 12) this.events.shift();
   }

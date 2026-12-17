@@ -932,12 +932,15 @@ export class Hud {
     toggleClass(this.ui.root, 'quest-off', s.showQuestLine === false);
 
     setText(this.pName, (g.god?.living ? p.name : s.playerName) || p.name || 'Traveler'); // step 6: the name you wear
-    setText(this.pLevel, `Lv ${p.level ?? 1}`);
+    // Living a body in the god's game (fix round 1, tester): the level is the person's own.
+    const worn = g.god?.living && p.wearing ? g.god.prowess?.rec?.(p.wearing) : null;
+    setText(this.pLevel, `Lv ${worn ? worn.level : p.level ?? 1}`);
     this.pHp.set(frac(p.hp, p.maxHp), hpText(p.hp, p.maxHp));
     toggleClass(this.pHp.el, 'low', frac(p.hp, p.maxHp) < 0.3);
-    const xpNext = this.xpNeeded(p);
-    if (xpNext) this.pXp.set(frac(p.xp, xpNext), `${fmtInt(p.xp)} / ${fmtInt(xpNext)} xp`);
-    else this.pXp.set(0, `${fmtInt(p.xp || 0)} xp`);
+    const xpNext = worn ? g.god.prowess.need?.(worn.level) : this.xpNeeded(p);
+    const xpHave = worn ? Math.round(worn.xp || 0) : p.xp;
+    if (xpNext) this.pXp.set(frac(xpHave, xpNext), `${fmtInt(xpHave)} / ${fmtInt(xpNext)} xp`);
+    else this.pXp.set(0, `${fmtInt(xpHave || 0)} xp`);
     const coins = p.inventory?.count?.('coin') ?? p.gold ?? 0;
     setText(this.pCoins, fmtInt(coins));
     this.renderBuffs();

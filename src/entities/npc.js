@@ -1780,7 +1780,7 @@ export class NPC extends Actor {
   // Hit by anyone: the victim cries out, and the people in earshot answer (DESIGN §19.7).
   onHurt(p) {
     const g = this.game;
-    const src = attackerOf(p.source);
+    const src = attackerOf(p?.source); // a hurt with no record of who (a bolt from the sky): no call to arms
     if (!src || src === this || this.downed) return;
     // Caught by the stranger's weave meant for something else: a yelp, not a call to arms.
     if (p.accident) {
