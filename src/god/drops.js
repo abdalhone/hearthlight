@@ -107,7 +107,7 @@ export class Drops {
       this.place(item);
     });
     this.assign(fighters);
-    const text = `${BOSSES[id]?.name || id} left things behind where it fell: ${list.map((d) => d.name).join(', ')}.`;
+    const text = `${BOSSES[id]?.name || id} left things behind ${BOSSES[id]?.yields ? 'where he yielded' : 'where it fell'}: ${list.map((d) => d.name).join(', ')}.`;
     this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: null, text, kind: 'drop' });
   }
 

@@ -9,6 +9,7 @@
 //   offlineLine(game, e, o)           -> { feeling, say, thought }
 //   react(game, e, { kind, power, share, was })  bubbles, a telling, the thought (async Claude)
 
+import { shortName } from './names.js';
 import { powerOf } from './powers.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
@@ -51,7 +52,7 @@ function pick(list) {
 }
 
 function first(e) {
-  return String(e?.name || e?.id || 'someone').split(' ')[0];
+  return shortName(e);
 }
 
 export function feelingOf(game, e, kind = 'give') {

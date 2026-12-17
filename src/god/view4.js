@@ -176,7 +176,7 @@ export const Step4View = {
     // Varek is a person: beaten, he yielded and walked off.
     const walked = beaten && !!def.yields && !this.game.flags?.varek_killed && !B?.data?.[id]?.soul;
     const hp = h('span', { text: b && !b.removed && !beaten ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—' });
-    facts.append(h('dt', { text: 'Now' }), h('dd', { text: walked ? 'Beaten: he yielded and walked off' : beaten ? 'Dead' : st === 'fighting' ? 'Fighting' : st === 'hidden' ? 'Out of sight' : 'Waiting in its place' }), h('dt', { text: 'Health' }), h('dd', {}, hp));
+    facts.append(h('dt', { text: 'Now' }), h('dd', { text: walked ? 'Beaten: he yielded and walked off' : beaten ? 'Dead' : st === 'fighting' ? 'Fighting' : st === 'hidden' ? 'Out of sight' : 'Roaming its ground' }), h('dt', { text: 'Health' }), h('dd', {}, hp));
     const truce = H.truces[id];
     if (truce && truce.until >= (this.game.clock?.day ?? 1)) facts.append(h('dt', { text: 'Bargain' }), h('dd', { text: `${truce.kind === 'spare_village' ? 'leaves the village alone' : truce.kind === 'passage' ? 'passage' : 'a truce'} to day ${truce.until}` }));
     el.append(facts);

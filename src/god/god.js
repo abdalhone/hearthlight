@@ -219,6 +219,7 @@ export class God {
     const L = g.lyra;
     const au = L?.mind?.autonomy;
     if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life', silent: true }));
+    if (L?.behavior && ['explore', 'patrol', 'guard'].includes(L.behavior.directive?.type)) L.behavior.directive = { type: 'independent' }; // a villager's day
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());
@@ -677,6 +678,7 @@ export class God {
       prowess: this.prowess.serialize(),
       drops: this.drops.serialize(),
       chatter: this.chatter.serialize(),
+      great: this.great.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -715,6 +717,7 @@ export class God {
     // Fix round 1. An older save has everyone at level 1.
     this.drops.deserialize(d.drops);
     this.chatter.deserialize(d.chatter);
+    this.great.deserialize(d.great);
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));

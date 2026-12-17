@@ -500,5 +500,5 @@ test('finding 9 and 10: long words wrap in the talk, the great one\'s card is in
   rowan.x = g.god.hunts.edgeSpot(h, rowan).x;
   rowan.y = g.god.hunts.edgeSpot(h, rowan).y;
   g.god.hunts.step(h);
-  assert.match(g.toasts.join(' '), /speak to him now/);
+  assert.match(g.toasts.join(' '), /go in when they are ready/);
 });

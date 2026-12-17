@@ -96,11 +96,25 @@ export class GreatOnes {
       if (!this.zones[b.bossId]) {
         const r = Math.round((a.baseR || a.r) * (ZONE_MUL[b.bossId] ?? 1.3));
         const z = { x: a.x, y: a.y, r, home: a.home || { x: a.x, y: a.y } };
+        // Its own ground holds where it lies (the Lake's Hum sits off its arena's middle).
+        const off = Math.hypot(b.x - z.x, b.y - z.y);
+        if (off > z.r * 0.8) z.r = Math.round(off / 0.8);
         this.zones[b.bossId] = z;
         // The brain fights in this ground: its arena is the zone now (the hunt's edge too).
         a.baseR = a.baseR || a.r;
         a.r = r;
         b.arena = a;
+      }
+      // A save's wounds and place (fix round 1, tester: wounds were lost on a load).
+      const was = this._loaded?.[b.bossId];
+      if (was && b.mode !== 'gone') {
+        if (Number.isFinite(was.hp) && was.hp > 0) b.hp = Math.min(b.maxHp, was.hp);
+        const zz = this.zones[b.bossId];
+        if (Number.isFinite(was.x) && Number.isFinite(was.y) && zz && Math.hypot(was.x - zz.x, was.y - zz.y) <= zz.r) {
+          b.x = was.x;
+          b.y = was.y;
+        }
+        delete this._loaded[b.bossId];
       }
       b.roamer = (bb, dt) => this.roam(bb, dt);
       b.foeOk = (e) => this.foeOk(b, e);
@@ -185,7 +199,8 @@ export class GreatOnes {
   // Walking its own ground (Boss.think, out of a fight).
   roam(b, dt) {
     const z = this.zones[b.bossId];
-    if (!z || b.veiled || b.mode !== 'idle') {
+    // The Lake's Hum moves under its veil (it is never seen until it rises); the others hide still.
+    if (!z || (b.veiled && b.bossId !== 'lakes_hum') || b.mode !== 'idle') {
       stop(b);
       return;
     }
@@ -246,6 +261,12 @@ export class GreatOnes {
         b.calmT = any || prey ? 0 : (b.calmT || 0) + step;
         if (b.calmT >= CALM_SECONDS) this.calm(b);
       }
+      // A child in its ground runs out of it, at once (never in a great one's fight: tester).
+      for (const e of people) {
+        if (!isMinor(g, e) || !standing(e) || e.mode === 'flee') continue;
+        if (Math.hypot(e.x - z.x, e.y - z.y) > z.r + 40) continue;
+        safe(() => e.startFlee?.(b, 8, 'flee', { quiet: true }));
+      }
       // The fallen in its ground.
       for (const e of people) {
         if (!down(e)) continue;
@@ -282,6 +303,16 @@ export class GreatOnes {
     const ids = this.fightersOf(id);
     safe(() => this.god.hunts?.creditAll?.(id, ids));
     delete this.fighters[id];
+  }
+
+  serialize() {
+    const out = {};
+    for (const b of this.bosses()) out[b.bossId] = { hp: Math.round(b.hp), x: Math.round(b.x), y: Math.round(b.y) };
+    return { bosses: out };
+  }
+
+  deserialize(d) {
+    this._loaded = d?.bosses && typeof d.bosses === 'object' ? { ...d.bosses } : null;
   }
 
   // Tests and checks: walk it to a point at once is never done; this only says where it is.

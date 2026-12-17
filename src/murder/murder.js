@@ -727,7 +727,10 @@ export class Murder {
   // Emits villager_died {id, cause}, never villager_killed. A minor never dies of age.
   die(v, { cause = 'age', silent = true, unmarked = true } = {}) {
     v = this.entity(v);
-    if (!v || !this.isVillager(v) || v.dead || this.dead[v.id]) return null;
+    // In the god's game Lyra is a villager like any other (fix round 1, item 13): she can die.
+    // ...and so is anyone who lives in the vale there (the woodcutter, who came after the roll).
+    const villager = this.isVillager(v) || (!!this.game?.god?.active && (this.isLyra(v) || (!!v?.profile && !v.isPlayer && !v.player)));
+    if (!v || !villager || v.dead || this.dead[v.id]) return null;
     if (cause === 'age' && isMinor(this.game, v)) return null;
     const g = this.game;
     const t = this.now();
@@ -1164,7 +1167,8 @@ export class Murder {
       this.event('found', `${finder ? this.name(finder) : 'Someone'} found ${this.name(id)} dead ${placeAt(rec.foundPlace, this.placeName(rec.foundPlace))}. There is no mark on ${this.pronoun(id, 'him')}.`, { who: finder, about: id });
       this.emit('body_found', { id, finder, place: rec.foundPlace, murder: false, cause: rec.cause });
       defaults.grief();
-      this.toast(`${this.name(id)} has been found dead ${placeAt(rec.foundPlace, this.placeName(rec.foundPlace))}. No mark on ${this.pronoun(id, 'him')}: ${this.pronoun(id, 'his')} time had come.`, 'info', `found:${id}`);
+      // Fallen to a great one (god/hunts.js): the village already knows how; no 'time had come'.
+      if (!String(rec.cause || '').startsWith('boss:')) this.toast(`${this.name(id)} has been found dead ${placeAt(rec.foundPlace, this.placeName(rec.foundPlace))}. No mark on ${this.pronoun(id, 'him')}: ${this.pronoun(id, 'his')} time had come.`, 'info', `found:${id}`);
       return rec;
     }
     defaults.cry();
@@ -1916,6 +1920,31 @@ export class Murder {
     };
   }
 
+
+  // A dead person's body laid where it lay (a load; or someone made after the load, as the god's
+  // game's woodcutter is: fix round 1, tester: Oswin rose from the dead on every load).
+  restoreBody(rec) {
+    const v = this.entity(rec?.id);
+    if (!v) return;
+    if (rec.state === 'carried') rec.state = 'lying';
+    const at = rec.state === 'laid_out' ? rec.bier : rec.hidden ? rec.hidden : { x: rec.x, y: rec.y };
+    if (at && Number.isFinite(at.x)) {
+      v.x = at.x;
+      v.y = at.y;
+    }
+    // Old saves: no cause (a killing), no by or provoked (unknown), marked, not silent.
+    if (typeof rec.cause !== 'string' || !rec.cause) rec.cause = 'killed';
+    if (rec.by === undefined) rec.by = null;
+    if (rec.provoked === undefined) rec.provoked = null;
+    rec.silent = !!rec.silent;
+    rec.unmarked = !!rec.unmarked;
+    rec.natural = !!rec.natural;
+    v.absent = { cause: rec.cause, since: rec.t };
+    if (rec.silent) silence(this.game, v, Infinity);
+    this.layBody(v, rec);
+    if (rec.state === 'buried') v.hidden = true;
+  }
+
   deserialize(d) {
     if (!d || typeof d !== 'object') return;
     const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -1944,25 +1973,7 @@ export class Murder {
     for (const rec of Object.values(this.dead)) {
       for (const k of ['clues', 'after', 'answers', 'seen']) if (!Array.isArray(rec[k])) rec[k] = [];
       if (!rec.snap) rec.snap = { victim: [], player: [] };
-      const v = this.entity(rec.id);
-      if (!v) continue;
-      if (rec.state === 'carried') rec.state = 'lying';
-      const at = rec.state === 'laid_out' ? rec.bier : rec.hidden ? rec.hidden : { x: rec.x, y: rec.y };
-      if (at && Number.isFinite(at.x)) {
-        v.x = at.x;
-        v.y = at.y;
-      }
-      // Old saves: no cause (a killing), no by or provoked (unknown), marked, not silent.
-      if (typeof rec.cause !== 'string' || !rec.cause) rec.cause = 'killed';
-      if (rec.by === undefined) rec.by = null;
-      if (rec.provoked === undefined) rec.provoked = null;
-      rec.silent = !!rec.silent;
-      rec.unmarked = !!rec.unmarked;
-      rec.natural = !!rec.natural;
-      v.absent = { cause: rec.cause, since: rec.t };
-      if (rec.silent) silence(this.game, v, Infinity);
-      this.layBody(v, rec);
-      if (rec.state === 'buried') v.hidden = true;
+      this.restoreBody(rec);
     }
     for (const gr of this.graves) this.addGrave(gr);
     // The shop and the forge stay with whoever took them on.

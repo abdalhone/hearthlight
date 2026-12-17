@@ -1609,6 +1609,9 @@ export class Behavior {
     const a = this.actor;
     const d = input && typeof input === 'object' ? input : { type: input };
     if (!DIRECTIVE_TYPES.includes(d.type)) return { ok: false, message: "I'm not sure what you'd like me to do." };
+    // The god's game (fix round 1, item 13): Lyra is a villager. She keeps a villager's day, and
+    // does not go out exploring, patrolling or guarding the wilds as the stranger's companion did.
+    if (g?.god?.active && !g.god.living && ['explore', 'patrol', 'guard'].includes(d.type)) return { ok: false, message: '' };
     const prev = this.directive;
     let next;
     let message = '';

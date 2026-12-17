@@ -258,7 +258,7 @@ test('item 4: a lone follower given power does not go against a great one alone;
   // Many strong friends: several come (more than two).
   const g2 = world();
   const lead = person(g2, 'rowan', { share: 100, faith: 95, level: 8 });
-  for (const [i, id] of ['hess', 'wys', 'bram', 'tobias', 'garrick'].entries()) person(g2, id, { share: 100, faith: 95, level: 8, x: (81 + i) * T });
+  for (const [i, id] of ['hess', 'wys', 'bram', 'tobias', 'mira'].entries()) person(g2, id, { share: 100, power: id === 'mira' ? 'healing' : 'lightning', faith: 95, level: 8, x: (81 + i) * T }); // a healer holds a group up (tester's calibration)
   g2.god.hunts.rand = () => 0;
   const r2 = g2.god.hunts.send(lead, 'iron_shepherd', 'card');
   assert.ok(r2.hunt.members.length >= 3, `a group of ${r2.hunt.members.length}`);
@@ -406,10 +406,14 @@ test('item 5: a raid at night wakes the grown village (never the children); the 
   assert.ok(r.ok);
   assert.notEqual(rowan.state, 'sleep', 'the captain woke');
   assert.notEqual(corran.state, 'sleep');
-  assert.equal(pip.state, 'sleep', 'a child is left abed');
+  assert.notEqual(pip.state, 'sleep', 'tester: everyone wakes, a child too (to keep indoors)');
   assert.equal(g.god.raids.sides.rowan.side, 'stand', 'the strong and faithful stand');
   assert.equal(g.god.raids.sides.corran.side, 'flee', 'the fearful get clear');
-  assert.equal(g.god.raids.sides.pip, undefined);
+  assert.equal(g.god.raids.sides.pip.side, 'hide', 'a child never stands: awake indoors');
+  assert.match(g.god.raids.entryFor(pip, null, 1).doing, /indoors/);
+  assert.equal(g.god.raids.canSendTo(pip).ok, false, 'never sent to a raid');
+  // The choice is seen: one line says who stands and who keeps clear.
+  assert.ok(g.god.log.some((l) => /Rowan stands to meet the raid\..*Corran keeps clear/.test(l.text)), g.god.log.map((l) => l.text).join(' | '));
 });
 
 test('item 5: a great raid marches into the village centre; "Send to the raid" sends anyone grown (they choose)', () => {

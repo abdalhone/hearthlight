@@ -71,7 +71,9 @@ export const KILL_SHARE = 12.5; // vessel per great one
 // level (prowess.js) and the gifts the god gave them, no more; their gear from home is what they
 // carry, shown, with no hidden strength in it.
 // Danger sense (§51.4): a great one's danger against the group's strength (prowess.strength).
-export const DANGER = { mother_of_slimes: 40, varek: 44, lakes_hum: 46, greyjaw: 48, hollow_stag: 50, bone_warden: 52, iron_shepherd: 56, storm_echo: 60 }; // measured: scripts/r18_fix1_fights.mjs
+export const DANGER = { mother_of_slimes: 46, varek: 48, lakes_hum: 50, greyjaw: 44, hollow_stag: 52, bone_warden: 50, iron_shepherd: 56, storm_echo: 58 }; // measured: scripts/r18_fix1_fights.mjs
+export const ODDS_AT = 0.9; // a group under this share of the danger does not set out
+export const UNSUPPORTED = 0.75; // a group with nobody to heal or shield counts for less
 export const GROUP_MAX = 8; // the most who will go together
 export const GATHER_SECONDS = 40; // world seconds they spend at home asking others to come
 // Item 15 (§51.15): the Bone Warden lies behind the locked ruins gate. A hunt opens it with the
@@ -285,10 +287,9 @@ export class Hunts {
     void lv;
     // Danger sense (§51.4): how dangerous it is against how strong they are, with the friends who
     // would go (a hunt already out for it counts its people).
-    const mine = this.god.prowess?.strength?.(e) ?? 1;
     const joining = this.active().find((h) => h.boss === id && h.phase !== 'home');
-    const friends = joining ? this.members(joining, standing).reduce((n, o) => n + (this.god.prowess?.strength?.(o) ?? 1), 0) : 0;
-    const odds = (mine + friends) / (DANGER[id] || 10);
+    const team = [...(joining ? this.members(joining, standing) : []).filter((o) => o !== e), e];
+    const odds = this.teamStrength(team) / (DANGER[id] || 10);
     s += Math.max(-0.6, Math.min(0.3, (odds - 1) * 0.35));
     if (how === 'words') s += 0.1;
     if (how === 'dream') s += 0.05;
@@ -400,7 +401,14 @@ export class Hunts {
   // faith, nerve and bond, and by how strong the group already is. A group still far too weak for
   // it does not set out at all: nobody goes against a great one only because they were given power.
   groupStrength(h) {
-    return this.members(h, standing).reduce((n, o) => n + (this.god.prowess?.strength?.(o) ?? 1), 0);
+    return this.teamStrength(this.members(h, standing));
+  }
+
+  teamStrength(list) {
+    const P = this.god.prowess;
+    const sum = list.reduce((n, o) => n + (P?.strength?.(o) ?? 1), 0);
+    const held = list.some((o) => (this.god.giftsOf?.(o) || []).some((x) => x.power === 'healing' || x.power === 'ward'));
+    return held ? sum : sum * UNSUPPORTED;
   }
 
   findCompanion(hunt, e) {
@@ -443,7 +451,7 @@ export class Hunts {
 
   // Too weak a group for it: they do not go (danger sense, §51.4).
   tooWeak(hunt) {
-    return (hunt.odds ?? this.groupStrength(hunt) / (DANGER[hunt.boss] || 10)) < 0.55;
+    return (hunt.odds ?? this.groupStrength(hunt) / (DANGER[hunt.boss] || 10)) < ODDS_AT;
   }
 
   // ---------------------------------------------------------------- the god's hand
@@ -679,7 +687,7 @@ export class Hunts {
         h.phase = 'edge';
         h.edgeUntil = now + EDGE_SECONDS;
         this.heardOf = { ...(this.heardOf || {}), [h.boss]: true };
-        this.say(h, `${this.names(h)} ${this.verb(h, 'stands', 'stand')} at the edge of ${theNames(h.boss)} ground. You can speak to ${BOSSES[h.boss]?.yields ? 'him' : 'it'} now, or let them go in.`, 'warn');
+        this.say(h, `${this.names(h)} ${this.verb(h, 'stands', 'stand')} at the edge of ${theNames(h.boss)} ground. They go in when they are ready, or now if you say so.`, 'warn');
         this.emit(h);
       } else if (now - (h.travelSince ?? now) > GIVE_UP_DAYS * DAY_SECONDS) this.home(h, 'lost_way', `${this.names(h)} never found ${theNames(h.boss)} lair and turned for home.`);
       return;
@@ -808,7 +816,9 @@ export class Hunts {
         if ((e.mode !== 'fight' || e.fightTarget !== b) && e.mode !== 'support') this.engage(h, e, b);
         // Fix round 1: someone who cannot get into its ground (no way through) gives up in time.
         const za = this.arena(h.boss);
-        const out = za && Math.hypot(e.x - za.x, e.y - za.y) > za.r + 10;
+        // Someone striking it from range (a bolt, a fire) or standing back to heal is not shut out.
+        const striking = now - (b.struckAt?.[e.id] ?? -99) < 12;
+        const out = za && e.mode !== 'support' && !striking && Math.hypot(e.x - b.x, e.y - b.y) > 140 && Math.hypot(e.x - za.x, e.y - za.y) > za.r + 10;
         h.outSince = h.outSince || {};
         if (!out) delete h.outSince[e.id];
         else if ((h.outSince[e.id] = h.outSince[e.id] ?? now) && now - h.outSince[e.id] > 30) {

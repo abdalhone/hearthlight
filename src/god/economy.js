@@ -1682,6 +1682,10 @@ export class Economy {
     if (e) {
       e.state = e.state || 'idle';
       safe(() => this.H?.ensure?.());
+      // Made after the load (fix round 1, tester): his level, and if he died, his body.
+      safe(() => this.god.prowess?.apply?.(e));
+      const rec = this.game.murder?.dead?.[WOODCUTTER_ID];
+      if (rec) safe(() => this.game.murder.restoreBody(rec));
     }
   }
 

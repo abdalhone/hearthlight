@@ -8,6 +8,7 @@
 //   Raids.update(dt)   once per world step
 //   Raids.raid(opts)   start one now (tests, the browser check): -> { ok, pack, target }
 
+import { shortName } from './names.js';
 import { TILE } from '../core/constants.js';
 import { spawnCreature } from '../entities/monsters.js';
 import { setAI } from '../entities/creature_ai.js';
@@ -111,17 +112,31 @@ export class Raids {
     const g = this.game;
     const sq = safe(() => g.locations?.get?.('town_square')?.center, null) || { x: 80 * TILE, y: 60 * TILE };
     let woke = 0;
+    const fresh = [];
     for (const e of this.god.people()) {
-      if (e.dead || e.removed || e.downed || !this.god.faith.can(e)) continue;
+      if (e.dead || e.removed || e.downed) continue;
       if (Math.hypot(e.x - sq.x, e.y - sq.y) > ALARM_REACH) continue;
       if (e.state === 'sleep') {
         safe(() => e.wake?.());
         woke++;
       }
       if (e.r) e.r.key = null;
-      if (this.god.giftOf(e) && !this.sides[e.id]) this.choose(e);
+      if (this.sides[e.id]) continue;
+      // Fix round 1 (tester): everyone wakes and stays up. Those with power choose; the rest (and
+      // every child) keep indoors, awake, until it is over.
+      if (this.god.faith.can(e) && this.god.giftOf(e)) fresh.push([e, this.choose(e)]);
+      else this.sides[e.id] = { side: 'hide', w: 0, sent: false, t: g.clock?.t ?? 0 };
     }
     if (text) this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
+    // Who stood and who ran, said once (the stand-or-flee choice is seen, not only on the cards).
+    if (fresh.length) {
+      const nm = (e) => shortName(e);
+      const stand = fresh.filter(([, s]) => s === 'stand').map(([e]) => nm(e));
+      const flee = fresh.filter(([, s]) => s !== 'stand').map(([e]) => nm(e));
+      const line = `${stand.length ? `${stand.join(', ')} ${stand.length === 1 ? 'stands' : 'stand'} to meet the raid.` : 'Nobody with your power stands to meet the raid.'}${flee.length ? ` ${flee.join(', ')} ${flee.length === 1 ? 'keeps' : 'keep'} clear.` : ''}`;
+      this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text: line, kind: 'raid' });
+      safe(() => g.ui?.toast?.(line, stand.length ? 'good' : 'warn', { key: 'god_raid_sides', title: 'The village wakes' }));
+    }
     g.bus?.emit('god_raid_alarm', { woke });
     return woke;
   }
@@ -146,7 +161,7 @@ export class Raids {
   choose(e, { sent = false } = {}) {
     const w = this.standWill(e, sent);
     const side = w >= STAND_AT ? 'stand' : 'flee';
-    const name = e.name?.split(' ')[0] || e.id;
+    const name = shortName(e);
     const off = side === 'stand'
       ? { thought: sent ? 'The stones want me there. I will go.' : 'They are coming into our village. Not while I have this in my hands.', say: sent ? "I'm going. Hold them!" : 'To me! We stand here!' }
       : { thought: 'I am not dying in the lane for a sack of meal. I am getting clear.', say: 'Get inside! Get away from it!' };
@@ -190,7 +205,7 @@ export class Raids {
     void hour;
     const s = this.sides[npc.id];
     if (!s || !this.on()) return null;
-    if (s.side === 'flee') return { activity: 'rest', at: npc.profile?.home, vl: `god-raid-hide-${npc.id}`, doing: 'keeping clear of the raid' };
+    if (s.side === 'flee' || s.side === 'hide') return { activity: 'rest', at: npc.profile?.home, vl: `god-raid-hide-${npc.id}`, doing: s.side === 'hide' ? 'awake indoors, waiting out the raid' : 'keeping clear of the raid' };
     const p = this.point();
     if (!p) return null;
     return { activity: 'hunt', at: npc.profile?.home, spot: { x: p.x + ((npc.id.length * 7) % 30) - 15, y: p.y + ((npc.id.length * 13) % 30) - 15 }, face: p, vl: `god-raid-${Math.round(p.x / 64)}-${Math.round(p.y / 64)}`, doing: 'standing against the raid' };
@@ -479,7 +494,7 @@ export class Raids {
         if (!G.saved[e.id]) {
           G.saved[e.id] = 1;
           this.god.faith.add(e, 12, 'raid_saved');
-          this.god.minds?.think?.(e, { kind: 'raid', feeling: 'awe', offline: { thought: `It was on me, and ${e === gifted ? 'I' : gifted.name.split(' ')[0]} struck it down with that light. Whatever is in the stones saved my life.`, say: `${gifted.name.split(' ')[0]}! You saved me!` }, prompt: `A raider was on you, and ${gifted.name} killed it with a power from the old stones.` });
+          this.god.minds?.think?.(e, { kind: 'raid', feeling: 'awe', offline: { thought: `It was on me, and ${e === gifted ? 'I' : shortName(gifted)} struck it down with that light. Whatever is in the stones saved my life.`, say: `${shortName(gifted)}! You saved me!` }, prompt: `A raider was on you, and ${gifted.name} killed it with a power from the old stones.` });
         }
       } else if (d < 170 && !G.seen[e.id]) {
         G.seen[e.id] = 1;
@@ -508,7 +523,7 @@ export class Raids {
     this.god.faith.addFear?.(t, 12);
     this.god.faith.add(t, -5, 'raid_hurt');
     if (G) G.hurt[t.id] = by.id;
-    this.god.minds?.think?.(t, { kind: 'raid', feeling: 'fear', offline: { thought: `${by.name.split(' ')[0]}'s power hit me. It doesn't care who it burns.`, say: `Watch it, ${by.name.split(' ')[0]}! That hit me!` }, quiet: false });
+    this.god.minds?.think?.(t, { kind: 'raid', feeling: 'fear', offline: { thought: `${shortName(by)}'s power hit me. It doesn't care who it burns.`, say: `Watch it, ${shortName(by)}! That hit me!` }, quiet: false });
     safe(() => this.god.gossip?.('god_raid_hurt', by.id, {}));
     this.game.bus?.emit('god_raid_hurt', { id: t.id, by: by.id });
   }
@@ -518,6 +533,11 @@ export class Raids {
     const g = this.game;
     const clock = g.clock;
     if (!clock) return;
+    if (this._resume) {
+      const r = this._resume;
+      this._resume = null;
+      safe(() => this.warnGreat(r.land, { n: r.n }));
+    }
     if (this.t - (this._checkedAt ?? -9) >= 1) {
       this._checkedAt = this.t;
       const h = clock.hour;
@@ -686,7 +706,10 @@ export class Raids {
   }
 
   serialize() {
-    return { sides: undefined, done: { ...this.done }, count: this.count, plan: this.plan ? { ...this.plan } : null, rolled: { ...this.rolled }, history: this.history.slice(-8) };
+    // Fix round 1: a raid on when the game is saved comes on again after the load (its raiders are
+    // not saved: the same band is warned of and comes again).
+    const on = this.great && this.great.phase !== 'over' ? { land: this.great.land, n: this.great.n } : null;
+    return { on, sides: undefined, done: { ...this.done }, count: this.count, plan: this.plan ? { ...this.plan } : null, rolled: { ...this.rolled }, history: this.history.slice(-8) };
   }
 
   deserialize(d) {
@@ -697,5 +720,6 @@ export class Raids {
     this.rolled = d?.rolled && typeof d.rolled === 'object' ? { ...d.rolled } : {};
     this.history = Array.isArray(d?.history) ? d.history.slice(-8) : [];
     this.great = null;
+    this._resume = d?.on && RAID_LANDS[d.on.land] ? { land: d.on.land, n: Math.max(1, Math.min(12, Number(d.on.n) || 3)) } : null;
   }
 }

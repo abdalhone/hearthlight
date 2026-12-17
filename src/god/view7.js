@@ -85,7 +85,7 @@ export const Step7View = {
     const H = this.god.households;
     const box = h('section', { class: 'god-house', 'data-house': x.id });
     box.append(h('p', { class: 'god-card-text', text: `Nobody lives under ${flameWords(x)} now.` }));
-    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${r.name.split(' ')[0]}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
+    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${shortName(r)}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
     for (const m of H.momentsOf(x.id, 3).reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }));
     return box;
   },
@@ -118,7 +118,7 @@ export const Step7View = {
     }
     for (const k of x.kin) ul.append(h('li', { class: 'god-house-kin', text: k }));
     box.append(ul);
-    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${r.name.split(' ')[0]}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
+    if (x.gone.length) box.append(h('p', { class: 'god-house-gone', text: `Gone: ${x.gone.map((r) => `${shortName(r)}${r.day ? ` (day ${r.day})` : ''}`).join(', ')}` }));
     // The larder and purse.
     const s0 = x.store;
     const fd = H.foodDays(x);

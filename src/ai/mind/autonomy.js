@@ -983,6 +983,8 @@ export class Autonomy {
 
   // Record something the player did (§16.2). Returns the ledger entry, or null.
   recordDeed(deed, opts = {}) {
+    // The god's game has no stranger for her to judge (fix round 1, items 13 and 21).
+    if (this.game?.god?.active && !this.game.god.living) return null;
     const def = DEEDS[deed];
     if (!def && !Number.isFinite(opts.severity)) return null;
     const now = this.now();

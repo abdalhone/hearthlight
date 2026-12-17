@@ -22,6 +22,7 @@
 //   dodgeChance(e, foe)          0..0.6
 //   serialize() / deserialize(d)
 
+import { shortName } from './names.js';
 import { isMinor } from '../core/people.js';
 
 export const XP = Object.freeze({ hit: 0.25, kill: 14, raider: 18, great: 90, fight: 6, survive: 25 });
@@ -92,7 +93,7 @@ export class Prowess {
     if (up) {
       this.apply(e);
       this.game.bus?.emit?.('god_level_up', { id: e.id, level: r.level, why });
-      safe(() => this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `${e.name?.split(' ')[0] || e.id} grew stronger: level ${r.level}.`, kind: 'level' }));
+      safe(() => this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `${shortName(e)} grew stronger: level ${r.level}.`, kind: 'level' }));
     }
     return up;
   }
@@ -111,7 +112,7 @@ export class Prowess {
     r.level += n;
     this.apply(e);
     this.game.bus?.emit?.('god_level_up', { id: e.id, level: r.level, why: 'god' });
-    safe(() => this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `You made ${e.name?.split(' ')[0] || e.id} stronger: level ${r.level}.`, kind: 'level' }));
+    safe(() => this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: e.id, text: `You made ${shortName(e)} stronger: level ${r.level}.`, kind: 'level' }));
     return { ok: true, cost, level: r.level };
   }
 
@@ -140,11 +141,13 @@ export class Prowess {
   strength(e) {
     if (!e) return 0;
     const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
-    let s = this.levelOf(e);
+    // Measured against the fight table (scripts/r18_fix1_fights.mjs; tester's fights): a level is
+    // worth less than a gift that fights, and a healer or a ward holds a group up.
+    let s = 0.6 * this.levelOf(e);
     s += safe(() => this.god.drops?.relicPower?.(e), 0) || 0; // a relic holds a little of the god
     for (const g of gifts) {
       const p = this.god.powerOf?.(g.power);
-      s += (g.share / 100) * (p?.fights ? 4 : p?.id === 'ward' || g.power === 'ward' ? 2.5 : g.power === 'healing' ? 2 : 1.2);
+      s += (g.share / 100) * (g.power === 'healing' ? 4 : g.power === 'ward' ? 3.5 : p?.fights ? 5 : 1.5);
     }
     return Math.round(s * 10) / 10;
   }

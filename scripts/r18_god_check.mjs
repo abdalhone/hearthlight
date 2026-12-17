@@ -821,7 +821,7 @@ async function step5(page, tag, ev, shot) {
       f.stance = 'follower';
       f.faith = 40;
       g.god.hunts.grantKills(g.entities.get('rowan'), ['varek', 'mother_of_slimes', 'greyjaw']); // fix round 1
-      g.god.levels.setLevel(4); // the god this scene was measured against (step 5: a level-4 god)
+      g.god.levels.setLevel(2); // a young god: the stones hold 140 against his ~5 a second (souls no longer add strength)
       const s = g.god.shrine;
       r.x = s.x;
       r.y = s.y + 70;

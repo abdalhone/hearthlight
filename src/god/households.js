@@ -34,6 +34,8 @@ import { Threads } from './threads.js';
 import { FEAR } from './reactions.js';
 import { Bonds } from '../ai/social/bonds.js';
 
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 export const FOOD_PRICE = 1; // coin for a day's meals for one
 export const WOOD_PRICE = 1; // coin for a day's firewood for the house
 export const REPAIR_COST = 18; // coin to mend a roof by REPAIR_MEND
@@ -595,7 +597,7 @@ export class Households {
     const names = [...who.slice(0, 3).map(shortName), ...(h.kin.length ? [h.headKin ? `${h.headKin} and the family` : 'the family'] : [])];
     const text = widow
       ? `${name} is dead. ${shortName(widow)} is widowed${pass ? `, and ${pass}` : ''}.`
-      : `${name} is dead. ${names.length ? `${names.join(', ')} grieve${names.length === 1 && !h.kin.length ? 's' : ''}.` : 'The house is quiet.'}${pass ? ` ${pass[0].toUpperCase()}${pass.slice(1)}.` : ''}`;
+      : `${name} is dead. ${names.length ? `${cap(names.join(', '))} grieve${names.length === 1 && !h.kin.length ? 's' : ''}.` : 'The house is quiet.'}${pass ? ` ${pass[0].toUpperCase()}${pass.slice(1)}.` : ''}`;
     this.moment(h, null, 'death', text, e.id);
     // Children left with no grown kin under the flame are taken under someone's.
     if (!this.grown(h).length) for (const c of this.children(h)) this.takeIn(c, h);
