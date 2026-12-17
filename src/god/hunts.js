@@ -127,7 +127,7 @@ const standing = (e) => living(e) && !e.downed && e.mode !== 'downed' && e.state
 export function bossName(id) {
   return BOSSES[id]?.name || id;
 }
-function theName(id) {
+export function theName(id) {
   return String(bossName(id)).replace(/^The /, 'the ');
 }
 // "the Mother of Slimes'" / "Greyjaw's"
@@ -373,6 +373,7 @@ export class Hunts {
       return { ok: true, hunt: h, joined: false };
     }
     if (!h.members.includes(e.id)) h.members.push(e.id);
+    if (e.r) e.r.key = null; // their day is read again at once: the hunt, not what they were doing
     if (h.phase === 'travel' || h.phase === 'edge' || h.phase === 'fight') {
       this.gear(e, true);
       if (e.r) e.r.key = null;

@@ -80,6 +80,18 @@ closing with ✕ and Esc. It found these, each now fixed with a test in `tests/r
 | 14 | "Fisherman Of Mirror Lake"; "Me says…"; "I want Strength enough…"; "a Nova of frost and storm, chain."; "”."; "You made Captain stronger"; raid chat 12 answers from 4 lines | Sentence case; one's own news in one's own words; plain miracle words; names, not titles; more lines, never repeated in a raid | `tester 14` |
 | 15 | `[combat] onHurt failed … reading 'source'` | A hurt with no source is safe | `tester 15` |
 
+Found after the tester, by my own browser check and screenshots (each fixed, with a test where
+it is the game's behaviour):
+
+| Found | Fix | Test |
+|---|---|---|
+| A betrayer bound for the stones was pulled off to stand against a night raid (the stones held) | Someone with a plan at the stones, or out on a hunt, takes no raid side | `check finding: a betrayer…` |
+| Garrick joined a hunt during a raid but stayed "awake indoors" (the raid's entry came after the hunt's) | A hunt or the stones comes before keeping indoors | `screenshot finding: …` |
+| The raid chat listed people keeping indoors as "standing" | Listed as keeping clear | `screenshot finding: …` |
+| "Someone is shouting for help, over by Whisperwood!" still showed | Dropped in a god game | `tester 4` |
+| A great one's card said "Roaming its ground" while it fought | "Fighting" when it is in a fight | (browser check card) |
+| The check: the god's level only rises (`setLevel`), wolves caught Hess before the bones, called defenders now finish a betrayal before the "Look" click | The check sets the scene's own god level and renown, sends off the beasts by the spot (and sets Hess by the bones once more if she strays), and looks only while there is a fight | browser check |
+
 Not changed: toasts can still cover the bottom of a panel for a few seconds (they fade); a lone
 follower sent with nobody strong enough to go says "would not go alone" at once rather than after a
 gathering wait (the group is gathered from who is awake and near, in one step).
@@ -125,19 +137,26 @@ ward: group E is about 55 and may go against every great one, D about 31 against
 
 ## Screenshots I looked at (deviceScaleFactor 1, `screenshots/r18/`)
 
-(filled in below)
+- `1920x1080-70-slime-fights.png`: the Slime King fighting villagers who came alone, in her quarry.
+- `1920x1080-71-roofs-zoomed.png`, `1280x720-71b-roof-hover.png`: roofs faded when zoomed and under the mouse.
+- `1280x720-72-talk-log.png`: the talk log beside (not under) the card at 1280x720; Pip and Rowan greeting, one line at a time.
+- `1280x720-73-raid-chat.png`: "The raid" chat: everyone in it listed, each answers once, the reason the offline mind answered under each line. Found the hiding listed as "standing" (fixed).
+- `1920x1080-74-five-sent.png`: five sent from their cards, one hunt "Hess +4 → the Mother of Slimes". Found Garrick held indoors by the raid (fixed).
+- `1920x1080-75-healer.png`: Mira with healing near the fight, staying back.
+- `1920x1080-23-fight.png`: Rowan and Elda against the Mother; true edge text ("They go in when they are ready…"). Found "Roaming its ground" on the card during the fight (fixed).
+- `1920x1080-26-raid-warn.png`: the raid box with "Speak to the raid"; "The village wakes · Rowan stands to meet the raid". Found "Someone is shouting for help" (fixed).
 
 ## IMPACT axes (docs/IMPACT.md §11, row "Fix round 1")
 
 - **1. Builds:** no champion's numbers; strength is level (no top), gifts (several), carried drops; the god's level and pool have no top; roles by gift.
 - **2. Terrain:** raiders never path through doors or buildings and spawn on open ground; roofs fade (no tile change); great ones walk their zone.
 - **3. Places:** each great one's zone; the ruins gate opens for a hunt; raids go to the square first; no tile moved, the vale keeps its coordinates.
-- **4. Characters:** anyone grown can fight a great one and get the kill; Lyra has no rule of her own; villagers talk, carry items, remember; never a child (no foe of a great one, raid side, level, grant, bolt, grave news, body).
+- **4. Characters:** anyone grown can fight a great one and get the kill; Lyra has no rule of her own and dies like anyone; children run out of a great one's ground; villagers talk, carry items, remember; never a child (no foe of a great one, raid side, level, grant, bolt, grave news, body).
 - **5. States:** great ones roaming / fighting / calm with wounds; levels, experience, fight experience; raid sides; support mode; loyalty at the stones; possession's risk.
 - **6. Devices:** L, the raid chat, Send to the raid, Make them stronger, Add another gift, Carries, the risk line; computer only, checked at 1920x1080 and 1280x720.
 - **7. Time:** great ones mend 1% a game hour; Greyjaw walks home by day; greetings once in 6 game hours a pair; all at the god's pace.
 - **8. Claude:** `ask.js` (real deadline, waiting page, JSON from text, who answered, calls per day); the raid chat and the village's exchanges budgeted; small talk is rules; boss talk gone.
-- **9. Saves:** `prowess`, `drops`, `chatter`, `memory`, extra gifts, `deadKin` saved; `bossTalk` dropped; older saves load (level 1, souls let go, gifts kept).
+- **9. Saves:** `prowess`, `drops`, `chatter`, `memory`, extra gifts, `deadKin`, the great ones' wounds and places, a raid in progress, the woodcutter's death and level saved; `bossTalk` dropped; older saves load (level 1, souls let go, gifts kept).
 - **10. Story:** no souls, no bargains; betrayers' reasons; loyal defenders may strike a friend; any follower's body may be tried; nothing addressed to the stranger.
 
 ## Final head

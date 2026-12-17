@@ -20,6 +20,7 @@ import { ageOf, isMinor } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { STANCE_WORDS } from './faith.js';
 import { shortName } from './names.js';
+import { theName as theHuntName } from './hunts.js';
 import { atShrine, speak, MAX_WORDS } from './talk.js';
 import { MAX_DREAM } from './dreams.js';
 import { Step3View } from './view3.js';
@@ -621,6 +622,9 @@ export class GodView {
     if (e.mode === 'help') return 'Helping someone';
     if (e.mode === 'patient') return 'Abed in the sickroom';
     if (e.state === 'sleep') return 'Sleeping';
+    // On a hunt: said at once, even paused before their day is read again (fix round 1).
+    const hu = safe(() => this.god.hunts?.huntOf?.(e));
+    if (hu && hu.phase !== 'home' && !(e.r?.entry?.vl || '').startsWith('god-hunt')) return `With the hunt for ${theHuntName(hu.boss)}`;
     const doing = e.r?.entry?.doing;
     if (doing) return cap(doing);
     if (e.id === COMPANION_ID) {

@@ -357,3 +357,18 @@ test('screenshot finding: someone keeping indoors who then joins a hunt goes on 
   const m = g.god.raidChat.members().find((x) => x.id === 'elda');
   assert.ok(!m || m.role === 'hiding');
 });
+
+test('screenshot finding: joining a hunt re-reads their day at once', () => {
+  const g = world();
+  const H = g.god.hunts;
+  H.findCompanion = (h) => ((h.odds = 2), null);
+  const a = person(g, 'rowan', { level: 10 });
+  const b = person(g, 'hess', { level: 10, x: 82 * T });
+  const first = H.send(a, 'mother_of_slimes', 'card');
+  b.r = b.r || {};
+  b.r.key = 'indoors';
+  H.rand = () => 0;
+  const r = H.send(b, 'mother_of_slimes', 'card');
+  assert.equal(r.hunt, first.hunt);
+  assert.equal(b.r.key, null);
+});
