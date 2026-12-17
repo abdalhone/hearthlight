@@ -72,16 +72,24 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
     const data = typeof raw === 'string' ? extractJson(raw) : raw;
     if (!data || typeof data !== 'object') {
       L.failed++;
-      return { ok: false, data: null, by: 'offline', why: 'invalid_request', ms: Date.now() - t0 };
+      return { ok: false, data: null, by: 'offline', why: 'bad_reply', ms: Date.now() - t0 };
     }
     return { ok: true, data, by: 'claude', why: null, ms: Date.now() - t0 };
   } catch (e) {
     L.failed++;
-    return { ok: false, data: null, by: 'offline', why: e?.code || 'upstream', ms: Date.now() - t0 };
+    const why = e?.code || 'upstream';
+    const said = String(e?.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]').trim();
+    if (said) REASONS.set(why, said.slice(0, 160));
+    return { ok: false, data: null, by: 'offline', why, ms: Date.now() - t0 };
   } finally {
     clearTimeout(timer);
   }
 }
+
+// The last reason Claude (or the API) gave in words, by code, this visit: shown after the offline
+// words when the code alone cannot say what went wrong ("didn't accept how the game asked").
+const REASONS = new Map();
+const SAY_REASON = new Set(['invalid_request', 'upstream', 'upstream_error']);
 
 // The mark shown on an answer.
 export function whoAnswered(rec) {
@@ -89,5 +97,6 @@ export function whoAnswered(rec) {
   if (rec.by === 'claude') return 'Claude answered';
   const own = { not_asked: 'a passing thought (Claude is asked only for the bigger moments)', busy: 'too many thoughts at once (the rest wait for Claude)' };
   const w = rec.why ? own[rec.why] || offlineWords(rec.why) : 'a passing thought (Claude is asked only for the bigger moments)';
-  return w ? `Offline rules · ${w}` : 'Offline rules';
+  const said = SAY_REASON.has(rec.why) ? REASONS.get(rec.why) : null;
+  return w ? `Offline rules · ${w}${said ? ` (Claude said: ${said})` : ''}` : 'Offline rules';
 }

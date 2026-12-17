@@ -7123,3 +7123,29 @@ fix-round save has none: no conversations remembered, the old talk log shown as 
 - Plans never touch a child when carried out; a greeting holds the two a moment and its answer fits
   the hour; L's filters refill when it opens again, Esc in a filter closes it; the one followed stays
   between the talk log and the card (`cam.followShiftCss`).
+
+## 54. Claude on claude.ai: the reply's shape, and offline reasons in plain words (after Version 26; the author, playing on claude.ai: every answer said "Claude didn't accept how the game asked, so the offline mind answered")
+
+On claude.ai the page asks Claude through `sample.json`, which enforces no schema: the prompt must say
+what JSON it wants. The god game's prompts (steps 1–10) left the reply's key names to the schema,
+which only the key path enforces, so on claude.ai Claude named the keys its own way (`response` for
+`say`), the game found no `say`, and marked the answer `invalid_request`. Every shrine talk, dream,
+conversation and reaction fell to the offline rules.
+
+- `ClaudeAiProvider.complete({ rules, task, schema })` adds one line after the task when a schema is
+  given and the prompt does not already name every required key in quotes (`namesKeys`): "Reply with
+  only one JSON object …, matching this JSON Schema (use exactly these key names, and fill every
+  required one): {…}" (`schemaLine`). Lyra's prompts, which carry their own JSON example, are unchanged.
+- Offline reasons say what really happened (`OFFLINE_WORDS`, `PROBLEMS`):
+  - `bad_reply`: Claude answered, but not in the form the game needs (`ask.js` for a reply that is not
+    a JSON object; shrine talk, dreams and conversations for a reply missing its lines);
+  - `usage_limit`: sample's `rate_limited` with `reason: 'usage_limit'` (the viewer's own claude.ai
+    limit, until it resets), not "busy";
+  - `no_credit` (a key): also a spend or usage limit the account set (`NO_CREDIT_RE`: "credit
+    balance", "usage limits", "regain access", billing);
+  - `invalid_request` and `upstream_error`: Claude's own short reason after the words ("(Claude said:
+    …)"), scrubbed of any key: the god game's "who answered" mark (`whoAnswered`, the last reason for
+    that code this visit) and Lyra's and the villagers' notices (`withReason`).
+- Tests: `tests/r18_claudeai_shape.test.mjs` (a stand-in claude.ai that can only use the key names the
+  prompt gives: the shrine reply is usable; prompts that name their keys are left alone; each reason).
+

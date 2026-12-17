@@ -125,7 +125,7 @@ export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = fa
   if (!res.ok) return { failed: true, why: res.why };
   const r = res.data;
   const say = String(r?.say || '').trim().slice(0, 200);
-  if (!say) return { failed: true, why: 'invalid_request' };
+  if (!say) return { failed: true, why: 'bad_reply' };
   const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
   return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none' };
 }

@@ -859,7 +859,7 @@ export class Converse {
       const lines = out.lines.map((l) => ({ who: l.who, id: l.who === 'a' ? s.id : h.id, text: l.say }));
       // Claude's words only when there are two lines at least; else the rules' words (marked so).
       if (lines.length >= 2) this.finish(c, ctx, out.outcome, lines, 'claude');
-      else this.finish(c, ctx, out.outcome, this.offlineLines(c, ctx, out.outcome), 'offline', 'invalid_request');
+      else this.finish(c, ctx, out.outcome, this.offlineLines(c, ctx, out.outcome), 'offline', 'bad_reply');
     };
     askClaude(this.god, { rules, task, schema, kind: 'talk' }).then(done, () => done(null));
   }

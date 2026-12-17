@@ -66,8 +66,12 @@ const KNOWN_SAMPLE_CODES = new Set([
 export function toBrainError(e) {
   if (e instanceof BrainError) return e;
   const code = e && typeof e === 'object' && typeof e.code === 'string' ? e.code : null;
+  const msg = (e && e.message) || String(e || 'unknown error');
+  const text = typeof e?.text === 'string' ? e.text : null;
+  // The viewer's own claude.ai usage limit is its own reason, not "busy" (it lasts until it resets).
+  if (code === 'rate_limited' && e?.reason === 'usage_limit') return new BrainError('usage_limit', msg, { text });
   const known = code && KNOWN_SAMPLE_CODES.has(code) ? code : 'upstream_error';
-  return new BrainError(known, (e && e.message) || String(e || 'unknown error'), { text: typeof e?.text === 'string' ? e.text : null });
+  return new BrainError(known, msg, { text, reason: code === 'invalid_request' || known === 'upstream_error' ? String(msg).slice(0, 160) : null });
 }
 
 // Run fn(signal) for at most `ms`: past it the call is aborted and fails as 'timeout'.
@@ -108,6 +112,28 @@ export function withDeadline(outer, ms, fn) {
 
 // ------------------------------------------------------------- claude.ai
 
+// Does the prompt already name every required key of the reply in quotes (Lyra's rules carry
+// their own JSON example)? Then it is left as it is.
+export function namesKeys(prompt, schema) {
+  const req = Array.isArray(schema?.required) ? schema.required : [];
+  return req.length > 0 && req.every((k) => String(prompt).includes(`"${k}"`));
+}
+
+// The reply's shape in one line for a prompt: "Reply with only one JSON object matching this JSON
+// Schema (use exactly these key names): {...}". null when there is no schema.
+export function schemaLine(schema) {
+  if (!schema || typeof schema !== 'object') return null;
+  let text = '';
+  try {
+    text = JSON.stringify(schema);
+  } catch {
+    return null;
+  }
+  if (!text || text === '{}') return null;
+  const kind = schema.type === 'array' ? 'array' : 'object';
+  return `Reply with only one JSON ${kind}, nothing before or after it, matching this JSON Schema (use exactly these key names, and fill every required one): ${text}`;
+}
+
 export class ClaudeAiProvider {
   constructor(runtime) {
     this.runtime = runtime;
@@ -145,10 +171,14 @@ export class ClaudeAiProvider {
 
   // No system prompt on claude.ai: the stable rules go first in the one prompt string.
   // tools: SampleTool[] (read-only page functions) or null.
-  async complete({ rules, task, tier = 'quick', signal, tools = null } = {}) {
+  // claude.ai enforces no schema: the shape the game needs is said in the prompt itself (the
+  // keys and their types), or Claude names the keys its own way and the reply cannot be used.
+  async complete({ rules, task, schema = null, tier = 'quick', signal, tools = null } = {}) {
     const sample = this.runtime?.sample;
     if (!sample) throw new BrainError('not_available', 'sample capability is not available');
-    const prompt = `${rules}\n\n${task}`;
+    const base = `${rules}\n\n${task}`;
+    const shape = namesKeys(base, schema) ? null : schemaLine(schema);
+    const prompt = shape ? `${base}\n\n${shape}` : base;
     const options = { modelTier: tier === 'default' || tier === 'complex' ? tier : 'quick', cache: false };
     const withTools = Array.isArray(tools) && tools.length && !this.toolsOff;
     if (withTools) options.tools = tools;
@@ -232,6 +262,11 @@ export function classifyApiError(e, SDK, key = '') {
   return out;
 }
 
+// A 400 that is about the account's money, not the request: no credit left, or a spend or usage
+// limit the account set (the API's words: "credit balance is too low", "reached your specified API
+// usage limits", "regain access on …").
+export const NO_CREDIT_RE = /credit balance|purchase credits|plans\s*&\s*billing|usage limits?|spend(ing)? limits?|regain access|billing/i;
+
 function classifyRaw(e, SDK, key) {
   const is = (cls) => typeof cls === 'function' && e instanceof cls;
   const status = Number.isFinite(e?.status) ? e.status : null;
@@ -246,7 +281,7 @@ function classifyRaw(e, SDK, key) {
   if (is(SDK?.NotFoundError) || status === 404) return /\bmodel\b/i.test(msg) || !msg ? new BrainError('model_denied', msg || 'That model was not found for this key.', { status }) : new BrainError('invalid_request', msg, { status });
   // An account with no credit left answers every request with a 400 (DESIGN §41.7): its own
   // code and words, so the player is told the real reason, and the request is not asked again.
-  if ((is(SDK?.BadRequestError) || status === 400) && /credit balance|purchase credits|plans\s*&\s*billing/i.test(msg)) return new BrainError('no_credit', msg, { status });
+  if ((is(SDK?.BadRequestError) || status === 400) && NO_CREDIT_RE.test(msg)) return new BrainError('no_credit', msg, { status });
   if (is(SDK?.BadRequestError) || status === 400) return new BrainError('invalid_request', msg, { status });
   if (is(SDK?.APIError) || status) return new BrainError('upstream_error', msg, { status });
   return new BrainError('upstream_error', msg, { status });
@@ -688,7 +723,9 @@ export const OFFLINE_WORDS = {
   no_key: 'Offline mind: no Claude here (not on claude.ai, and no API key in Settings).',
   key_rejected: "Offline mind: your Claude API key wasn't accepted. Check the key in Settings.",
   model_denied: "Offline mind: your key may not use the model in Settings. Pick another, or leave it on Automatic.",
-  no_credit: "Offline mind: your Anthropic account has no credit left for this key. Add credit in the Anthropic Console (Plans & Billing), then talk again.",
+  no_credit: "Offline mind: your Anthropic account has no credit left for this key (or is at the spend limit it set). Add credit or raise the limit in the Anthropic Console (Plans & Billing, Limits), then talk again.",
+  usage_limit: "Offline mind: you have reached your Claude usage limit on claude.ai. The offline mind answers until it resets.",
+  bad_reply: 'Claude answered, but not in the form the game needs, so the offline mind answered.',
   timeout: 'Claude took too long to answer, so the offline mind answered.',
   connection: "Couldn't reach Claude, so the offline mind answered.",
   rate_limited: 'Claude is busy right now (too many requests), so the offline mind answered. Try again in a little while.',

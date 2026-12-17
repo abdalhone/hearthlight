@@ -16,6 +16,14 @@ import { SpeechGen, speechContext } from './speech_gen.js';
 import { parseMessage, nluEnv, AMOUNT_FREE, COMMAND_THRESHOLD } from './nlu.js';
 import { LocalBrain, usedMemories } from './local_brain.js';
 import { ProviderSet, BrainError, toBrainError, PROVIDER_LABELS, offlineWords } from './providers.js';
+
+// The offline words, and for a request Claude did not accept, its own short reason (already
+// scrubbed of any key), so the player sees what really went wrong.
+function withReason(err) {
+  const w = offlineWords(err.code);
+  const said = err.code === 'invalid_request' || err.code === 'upstream_error' ? String(err.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]').trim().slice(0, 160) : '';
+  return said && w ? `${w} (Claude said: ${said})` : w;
+}
 import { buildChatPrompt, buildRules, buildReflectionTask, buildConversationTask, RESPONSE_SCHEMA, REFLECTION_SCHEMA, CONVERSATION_SCHEMA, clip } from './prompt.js';
 import { coerceResponse, coerceReflection, coerceConversation, dedupeActions, MAX_ACTIONS, extractJson } from './claude_brain.js';
 import { coerceMemoryEdits, applyMemoryEdits } from '../mind/memory_edits.js';
@@ -193,7 +201,7 @@ export class Brain {
     const last = this.visitNotices.get(key);
     if (last != null && this.now() - last < NOTICE_REPEAT) return null;
     this.visitNotices.set(key, this.now());
-    return offlineWords(err.code);
+    return withReason(err);
   }
 
   // A call (anyone's) came back: Claude answers again.
@@ -802,7 +810,7 @@ export class Brain {
       default:
         // One sentence for each failure, the same for the villagers (providers.OFFLINE_WORDS):
         // never the model's name for a request it did not accept, never raw JSON.
-        this._noticeThrottled(err.code, offlineWords(err.code));
+        this._noticeThrottled(err.code, withReason(err));
     }
     return this._localTurn(turn);
   }

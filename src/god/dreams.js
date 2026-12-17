@@ -114,7 +114,7 @@ export class Dreams {
     this._why = res.why;
     const r = res.data;
     if (!res.ok || !r?.wake) {
-      this._why = this._why || 'invalid_request';
+      this._why = this._why || 'bad_reply';
       return null;
     }
     return { wake: String(r.wake).slice(0, 200), thought: String(r.thought || '').slice(0, 240), delta: Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0))), seek: !!r.seek };
