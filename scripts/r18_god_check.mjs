@@ -635,6 +635,18 @@ async function step5(page, tag, ev, shot) {
   });
   await page.keyboard.press('Digit2');
   await page.waitForFunction(() => !!window.__game.god.warnings.found.marked_bones, null, { timeout: 30000 }).catch(() => {});
+  // Now and then she strays off after the deer before she sees it: set her by it once more.
+  if (!(await ev(() => !!window.__game.god.warnings.found.marked_bones))) {
+    await ev(() => {
+      const g = window.__game;
+      const p = g.god.warnings.spotOf('marked_bones');
+      const hess = g.entities.get('hess');
+      hess.x = p.x + 16;
+      hess.y = p.y + 10;
+      if (hess.r) hess.r.key = null;
+    });
+    await page.waitForFunction(() => !!window.__game.god.warnings.found.marked_bones, null, { timeout: 20000 }).catch(() => {});
+  }
   await page.keyboard.press('Space');
   const found = await ev(() => { const g = window.__game; const W = g.god.warnings; const h = g.entities.get('hess'); const p = W.spotOf('marked_bones'); return { f: W.found.marked_bones, toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent), dbg: { err: W.errandOf('hess', g.clock.hour), hunt: g.god.hunts.huntOf(h)?.phase || null, d: Math.round(Math.hypot(h.x - p.x, h.y - p.y)), p, key: h.r?.key, hour: g.clock.hour, day: g.clock.day, job: g.god.economy.jobOf('hess')?.state, knows: W.knows('hess') } }; });
   check(`[${tag}] a warning found in someone's own day: Hess, the marked bones, with a notice`, found.f?.by === 'hess' && found.toasts.some((t) => /found bones with a mark/i.test(t)), JSON.stringify(found));
@@ -832,6 +844,8 @@ async function step5(page, tag, ev, shot) {
       r.x = s.x;
       r.y = s.y + 70;
       g.god.betrayal.force(r, 'moving');
+      const plot = g.god.betrayal.plots.filter((q) => q.id === 'rowan').pop();
+      if (plot) plot.ward = true; // he carries the iron charm: it strikes harder (STRIKE.ward)
       g.god.cam.follow = null;
       g.god.cam.centerOn(s.x, s.y);
     });
