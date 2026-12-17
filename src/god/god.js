@@ -55,6 +55,7 @@ import { Economy } from './economy.js';
 import { GreatOnes } from './great.js';
 import { Prowess } from './prowess.js';
 import { Drops } from './drops.js';
+import { Chatter } from './chatter.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -130,6 +131,7 @@ export class God {
     this.great = new GreatOnes(this);
     this.memory = new Map(); // id -> [{ text, day, kind }]: what they keep in mind (Claude's briefs read it)
     this.prowess = new Prowess(this);
+    this.chatter = new Chatter(this); // fix round 1 (item 3): the village talks where the god can see
     this.drops = new Drops(this); // fix round 1 (item 9): what a fallen great one leaves for the village
   }
 
@@ -585,6 +587,7 @@ export class God {
     this.use.update(dt);
     safe(() => this.great.update(dt));
     safe(() => this.drops.update(dt));
+    safe(() => this.chatter.update(dt));
     this.raids.update(dt);
     this.faith.update(dt);
     this.dreams.update(dt);
@@ -673,6 +676,7 @@ export class God {
       economy: this.economy.serialize(),
       prowess: this.prowess.serialize(),
       drops: this.drops.serialize(),
+      chatter: this.chatter.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -710,6 +714,7 @@ export class God {
     this.economy.deserialize(d.economy);
     // Fix round 1. An older save has everyone at level 1.
     this.drops.deserialize(d.drops);
+    this.chatter.deserialize(d.chatter);
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));

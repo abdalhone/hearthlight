@@ -941,3 +941,42 @@ test('item 2: roofs fade when the god zooms in, and the house under the mouse (o
   draw(60);
   assert.ok(b._alpha > 0.9, 'and comes back');
 });
+
+// ---------------------------------------------------------------- item 3
+
+test('item 3: two villagers who meet greet; with news they tell it aloud (the gossip passes); one line at a time; a talk log', () => {
+  const g = world({ hour: 10 });
+  const sq = g.locations.get('town_square').center;
+  const bram = person(g, 'bram', { share: 0, x: sq.x, y: sq.y });
+  const elda = person(g, 'elda', { share: 0, x: sq.x + 16, y: sq.y });
+  for (const e of [bram, elda]) {
+    e.mode = 'routine';
+    e.state = 'idle';
+  }
+  g.village.rumors.render = (r) => `${r.victim} saw lightning strike out of a clear sky`;
+  g.village.addRumor('god_sign_bolt', { victim: 'bram', witnesses: ['bram'] });
+  const C = g.god.chatter;
+  const said = [];
+  for (const e of [bram, elda]) e.say = (t) => said.push(`${e.id}: ${t}`);
+  // Hold them in place while they talk.
+  for (let t = 0; t < 12; t += DT) {
+    bram.x = sq.x;
+    bram.y = sq.y;
+    elda.x = sq.x + 16;
+    elda.y = sq.y;
+    C.update(DT);
+  }
+  assert.ok(said.length >= 3, said.join(' | '));
+  assert.match(said.join(' | '), /Have you heard\? .*lightning/, 'the news, said aloud');
+  assert.ok(g.village.rumors.list[0].heardBy.includes('elda'), 'and she has heard it now');
+  assert.ok(C.log.length >= 3 && C.log.every((l) => l.text));
+  // One at a time: never two lines in the same beat.
+  const ts = C.log.map((l) => l.at);
+  for (let i = 1; i < ts.length; i++) assert.ok(ts[i] - ts[i - 1] >= 1.5, `spaced (${ts[i] - ts[i - 1]})`);
+  assert.ok(C.queue.length === 0 || C.queue.length < 6);
+  // A save keeps the log.
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world();
+  g2.god.deserialize(d);
+  assert.ok(g2.god.chatter.log.length >= 3);
+});

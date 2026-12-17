@@ -119,6 +119,7 @@ export const Step8View = {
 
   openEconomy() {
     if (this.econEl) return this.closeEconomy();
+    if (this.talkEl) this.closeTalkLog?.();
     if (this.netEl) this.closeNetwork();
     const E = this.god.economy;
     if (!E) return;

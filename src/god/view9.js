@@ -63,6 +63,48 @@ export const Fix1View = {
     el.append(box);
   },
 
+  // The village's talk (item 3): who said what to whom, newest last. L or ✕ or Esc closes it.
+  openTalkLog() {
+    if (this.talkEl) return this.closeTalkLog();
+    if (this.econEl) this.closeEconomy();
+    if (this.netEl) this.closeNetwork();
+    const close = button('', { cls: 'god-close', title: 'Close (Esc)', aria: 'Close', onClick: () => this.closeTalkLog() });
+    close.append(h('span', { text: '✕' }));
+    this.talkBody = h('div', { class: 'god-talklog-body' });
+    this.talkEl = h('div', { class: 'god-econ god-talklog', role: 'dialog', 'aria-label': 'The village talking' }, close, h('h2', { class: 'god-card-title', text: 'The village talking' }), h('p', { class: 'god-econ-sub', text: 'What people say when they meet. Click a name to open their card.' }), this.talkBody);
+    this.el.append(this.talkEl);
+    this._talkN = -1;
+    this.refreshTalkLog();
+  },
+
+  closeTalkLog() {
+    if (!this.talkEl) return;
+    this.talkEl.remove();
+    this.talkEl = null;
+  },
+
+  refreshTalkLog() {
+    if (!this.talkEl) return;
+    const log = this.god.chatter?.log || [];
+    if (this._talkN === log.length && log.length) return;
+    this._talkN = log.length;
+    clear(this.talkBody);
+    if (!log.length) this.talkBody.append(h('p', { class: 'god-card-note', text: 'Nobody has met yet. Watch the lanes.' }));
+    for (const l of log.slice(-30)) {
+      const a = this.game.entities.get(l.a);
+      const b = l.b && this.game.entities.get(l.b);
+      const row = h('p', { class: `god-talklog-line kind-${l.kind}` });
+      const hh = Math.floor(l.hour || 0);
+      row.append(h('small', { text: `Day ${l.day}, ${String(hh).padStart(2, '0')}:${String(Math.floor(((l.hour || 0) - hh) * 60)).padStart(2, '0')} ` }));
+      row.append(a ? button(a.name.split(' ')[0], { cls: 'god-link', onClick: () => this.openPerson(a) }) : h('b', { text: String(l.a) }));
+      if (b) row.append(h('span', { text: ' to ' }), button(b.name.split(' ')[0], { cls: 'god-link', onClick: () => this.openPerson(b) }));
+      row.append(h('span', { text: `: “${l.text}”` }));
+      if (l.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: ' · Claude' }));
+      this.talkBody.append(row);
+    }
+    requestAnimationFrame(() => (this.talkBody.scrollTop = this.talkBody.scrollHeight));
+  },
+
   openRaidChat() {
     this.choose = null;
     this.cancelTarget?.();
