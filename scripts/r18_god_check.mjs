@@ -839,10 +839,13 @@ async function step5(page, tag, ev, shot) {
       f.stance = 'follower';
       f.faith = 40;
       g.god.hunts.grantKills(g.entities.get('rowan'), ['varek', 'mother_of_slimes', 'greyjaw']); // fix round 1
-      g.god.levels.setLevel(2); // a young god: the stones hold 140 against his ~5 a second (souls no longer add strength)
+      // The god this scene was made for (step 5: level 4). setLevel only raises, and step 4 made it 12
+      // (the stones would hold 440 against his ~8 a second), so it is set back for this scene.
+      g.god.levels.level = 4; // the stones' hold reads only this (betrayal.holdMax)
       const s = g.god.shrine;
       r.x = s.x;
       r.y = s.y + 70;
+      g.god.betrayal.defenders = null; // nobody stands: those called for Tilly have gone home (they stay now: tester fix)
       g.god.betrayal.force(r, 'moving');
       const plot = g.god.betrayal.plots.filter((q) => q.id === 'rowan').pop();
       if (plot) plot.ward = true; // he carries the iron charm: it strikes harder (STRIKE.ward)
