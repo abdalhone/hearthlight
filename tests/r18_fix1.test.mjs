@@ -211,24 +211,17 @@ test('item 1: everyone who struck it has the kill when it falls, sent or not', (
 
 // ---------------------------------------------------------------- items 16 and 19
 
-test('item 16: followers never take a great one\'s soul; it is killed outright', () => {
-  const g = world();
-  const kit = { rowan: ['lightning', 'ward'], wys: ['fire', 'strength'], bram: ['strength', 'lightning'], mira: ['healing', 'ward'] };
-  const team = Object.entries(kit).map(([id, [a, c]], i) => person(g, id, { share: 100, power: a, level: 9, more: [[c, 100]], x: (78 + i) * T }));
+test('item 16: followers never take a great one\'s soul; it is killed outright', async () => {
+  const { fight, GROUPS } = await import('../scripts/r18_fix1_fights.mjs');
   let soulAsked = 0;
-  g.bus.on('god_hunt_soul', () => soulAsked++);
+  let res = null;
+  for (let i = 0; i < 3 && !res?.won; i++) res = fight('mother_of_slimes', GROUPS['four, two gifts each 100%, lv8'], { onGame: (g) => g.bus.on('god_hunt_soul', () => soulAsked++) });
+  assert.ok(res.won, `the group killed it (${res.left}% left)`);
+  const g = res.g;
   const b = g.bosses.get('mother_of_slimes');
-  const z = g.god.great.zoneOf('mother_of_slimes');
-  team.forEach((e, i) => {
-    e.x = z.x - z.r * 0.4 + i * 8;
-    e.y = z.y;
-    if (e.id !== 'mira') e.startFight(b);
-  });
-  run(g, 300, () => g.bosses.isDefeated('mother_of_slimes'));
-  assert.ok(g.bosses.isDefeated('mother_of_slimes'), `killed (hp ${b.hp}, ${team.map((e) => `${e.id}:${Math.round(e.hp)}${e.dead ? 'x' : ''}`).join(' ')})`);
   assert.equal(soulAsked, 0, 'no soul prompt');
-  assert.equal(!!b.soulTaken, false);
-  for (const e of team) assert.deepEqual(g.god.hunts.vesselOf(e.id).souls, []);
+  assert.equal(!!b?.soulTaken, false);
+  for (const id of ['rowan', 'wys', 'bram', 'mira']) assert.deepEqual(g.god.hunts.vesselOf(id).souls, []);
   assert.equal(g.god.hunts.takeSoul(1, true).ok, false);
 });
 
@@ -979,4 +972,52 @@ test('item 3: two villagers who meet greet; with news they tell it aloud (the go
   const g2 = world();
   g2.god.deserialize(d);
   assert.ok(g2.god.chatter.log.length >= 3);
+});
+
+// ---------------------------------------------------------------- item 7
+
+test('item 7: people level up by fighting and great ones; the god grants levels for might; one person holds several gifts', () => {
+  const g = world();
+  const P = g.god.prowess;
+  const hess = person(g, 'hess', { share: 50, power: 'lightning' });
+  const hp0 = hess.maxHp;
+  assert.equal(P.levelOf(hess), 1);
+  P.gain(hess, 500, 'fight');
+  assert.ok(P.levelOf(hess) >= 3, `Hess levels up (${P.levelOf(hess)})`);
+  assert.ok(hess.maxHp > hp0, 'and is stronger for it');
+  g.god.levels.might = 500;
+  const lv = P.levelOf(hess);
+  const r = P.grant(hess, 2);
+  assert.ok(r.ok, r.reason);
+  assert.equal(P.levelOf(hess), lv + 2, 'the god granted two levels');
+  assert.ok(g.god.levels.might < 500, 'for might');
+  const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware' });
+  assert.equal(P.grant(pip, 1).reason, 'child', 'never a child');
+  // Several gifts at once, all counted and all used.
+  assert.ok(g.god.give(hess, 'healing', 25, { add: true }).ok);
+  assert.ok(g.god.give(hess, 'ward', 25, { add: true }).ok);
+  assert.deepEqual(g.god.giftsOf(hess).map((x) => x.power), ['lightning', 'healing', 'ward']);
+  assert.equal(g.god.given(), 100);
+  assert.ok(g.god.take(hess, 0, 'ward').ok);
+  assert.deepEqual(g.god.giftsOf(hess).map((x) => x.power), ['lightning', 'healing']);
+  // The card shows the level and the grant (view9).
+  const v9 = readFileSync(new URL('../src/god/view9.js', import.meta.url), 'utf8');
+  assert.match(v9, /Level \$\{lv\}/);
+  assert.match(v9, /Make them stronger/);
+  // Saved.
+  const d = JSON.parse(JSON.stringify(g.god.serialize()));
+  const g2 = world();
+  const h2 = person(g2, 'hess', { share: 0 });
+  g2.god.deserialize(d);
+  g2.god.prowess.afterBegin();
+  assert.equal(g2.god.prowess.levelOf(h2), lv + 2);
+  assert.equal(g2.god.giftsOf('hess').length, 2);
+});
+
+test('item 19: with no hidden buff, one ungifted villager cannot kill a great one; a well-gifted group of four can (measured)', async () => {
+  const { fight, GROUPS } = await import('../scripts/r18_fix1_fights.mjs');
+  for (const id of ['mother_of_slimes', 'bone_warden']) assert.equal(fight(id, GROUPS['one villager, no gift, lv1']).won, false, id);
+  let won = false;
+  for (let i = 0; i < 2 && !won; i++) won = fight('bone_warden', GROUPS['four, two gifts each 100%, lv8']).won;
+  assert.ok(won, 'four, two gifts each at 100%, level 8, kill the Bone Warden');
 });

@@ -45,9 +45,10 @@ export function world() {
   return g;
 }
 
-export function fight(id, group, { seed = 0 } = {}) {
+export function fight(id, group, { seed = 0, onGame = null } = {}) {
   void seed;
   const g = world();
+  if (onGame) onGame(g);
   const G = g.god;
   const b = g.bosses.get(id);
   const z = G.great.zoneOf(id);
@@ -81,7 +82,7 @@ export function fight(id, group, { seed = 0 } = {}) {
     if (g.bosses.isDefeated(id) || b.mode === 'defeat') break;
     if (!people.some((e) => !e.dead && !e.downed && Math.hypot(e.x - z.x, e.y - z.y) < z.r + 120)) break;
   }
-  return { won: g.bosses.isDefeated(id) || b.mode === 'defeat', left: Math.max(0, Math.round((b.hp / b.maxHp) * 100)), dead: people.filter((e) => e.dead).length, t: Math.round(t) };
+  return { g, won: g.bosses.isDefeated(id) || b.mode === 'defeat', left: Math.max(0, Math.round((b.hp / b.maxHp) * 100)), dead: people.filter((e) => e.dead).length, t: Math.round(t) };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
