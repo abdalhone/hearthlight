@@ -5410,7 +5410,7 @@ finished and playable; this section is the contract later steps build on. Code: 
   (`given()`, `left()`). Step 3 grows it (levels, offerings).
 - **Rules** (`god.give(e, power, share)`, `god.take(e, toShare = 0)` → `{ ok, reason }`):
   only a person (`isPerson`: Lyra or a villager with a profile; never a creature, a boss or
-  the presence), alive, never a child (`isMinor`: under 16; reason `'child'`); one gift a
+  the presence), alive, never a child (`isMinor`: under 16; reason `'child'`); one gift a (fix round 1: several gifts, §51.7)
   person (a different power replaces it; the same power raised or lowered counts only the
   difference against the pool; reason `'pool'` when it does not fit); taking back lowers to a
   smaller share or to nothing, never raises. A dead person's gift goes back to the pool. Bus:
@@ -5635,7 +5635,7 @@ save says.
   (x0.1), prayers (+2), offerings (their meaning), each morning (2, and 2 for each follower),
   half a point an hour. `levels.spend(n)`, `canSpend(n)`.
 - The level folds in the pool: `god.basePool = levels.info.pool`, followers still add 5 each
-  (`POOL_MAX` 200). `god.give` refuses a share above `maxShare` (reason `'level'`, `need`) and a
+  (`POOL_MAX` 200; fix round 1: no cap, and levels past five, §51.8). `god.give` refuses a share above `maxShare` (reason `'level'`, `need`) and a
   new person past `people` (reason `'people'`); a gift given before (an older save) is kept and
   can be lowered, never raised past the level. Dreams a night are the level's (+1 for every two
   followers). Tests and checks: `levels.setLevel(n)`.
@@ -5664,7 +5664,7 @@ save says.
   | `mend` | 2 | 5 | heals someone fully (a child too: healing is no burden); answers `heal` asks |
   | `bless_fields` | 2 | 5 | sparkle where it falls; answers `harvest` asks |
   | `door_mark` | 3 | 6 | a mark burned on their home's door (3 days); ominous |
-  | `bolt` | 4 | 10 | splits the nearest tree (within 72 px; the tree stays split); ominous |
+  | `bolt` | 4 | 10 | strikes whatever is under the point (fix round 1, §51.12): a person, a raider, a great one, a house, a tree or the ground; ominous |
   | `well` | 4 | 15 | the dead well runs again (once, for good) |
 
 - `signs.check(id, target)` → `{ ok, reason }` (`level`, `night`, `done`, `target`, `child`:
@@ -5813,7 +5813,7 @@ Step 4 builds what §43.7 and §45.7 promised for it. Code: `src/god/hunts.js` (
   Lyra, no camera; `active.god`, `active.hunt`. `updateFight` then asks `hunts.fightTick`; the
   player's leaving, framing and Lyra's part stand down. Its own brain fights whoever stands in
   its arena (`kit.pickFoe`: the presence is never a foe; adds never chase the presence).
-- **The champion** (`damageMul`, through the manager's damage hook; measured headless, see
+- **The champion** (fix round 1: removed, §51.6; a follower is as strong as their level and gifts) (`damageMul`, through the manager's damage hook; measured headless, see
   reports/r18_step4.md): a boss's (or its brood's) blow on a hunter x max(0.12, 0.55 - 0.35 x
   share - 0.04 x kills) x (0.2 + 0.15 x the boss's level) x max(0.5, 1 - 0.25 x (others
   standing)); a hunter's blow on it x (1 + 0.6 x others standing) x (1 + 0.3 x kills) x
@@ -5828,7 +5828,7 @@ Step 4 builds what §43.7 and §45.7 promised for it. Code: `src/god/hunts.js` (
   one ends them (`murder.die`, cause `boss:<id>`: a body, the funeral, grief); a lost fight ends
   all its fallen. Their family lose 18 faith and gain 15 fear and think of it (Claude through
   the minds); everyone else who believed loses 4. News `god_hunt_dead`. Bus `god_hunt_dead`.
-- **The soul** (round 17): under `SOUL_AT` 15% its flame shows; the hunt's row and card ask
+- **The soul** (round 17; fix round 1: gone in the god game, §51.16): under `SOUL_AT` 15% its flame shows; the hunt's row and card ask
   "Take its soul (Rowan)" or "Let it be" for 8 s while the hunters hold their blows; silent,
   the nearest decides (faith 60+, never the fearful); a person's soul (Varek's) is never taken
   without the god's word. Taken: `boss.soulTaken`, `beginDefeat(hunter)`.
@@ -5849,7 +5849,7 @@ Step 4 builds what §43.7 and §45.7 promised for it. Code: `src/god/hunts.js` (
 - A soul in their hands is used in their fights (`soulStrike`): the last soul's power by name
   and colour every 1.5 x its cooldown within 90 px of the great one, 2.2 x their might.
 
-### 46.5 Talking to the great ones
+### 46.5 Talking to the great ones (fix round 1: removed; the raid's group chat instead, §51.22)
 
 - `BOSS_MINDS`: each one's voice (Claude's brief) and offline lines (hello, harsh, kind, a
   question, a truce, the village): Varek a man with a grievance (the ward line, his eye,
@@ -6098,7 +6098,7 @@ the input's mouse, the renderer's zoom, Settings; `village.js` and `village_prom
 ### 48.1 When the god can try
 
 - `canTake(e)`: a grown person the god's faith reaches, alive, not down, not on a hunt, with
-  `hunts.vesselOf(id).vessel` at `FULL_VESSEL` 100 (all eight great ones, 12.5 each), while no
+  `hunts.vesselOf(id).vessel` at `FULL_VESSEL` 100 (all eight great ones, 12.5 each; fix round 1: any follower, with a risk below it, §51.18), while no
   betrayer fights at the stones and no crowd burns them, and the god has taken no body yet and
   is not pouring itself out. Reasons: `vessel`, `child`, `busy`, `hurt`, `danger`, `taken`,
   `pouring`, `dead`, `ended`.
@@ -6517,3 +6517,194 @@ woodcutter is placed, today's work is planned from the hour it loads (steps alre
   apostrophes; "little coin"; the prompt names the step; the strip says when the day's work is over.
 - Work sits high on a person's card (after the actions), so it shows at 1280x720; a grown person with
   no trade says so; a person sent away or fallen sick mid-day stops working (`state: 'off'`).
+
+## 51. The god game, the playtest fix round (round 18; the author played steps 1–7 and asked for 23 things)
+
+Code: `src/god/great.js` (`god.great`), `src/god/prowess.js` (`god.prowess`), `src/god/ask.js`,
+`src/god/raid_chat.js` (`god.raidChat`), `src/god/chatter.js` (`god.chatter`), `src/god/drops.js`
+(`god.drops`), `src/god/roles.js`, `src/god/stranger_only.js`, the view in `src/god/view9.js`; changes in
+hunts, raids, betrayal, possession, signs, miracles, levels, use, the boss actor and manager, kit,
+npc, the pathfinder, the map's roofs. Never a child, whatever happens or a save says. Measured with
+`scripts/r18_fix1_fights.mjs`; tested in `tests/r18_fix1.test.mjs`; seen in
+`scripts/r18_god_check.mjs --fix1`. This section overrides §43–§50 where they differ.
+
+### 51.1 The great ones live in their ground (item 1; replaces §46.3's single fight)
+
+- Each great one has a zone: its arena widened by `ZONE_MUL` (Varek 1.35, Greyjaw 1.6, the Mother
+  1.5, the Lake's Hum and the Bone Warden 1, the far three 1.4). The arena object is the zone (its
+  brain fights in it; a hunt's edge is outside it).
+- **Roaming** (`Boss.think` → `great.roam`): out of a fight it walks from point to point in its zone
+  at `ROAM_PACE` 0.4, rests 1.5–5 s, walks on; outside the zone it walks back in. Never a jump.
+  Greyjaw by day walks to his den and lies down there (veiled); at dusk he gets up where he lay.
+- **Fighting**: any grown person in its zone who is its foe, or any blow that lands on it, starts a
+  fight (`engage`: no heal, no reset; `Boss.hitMul` asks `great.provoked`). Several may fight at
+  once (the manager's single `active` is not used in a god game). `kit.pickFoe` asks `b.foeOk`: never
+  a child, never the presence.
+- **Calm**: no foe in the zone (or one who struck it from just outside within 12 s) for
+  `CALM_SECONDS` 6 → it stops where it is (`calm`) and roams again, keeping its wounds. A foe it
+  felled who still lies there keeps it from calming.
+- **Mending**: out of a fight `MEND_PER_HOUR` 1% of its health a game hour, the same for all eight.
+- **The fallen**: anyone down in its ground with no friend fighting within 120 px for `DOWN_GRACE`
+  6 s dies of it (a hunter through `hunts.die`, anyone else through `hunts.dieAlone`; the same grief).
+- **The kill**: every grown person whose blow landed in its fight gets it (`hunts.creditAll` /
+  `creditKill`: the vessel and `XP.great` × its level), sent or not.
+- Bus: `god_great_fight`, `god_great_calm`, `god_great_dead`.
+
+### 51.2 Roofs (item 2)
+
+`map.drawRoofs` asks `roofView(game)` in a god game: at renderer scale `ROOF_ZOOM` 4 and over every
+roof in view eases to `ROOF_ZOOM_ALPHA` 0.3; the house under the mouse, and the one a followed
+person stands in, to 0.08. No tile changes.
+
+### 51.3 The village talking (item 3)
+
+`Chatter`: each second, two people who can talk (awake, not fighting, fleeing or supporting)
+within `MEET` 34 px under the same roof (or both outdoors), not met in `GREET_GAP` 6 game hours,
+greet (by the hour and their bond). With a reason they talk: news one has and the other has not (the
+village's own rumor, rendered and said aloud; the hearer has heard it now; never grave news to a
+child), the god (faith and fear decide the answer), a house in need, the work. Close friends and kin
+may have one exchange written by Claude (`CLAUDE_DAY` 4 a day, `ask.js`). One line on screen at a
+time (`LINE_GAP` 1.6 s); `log` keeps the last 80 (saved: the last 40). L opens "The village talking"
+(✕, Esc, L; E and B close it). Bus `god_village_talk`, `god_village_news`.
+
+### 51.4 Danger sense and company (item 4)
+
+`DANGER` (measured): the Mother 40, Varek 44, the Lake's Hum 46, Greyjaw 48, the Stag 50, the Warden
+52, the Shepherd 56, the Thundercrown 60. A person's strength (`prowess.strength`): level + per gift
+share × (4 a fighting gift, 2.5 a ward, 2 healing, 1.2 a body gift) + relics. `will` adds
+(odds − 1) × 0.35 (−0.6..+0.3), odds = the group's strength ÷ danger. `findCompanion` asks the
+strongest and dearest first until odds ≥ 1.25 or `GROUP_MAX` 8 (each decides by faith, nerve, bond,
+the group's size and strength). Odds under 0.55 (`tooWeak`): nobody goes ("not alone against
+that"). Being given power never sends anyone.
+
+### 51.5 Raids (item 5)
+
+- `alarm()` on a great raid's warning and on a night pack: every grown person within `ALARM_REACH`
+  70 tiles of the square wakes (children stay abed); each gifted person chooses (`standWill`: faith,
+  strength, nerve, the watch, fear, wounds, kin at home) to stand (`STAND_AT` 0.55) or get clear.
+  `entryFor`: standing → to the raid (`vl:god-raid-*`), clear → home and in. `npc.perceive`: one who
+  stands fights raiders.
+- A great raid's first goal is the town square (`G.center`); after `CENTER_SECONDS` 25 there it turns
+  to its prize. Raiders keep to the lanes (`noDoorways`: the pathfinder refuses doors and building
+  tiles for them), spawn on open ground (they used to spawn inside walls), and re-aim when stuck.
+- "Send to the raid" on any grown person's card (`sendTo`: they choose, +0.15 for being sent).
+
+### 51.6 Fight experience (item 6); no hidden buff (item 19)
+
+- `prowess.fx[person][foe kind]` = { seen, hurt, fights }. A boss's move or a beast's coil within
+  140 px is seen (once per wind-up) and may be dodged: `dodgeChance` = 0.09 × seen + 0.02 × all seen
+  (to 10) + 0.012 × (level − 1), at most 0.6; a dodge is 0.45 s sideways and back (`npc.dodgeStep`).
+- Removed: step 4's champion numbers (`damageMul` is 1), the hunt's body and mending, gear stats, the
+  vessel's health and might, souls' boosts. A follower's strength is their level and gifts (and what
+  they carry from a great one, §51.9).
+
+### 51.7 Levels for people; several gifts (item 7)
+
+- `prowess`: level from 1 with no top; `need(L)` = 60L + 20L². Experience: blows on foes (0.25 a
+  point, to 8 a blow), a new foe fought (6), a beast or raider killed (14 / 18), a great one
+  (90 × its level). Each level: health × (1 + 0.14 (L−1)), might +1.2, armour +0.5 (from a saved
+  `base`; a load never stacks). The god grants levels (`grant`: `GRANT_COST` 6 × the level reached,
+  in might). Saved: `prowess`.
+- `god.extra`: more gifts beside the first (`give(e, p, s, { add: true })`, `take(e, 0, power)`,
+  `giftsOf`); all count against the pool, all are used (`use.js`, by power), speed from any.
+- The card: "Level N" with the bar, "Make them stronger · N might", every gift, "Add another gift",
+  "Take back …" for each other gift, "Carries".
+
+### 51.8 No top for the god (item 8)
+
+`levelInfo(n)` past five: renown 420 + 220k + 30k(k−1), pool 100 + 60k, people 10 + 2k, might
+160 + 50k, dreams 7 + ⌊k/2⌋ (k = n − 5); names run on ("A dominion", "An old god", …). `POOL_MAX` is
+gone (Infinity); only a god with no shrine is held (§47.4).
+
+### 51.9 Drops (item 9)
+
+`DROPS` per great one (a weapon, armour, a trophy, coin, a relic); laid where it fell (`GreatDrop`
+entities); the nearest who fought it is given the walk (`entryFor`, `vl:god-drop-*`) and takes them up
+within `TAKE_REACH` 22 px (or anyone who comes by). Weapons and armour go into the body
+(`prowess.apply` reads `drops.bonusOf`), coin into the house purse, a trophy is faith and renown, a
+relic +0.6–0.9 strength and 10 might. No glyph- or price-shards in a god game. Saved: `drops`.
+
+### 51.10 Claude really answers (item 10)
+
+`askClaude(god, …)`: the provider's own deadline + 5 s (claude.ai quick 25 s, your own key 90 s; was a
+fixed 20 s), a page still "starting" waits `START_WAIT_MS` 4 s for claude.ai, JSON pulled out of text,
+every result `{ by: 'claude'|'offline', why }`, calls counted per in-game day (`claudeLedger`). Words
+at the stones, dreams, the raid chat and the village's Claude exchanges use it; every answer shows
+"Claude answered" or "Offline rules · <the Settings' own words for why>".
+
+### 51.11–51.13 Miracle names, the bolt, Lyra
+
+- 11: a miracle is named by the compiler's `autoName` (the Spellbook's naming); the composer has no
+  name box; the same parts again get II, III.
+- 12: the bolt ("A bolt from the sky") strikes whatever is under the point: an actor within 20 px (a
+  person 40% of health, a great one 3%, through `combat.damage`), a house, a tree, or the ground.
+  Never a child.
+- 13: no Lyra-only rule: she can be sent, follows at `DECIDE_AT`, prays in `PRAY_HOURS`, offers, plots,
+  joins a crowd, heads a house, takes a child in; her bonds move; signs and gifts move her as anyone;
+  no Weave bolts of her own in a god game; `murder/lyra.js` (weighing deaths against the stranger)
+  stands down. Her own voice and backstory stay.
+
+### 51.14 A betrayer's reasons (item 14)
+
+`betrayal.reasonsOf(e)`: what they have seen (each warning they know), their fear, their want (their
+backstory), what it cost them (a kin dead on a hunt, by name; a gift taken back), their strength. Kept
+in the plan (`reasons`, saved), in their memory (`god.remember` / `memoryOf`, saved), in their thought,
+in the lie's thought, and in every Claude brief about them (words at the stones, the minds).
+
+### 51.15 The Bone Warden's gate (item 15)
+
+`GATES.bone_warden`: the ruins gate. While a hunt for it travels and the gate is locked: a member who
+carries the ruins key opens it; else, if the bandit chest holds the key and no living great one's
+ground covers it, the leader fetches it (villagers now carry an inventory); else they force the rusted
+lock (`FORCE_SECONDS` 15 at the gate). Then on to its ground.
+
+### 51.16–51.18 Souls, loyalty, possession
+
+- 16: no soul is offered or taken by followers; a great one is killed outright; an old save's souls are
+  let go.
+- 17: at the stones each defender weighs faith against the bond (`loyalty`: faith/100 + 0.2 share −
+  0.7 warmth − 0.35 kin + 0.15 the faithful): strike (`STRIKE_AT` 0.55), refuse (stand aside, said
+  and logged), or zealot (`ZEALOT_AT` 1.05 and faith 85+: harder, and may strike a yielding friend down).
+- 18: `canTake` needs no full vessel; `vesselRisk` = (100 − vessel)% × 0.9; a failed roll is
+  cast out (`vessel`) or the body breaks (`body`: they die, the god falls back). The card shows the risk.
+
+### 51.20 Roles (item 20)
+
+`roleOf`: front (a fighting gift), healer (healing, no fighting gift), warden (a ward, no fighting
+gift). A healer or warden near a fight takes the npc's `support` mode: behind the most needy friend,
+never within `KEEP` 90 px of a foe. A healer's touch every `TOUCH_GAP` 1.4 s mends the most hurt
+friend within `TOUCH_RANGE` 130 px (and lifts the downed); a warden wards the most pressed friend.
+
+### 51.21 The stranger's story is silent (item 21)
+
+`ui.toast` asks `strangerOnly(game, …)`: in a god game (not in a body) notices keyed or worded for
+the stranger (their birthday, a letter, their house or room, promises to them, Lyra's companionship)
+are dropped; `ui.personSays` is only a bubble; the calendar keeps no "your" birthday; Lyra's parting
+stands down.
+
+### 51.22 The raid's group chat (item 22; replaces §46.5)
+
+Boss talk is gone (module, card, calls; an old save's `bossTalk` is ignored). `RaidChat`: the
+raiders who are people (`TALKERS`: bandits) and the villagers there (standing, fighting, or keeping
+clear near it), never a child. One message (`MAX_WORDS` 240) → one Claude call for all
+(`{ answers: [{ id, say, mood }] }`, bounded: only those there; only a raider may "break"; a villager
+"heart", "fear" or "hold") or each one's offline line; shown one at a time (`LINE_GAP` 1.8 s). A
+raider who breaks goes home; heart: faith +4, fear −4 (and someone keeping clear may go out); fear:
+fear +6, faith −3. `MAX_PER_RAID` 4 messages, `DAY_CAP` 12 calls a day. Opened by "Speak to the raid"
+on the raid box or a raider's card.
+
+### 51.23 Many sent (item 23)
+
+`canSend` no longer refuses a great one already hunted: a person who says yes joins the hunt out for
+it (`join`), in whatever phase.
+
+### 51.24 Claude calls per in-game day (budgets)
+
+The minds (6 a minute), work (10 a day), the raid chat (12 a day, 1 a message), the village's
+exchanges (4 a day), and the player's own acts (words, dreams) as they come. Small talk and greetings
+never call Claude.
+
+### 51.25 Saves
+
+`god.serialize()` adds `prowess`, `drops`, `chatter`, `memory`, `extra` (gifts), and `betrayal.deadKin`;
+drops `bossTalk`. Older saves: everyone level 1, no drops, no talk log, souls let go, gifts kept.
