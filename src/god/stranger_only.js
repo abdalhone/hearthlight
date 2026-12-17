@@ -11,7 +11,7 @@ export const STRANGER_KEYS = [/^birthday:player$/, /^lyra-letter$/, /^commit:/, 
 export const STRANGER_KINDS = new Set(['lyra', 'quest', 'mission', 'companion']);
 // Words that only make sense said to the stranger as a person: their birthday, their house, their
 // room, a letter or a promise to them, Lyra speaking to them.
-export const STRANGER_TEXT = /\b(your birthday|happy birthday|left you a letter|gives you a letter|your (house|home|room|cottage|door|bag)|at the wayhouse|lyra (says|asks|tells you|wants you|left you|is waiting for you)|kept their word|didn'?t keep their word|promised you|for the stranger|the stranger's|cry for help|is searching for|is missing|turned up safe|a birthday|birthday today)\b/i;
+export const STRANGER_TEXT = /\b(your birthday|happy birthday|left you a letter|gives you a letter|your (house|home|room|cottage|door|bag)|at the wayhouse|lyra (says|asks|tells you|wants you|left you|is waiting for you)|kept their word|didn'?t keep their word|promised you|for the stranger|the stranger's|cry for help|shouting for help|cries out|is searching for|is missing|turned up safe|a birthday|birthday today)\b/i;
 
 export function strangerOnly(game, text, kind, opts) {
   if (!game?.god?.active || game.god.living) return false;

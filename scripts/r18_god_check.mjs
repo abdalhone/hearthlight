@@ -326,7 +326,9 @@ async function step3(page, tag, w, h, shot, ev) {
     g.god.cam.follow = null;
     g.god.cam.centerOn(s.x, s.y - 10);
     window.__rumors0 = (g.village?.rumors?.list || []).length;
-    return { id: e.id, x: s.x, y: s.y, face: s.face, tx: s.tx, faith: g.god.faith.of(e.id).faith };
+    if (e.r) e.r.key = null;
+    e.mode = 'routine';
+    return { id: e.id, x: s.x, y: s.y, face: s.face, tx: s.tx, faith: g.god.faith.of(e.id).faith, st: e.state, mode: e.mode };
   });
   await page.waitForTimeout(200);
   const sp = await cssOf(st.x, st.y - 12);
@@ -344,7 +346,7 @@ async function step3(page, tag, w, h, shot, ev) {
     return { face: s.face, tx: s.tx, faith: g.god.faith.of(o.id).faith, news: list.slice(window.__rumors0).some((r) => r.kind === 'god_sign_statue'), thought: g.god.thoughts.get(o.id)?.thought || '' };
   }, st);
   check(`[${tag}] a statue turned and moved through its card`, moved.face !== st.face && moved.tx !== st.tx, JSON.stringify(moved));
-  check(`[${tag}] they saw it, believe more, think about it, and it is village news`, moved.faith > st.faith && moved.news && !!moved.thought, JSON.stringify(moved));
+  check(`[${tag}] they saw it, believe more, think about it, and it is village news`, moved.faith > st.faith && moved.news && !!moved.thought, JSON.stringify({ moved, who: st }));
   // Rise: the test hook gives renown; the HUD follows, level by level.
   const levels = [];
   for (const at of [40, 120, 250, 420]) {
@@ -618,6 +620,9 @@ async function step5(page, tag, ev, shot) {
     }
     hess.x = p.x + 20;
     hess.y = p.y + 12;
+    // The wood's own wolves now and then catch her on the way (a downed finder finds nothing):
+    // this scene is about the warning, so the beasts near the spot are sent off.
+    for (const c of g.entities.all()) if (c && !c.removed && !c.profile && c.species && c.faction !== 'player' && !c.bossId && Math.hypot(c.x - p.x, c.y - p.y) < 1000) c.removed = true;
     tob.x = p.x + 80;
     tob.y = p.y + 40;
     // The world may already have found it in someone's own day (it does, now and then): this

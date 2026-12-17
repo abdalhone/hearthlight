@@ -164,6 +164,7 @@ test('tester 4: no stranger-era notices in the god game (birthdays, searches, cr
     ['Word goes round Hearthvale: Hess is missing.', 'warn', 'missing:hess'],
     ['Hess has turned up safe.', 'good', 'found:hess'],
     ['A muffled cry for help, from Whisperwood.', 'warn', ''],
+    ['Someone is shouting for help, over by Whisperwood!', 'warn', ''],
   ]) assert.equal(strangerOnly(g, text, kind, key ? { key } : {}), true, text);
   assert.equal(strangerOnly(g, 'Rowan stands to meet the raid.', 'good', { key: 'god_raid_sides' }), false, 'the god\'s own news shows');
 });
