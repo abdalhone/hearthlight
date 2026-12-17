@@ -1021,3 +1021,17 @@ test('item 19: with no hidden buff, one ungifted villager cannot kill a great on
   for (let i = 0; i < 2 && !won; i++) won = fight('bone_warden', GROUPS['four, two gifts each 100%, lv8']).won;
   assert.ok(won, 'four, two gifts each at 100%, level 8, kill the Bone Warden');
 });
+
+test('tester fix: a hunt that meets its great one on the road and kills it there wins, and each gets the kill', () => {
+  const g = world();
+  const rowan = person(g, 'rowan', { share: 100, level: 10 });
+  g.god.hunts.tooWeak = () => false;
+  const h = g.god.hunts.send(rowan, 'mother_of_slimes', 'card').hunt;
+  h.phase = 'travel';
+  const b = g.bosses.get('mother_of_slimes');
+  g.god.great.fighters.mother_of_slimes = new Set(['rowan']);
+  g.god.great.engage(b, rowan);
+  b.beginDefeat(rowan);
+  assert.equal(h.outcome, 'won');
+  assert.equal(g.god.hunts.vesselOf('rowan').kills, 1);
+});

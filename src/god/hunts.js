@@ -950,9 +950,12 @@ export class Hunts {
     return { ok: false, reason: 'none' };
   }
 
+  // It fell: a hunt out for it wins, whatever phase it was in (they may meet it on the road, in
+  // its widened ground, before they ever stood at the edge: fix round 1).
   onDefeated(p) {
-    const h = this.list.find((x) => !x.done && x.phase === 'fight' && x.boss === p?.id);
+    const h = this.list.find((x) => !x.done && x.phase !== 'home' && x.phase !== 'deciding' && x.boss === p?.id);
     if (!h) return;
+    if (h.phase !== 'fight') h.phase = 'fight';
     this.won(h);
   }
 
@@ -983,7 +986,7 @@ export class Hunts {
     for (const id of ids || []) {
       const e = g.entities.get(id);
       if (!e || e.dead) continue;
-      if (this.huntOf(e)?.boss === bossId) continue; // the hunt's own win credits them
+      // (a hunt's own members are credited by its win too: creditKill counts each once)
       if (this.creditKill(e, bossId)) {
         out.push(e);
         this.god.faith?.add?.(e, 4, 'great_killed');
