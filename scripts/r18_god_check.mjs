@@ -1819,7 +1819,7 @@ async function run9(w, h) {
     const P = g.god.building.projects.find((x) => x.n === n);
     return P.builders.some((id) => {
       const e = g.entities.get(id);
-      return e && Math.hypot(e.x / 16 - (P.plot.x + P.plot.w / 2), e.y / 16 - (P.plot.y + P.plot.h / 2)) < 7;
+      return e && Math.hypot(e.x / 16 - (P.plot.x + P.plot.w / 2), e.y / 16 - (P.plot.y + P.plot.h / 2)) < 7.5;
     });
   }, P0.n, { timeout: 60000 }).catch(() => {});
   await page.keyboard.press('Space');
@@ -1831,7 +1831,8 @@ async function run9(w, h) {
       return `${id}:${Math.round(Math.hypot(e.x / 16 - (P.plot.x + P.plot.w / 2), e.y / 16 - (P.plot.y + P.plot.h / 2)))}`;
     });
   }, P0.n);
-  check(`[${tag}] the builders come to the site`, near.some((x) => Number(x.split(':')[1]) < 7), JSON.stringify(near));
+  check(`[${tag}] the builders come to the site`, near.some((x) => Number(x.split(':')[1]) < 7.5), JSON.stringify(near));
+  await shot('83b-builders-at-site');
   for (const [stage, name] of [['frame', '84-house-frame'], ['walls', '85-house-walls'], ['roof', '86-house-roof']]) {
     const st = await ev(([n, s]) => {
       const g = window.__game;

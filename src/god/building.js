@@ -125,46 +125,72 @@ export class BuildSite extends Entity {
         return;
       }
     }
-    // The frame (posts and beams); with the walls up, a scaffold and rafters while the roof goes on.
+    // The frame, as the house will stand in this view: sill beams round the footprint, posts
+    // rising on the front wall line (corners first), the wall plate on top, then braces; with the
+    // walls up, a ladder and rafters while the roof goes on.
     const wood = '#8a5a2b';
     const dark = '#5e3b1a';
+    const lite = '#b07a3e';
     const posts = Math.max(2, Math.round(p.w / 2));
-    const upto = st === 'frame' ? Math.max(2, Math.ceil(0.2 + frac * (posts + 1))) : posts + 1;
+    const done = st !== 'frame';
+    const fr = done ? 1 : frac;
+    const front = y0 + h - 2; // the foot of the front wall
+    const tall = 26; // a storey, seen from above and in front
+    if (!done) {
+      // Sills on the ground: the back, the sides, the front.
+      ctx.fillStyle = dark;
+      ctx.fillRect(x0, y0 + 2, w, 3);
+      ctx.fillRect(x0, y0 + 2, 3, h - 4);
+      ctx.fillRect(x0 + w - 3, y0 + 2, 3, h - 4);
+      ctx.fillRect(x0, front - 3, w, 3);
+      // The back wall's posts (short, behind), once the front corners stand.
+      if (fr > 0.25) {
+        ctx.fillStyle = wood;
+        for (let i = 0; i <= posts; i++) ctx.fillRect(x0 + Math.round((i / posts) * (w - 3)), y0 + 2 - 12, 3, 14);
+        ctx.fillStyle = lite;
+        ctx.fillRect(x0, y0 - 10, w, 2);
+      }
+    }
     const xs = [];
     for (let i = 0; i <= posts; i++) xs.push(x0 + Math.round((i / posts) * (w - 3)));
     const order = [0, posts, ...xs.map((_, i) => i).filter((i) => i !== 0 && i !== posts)];
+    const upto = done ? posts + 1 : Math.max(2, Math.ceil(0.15 + fr * 1.6 * (posts + 1)));
+    if (!done) {
+      ctx.fillStyle = wood;
+      for (const i of order.slice(0, upto)) {
+        ctx.fillRect(xs[i], front - tall, 3, tall);
+        ctx.fillStyle = lite;
+        ctx.fillRect(xs[i], front - tall, 1, tall);
+        ctx.fillStyle = wood;
+      }
+      // The side posts' tops at the back corners, joined to the front by the side plates.
+      if (fr > 0.45) {
+        ctx.fillStyle = dark;
+        ctx.fillRect(x0, front - tall, w, 3); // the front wall plate
+        ctx.fillRect(x0, y0 - 10, 3, front - tall - (y0 - 10));
+        ctx.fillRect(x0 + w - 3, y0 - 10, 3, front - tall - (y0 - 10));
+      }
+      if (fr > 0.7) {
+        // Braces in the front corners.
+        ctx.fillStyle = wood;
+        for (let k = 0; k < 9; k++) {
+          ctx.fillRect(xs[0] + 3 + k, front - tall + 3 + k, 2, 2);
+          ctx.fillRect(xs[posts] - 2 - k, front - tall + 3 + k, 2, 2);
+        }
+      }
+      return;
+    }
+    // Walls up: rafters rising over them, and a ladder at the front corner.
     ctx.fillStyle = wood;
-    for (const i of order.slice(0, upto)) {
-      ctx.fillRect(xs[i], y0 - 14, 3, h + 12); // the front post
-      ctx.fillRect(xs[i], y0 - 22, 3, 10); // the back post's top, behind
+    for (let i = 0; i < posts * 2; i++) {
+      const px = x0 + Math.round((i / (posts * 2 - 1)) * (w - 2));
+      ctx.fillRect(px, y0 - 22, 2, 14);
     }
-    // Sill and wall plates.
     ctx.fillStyle = dark;
-    ctx.fillRect(x0, y0 + h - 4, w, 3);
-    if (st !== 'frame' || frac > 0.35) {
-      ctx.fillRect(x0, y0 - 14, w, 3);
-      ctx.fillRect(x0, y0 - 22, w, 2);
-    }
-    if (st === 'frame' && frac > 0.65) {
-      // Braces in the corners.
-      ctx.fillStyle = wood;
-      for (let k = 0; k < 8; k++) {
-        ctx.fillRect(x0 + 3 + k, y0 - 11 + k, 2, 2);
-        ctx.fillRect(x0 + w - 6 - k, y0 - 11 + k, 2, 2);
-      }
-    }
-    if (st === 'walls' || st === 'roof') {
-      // Rafters over the walls, and a ladder.
-      ctx.fillStyle = wood;
-      for (let i = 0; i < posts * 2; i++) {
-        const px = x0 + Math.round((i / (posts * 2 - 1)) * (w - 2));
-        ctx.fillRect(px, y0 - 20, 2, 10);
-      }
-      ctx.fillStyle = dark;
-      ctx.fillRect(x0 + w - 6, y0 + 4, 2, h - 6);
-      ctx.fillRect(x0 + w - 2, y0 + 4, 2, h - 6);
-      for (let yy = y0 + 6; yy < y0 + h - 2; yy += 4) ctx.fillRect(x0 + w - 6, yy, 6, 1);
-    }
+    ctx.fillRect(x0, y0 - 22, w, 2);
+    ctx.fillRect(x0 + w - 6, front - 34, 2, 34);
+    ctx.fillRect(x0 + w - 1, front - 34, 2, 34);
+    for (let yy = front - 32; yy < front; yy += 4) ctx.fillRect(x0 + w - 6, yy, 7, 1);
   }
 
   stakes(ctx, x0, y0, w, h) {
@@ -1536,9 +1562,11 @@ export class Building {
     }
     const p = P.plot;
     if (!p) return null;
-    const i = P.builders.indexOf(npc.id);
-    const side = [[-1, 0.5], [1.02, 0.5], [0.5, 1.15]][i % 3];
-    return { x: (p.x + side[0] * p.w) * TILE + (side[0] < 0 ? -6 : side[0] > 1 ? 6 : 0), y: (p.y + side[1] * p.h) * TILE + (side[1] > 1 ? 10 : 0) };
+    const i = Math.max(0, P.builders.indexOf(npc.id));
+    // Beside the plot: the left side, the right side, the front by the door (tiles, then pixels).
+    const spots = [[p.x - 1, p.y + Math.floor(p.h / 2)], [p.x + p.w, p.y + Math.floor(p.h / 2)], [p.door - 1, p.y + p.h], [p.door + 1, p.y + p.h]];
+    const [tx, ty] = spots[i % spots.length];
+    return { x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 + 2 };
   }
 
   // A builder today keeps away from their trade (economy.offReason asks).
