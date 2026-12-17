@@ -330,3 +330,13 @@ test('tester 15: a hurt with no source does not throw', () => {
   const rowan = person(g, 'rowan');
   assert.doesNotThrow(() => rowan.onHurt(null));
 });
+
+test('check finding: a betrayer on the way to the stones (or someone on a hunt) takes no side in a raid', () => {
+  const g = world({ hour: 2 });
+  const sq = g.locations.get('town_square').center;
+  const rowan = person(g, 'rowan', { level: 6, x: sq.x, y: sq.y });
+  g.god.faith.of('rowan').faith = 40;
+  g.god.betrayal.force(rowan, 'moving');
+  g.god.raids.warnGreat('varek', { n: 3 });
+  assert.equal(g.god.raids.sides.rowan, undefined, 'his night is the stones');
+});

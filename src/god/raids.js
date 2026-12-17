@@ -122,6 +122,8 @@ export class Raids {
       }
       if (e.r) e.r.key = null;
       if (this.sides[e.id]) continue;
+      // Someone set on the stones in the night, or out on a hunt, has their own business.
+      if (this.god.betrayal?.plotOf?.(e) || this.god.betrayal?.allyOf?.(e) || this.god.hunts?.huntOf?.(e)) continue;
       // Fix round 1 (tester): everyone wakes and stays up. Those with power choose; the rest (and
       // every child) keep indoors, awake, until it is over.
       if (this.god.faith.can(e) && this.god.giftOf(e)) fresh.push([e, this.choose(e)]);
