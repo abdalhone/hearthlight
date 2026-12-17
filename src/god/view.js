@@ -31,6 +31,7 @@ import { Step7View } from './view7.js';
 import { Step8View } from './view8.js';
 import { Fix1View } from './view9.js';
 import { Step9View } from './view10.js';
+import { Step10View } from './view11.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -133,7 +134,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · E: work and trade · L: the village talking · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · E: work and trade · L: the village talking (filter by person or topic) · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -689,6 +690,7 @@ export class GodView {
       if (e && this.cardLive.hp) setText(this.cardLive.hp, `${Math.max(0, Math.round(e.hp))} / ${e.maxHp}`);
       if (this.cardLive.place) setText(this.cardLive.place, this.placeName(e) || '—');
       if (e && this.cardLive.work) this.updateWork(e); // step 8: the step they are on, the thought
+      if (e && this.cardLive.talk) this.updateTalk10?.(e); // step 10: the conversation as it is said
       return;
     }
     this.renderCard();
@@ -816,6 +818,7 @@ export class GodView {
     if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
     if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
+    if (!this.choose) this.personStep10?.(el, e); // step 10: lately talked with, and how it changed them
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
     if (!this.choose) this.personStep5(el, e);
@@ -987,3 +990,4 @@ Object.assign(GodView.prototype, Step7View);
 Object.assign(GodView.prototype, Step8View);
 Object.assign(GodView.prototype, Fix1View);
 Object.assign(GodView.prototype, Step9View);
+Object.assign(GodView.prototype, Step10View); // step 10: the village talking (after the fix round's log, which it replaces)

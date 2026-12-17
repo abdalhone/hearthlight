@@ -1106,3 +1106,23 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-with-child { color: #f7c6d9; }
 .god-person-family9 { margin: 6px 0; }
 .god-econ.god-vill { background: rgba(24, 18, 14, 0.99); }
+/* Step 10 (DESIGN §53.5): the village talking, grouped by conversation, with filters. */
+.god-talk-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; }
+.god-talk-filters .god-label { margin: 0; }
+.god-talk-filter { width: auto; min-width: 120px; max-width: 200px; padding: 2px 6px; font-size: var(--fs-s); }
+.god-talk-conv { margin: 0 0 8px; padding: 4px 8px 6px; border-left: 3px solid rgba(244, 234, 215, 0.22); background: rgba(244, 234, 215, 0.04); border-radius: 4px; }
+.god-talk-conv.god-talk-group { border-left-color: rgba(240, 190, 110, 0.55); }
+.god-talk-head { margin: 0 0 2px; font-size: 0.9em; overflow-wrap: anywhere; }
+.god-talk-head small { opacity: 0.65; }
+.god-talk-topic { opacity: 0.75; font-style: italic; }
+.god-talk-outcome { margin: 3px 0 0; font-size: 0.9em; font-weight: 600; color: #f0d9a8; overflow-wrap: anywhere; }
+.god-talk-outcome.outcome-faith { color: #cfe0ff; }
+.god-talk-outcome.outcome-betrayal { color: #ffb3a1; }
+.god-talk-outcome.outcome-plan { color: #c8f0b8; }
+.god-talk-outcome.outcome-none { font-weight: 400; opacity: 0.7; }
+.god-person-talk10 { margin: 6px 0 2px; }
+.god-person-talk10 .god-card-note { margin: 1px 0; overflow-wrap: anywhere; }
+.god-talk-now { font-size: 0.92em; }
+.god-talk-now-line { padding-left: 8px; font-style: italic; }
+.god-talk-changed { opacity: 0.85; }
+.god-talk-reported { color: #ffb3a1; font-weight: 600; }

@@ -79,6 +79,7 @@ export class Converse {
     this.lastTopic = {}; // pair key -> topic
     this.chains = {}; // rumor id -> [{ from, to, day, bent }]
     this.talking = {}; // id -> { until, with }
+    this.faithMoved = {}; // id -> { day, n } (talk's faith changes today)
     this.groupAt = {}; // gathering id -> clock t
     this.stats = {}; // day -> { convs, groups, claude, byOutcome, byKind, byTopic }
     this.claudeDay = null;
@@ -133,7 +134,7 @@ export class Converse {
   }
   againstGod(e) {
     const f = this.faithOf(e);
-    return (f.fear || 0) >= 35 || f.stance === 'refused' || (this.god.warnings?.knownCount?.(e.id) || 0) > 0 || ((f.faith || 0) < 15 && bentOf(e.id, 'afraid') >= 0.4);
+    return (f.fear || 0) >= 35 || f.stance === 'refused' || (this.god.warnings?.knownCount?.(e.id) || 0) > 0;
   }
   inTalk(e) {
     const r = this.talking[e?.id];
@@ -267,7 +268,7 @@ export class Converse {
     if (kid) {
       if (kidS && kidH) add('play', 1.4 + this.rand() * 0.4, nw ? { news: this.newsText(nw.rumor, s), rumor: nw.rumor } : {});
       if (kidH && !kidS && this.isKin(s, h)) add('chores', 1.3);
-      if (beast && kidS) add('stories', 1.1, { beast });
+      if (beast && kidS) add('stories', 0.8 + this.rand() * 0.4, { beast });
       if (kidS && kidH) {
         const par = this.parentOf(s);
         if (par) add('godkid', 1.0, { k: this.kinWord(par, s), gist: this.forGod(par) ? 'the stones look after us' : 'the stones are bad and we mustn\'t go near' });
@@ -286,7 +287,7 @@ export class Converse {
       const r = this.rumors().find((q) => q.id === x.rid);
       if (!r || x.from === h.id) continue;
       if ((r.saw || []).includes(h.id) || r.victim === h.id) {
-        add('truth', 2.6, { rumor: r, third: this.name(x.from), thirdId: x.from, bent: this.newsText(r, s, r.versions?.[s.id]), true: this.newsText(r, h, this.tplOf(r)) });
+        add('truth', 1.6, { rumor: r, third: this.name(x.from), thirdId: x.from, bent: this.newsText(r, s, r.versions?.[s.id]), true: this.newsText(r, h, this.tplOf(r)) });
         break;
       }
     }
@@ -334,8 +335,9 @@ export class Converse {
     const fh = this.faithOf(h);
     if (G.faith?.can?.(s) && ((fs.faith || 0) >= 25 || (fs.fear || 0) >= 25)) {
       const pro = this.forGod(s) && !this.againstGod(s);
-      const gist = pro ? this.pickOne(['the stones were warm under my hand', 'it answered me, once', 'it gave power to one of ours; I saw it', 'it watches over us']) : this.pickOne(['the shrine is cursed', 'the stones want something of us', 'it sends our people off to die', 'nothing that old gives for free']);
-      add('god', 1.1 + Math.abs((fs.faith || 0) - (fh.faith || 0)) / 60 + (fs.fear || 0) / 120, { gist, pro, stake: 'They say it gives power to those it likes.' });
+      const side = pro ? 'for' : this.againstGod(s) ? 'against' : 'unsure';
+      const gist = side === 'for' ? this.pickOne(['the stones were warm under my hand', 'it answered me, once', 'it gave power to one of ours; I saw it', 'it watches over us']) : side === 'against' ? this.pickOne(['the shrine is cursed', 'the stones want something of us', 'it sends our people off to die', 'nothing that old gives for free']) : this.pickOne(['I felt something in the wood, and I don\'t know what it is', 'something up there is awake', 'the old stones feel different lately']);
+      add('god', 1.1 + Math.abs((fs.faith || 0) - (fh.faith || 0)) / 60 + (fs.fear || 0) / 120, { gist, pro, side, stake: 'They say it gives power to those it likes.' });
     }
     // A warning found in the world (step 5) spreads by talk.
     const W = G.warnings;
@@ -539,8 +541,11 @@ export class Converse {
         return true;
       case 'faith_up':
       case 'faith_down':
-      case 'doubt':
-        return grown && !!G.faith?.can?.(ctx.topic === 'follower' ? s : h);
+      case 'doubt': {
+        // Talk moves one person's faith at most FAITH_TALKS times a day (the steps 2–9 balance holds).
+        const who = ctx.topic === 'follower' ? s : h;
+        return grown && !!G.faith?.can?.(who) && this.faithMoves(who) < D.FAITH_TALKS;
+      }
       case 'warning':
         return grown && !!f.warn && !!G.faith?.can?.(h);
       case 'share_why':
@@ -560,6 +565,15 @@ export class Converse {
       default:
         return true;
     }
+  }
+
+  faithMoves(e) {
+    const r = this.faithMoved[e.id];
+    return r && r.day === this.today ? r.n : 0;
+  }
+  movedFaith(e) {
+    const r = this.faithMoved[e.id];
+    this.faithMoved[e.id] = r && r.day === this.today ? { day: r.day, n: r.n + 1 } : { day: this.today, n: 1 };
   }
 
   planFor(kind, a, b = null) {
@@ -606,12 +620,18 @@ export class Converse {
           if ((fh.faith || 0) >= 15 || this.bond(h, s).trust >= 60 || bentOf(h.id, 'devout') >= 0.5 || bentOf(h.id, 'curious') >= 0.5) return first('faith_up', 'none');
           return first('none');
         }
+        if (f.side === 'unsure') {
+          if (bentOf(h.id, 'curious') >= 0.5 || bentOf(h.id, 'devout') >= 0.5) return first('faith_up', 'none');
+          if ((fh.fear || 0) >= 30 || bentOf(h.id, 'afraid') >= 0.5) return first('doubt', 'none');
+          return first('none');
+        }
         if (bentOf(h.id, 'devout') >= 0.6 && (fh.faith || 0) >= 60) return first('none');
+        if ((fh.faith || 0) >= 50 && this.bond(h, s).trust < 60) return first('none');
         if ((fh.fear || 0) >= 20 || bentOf(h.id, 'afraid') >= 0.4) return first('doubt', 'faith_down', 'none');
         return first('faith_down', 'none');
       case 'godnews': {
         const def = GOD_RUMORS[f.rumor?.kind] || {};
-        const dark = (f.rumor?.valence ?? def.valence ?? 0) < 0 || !!def.fear;
+        const dark = (f.rumor?.valence ?? def.valence ?? 0) < 0 || (def.fear || 0) >= 2;
         const spinAgainst = this.againstGod(s) && !this.forGod(s);
         if (dark || spinAgainst) {
           if (bentOf(h.id, 'devout') >= 0.6 && (fh.faith || 0) >= 55) return first('news');
@@ -831,7 +851,7 @@ export class Converse {
     if (key && by === 'offline') {
       this.lastLines[key] = lines.map((l) => l.text);
       const ks = Object.keys(this.lastLines);
-      if (ks.length > 120) delete this.lastLines[ks[0]];
+      if (ks.length > 500) delete this.lastLines[ks[0]];
     }
     if (key) this.lastTopic[key] = c.topic;
     const S = this.dayStats();
@@ -957,16 +977,19 @@ export class Converse {
       case 'faith_up': {
         const who = topic === 'follower' ? s : h;
         G.faith?.add?.(who, D.FAITH_STEP, 'talk');
+        this.movedFaith(who);
         effect = `${this.name(who)}'s faith rose`;
         break;
       }
       case 'faith_down':
         G.faith?.add?.(h, -D.FAITH_STEP, 'talk');
+        this.movedFaith(h);
         effect = `${B}'s faith fell`;
         break;
       case 'doubt':
         G.faith?.addFear?.(h, D.FEAR_STEP);
         G.faith?.add?.(h, -1.5, 'talk');
+        this.movedFaith(h);
         effect = `a doubt was planted in ${B}`;
         break;
       case 'warning': {
@@ -1454,10 +1477,11 @@ export class Converse {
       plans: this.plans.filter((p) => p.state === 'planned' || p.doneDay >= this.today - 2).map((p) => ({ ...p })),
       avoid: this.avoid,
       quarrels: this.quarrels,
-      lastLines: Object.fromEntries(Object.entries(this.lastLines).slice(-80)),
-      lastTopic: Object.fromEntries(Object.entries(this.lastTopic).slice(-80)),
+      lastLines: Object.fromEntries(Object.entries(this.lastLines).slice(-300)),
+      lastTopic: Object.fromEntries(Object.entries(this.lastTopic).slice(-300)),
       chains: Object.fromEntries(Object.entries(this.chains).slice(-30)),
       groupAt: this.groupAt,
+      faithMoved: this.faithMoved,
       stats: this.stats,
       claude: { day: this.claudeDay, n: this.claudeN },
       pending: this.pending.map((p) => ({ ...p })),
@@ -1480,6 +1504,7 @@ export class Converse {
     this.lastTopic = { ...o(d.lastTopic) };
     this.chains = lists(d.chains, 12);
     this.groupAt = { ...o(d.groupAt) };
+    this.faithMoved = { ...o(d.faithMoved) };
     this.stats = { ...o(d.stats) };
     this.claudeDay = d.claude?.day ?? null;
     this.claudeN = Number(d.claude?.n) || 0;

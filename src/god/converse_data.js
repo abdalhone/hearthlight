@@ -22,6 +22,7 @@ export const AVOID_DAYS = 3;
 export const LEND_MAX = 8; // coin lent in a plan
 export const FOOD_GIFT = 3; // days of food brought
 export const FAITH_STEP = 4;
+export const FAITH_TALKS = 2; // times a day talk may move one person's faith
 export const FEAR_STEP = 5;
 export const WARM_STEP = 5;
 export const MAX_LINES = 6;
