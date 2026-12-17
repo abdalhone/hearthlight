@@ -8,8 +8,8 @@ import { NPC_PROFILES } from '../src/entities/npc_data.js';
 import { MORE_PROFILES } from '../src/entities/npc_data_more.js';
 import { God } from '../src/god/god.js';
 
-export function village({ seed = 1, provider = null, hour = 5 } = {}) {
-  const g = makeGame({ hour, seed });
+export function village({ seed = 1, provider = null, hour = 5, fresh = true } = {}) {
+  const g = makeGame({ hour, seed, fresh });
   g.camera = { x: -9999, y: -9999, vw: 400, vh: 240, follow() {}, clampToMap() {}, inView: () => false, shake() {} };
   g.brain = { providers: { current: () => provider } };
   g.ui = { toast() {} };

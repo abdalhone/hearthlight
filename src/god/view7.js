@@ -54,12 +54,12 @@ export const Step7View = {
 
   isHouse(loc) {
     const H = this.god.households;
-    return !!loc && !!H && (H.byHouse(loc.id).length > 0 || !!H.emptyHouse(loc.id));
+    return !!loc && !!H && (H.byHouse(loc.id).length > 0 || !!H.emptyHouse(loc.id) || !!this.god.building?.houses?.[loc.id]);
   },
 
   houseKey(loc) {
     const H = this.god.households;
-    return H.byHouse(loc.id).map((x) => `${x.id}:${x.head}:${x.members.join(',')}:${H.standing(x)}:${Math.round(x.store.coin)}:${Math.round(H.foodDays(x))}:${Math.round(x.store.firewood)}:${Math.round(x.store.repair)}:${H.threads.ofHouse(x.id).map((t) => `${t.stage}${Math.round(t.heat / 10)}`).join('')}:${H.momentsOf(x.id, 1)[0]?.t || 0}:${H.members(x).map((e) => (H.isSick(e.id) ? 's' : '-')).join('')}`).join('|');
+    return H.byHouse(loc.id).map((x) => `${x.id}:${x.head}:${x.members.join(',')}:${H.standing(x)}:${Math.round(x.store.coin)}:${Math.round(H.foodDays(x))}:${Math.round(x.store.firewood)}:${Math.round(x.store.repair)}:${H.threads.ofHouse(x.id).map((t) => `${t.stage}${Math.round(t.heat / 10)}`).join('')}:${H.momentsOf(x.id, 1)[0]?.t || 0}:${H.members(x).map((e) => (H.isSick(e.id) ? 's' : '-')).join('')}:${this.houseKey9?.(x) || ''}`).join('|');
   },
 
   houseCard(el, close, loc) {
@@ -72,11 +72,13 @@ export const Step7View = {
     const title = live.length ? live.map(houseTitle).join(' · ') : loc.id === 'player_home' ? 'The Wayhouse' : list.length ? houseTitle(list[0]) : loc.name || 'A house';
     el.append(close, h('h2', { class: 'god-card-title', text: title }), h('p', { class: 'god-card-sub god-house-sub', text: sub }));
     if (!list.length) {
-      el.append(h('p', { class: 'god-card-text', text: H.emptyHouse(loc.id) }));
+      el.append(h('p', { class: 'god-card-text', text: H.emptyHouse(loc.id) || 'Built in your time. Nobody lives here yet.' }));
+      this.houseStep9?.(el, loc); // step 9
       return;
     }
     // The network's button first, so it is never below the fold at 720 lines.
     el.append(h('div', { class: 'god-actions god-house-acts' }, button('Village bonds', { cls: 'god-btn god-net-btn', key: 'B', title: 'Who is close to whom in the village (B)', onClick: () => this.openNetwork() })));
+    this.houseStep9?.(el, loc); // step 9: with child here, the house's building project
     for (const x of list) el.append(H.isEmpty(x) ? this.emptyBox(x) : this.householdBox(x, live.length > 1));
   },
 

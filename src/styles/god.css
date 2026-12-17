@@ -1080,3 +1080,28 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-raid-sub { text-transform: none; }
 /* Fix round 1: "Speak to the raid" on its own row under the raid box (it covered Look). */
 .god-raid-box .god-btn.god-raid-chat-open { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
+
+/* Step 9 (DESIGN §52.4): births, building, the village view. */
+.god-vill .god-vill-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 4px 18px; }
+.god-vill section { margin-bottom: 8px; }
+.god-vill-chart { display: block; color: var(--parch-dim); max-width: 100%; }
+.god-vill-chart path.pop { stroke: #f2cf7a; }
+.god-vill-chart path.kids { stroke: #9fd0ff; stroke-dasharray: 3 2; }
+.god-vill-chart .lab { fill: var(--parch-dim); font-size: 9px; }
+.god-vill-proj { margin: 2px 0 6px; }
+.god-vill-proj-head .god-link { padding: 0 2px; min-height: 0; }
+.god-vill-hl li { line-height: 1.45; }
+.god-vill-hl .god-link { padding: 0 1px; min-height: 0; }
+.god-vill-tag { color: #f2cf7a; }
+.god-econ-list li.dim { opacity: 0.75; }
+.god-econ-list li.ev-birth small, .god-econ-list li.ev-arrived small { color: #b9e39a; }
+.god-econ-list li.ev-death small { color: #ff9c8a; }
+.god-econ-list li.ev-left small { color: #d8c9a8; }
+.god-build-strip { display: flex; flex-wrap: wrap; gap: 3px; list-style: none; margin: 3px 0; padding: 0; font-size: var(--fs-s); }
+.god-build-strip li { padding: 1px 6px; border-radius: 3px; border: 1px solid rgba(244, 234, 215, 0.2); color: var(--parch-faint); background: rgba(255, 255, 255, 0.03); }
+.god-build-strip li.done { color: #b9e39a; border-color: rgba(185, 227, 154, 0.45); }
+.god-build-strip li.now { color: var(--parch); border-color: #f2cf7a; background: linear-gradient(90deg, rgba(242, 207, 122, 0.28) var(--frac, 0%), rgba(255, 255, 255, 0.03) var(--frac, 0%)); }
+.god-build-now, .god-build-mats { margin: 2px 0; font-size: var(--fs-s); color: var(--parch); }
+.god-build-held { color: #f2b778; font-size: var(--fs-s); margin: 2px 0; }
+.god-with-child { color: #f7c6d9; }
+.god-person-family9 { margin: 6px 0; }

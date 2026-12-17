@@ -30,6 +30,7 @@ import { Step6View } from './view6.js';
 import { Step7View } from './view7.js';
 import { Step8View } from './view8.js';
 import { Fix1View } from './view9.js';
+import { Step9View } from './view10.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -144,6 +145,7 @@ export class GodView {
     this.mountStep6();
     this.mountStep7();
     this.mountStep8();
+    this.mountStep9();
     this.bind();
     this.refresh();
   }
@@ -296,7 +298,13 @@ export class GodView {
       e.preventDefault();
       return;
     }
-    // Step 8: the village's work and trade close first; then step 7's bonds.
+    // Step 9: the village view closes first; step 8: the village's work and trade; then step 7's bonds.
+    if (e.code === 'Escape' && this.villEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeVillage();
+      return;
+    }
     if (e.code === 'Escape' && this.talkEl) {
       e.preventDefault();
       e.stopPropagation();
@@ -343,6 +351,7 @@ export class GodView {
     else if (k === 'KeyB') this.openNetwork(); // step 7: the village's bonds (V is Hearthvale today)
     else if (k === 'KeyE') this.openEconomy(); // step 8: the village's work and trade
     else if (k === 'KeyL') this.openTalkLog(); // fix round 1: the village's talk
+    else if (k === 'KeyP') this.openVillage(); // step 9: the village as it grows
     else if (k === 'KeyM') this.openMiracle(); else if (k === 'Equal' || k === 'NumpadAdd') cam.zoom(1);
     else if (k === 'Minus' || k === 'NumpadSubtract') cam.zoom(-1);
   }
@@ -376,6 +385,11 @@ export class GodView {
       }
     }
     if (best) return { kind: isPerson(best) ? 'person' : 'creature', e: best, w };
+    // Step 9: a building site (its project's card).
+    for (const P of this.god.building?.active?.() || []) {
+      const site = g.entities.get(`god_site_${P.n}`);
+      if (site?.hit?.(w.x, w.y)) return { kind: 'project', n: P.n, w };
+    }
     // Step 3: a statue, the dead well (before the shrine they stand beside).
     for (const st of this.god.statues || []) if (st.hit(w.x, w.y)) return { kind: 'statue', e: st, w };
     if (this.god.well?.hit?.(w.x, w.y)) return { kind: 'well', e: this.god.well, w };
@@ -398,6 +412,7 @@ export class GodView {
     else if (p.kind === 'well') this.card = { kind: 'well' };
     else if (p.kind === 'shrine') this.card = { kind: 'shrine' };
     else if (p.kind === 'warning') this.card = { kind: 'warning', id: p.id, e: p.e };
+    else if (p.kind === 'project') this.card = { kind: 'project', n: p.n };
     else this.card = { kind: 'place', loc: p.loc };
     this.renderCard();
   }
@@ -550,6 +565,7 @@ export class GodView {
       this.refreshT = 0.3;
       this.refreshCard(true);
       this.refreshEconomy(); // step 8: when the work or the prices move
+      this.refreshVillage?.(); // step 9: births, building, the village's size
     }
     // Step 3: the level and might bars, offerings and asks, when they change.
     this.s3T = (this.s3T ?? 0) - dt;
@@ -718,6 +734,7 @@ export class GodView {
     if (c.kind === 'well') return this.wellCard(el, close);
     if (c.kind === 'boss') return this.bossCard(el, close);
     if (c.kind === 'raid') return this.raidCard(el, close); // fix round 1: the raid's group chat
+    if (c.kind === 'project') return this.projectCard(el, close, c.n); // step 9: a building site
     if (c.kind === 'place' && this.isHouse(c.loc)) return this.houseCard(el, close, c.loc); // step 7
     if (c.kind === 'place') {
       const loc = c.loc;
@@ -797,6 +814,7 @@ export class GodView {
     }
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
     if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
+    if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep3(el, e);
     if (!this.choose) this.personStep4(el, e);
@@ -968,3 +986,4 @@ Object.assign(GodView.prototype, Step6View);
 Object.assign(GodView.prototype, Step7View);
 Object.assign(GodView.prototype, Step8View);
 Object.assign(GodView.prototype, Fix1View);
+Object.assign(GodView.prototype, Step9View);

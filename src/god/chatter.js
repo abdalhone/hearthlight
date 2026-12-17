@@ -75,6 +75,8 @@ export class Chatter {
   }
 
   can(e) {
+    // Step 9: a baby or a small child does not hold a conversation.
+    if (e?.profile?.stage === 'baby' || e?.profile?.stage === 'small') return false;
     return !!e && !e.removed && !e.dead && !e.downed && e.state !== 'sleep' && e.mode !== 'fight' && e.mode !== 'flee' && e.mode !== 'support' && !e.presence && !e.species && !e.boss && !!(e.profile || e.id === 'lyra') && !e._worn;
   }
 

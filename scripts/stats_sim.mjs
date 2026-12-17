@@ -122,7 +122,13 @@ const val = (rule, id, part, stat, n) => RULES[rule](id, n)?.[part]?.[stat] ?? 0
 const SEED = 20261123;
 const DT = 1 / 30;
 let WORLD = null;
-function world() {
+// fresh: a world of its own (step 9 builds on the map; a shared world would carry its houses
+// into the next game made in the same process).
+function world(fresh = false) {
+  if (fresh) {
+    const g = { bus: new EventBus(), rng: new RNG(7), flags: {}, time: 0, clock: { t: 0, hour: 8 }, entities: { list: [], nearest: () => null } };
+    return generateWorld(g, SEED);
+  }
   if (!WORLD) {
     const g = { bus: new EventBus(), rng: new RNG(7), flags: {}, time: 0, clock: { t: 0, hour: 8 }, entities: { list: [], nearest: () => null } };
     WORLD = generateWorld(g, SEED);
@@ -150,8 +156,8 @@ export function gearFor(level) {
   return [];
 }
 
-export function makeGame({ hour = 22, rule = 'new', level = 1, points = {}, gear = null, seed = 1, bosses = true } = {}) {
-  const W = world();
+export function makeGame({ hour = 22, rule = 'new', level = 1, points = {}, gear = null, seed = 1, bosses = true, fresh = false } = {}) {
+  const W = world(fresh);
   const game = {
     bus: new EventBus(),
     rng: new RNG(11),

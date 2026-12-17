@@ -62,6 +62,34 @@ export class Births {
     this._day = null;
     this._t = 0;
     this._listening = false;
+    // Tests and the browser check (time may be sped; nothing here is a player's power).
+    this.hooks = {
+      couple: (key) => this.couples().find((c) => c.key === key) || null,
+      decide: (key) => {
+        const c = this.couples().find((x) => x.key === key);
+        return c ? this.decide(c, { force: true }) : null;
+      },
+      conceive: (key, inDays = null) => {
+        const c = this.couples().find((x) => x.key === key);
+        const p = c ? this.conceive(c) : null;
+        if (p && Number.isFinite(inDays)) p.due = this.today + inDays;
+        return p;
+      },
+      labour: (key, hours = 1) => {
+        const p = this.preg.find((x) => !x.done && x.key === key);
+        if (!p) return null;
+        p.due = this.today;
+        this.startLabour(p);
+        p.birthHour = Math.min(23.5, this.hour + hours);
+        return p;
+      },
+      born: (key) => {
+        const p = this.preg.find((x) => !x.done && x.key === key);
+        if (!p) return null;
+        if (!p.labour) this.startLabour(p);
+        return this.birth(p);
+      },
+    };
   }
 
   get today() {

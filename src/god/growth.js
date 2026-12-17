@@ -63,6 +63,19 @@ export class Growth {
     this._day = null;
     this._t = 0;
     this._listening = false;
+    // Tests and the browser check: newcomers now (a larger village to measure).
+    this.hooks = {
+      arrive: (i = null) => this.arrive(COMERS[(i ?? this.comers) % COMERS.length], {}),
+      crowd: (n) => {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const c = COMERS[i % COMERS.length];
+          out.push(this.arrive({ ...c, first: i < COMERS.length ? c.first : `${c.first} ${['the younger', 'of the hills', 'from the road'][i % 3]}`.split(' ')[0], child: null }));
+        }
+        return out.filter(Boolean);
+      },
+      builder: () => this.arrive(BUILDER),
+    };
   }
 
   get today() {

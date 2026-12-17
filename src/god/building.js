@@ -174,6 +174,23 @@ export class Building {
     this._t = 0;
     this._hour = null;
     this._listening = false;
+    // Tests and the browser check: time sped for one project (the chain still runs by its rules;
+    // a stop still thinks; a "wait" is a day gone by).
+    this.hooks = {
+      propose: (kind, o) => this.propose(kind, o),
+      advance: (n, until = null, max = 600) => {
+        const P = this.projects.find((Q) => Q.n === n);
+        if (!P) return null;
+        for (let i = 0; i < max && P.state !== 'done' && P.state !== 'abandoned'; i++) {
+          if (until && (P.stage === until || P.stages.indexOf(P.stage) > P.stages.indexOf(until))) break;
+          if (P.waitUntil) P.waitUntil = 0;
+          P.waitHour = 0;
+          if (P.state === 'thinking' && !P.pending) P.state = 'working';
+          this.tick(P);
+        }
+        return P;
+      },
+    };
   }
 
   get today() {
@@ -604,13 +621,20 @@ export class Building {
     return true;
   }
 
+  stillAble(P, id) {
+    const e = this.entity(id);
+    if (!e || !this.alive(e) || this.H?.isSick?.(id) || this.god.hunts?.huntOf?.(e)) return false;
+    if (P.hurt?.id === id && P.hurt.until >= this.today) return false;
+    if (e.hp != null && e.maxHp && e.hp < e.maxHp * 0.5) return false;
+    if (safe(() => this.god.births?.restingWhy?.(id), null)) return false;
+    const away = this.E?.away?.[id];
+    return !(away && away.until >= this.today);
+  }
+
   pickBuilders(P, { neighbours = false } = {}) {
     const want = P.kind === 'house' || P.kind === 'rebuild' ? 3 : 2;
     const own = P.for ? this.H.grown(P.for) : [];
-    const keep = P.builders.filter((id) => {
-      const e = this.entity(id);
-      return e && this.alive(e) && !this.H?.isSick?.(id) && !(P.hurt?.id === id && P.hurt.until >= this.today);
-    });
+    const keep = P.builders.filter((id) => this.stillAble(P, id));
     P.builders = keep;
     const add = (e, how) => {
       if (P.builders.length >= want || P.builders.includes(e.id) || !this.canBuild(e)) return;
@@ -652,11 +676,14 @@ export class Building {
     if (this.raidOn()) return this.fail(P, 'raid');
     const outdoor = P.stage !== 'roof' || P.kind !== 'rebuild';
     if (outdoor && this.rain() && !P.workWet) return this.fail(P, 'rain');
-    // Builders still here and able (a builder hurt or away stops the work).
-    const before = P.builders.length;
-    this.pickBuilders(P);
-    if (!P.builders.length) return this.fail(P, before ? 'builder_hurt' : 'no_hands');
-    if (P.builders.length < before && !P.alone && P.builders.length < 2 && P.kind === 'house') return this.fail(P, 'builder_hurt');
+    // Builders still here and able (a builder hurt or away stops the work, and they think).
+    const lost = P.builders.filter((id) => !this.stillAble(P, id));
+    if (lost.length) {
+      P.builders = P.builders.filter((id) => !lost.includes(id));
+      return this.fail(P, 'builder_hurt', `${lost.map((id) => this.name(id)).join(' and ')} cannot work`);
+    }
+    if (!P.builders.length) this.pickBuilders(P);
+    if (!P.builders.length) return this.fail(P, 'no_hands');
     // An hour's work: each builder a ninth of a day (a gift of strength makes it half again).
     let rate = 0;
     for (const id of P.builders) {
