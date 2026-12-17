@@ -4,7 +4,7 @@ Branch `r18/god-fix1`, from `main` (`fde5c46`). Not pushed to `main` or `integra
 request: the coordinating session checks it and moves it.
 
 The author played steps 1–7 and asked for 23 things. All 23 are in, each with a test in
-`tests/r18_fix1.test.mjs` (37 tests) and the tester's findings in `tests/r18_fix1_tester.test.mjs` (15 tests) and, where it can be seen, in the browser check
+`tests/r18_fix1.test.mjs` (37 tests) and the tester's findings in `tests/r18_fix1_tester.test.mjs` (18 tests) and, where it can be seen, in the browser check
 (`node scripts/r18_god_check.mjs --fix1`, also part of the full run). DESIGN §51 is the contract
 (it overrides §43–§50 where they differ, and those sections now point to it).
 
@@ -76,7 +76,7 @@ closing with ✕ and Esc. It found these, each now fixed with a test in `tests/r
 | 10 | The Lake's Hum never moved and lay outside its own ground | Its ground holds where it lies; it moves under its veil | `tester 10` |
 | 11 | Called defenders walked back to bed; "Hess is dead" before "yielded" | Calling re-reads their day at once; the yield is told before a zealot's blow | `tester 11` |
 | 12 | Card thoughts said "Offline rules" with no reason | Every offline thought says why (no Claude here, or a passing thought Claude is not asked for, or too many at once) | `tester 12` |
-| 13 | At 1280x720 the talk log ran under the card; the bonds stacked over both; the raid line twice in the work panel; talk lines clipped | The talk log sits beside the card; opening the bonds closes the talk log and the card; news said once a day; talk lines wrap | `tester 14` (news), browser check |
+| 13 | At 1280x720 the talk log ran under the card; the bonds stacked over both; the raid line twice in the work panel; talk lines clipped | The talk log sits beside the card; opening the bonds closes the talk log (the card stays, as Esc expects); news said once a day; talk lines wrap | `tester 14` (news), browser check |
 | 14 | "Fisherman Of Mirror Lake"; "Me says…"; "I want Strength enough…"; "a Nova of frost and storm, chain."; "”."; "You made Captain stronger"; raid chat 12 answers from 4 lines | Sentence case; one's own news in one's own words; plain miracle words; names, not titles; more lines, never repeated in a raid | `tester 14` |
 | 15 | `[combat] onHurt failed … reading 'source'` | A hurt with no source is safe | `tester 15` |
 
