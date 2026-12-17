@@ -6959,3 +6959,141 @@ babies, the history counted from the load, 38 flames.
   given up shows only that day.
 - In a god game no blow lands on a baby or a child (`combat.canHarm`), from anyone.
 - A household that moves says so in its note; the village view is opaque; the chart's legend clear.
+
+## 53. The god game, step 10: the village talking (round 18; the living village, part 4; the author: "I am still unable to see conversations between the villagers. They do not speak in chat or when they get close to each other"; "a villager's day should run by the game's rules, without AI; the AI is the brain, the thinking pattern, when something goes wrong and when they think"; "the AI shouldn't just be used when anything goes wrong, but also for thinking")
+
+Code: `src/god/converse.js` (`god.convo`) with `converse_data.js` (topics, words, outcomes, gatherings,
+bends); `src/god/chatter.js` (§51.3) still finds who meets and says every line; the view in
+`src/god/view11.js` (mixed into `GodView` after the fix round's log, which it replaces); the npc's
+day in `src/entities/npc.js` (stop and face while talking; their own barks wait). Tested in
+`tests/r18_god_step10.test.mjs`; numbers by `scripts/r18_step10_sim.mjs`; seen in
+`scripts/r18_god_check.mjs --step10`.
+
+### 53.1 Real conversations
+
+- **Who and why.** Chatter's meeting (two who can talk, `MEET` px, same roof, not met in
+  `GREET_GAP` hours) greets as before (never the same greeting twice in a row for a pair), then
+  asks `convo.begin(a, b, { meet })`. `reasons(a, b)` weighs every reason either has to speak, from
+  their lives: `purse` (their house struggling or desperate: the larder, the hearth, the roof, the
+  coin), `work` (a step that failed today, step 8), `birth` (a pregnancy or a baby, step 9),
+  `building` (a project, its stop), `grief` (a death in three days; mourners most), `danger` (a raid
+  on or yesterday, a hunt out, a great one alive), `god` (a believer, a doubter or one unsure:
+  `side` for / against / unsure), `godnews` (fresh news of the god's doings they have and the other
+  has not), `warning` (step 5's warnings they know), `follower` (a gift or a level), `love` (two
+  unattached, close in age, not kin, warm), `quarrel` (a grudge, a rival, an enemy, a debt they are
+  owed, a quarrel lately), `secret` (their own, to a confidant), `gossip` (someone else's, by
+  `tellChance`: curious, a known talker, low trust in the owner, not kin), `truth` (they were told a
+  bent version and meet one who saw it), `news` (the village's gossip), `whisper` (a betrayer's plot
+  and a candidate from `rankAllies`), `kids` (their children); for children `play`, `chores`,
+  `stories` (the great ones), `godkid` (the god as their parents speak of it), and child-safe news.
+  The highest weight wins (with a little chance, less if it was the pair's last topic); below
+  `REASON_MIN` they only greet. A pair keeping apart (`avoid`) does not meet.
+- **Turns.** Two to six lines (`MAX_LINES`): `open` (the one with the reason), `reply`, `more`,
+  `answer`, the close the outcome chose (said by `closeBy`), and a parting word between warm
+  friends. Placeholders from the facts (a capital placeholder capitalises). The pair's last
+  conversation's lines (`lastLines`, kept for 500 pairs, 300 saved) and the lines already said are
+  never picked again: no line twice in a row for a pair.
+- **Claude** writes the whole exchange when the topic is weighty (`WEIGHTY`) and the bond close
+  (warmth 40 either way, kin, or a whisper), neither is a child, and the day's budget allows
+  (`CLAUDE_DAY` 4 for pairs and groups together, one in flight): one call through `ask.js`
+  (`kind: 'talk'`) with both people's briefs (their mind and what they remember from talk), the
+  stake, and the topic's allowed outcomes as an enum; the answer is `{ lines: [{ who: 'a'|'b', say }],
+  outcome }`. `validate` drops an outcome off the list (the rules decide then) and bad lines (the
+  rules' words). Marked `by: 'claude'` on every line and in the log. In flight at a save: decided
+  ("nothing came of it") on load.
+- **One line at a time.** Every line goes through chatter's queue with its conversation id; each
+  conversation says its lines `LINE_GAP` apart; on screen, two lines of different conversations are
+  `SCREEN_GAP` (1.1 s) apart, and the conversation of the one the god follows goes first. The two
+  stand and face each other while they talk (a walk is paused, `npc.routine`), and their own
+  passing barks wait (`npc.say`, unless a shout).
+
+### 53.2 Talk changes things
+
+Each topic offers a fixed list (`TOPIC_OUTCOMES`); `allowed` filters it to what is possible now
+(`possible`) and, with a child in it, to `CHILD_OUTCOMES`. The rules choose (`decide`, from bonds,
+faith, fear and nature) or Claude picks from the list. `apply`:
+
+- **bond:** `warm` (+5 warmth, +2 trust both ways), `cool`, `fond` (+7/+3; at 45 both ways, unattached,
+  `crush` tags; step 9's `maybeMatch` reads the warmth), `quarrel` (−9/−6, a `grudge` tag, the day
+  kept), `make_up` (+11/+5, the grudge and the keeping-apart gone);
+- **rumour:** `news` (the rumor passes face to face: `pass` uses the village's `rumors.hear` and its
+  growth, and may bend it once more (`BEND`, 30%, from a straight teller); the chain of who told
+  whom is kept, `chains`; the hearer of a bent version remembers who told it, `heard`), `share_why`
+  (the hearer learns the cause of a failed step, `economy.mem.known`), `lie_found` (trust in the one
+  who bent it −12; remembered as a lie);
+- **secret:** `confided` (the hearer keeps it), `secret_told` (the owner's trust in the teller −10:
+  word gets back), `secret_kept` (+5);
+- **faith:** `faith_up` / `faith_down` (±4), `doubt` (fear +5, faith −1.5), `warning` (step 5's
+  `warnings.heard`, its rumor passed, fear +3). Talk moves one person's faith at most `FAITH_TALKS`
+  (2) times a day, so steps 2–9's balance holds. News of the god (`godnews`) is always passed, and
+  how it lands depends on the news (dark news: valence below 0 or fear 2 or more), the teller's side
+  and the hearer's faith, fear and nature;
+- **plan** (carried out by the rules, `plans`, saved): `plan_lend` (an hour later the lender's house
+  pays up to 8 coin to the borrower's, and a debt thread is made), `plan_food` (3 days of food from
+  one larder to the other), `plan_build` (they join the project's builders, for the bond),
+  `plan_stones` (both mean to go up to the stones, `households.toTheStones`), `plan_hunt` (they join
+  the hunt out, `hunts.join`), `plan_avoid` (they keep apart `AVOID_DAYS`);
+- **betrayal:** `won_over` (the plot's allies), `refused` (trust −8), `reported` (trust −15; the plot
+  marked `reportedBy`; the hearer goes up to the stones; the god's log and a notice: "Elda refused
+  Hess's whisper, and is coming up to tell you: Hess means to break your stones"; the betrayer's
+  card says it). A plot asks each person once (`asked`).
+
+### 53.3 Memory
+
+`mem[id]` keeps `MEM_MAX` (6) conversations that mattered (not "none", and not plain warmth unless
+weighty): with whom, the topic, the outcome and the gist as the hearer heard it, or a lie. A weighty
+gist also goes to `god.remember` ("Hess told me something up there is awake"), so Claude's briefs
+read it. When a pair meets again (the next day, or four hours on), the one who heard it may refer
+back ("You told me…", "You lied to me…") and the other answers as they think now. `secrets[id]`
+keeps `SECRET_MAX` (4): their own (`ownSecret`: fond of someone, a debt, a follower's fear, a warning,
+hunger) and others' with who told them (`retell`, said in the third person). All saved; older saves
+start empty.
+
+### 53.4 Groups
+
+`GATHER`: the Ember Kettle (17–23), the square (8–17), the Moot on the square (dues day, 10–12), the
+chapel (a death in three days), the house of a baby born today, the stones. Every few seconds, at
+most once a place in `GROUP_GAP_H` (3) hours, three to five people there (`GROUP_MIN`, `GROUP_MAX`) hold
+a group conversation: a `toast` (a birth, a house built, a great one beaten: everyone warms, most to
+the one honoured), an `argument` (a believer and a doubter: they cool, the rest lean toward the side
+with more there, and fear rises), a `speech` for or against the stones (listeners ±3), a funeral
+(grieving together warms), or the evening's talk (news round the table). A faith matter is for grown
+people only; children are there for a toast or the talk. One Claude call at most (letters for
+speakers). Lines 3–6, one at a time.
+
+### 53.5 The god sees it
+
+It cannot join (it speaks only at the temple and in dreams). **F** follows anyone: their
+conversation's lines go first on screen. **L** ("The village talking") shows whole conversations,
+grouped, newest last, with their place, topic, every line, who answered (Claude) and the outcome
+("Bram told Mira that the shrine is cursed: a doubt was planted in Mira"); filtered by person and by
+topic (selects; keys typed there never move the eye); not rebuilt under the mouse; ✕, Esc and L close
+it. A person's card: "Lately talked with" (the conversation now, line by line; the last three with
+how they changed them; what they remember; the secrets they keep; a plot someone reported). The
+god's own acts become talk within hours: a sign, a miracle, an answered offering, a bolt (their
+rumors, §44.8), and now a dream told aloud (`god_dream_told`) and an offering the stones took
+(`god_offering_kept`); the one who has fresh news of the god seeks someone to tell (a pair may meet
+again after `URGENT_GAP` 1 hour instead of six).
+
+### 53.6 Children and babies
+
+Children talk (play, chores, stories, the god as their parents speak of it, child-safe news) and
+are talked about (`kids`). A conversation with a child is only ever about `CHILD_TOPICS` and ends in
+`CHILD_OUTCOMES` (warm, cool, news, none): no plot or whisper, no plan, no faith, no secret, no
+warning, no adults-only or grave news, never Claude; the faith matters of a group leave them out.
+Babies and small children never talk (`chatter.can`).
+
+### 53.7 Budget and speed
+
+Claude: 4 conversations a day (pairs and groups), one in flight; everything works offline. Over a
+fast 10-day simulation with a stand-in provider: 4 calls a day, never more. Conversations: 40–70 a
+day in the simulation (the real game has fewer: people must meet). Frame rate at x4 with the grown
+village (28 people): 48–60 fps at 1920x1080 and 60 at 1280x720 (the browser check).
+
+### 53.8 Saves
+
+`convo` in the god's save: the last 40 conversations, memory, secrets, bent versions held, plans
+(open and two days done), keeping apart, quarrels, the pairs' last lines and topics, the chains of
+who told whom, gatherings' times, talk's faith moves today, the day's counts, Claude's count, calls in
+flight. Chatter's log keeps 80 lines (160 live) with their conversation ids. A step 1–9 or
+fix-round save has none: no conversations remembered, the old talk log shown as small talk.

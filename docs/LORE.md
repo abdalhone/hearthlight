@@ -1694,6 +1694,27 @@ The thing in the stones learns the village the way a family learns a new neighbo
 
 The thing in the stones watches the village grow under it: a couple deciding over the supper table whether there is room for a child, a woman with child, the midwife hurrying up the lane, a house rising on free ground from stakes and string to a thatched roof. It cannot make a child or raise a wall. It can bless: take the candle left with the asking, lay a healing touch on a woman before her time or after a long labour, green the fields so there is bread enough for another mouth, drive off the raiders who would burn a roof, lend a builder strength. The faithful may raise it a statue, and the stones themselves again if the village once burned them, and so give it back its voice. It never touches a child.
 
+### The village talking (round 18, step 10)
+
+Hearthvale talks, as any village does. Two who meet in the lane say good morning and, if one of
+them has something on their mind, they stop and say it: a house short of bread before rent day, a
+morning's work gone wrong, a baby born up the lane, a roof going up, a death, the raiders, the great
+ones, the old stones and whatever is in them. What is said changes things. A neighbour offers coin or
+a basket of food, and brings it; a friend comes to help with the walls; two go up to the stones
+together; someone joins a hunt. News passes from mouth to mouth and grows a little on the way, and
+when the one who saw it hears the grown version, they say so, and the one who told it is trusted
+less. Friendships warm and cool; a quarrel starts over a debt and is made up a day later, or the two
+keep to their own sides of the lane; two who walk out together grow fond. Secrets are told to the
+ones trusted with them, and some keep them and some do not, and word gets back. People remember what
+mattered ("you told me the stones were warm") and say so when they meet again. In the evening the
+Ember Kettle fills, and there are toasts and arguments, and now and then someone stands and speaks
+for the stones or against them. Children play and squabble and ask about the great ones, and say
+of the stones whatever their parents say; nobody draws a child into the grown people's business.
+The thing in the stones cannot join in. It listens. What it does (a sign, a dream, an answered
+asking, a bolt) is talked of in the lanes within hours, for it and against it. And when someone
+who means to break the stones tries to win a friend to it, the friend may come up the Crown path to
+tell the stones instead.
+
 ### The hunger (hidden)
 
 The god's secret, which no one in Halcyre knows and which it does not say even to itself in words: it wants, one day, to take a living body and live as them. A thousand years of sleep under stone has left it hungry for hands, for warmth, for a voice. Every gift it gives is also a thread into someone. Step 6 (DESIGN §48) is where it acts on it.

@@ -12,6 +12,10 @@
 // Claude: small talk is the game's own rules. Close friends and kin may have one real exchange
 // written by Claude a few times a day (CLAUDE_DAY), through ask.js (marked who answered).
 //
+// Step 10 (DESIGN §53): a meeting with a reason becomes a real conversation (converse.js); this
+// module still finds who meets, greets them (never the same greeting twice in a row for a pair)
+// and says every line, each conversation in turn, one line on screen at a time.
+//
 //   update(dt)       meetings, the queue
 //   log              [{ t, day, a, b, text, by, kind }] (the last LOG_MAX)
 //   say(e, text)     one line into the queue
