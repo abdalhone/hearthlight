@@ -410,6 +410,16 @@ export class NPC extends Actor {
     }
     r.t += dt;
     if (r.phase === 'travel') {
+      // God game, step 10 (DESIGN §53): in a conversation, they stop and talk a moment, then walk on.
+      const talk = this.game.god?.active ? this.game.god.convo?.partnerOf?.(this) : null;
+      if (talk) {
+        if (this.moveIntent) {
+          this.moveIntent.x = 0;
+          this.moveIntent.y = 0;
+        }
+        this.faceToward?.(talk.x, talk.y);
+        return;
+      }
       const res = this.walker.step(dt);
       if (res === 'arrived' || res === 'idle') this.arrive();
       else if (res === 'stuck') this.onStuck();
@@ -2539,8 +2549,11 @@ export class NPC extends Actor {
     if (!text) return;
     // Held silent (round 14b, DESIGN §37.2): no word, no cry, no scream reaches anyone.
     if (isSilenced(this.game, this)) return;
-    this._lastLine = text;
     const g = this.game;
+    // God game, step 10: in the middle of a conversation, their own passing barks wait (only the
+    // conversation's lines, and a shout or a scream, are said).
+    if (!opts.talk && opts.kind !== 'shout' && opts.kind !== 'scream' && g.god?.active && g.god.convo?.partnerOf?.(this)) return;
+    this._lastLine = text;
     const kind = opts.kind || 'say';
     try {
       g.bubbles?.say?.(this, text, opts.duration ? { kind, duration: opts.duration } : { kind });

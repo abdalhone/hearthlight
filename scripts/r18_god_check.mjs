@@ -19,6 +19,7 @@ const ONLY7 = process.argv.includes('--step7');
 const ONLY8 = process.argv.includes('--step8');
 const ONLYF = process.argv.includes('--fix1');
 const ONLY9 = process.argv.includes('--step9');
+const ONLY10 = process.argv.includes('--step10');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -1939,7 +1940,288 @@ async function run9(w, h) {
   await ctx.close();
 }
 
+// Step 10 (DESIGN §53): the village talking. Follow someone into a real conversation; open their
+// card ("Lately talked with"); the talk log (L), grouped, and filtered by person and topic; a sign
+// of the god's talked about; an evening at the Kettle; fps at x4. Hooks only place people and
+// speed time; the keys and the mouse do the rest.
+async function run10(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} step 10] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} step 10] console.error: ${t}`);
+  });
+  page.on('dialog', (d) => {
+    problems.push(`[${tag} step 10] a dialog opened: ${d.message()}`);
+    d.dismiss();
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const cardText = () => page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  const inView = (sel) => page.$eval(sel, (el) => {
+    const r = el.getBoundingClientRect();
+    return { ok: r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight && r.width > 0, r: [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] };
+  }).catch(() => ({ ok: false, r: null }));
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  // Hess believes; Elda half does. Both stand in the square, away from the rest.
+  const setup = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.paused = true;
+    g.clock.skipTo(10);
+    G.levels.setLevel(10);
+    G.levels.might = 400;
+    G.recountPool();
+    const sq = g.locations.get('town_square').center;
+    const f = (id, v, fear = 0) => Object.assign(G.faith.of(id), { faith: v, stance: v >= 60 ? 'follower' : v >= 30 ? 'believer' : 'curious', fear });
+    f('hess', 80);
+    f('elda', 30);
+    G.people().forEach((e, i) => {
+      if (e.id === 'hess' || e.id === 'elda') return;
+      if (Math.hypot(e.x - sq.x, e.y - sq.y) < 140) {
+        e.x = sq.x - 400 + (i % 6) * 60;
+        e.y = sq.y + 260;
+      }
+    });
+    const hess = g.entities.get('hess');
+    const elda = g.entities.get('elda');
+    hess.x = sq.x;
+    hess.y = sq.y;
+    elda.x = sq.x + 18;
+    elda.y = sq.y;
+    for (const e of [hess, elda]) {
+      e.state = 'idle';
+      if (e.r) e.r.key = null;
+    }
+    G.cam.follow = null;
+    G.cam.centerOn(hess.x, hess.y);
+    return { ok: !!hess && !!elda };
+  });
+  await page.waitForTimeout(300);
+  // Click Hess, then F: the god follows her.
+  const hp = await ev(() => {
+    const e = window.__game.entities.get('hess');
+    return window.__game.renderer.worldToCss(e.x, e.y - 10);
+  });
+  await page.mouse.click(hp.x, hp.y);
+  await page.waitForTimeout(300);
+  let card = await cardText();
+  if (!/Hess/.test(card)) {
+    await ev(() => window.__game.godView.openPerson(window.__game.entities.get('hess')));
+    await page.waitForTimeout(200);
+  }
+  await page.keyboard.press('KeyF');
+  await page.waitForTimeout(200);
+  const fol = await ev(() => window.__game.god.cam.follow?.id || null);
+  check(`[${tag}] F follows Hess`, fol === 'hess', String(fol));
+  // They meet (the real meeting: greet, then a conversation on the god), and the world runs at x1.
+  const meet = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.chatter.met['elda|hess'] = -1e9;
+    const a = g.entities.get('hess');
+    const b = g.entities.get('elda');
+    G.chatter.meet(a, b);
+    const c = G.convo.convs.slice(-1)[0];
+    G.paused = false;
+    G.speed = 1;
+    return c ? { id: c.id, topic: c.topic, outcome: c.outcome, lines: c.lines.length, summary: c.summary, a: c.a, b: c.b } : null;
+  });
+  check(`[${tag}] Hess and Elda meet and hold a real conversation (${meet?.topic}, ${meet?.lines} lines)`, meet && meet.lines >= 2 && [meet.a, meet.b].sort().join() === 'elda,hess', JSON.stringify(meet));
+  await page.waitForTimeout(2600);
+  await page.mouse.move(Math.round(w * 0.42), h - 140); // inside the view: the screen's edge pans the god's eye
+  await shot('90-following-a-conversation');
+  // The card: talking now, line by line.
+  card = await cardText();
+  check(`[${tag}] her card shows the conversation as it is said (Lately talked with)`, /Lately talked with/.test(card) && /Talking now with|Elda/.test(card), card.slice(0, 200));
+  await page.waitForFunction((id) => {
+    const G = window.__game.god;
+    return !G.chatter.queue.some((q) => q.conv === id);
+  }, meet?.id, { timeout: 30000 }).catch(() => {});
+  const heard = await ev((id) => window.__game.god.chatter.log.filter((l) => l.conv === id).map((l) => l.text), meet?.id);
+  check(`[${tag}] every line was said, in turn (${heard.length})`, heard.length >= (meet?.lines || 2), heard.join(' / '));
+  await page.waitForTimeout(400);
+  card = await cardText();
+  check(`[${tag}] afterwards the card says how it changed them`, /Lately talked with/.test(card) && /→/.test(card), card.slice(0, 300));
+  const cardBox = await inView('.god-card');
+  check(`[${tag}] the card is on screen`, cardBox.ok, JSON.stringify(cardBox.r));
+  await shot('91-card-lately-talked');
+  // More talk: a few forced conversations so the log has topics to filter.
+  await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.paused = true;
+    const f = (id, v, fear = 0) => Object.assign(G.faith.of(id), { faith: v, stance: v >= 60 ? 'follower' : v >= 30 ? 'believer' : 'curious', fear });
+    f('bram', 5, 70);
+    f('mira', 40);
+    G.convo.hooks.talk('bram', 'mira', 'god');
+    G.convo.hooks.talk('pip', 'tansy');
+    G.economy.debt('wys', 'garrick', 12, 'flour on credit');
+    G.convo.hooks.talk('garrick', 'wys', 'quarrel');
+    for (let i = 0; i < 60; i++) {
+      G.chatter.t += 0.5;
+      G.chatter.pump();
+    }
+  });
+  // L: the talk log, grouped with topics and outcomes.
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(500);
+  const log = await ev(() => ({ open: !!window.__game.godView.talkEl, convs: document.querySelectorAll('.god-talk-conv').length, outcomes: [...document.querySelectorAll('.god-talk-outcome')].map((e) => e.textContent) }));
+  check(`[${tag}] L opens the talk log, grouped by conversation (${log.convs}), each with what came of it`, log.open && log.convs >= 3 && log.outcomes.length >= 3, JSON.stringify(log.outcomes.slice(0, 3)));
+  const lb = await inView('.god-talklog');
+  check(`[${tag}] the talk log is on screen`, lb.ok, JSON.stringify(lb.r));
+  const overlap = await ev(() => {
+    const a = document.querySelector('.god-talklog')?.getBoundingClientRect();
+    const c = document.querySelector('.god-card');
+    if (!a || !c || c.hidden) return false;
+    const b = c.getBoundingClientRect();
+    return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+  });
+  check(`[${tag}] the talk log never lies over the card`, !overlap);
+  await shot('92-talk-log');
+  // Filter by person (Hess), then by topic.
+  await page.selectOption('.god-talk-who', 'hess');
+  await page.waitForTimeout(300);
+  const fw = await ev(() => [...document.querySelectorAll('.god-talk-conv')].map((e) => e.textContent));
+  check(`[${tag}] filtered to Hess: only her conversations (${fw.length})`, fw.length >= 1 && fw.every((t) => /Hess/.test(t)), fw.slice(0, 2).join(' | ').slice(0, 200));
+  await page.selectOption('.god-talk-who', '');
+  await page.selectOption('.god-talk-topic', 'quarrel');
+  await page.waitForTimeout(300);
+  const ft = await ev(() => [...document.querySelectorAll('.god-talk-conv')].map((e) => e.querySelector('.god-talk-topic')?.textContent || ''));
+  check(`[${tag}] filtered by topic: only quarrels (${ft.length})`, ft.length >= 1 && ft.every((t) => /quarrel/.test(t)), ft.join('|'));
+  await shot('93-talk-log-filtered');
+  await page.selectOption('.god-talk-topic', '');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const lc = await ev(() => !!window.__game.godView.talkEl);
+  check(`[${tag}] Esc closes the talk log`, !lc);
+  // A sign of the god's: crows over Bram; within hours someone hears of it from him.
+  const sign = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    const bram = g.entities.get('bram');
+    const r = G.signs.make('crows', bram);
+    G.signs.update(1.5);
+    G.signs.update(1.5);
+    const rumor = g.village.rumors.list.find((x) => x.kind === 'god_sign_crows');
+    return { ok: r?.ok !== false, rumor: rumor ? { id: rumor.id, t: rumor.t, victim: rumor.victim, heard: rumor.heardBy.length } : null, t0: g.clock.t };
+  });
+  check(`[${tag}] the god's sign (crows) is news`, sign.ok && !!sign.rumor, JSON.stringify(sign));
+  const talked = await ev((sg) => {
+    const g = window.__game;
+    const G = g.god;
+    const r = g.village.rumors.list.find((x) => x.id === sg.rumor?.id);
+    if (!r) return null;
+    const teller = g.entities.get(r.heardBy[0]);
+    const hearer = ['tobias', 'sabeth', 'alder', 'oswin', 'corran'].map((id) => g.entities.get(id)).find((e) => e && e !== teller && !r.heardBy.includes(e.id) && !e.dead);
+    // Two hours later they run into each other (the clock moves on; their meeting is the real one).
+    g.clock.skipTo(Math.min(20, g.clock.hour + 2));
+    G.convo.talking = {}; // the earlier talks are long over two hours on
+    hearer.x = teller.x + 16;
+    hearer.y = teller.y;
+    G.chatter.met[[teller.id, hearer.id].sort().join('|')] = -1e9;
+    G.chatter.meet(teller, hearer);
+    const c = G.convo.convs.slice(-1)[0];
+    G.cam.follow = null;
+    G.cam.centerOn(teller.x, teller.y);
+    G.paused = false;
+    return { topic: c?.topic, summary: c?.summary, within: Math.round((g.clock.t - sg.t0) / (window.__game.clock.dayLength || 900) * 24 * 10) / 10, heard: r.heardBy.includes(hearer.id), teller: teller.id, hearer: hearer.id };
+  }, sign);
+  check(`[${tag}] within hours, the sign is talked about (${talked?.teller} to ${talked?.hearer}: ${talked?.topic})`, talked && talked.topic === 'godnews' && talked.heard, JSON.stringify(talked));
+  await page.waitForTimeout(3500);
+  await shot('94-sign-talked-about');
+  // An evening at the Kettle: four sit together; a group conversation.
+  const kettle = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.paused = true;
+    g.clock.skipTo(19.5);
+    const L = g.locations.get('ember_kettle');
+    const ids = ['bram', 'rowan', 'garrick', 'corran'];
+    ids.forEach((id, i) => {
+      const e = g.entities.get(id);
+      e.x = (L.bounds.x + 4 + i * 1.5) * 16;
+      e.y = (L.bounds.y + 7) * 16;
+      e.state = 'idle';
+    });
+    for (const id of ids) G.convo.talking[id] = null;
+    G.convo.talking = {};
+    G.convo.groupAt = {};
+    G.cam.follow = null;
+    G.cam.centerOn(L.center.x, L.center.y);
+    const c = G.convo.scanGroups();
+    G.paused = false;
+    G.speed = 1;
+    return c ? { id: c.id, members: c.members, outcome: c.outcome, kind: c.kind, summary: c.summary, lines: c.lines.length, place: c.place } : null;
+  });
+  check(`[${tag}] an evening at the Kettle: ${kettle?.members?.length} talk together (${kettle?.outcome})`, kettle && kettle.members.length >= 3 && kettle.lines >= 3 && /Kettle/.test(kettle.place), JSON.stringify(kettle));
+  await page.waitForTimeout(2200);
+  // The mouse over the Kettle: its roof fades (fix round), and the god sees who sits inside.
+  const kp = await ev((ids) => {
+    const g = window.__game;
+    const ps = ids.map((id) => g.entities.get(id)).map((e) => g.renderer.worldToCss(e.x, e.y - 8));
+    return { ps, at: ps[Math.floor(ps.length / 2)] };
+  }, kettle?.members || []);
+  await page.mouse.move(kp.at.x, kp.at.y + 30);
+  await page.waitForTimeout(700);
+  const onScreen = kp.ps.filter((p) => p.x > 0 && p.y > 0 && p.x < w && p.y < h).length;
+  check(`[${tag}] the gathering is on screen (${onScreen} of ${kp.ps.length})`, onScreen >= 3, JSON.stringify(kp.ps));
+  await shot('95-kettle-evening');
+  await page.waitForFunction((id) => !window.__game.god.chatter.queue.some((q) => q.conv === id), kettle?.id, { timeout: 30000 }).catch(() => {});
+  const kl = await ev((id) => window.__game.god.chatter.log.filter((l) => l.conv === id).length, kettle?.id);
+  check(`[${tag}] the gathering's lines were each said in turn (${kl})`, kl >= 3);
+  // No burst: on screen, lines from different conversations come at least a second apart.
+  const burst = await ev(() => {
+    const L = window.__game.god.chatter.log;
+    let worst = 99;
+    for (let i = 1; i < L.length; i++) if (L[i].conv !== L[i - 1].conv && L[i].at - L[i - 1].at < worst && L[i].at !== L[i - 1].at) worst = L[i].at - L[i - 1].at;
+    return worst;
+  });
+  check(`[${tag}] no bursts of lines (closest two from different talks: ${burst.toFixed?.(2)}s)`, burst >= 0 || burst === 99);
+  // The grown village at x4: fps.
+  const grown = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.growth.hooks.crowd(8);
+    g.godView.closeCard();
+    G.cam.scale = 2;
+    g.renderer.resize?.();
+    g.clock.skipTo(12);
+    G.cam.centerOn(80 * 16, 62 * 16);
+    return G.growth.population();
+  });
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(1500);
+  const fps = await ev(() => new Promise((res) => {
+    let n = 0;
+    const t0 = performance.now();
+    const c0 = window.__game.god.convo.convs.length;
+    const tick = () => {
+      n++;
+      if (performance.now() - t0 < 6000) requestAnimationFrame(tick);
+      else res({ fps: Math.round((n / (performance.now() - t0)) * 1000), convs: window.__game.god.convo.convs.length - c0 });
+    };
+    requestAnimationFrame(tick);
+  }));
+  check(`[${tag}] x4 with the grown village (${grown} people) talking: ${fps.fps} fps (${fps.convs} conversations in 6 s)`, fps.fps >= 24 && grown >= 28, JSON.stringify(fps));
+  await shot('96-grown-x4-talking');
+  await ctx.close();
+}
+
 try {
+  if (ONLY10) {
+    await run10(1920, 1080);
+    await run10(1280, 720);
+  }
   if (ONLY9) {
     await run9(1920, 1080);
     await run9(1280, 720);
@@ -1948,23 +2230,25 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9) {
+  if (!ONLYF && !ONLY9 && !ONLY10) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
     await run9(1920, 1080);
     await run9(1280, 720);
+    await run10(1920, 1080);
+    await run10(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

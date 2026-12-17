@@ -297,8 +297,9 @@ export class Converse {
     const hh = safe(() => H?.of?.(h.id), null);
     const st = hs ? safe(() => H.standing(hs), null) : null;
     if ((st === 'struggling' || st === 'desperate') && hs !== hh) {
-      const needs = (safe(() => H.needs(hs), []) || []).map((n) => lower(n.text)).slice(0, 2);
-      add('purse', st === 'desperate' ? 3.2 : 2, { stake: needs.length ? `${needs.join(', and ')}.` : 'nothing put by.', house: this.houseName(hs), hid: hs.id, standing: st });
+      const say = { food: 'the larder\'s near empty', firewood: 'the hearth\'s nearly out', repair: 'the roof leaks', coin: 'the coin jar\'s empty' };
+      const needs = (safe(() => H.needs(hs), []) || []).map((n) => say[n.kind] || lower(n.text)).slice(0, 2);
+      add('purse', st === 'desperate' ? 3.2 : 2, { stake: needs.length ? `${needs.join(', and ')}.` : 'we\'ve nothing put by.', house: this.houseName(hs), hid: hs.id, standing: st });
     }
     // Work: a step that failed today (step 8).
     const job = safe(() => G.economy?.jobOf?.(s.id), null);
@@ -680,16 +681,17 @@ export class Converse {
   }
 
   // A conversation held: the outcome decided (rules, or Claude from the list), the words queued.
-  hold(reason, { meet = null } = {}) {
+  hold(reason, { meet = null, outcome = null } = {}) {
     const { s, h, topic, facts } = reason;
     const ctx = { s, h, topic, facts, members: null };
     const allowed = this.allowed(ctx);
-    const offline = this.decide(ctx, allowed);
+    if (outcome && !allowed.includes(outcome)) return null; // the list holds, even for a test
+    const offline = outcome || this.decide(ctx, allowed);
     const c = { id: meet || `c${++this.seq}`, n: ++this.seq, day: this.today, hour: this.hour, t: this.now, a: s.id, b: h.id, topic, outcome: null, by: 'offline', allowed, lines: [], summary: '', place: this.placeOf(s), weight: Math.round(reason.weight * 10) / 10 };
     this.convs.push(c);
     if (this.convs.length > D.CONV_MAX) this.convs.shift();
     const close = this.warm(s, h) >= 40 || this.warm(h, s) >= 40 || this.isKin(s, h) || topic === 'whisper';
-    if (D.WEIGHTY.has(topic) && close && !this.minor(s) && !this.minor(h) && this.claudeOk()) {
+    if (!outcome && D.WEIGHTY.has(topic) && close && !this.minor(s) && !this.minor(h) && this.claudeOk()) {
       this.askFor(c, ctx, allowed, offline);
       return c;
     }
@@ -1305,7 +1307,7 @@ export class Converse {
   }
 
   groupLines(ctx) {
-    const W = D.WORDS.group[ctx.kind === 'funeral' ? 'talk' : ctx.kind] || D.WORDS.group.talk;
+    const W = D.WORDS.group[ctx.kind === 'funeral' ? 'talk' : ctx.kind === 'talk' && ctx.facts.news ? 'news' : ctx.kind] || D.WORDS.group.talk;
     const used = new Set();
     const out = [];
     const ms = ctx.members;
@@ -1527,6 +1529,14 @@ export class Converse {
   makeHooks() {
     return {
       talk: (a, b, topic = null) => this.begin(this.ent(a), this.ent(b), { topic, force: true }),
+      // A conversation on a topic, from a to b, ending in the given outcome (if the topic's list
+      // offers it now): -> the conversation, or null.
+      outcome: (a, b, topic, outcome) => {
+        const A = this.ent(a);
+        const B = this.ent(b);
+        const r = this.reasons(A, B).find((x) => x.topic === topic && x.s === A) || this.reasons(A, B).find((x) => x.topic === topic);
+        return r ? this.hold(r, { outcome }) : null;
+      },
       gather: (id) => {
         const gp = D.GATHER.find((x) => x.id === id);
         if (!gp) return null;

@@ -140,7 +140,7 @@ const T = {};
 T.purse = {
   open: ['{b}, I won\'t lie to you. We\'re short at ours.', 'Rent day\'s coming and the jar is near empty, {b}.', 'The larder\'s down to crusts, {b}. I don\'t know what to do.', 'Can I tell you something? We\'re struggling. Really struggling.'],
   reply: ['How short?', 'Since when?', 'Oh, love. Why didn\'t you say?', 'Is it the prices?'],
-  more: ['{stake}', 'It\'s {stake}', 'We\'ve {stake}', 'Honestly? {stake}'],
+  more: ['{Stake}', 'It\'s this: {stake}', 'Honestly? {Stake}', 'I\'ll tell you how it is. {Stake}'],
   answer: ['That\'s hard.', 'Hearth keep you.', 'We\'ve all been there.', 'Mm. I know it.'],
   close: {
     plan_lend: ['Here. I\'ll bring you some coin in the morning. Pay me when you can.', 'Let me lend you something. No, don\'t argue.', 'I can spare a few coin. I\'ll come by.'],
@@ -154,7 +154,7 @@ T.purse = {
 T.work = {
   open: ['Lost the whole morning today, {b}.', 'You won\'t believe the day I\'ve had.', 'Work stopped dead on me today.', 'Another wasted day, {b}.'],
   reply: ['What happened?', 'Why, what went wrong?', 'Again?', 'Tell me.'],
-  more: ['{cause}', 'It\'s {cause}', '{cause}. That\'s the long and short of it.', 'Simple: {cause}'],
+  more: ['{Cause}.', 'It\'s this: {cause}.', '{Cause}. That\'s the long and short of it.', 'Simple: {cause}.'],
   answer: ['That\'s the way of it lately.', 'Prices are all over the place too.', 'Same story everywhere.', 'Hm. I hadn\'t heard.'],
   close: {
     share_why: ['So that\'s why. I\'ll know, if it happens to me.', 'Good to know. I\'d not have guessed.', 'Then I won\'t waste my morning on it.'],
@@ -194,7 +194,7 @@ T.building = {
 T.grief = {
   open: ['I can\'t stop thinking about {dead}.', 'It\'s not the same without {dead}.', 'Did you go to see {dead} laid out?', '{dead}. I still can\'t believe it.'],
   reply: ['Nor can I.', 'Oh, {a}. Come here.', 'It was too soon.', 'I keep expecting to see them.'],
-  more: ['{stake}', 'They didn\'t deserve it.', 'We had words, the last time. I wish we hadn\'t.', 'I keep thinking someone could have stopped it.'],
+  more: ['The house is so quiet now.', 'They didn\'t deserve it.', 'We had words, the last time. I wish we hadn\'t.', 'I keep thinking someone could have stopped it.'],
   answer: ['Grief takes its own time.', 'Don\'t carry it alone.', 'They\'d not want you like this.', 'Mm.'],
   close: {
     warm: ['Come and sit with us tonight. Don\'t be alone.', 'We\'ll get through it together.', 'I\'m here. Whenever you need.'],
@@ -221,7 +221,7 @@ T.danger = {
 T.god = {
   open: ['Do you believe it, {b}? The voice in the stones?', 'I went up to the old stones again.', 'Have you felt it? Something in the wood, watching?', 'They say it gives power. {stake}', 'Can I ask you something? About the old stones.'],
   reply: ['Why do you ask?', 'I\'ve wondered.', 'Keep your voice down.', 'Go on.'],
-  more: ['{gist}.', 'I tell you, {gist}.', 'All I know is {gist}.', 'I swear {gist}.'],
+  more: ['{Gist}.', 'I tell you, {gist}.', 'All I know is {gist}.', 'I swear {gist}.'],
   answer: ['Maybe.', 'I don\'t know what to think.', 'Mother Aveline wouldn\'t like it.', 'It\'s old, whatever it is.'],
   close: {
     faith_up: ['Then I\'ll go up and see for myself.', 'I believe you. I think I always did.', 'You\'ve given me something to think on. Something good.'],
@@ -250,7 +250,7 @@ T.godnews = {
 T.warning = {
   open: ['{b}. Not here. I found something… about the old stones.', 'Come closer. I have to tell someone.', 'You know the old stones? I\'ve seen what\'s cut there.', 'I need to tell you a thing, and you\'ll think me mad.'],
   reply: ['What is it?', 'You look pale.', 'Tell me.', 'Go on, then.'],
-  more: ['{gist}.', 'It\'s {gist}.', 'I saw it myself: {gist}.', 'Old as the hills: {gist}.'],
+  more: ['{Gist}.', 'It says {gist}.', 'I saw it myself: {gist}.', 'Old as the hills: {gist}.'],
   answer: ['That can\'t be true.', 'Who else knows?', 'Why are you telling me?', 'Hush.'],
   close: {
     warning: ['Then it\'s not what it says it is. Hearth help us.', 'I\'ll keep my eyes open. And my door shut.', 'I\'ll not forget that. Not ever.'],
@@ -348,7 +348,7 @@ T.news = {
 T.whisper = {
   open: ['{b}. Not here. Walk with me, away from the others.', 'Can I trust you, {b}? Truly?', 'I need to ask you something, and you mustn\'t tell.', 'You\'ve felt it too, haven\'t you. What it is.'],
   reply: ['What is it?', 'You\'re frightening me.', 'Say it.', 'Felt what?'],
-  more: ['The thing in the stones. It isn\'t what it says. {stake}', 'It wants us. Our bodies. {stake}', 'I mean to break those stones, one night. {stake}', 'Someone has to stop it before it takes one of us. {stake}'],
+  more: ['The thing in the stones. It isn\'t what it says. {Stake}', 'It wants us. Our bodies. {Stake}', 'I mean to break those stones, one night. {Stake}', 'Someone has to stop it before it takes one of us. {Stake}'],
   answer: ['You can\'t mean it.', 'That\'s madness.', 'Who else knows?', 'Go on.'],
   close: {
     won_over: ['Then I\'m with you. Say when.', 'All right. I\'ll come. Hearth forgive us.', 'I\'ve thought the same. I\'ll stand with you.'],
@@ -410,7 +410,7 @@ T.stories = {
 T.godkid = {
   open: ['My {k} says there\'s a god in the old stones.', 'Is there really a monster in the wood, a stone one?', '{k} says the stones talk.', 'Do you believe in the stones?'],
   reply: ['Mine says it\'s just old rocks.', 'I heard that too.', 'Ma says don\'t go near.', 'I don\'t know.'],
-  more: ['{gist}.', 'Da says {gist}.', 'They say {gist}.', 'I heard {gist}.'],
+  more: ['{Gist}.', 'Da says {gist}.', 'They say {gist}.', 'I heard {gist}.'],
   answer: ['Spooky.', 'I\'m not scared.', 'Let\'s not talk about it.', 'Really?'],
   close: {
     warm: ['Let\'s go play.', 'Want to share my apple?', 'Race you home.'],
@@ -442,8 +442,13 @@ T.group = {
     close: ['Enough! Out, the pair of you.', 'This village will tear itself apart over those stones.', 'Fine. Believe what you like.'],
   },
   talk: {
-    open: ['Did you hear? {news}.', 'Long day, wasn\'t it?', 'Who\'s buying the next round?', '{stake}'],
-    turn: ['Hm.', 'Aye.', 'I heard.', 'Who told you?', 'Hearth keep us.', 'Ha!'],
+    open: ['Long day, wasn\'t it?', 'Who\'s buying the next round?', '{stake}', 'My feet ache. Every one of them.'],
+    turn: ['Hm.', 'Aye.', 'Long day it was.', 'Ha!', 'Same again, Elda.', 'Mm, it was.'],
+    close: ['Well. Same again tomorrow.', 'I\'d best be home.', 'Good night, all.'],
+  },
+  news: {
+    open: ['Did you hear? {news}.', 'Listen, all of you: {news}.', 'You\'ll never guess. {news}.'],
+    turn: ['Who told you?', 'I heard.', 'No!', 'Hearth keep us.', 'Is it true?'],
     close: ['Well. Same again tomorrow.', 'I\'d best be home.', 'Good night, all.'],
   },
 };
@@ -453,7 +458,7 @@ export const WORDS = T;
 // Small talk between two people with no reason (the fix round's greetings, kept): see chatter.js.
 // The gist a hearer keeps of what was said, per topic and outcome, for "you told me…".
 export const GIST = {
-  god: { faith_up: 'the stones were warm', faith_down: 'the stones are cursed', doubt: 'the stones want something of us', plan_stones: 'we would go up to the stones together', none: 'you had felt something in the wood' },
+  god: { faith_up: '{gist}', faith_down: '{gist}', doubt: '{gist}', plan_stones: 'we would go up to the stones together', none: '{gist}' },
   godnews: { faith_up: 'the stones are with us', faith_down: 'that power is no god', doubt: 'the stones frightened you', news: '{news}' },
   danger: { plan_hunt: 'you would join the hunt', faith_up: 'the stones saved us in the raid', doubt: 'the stones did nothing for us', warm: 'we look after each other' },
   warning: { warning: '{gist}', doubt: '{gist}', none: 'you had found something at the stones' },
