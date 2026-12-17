@@ -183,7 +183,7 @@ export class Converse {
       const v = r.victim ? (r.victim === speaker.id ? 'I' : this.name(r.victim)) : 'someone';
       t = String(version || this.versionOf(r, speaker.id)).replace(/\{v\}/g, v).replace(/\{beast\}/g, r.beast || 'a beast').replace(/\{lyra\}/g, 'Lyra').replace(/\{stranger\}/g, 'the stranger');
     }
-    t = String(t).replace(/^me says\b/i, 'I say').replace(/^me\b/i, 'I').replace(/\s+/g, ' ').trim();
+    t = String(t).replace(/^me says\b/i, 'I say').replace(/(^|[;,:] |and |, )me (?=[a-z])/gi, '$1I ').replace(/\s+/g, ' ').trim();
     return t.replace(/[.!]$/, '');
   }
   childSafe(r) {
@@ -310,9 +310,9 @@ export class Converse {
     const preg = (B?.preg || []).find((p) => !p.done && p.since >= this.today - 3);
     if (born) {
       const near = hs?.id === born.house || hh?.id === born.house;
-      add('birth', 1.3 + (near ? 1 : 0), { baby: born.name?.split(' ')[0] || 'the baby', house: this.houseName(H?.get?.(born.house)), stake: `${(born.parents || []).join(' and ')} have a baby, ${born.name?.split(' ')[0] || 'a little one'}.`, blessed: !!(B.preg || []).find((p) => p.born === born.id)?.blessed, house_id: born.house });
+      add('birth', 1.3 + (near ? 1 : 0), { about: `the new baby, ${born.name?.split(' ')[0] || 'a little one'}`, baby: born.name?.split(' ')[0] || 'the baby', house: this.houseName(H?.get?.(born.house)), stake: `${(born.parents || []).join(' and ')} have a baby, ${born.name?.split(' ')[0] || 'a little one'}.`, blessed: !!(B.preg || []).find((p) => p.born === born.id)?.blessed, house_id: born.house });
     } else if (preg) {
-      add('birth', 1.1 + (hs?.id === preg.house ? 1 : 0), { baby: 'the baby', house: this.houseName(H?.get?.(preg.house)), stake: `${preg.motherName} is with child, due on day ${preg.due}.`, blessed: !!preg.blessed, house_id: preg.house });
+      add('birth', 1.1 + (hs?.id === preg.house ? 1 : 0), { about: `${preg.motherName}'s child on the way`, baby: 'the baby', house: this.houseName(H?.get?.(preg.house)), stake: `${preg.motherName} is with child, due on day ${preg.due}.`, blessed: !!preg.blessed, house_id: preg.house });
     }
     // Building (step 9).
     const P = (G.building?.projects || []).filter((x) => x.state !== 'done' && x.state !== 'abandoned').sort((x, y) => (y.for === hs?.id) - (x.for === hs?.id))[0];
@@ -346,7 +346,8 @@ export class Converse {
     if (known.length && G.faith?.can?.(h)) {
       const w = known[0];
       const gist = lower(String(WARNINGS[w].rumor?.you || WARNINGS[w].name).replace(/\{v\}/g, 'I'));
-      add('warning', 1.6 + (fs.fear || 0) / 60 + (this.bond(s, h).trust || 50) / 200, { warn: w, gist: this.warnGist(w), name: lower(WARNINGS[w].name), said: gist });
+      const nm = String(WARNINGS[w].name || 'an old warning');
+      add('warning', 1.6 + (fs.fear || 0) / 60 + (this.bond(s, h).trust || 50) / 200, { warn: w, gist: this.warnGist(w), name: nm.charAt(0).toLowerCase() + nm.slice(1), said: gist });
     }
     // A follower's power or level (the curious one asks).
     const gift = G.giftOf?.(h);
@@ -391,12 +392,14 @@ export class Converse {
   }
   beastName(id) {
     const b = safe(() => this.game.bosses?.get?.(id), null);
-    return lower(b?.name || String(id || 'the beast').replace(/_/g, ' ')).replace(/^(?!the )/, 'the ');
+    const n = b?.name || (id ? cap(String(id).replace(/_/g, ' ')) : 'the beast');
+    return n.replace(/^The /, 'the ');
   }
   houseName(h) {
     if (!h) return 'their house';
     const L = safe(() => this.game.locations?.get?.(h.house), null);
-    return lower(L?.name || h.name || 'their house').replace(/^(?!the )/, 'the ');
+    const n = L?.name || h.name || 'their house';
+    return /^(the|their) /i.test(n) ? `the ${n.replace(/^(the|their) /i, '')}` : `the ${n}`;
   }
   parentOf(c) {
     const fam = c.profile?.family?.parent || [];
@@ -1064,7 +1067,7 @@ export class Converse {
       warning: `of ${f.name}`,
       purse: `of the trouble at ${f.house}`,
       work: `why the work stopped (${f.cause})`,
-      birth: f.stake && lower(f.stake).replace(/\.$/, ''),
+      birth: `about ${f.about || 'a birth'}`,
       building: `about ${f.stake}`,
       grief: `of ${f.dead}`,
       danger: `about ${f.about || f.beast || 'the danger'}`,

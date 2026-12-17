@@ -219,7 +219,7 @@ T.danger = {
 };
 
 T.god = {
-  open: ['Do you believe it, {b}? The voice in the stones?', 'I went up to the old stones again.', 'Have you felt it? Something in the wood, watching?', 'They say it gives power. {stake}', 'Can I ask you something? About the old stones.'],
+  open: ['Do you believe it, {b}? The voice in the stones?', 'I went up to the old stones again.', 'Have you felt it? Something in the wood, watching?', 'They say it gives power to those it likes. Do you believe that?', 'Can I ask you something? About the old stones.'],
   reply: ['Why do you ask?', 'I\'ve wondered.', 'Keep your voice down.', 'Go on.'],
   more: ['{Gist}.', 'I tell you, {gist}.', 'All I know is {gist}.', 'I swear {gist}.'],
   answer: ['Maybe.', 'I don\'t know what to think.', 'Mother Aveline wouldn\'t like it.', 'It\'s old, whatever it is.'],
@@ -385,7 +385,7 @@ T.play = {
 
 T.chores = {
   open: ['Have you done your chores, {b}?', 'Fetch the water, would you, {b}?', 'Did you feed the hens, {b}?', 'Mind your jobs before you play, {b}.'],
-  reply: ['Yes, I did them!', 'Aww. In a minute.', 'Almost!', 'Do I have to?'],
+  reply: ['Yes!', 'Aww. In a minute.', 'Almost done!', 'Do I have to?'],
   more: ['Good. Then off you go.', 'Now, please.', 'Good lad. Good girl.', 'You do.'],
   answer: ['Fine.', 'Thank you!', 'Can I play after?', 'All right, all right.'],
   close: {
