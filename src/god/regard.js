@@ -151,7 +151,12 @@ export class Regard {
     bus?.on?.('god_take', (p) => safe(() => {
       if (p?.id && !p.lost) this.addWrong('take_back', p.id, { weight: p.share > 0 ? 0.5 : 1 });
     }));
-    bus?.on?.('god_hunt_dead', (p) => safe(() => p?.id && this.addWrong('hunt_death', p.id)));
+    // Dead on its errand: a wrong, lighter if it did heal them in that hunt (it did not do nothing).
+    bus?.on?.('god_hunt_dead', (p) => safe(() => {
+      if (!p?.id || !p.n) return; // went alone, unsent: not the god's errand
+      const h = this.god.hunts?.get?.(p.n);
+      this.addWrong('hunt_death', p.id, { weight: h?.healedIn?.[p.id] ? 0.5 : WRONG_WEIGHT.hunt_death });
+    }));
     bus?.on?.('god_possess', (p) => safe(() => {
       if (!p?.id) return;
       const e = this.game.entities?.get?.(p.id);

@@ -589,3 +589,31 @@ test('item 5: people in trouble pray for help from home; it shows; answering it 
   assert.ok(g.village.rumors.list.slice(r0).some((x) => x.kind === 'god_answered'), 'he tells others');
   assert.ok(G.regard.goodOf('tobias') >= 1);
 });
+
+test('item 5 (check finding): someone only asked to come along who falls in a great one\'s ground is no hunt death and no wrong of the god\'s', () => {
+  const g = world({ might: 0 });
+  const H = g.god.hunts;
+  H.rand = () => 0;
+  const rowan = person(g, 'rowan', { level: 3, faith: 95 });
+  person(g, 'hess', { level: 8, gifts: [['fire', 100]], faith: 95, x: 90 * T });
+  const r = H.send(rowan, 'varek', 'card');
+  const asked = (r.hunt.coming || [])[0];
+  assert.ok(asked, 'someone is on their way');
+  const e = g.entities.get(asked);
+  const b = unveil(g, 'mother_of_slimes');
+  g.god.great.fallen(b, e);
+  assert.ok(!r.hunt.dead.includes(asked), 'not dead in the hunt');
+  assert.equal(g.god.regard.wrongs.filter((w) => w.kind === 'hunt_death').length, 0, 'no wrong of the god');
+});
+
+test('item 5: dead on the god\'s errand weighs less when the god healed them in that hunt', () => {
+  const g = world();
+  const G = g.god;
+  const rowan = person(g, 'rowan', { level: 8, faith: 90 });
+  noFriends(g);
+  const r = G.hunts.send(rowan, 'lakes_hum', 'card');
+  assert.ok(G.signs.make('mend', rowan).ok);
+  G.hunts.die(r.hunt, rowan);
+  const w = G.regard.wrongs.find((x) => x.kind === 'hunt_death');
+  assert.ok(w && w.weight < 1, JSON.stringify(w));
+});

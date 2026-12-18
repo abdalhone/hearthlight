@@ -292,7 +292,8 @@ export class GreatOnes {
   fallen(b, e) {
     const H = this.god.hunts;
     const h = H?.huntOf?.(e);
-    if (h) return H.die(h, e);
+    // Fix round 2: someone only asked to come along (on their way) is not in the hunt yet.
+    if (h && h.members.includes(e.id)) return H.die(h, e);
     H?.dieAlone?.(e, b.bossId);
     this.game.bus?.emit?.('god_great_dead', { id: e.id, boss: b.bossId });
   }

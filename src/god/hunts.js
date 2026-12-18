@@ -251,7 +251,11 @@ export class Hunts {
     this.game.bus?.on('boss_defeated', (p) => safe(() => this.onDefeated(p)));
     // Fix round 2: whom the god has healed (they trust its healing in a fight after that).
     this.game.bus?.on('god_sign', (p) => {
-      if (p?.sign === 'mend' && p.about) this.healedBy[p.about] = (this.healedBy[p.about] || 0) + 1;
+      if (p?.sign === 'mend' && p.about) {
+        this.healedBy[p.about] = (this.healedBy[p.about] || 0) + 1;
+        const h = this.huntOf(p.about);
+        if (h) (h.healedIn ||= {})[p.about] = (h.healedIn[p.about] || 0) + 1;
+      }
     });
   }
 
@@ -1129,6 +1133,9 @@ export class Hunts {
     const name = shortName(e);
     this.say(h, `${name} died fighting ${theName(h.boss)}.`, 'warn');
     g.bus?.emit('god_hunt_dead', { n: h.n, id: e.id, boss: h.boss });
+    // Fix round 2, item 5: someone who went alone, unsent (dieAlone: n 0), did not die on the god's
+    // errand: no blame on it (the village's own death says the rest).
+    if (!h.n) return;
     safe(() => this.god.gossip?.('god_hunt_dead', e.id, { beast: bossName(h.boss) }));
     // Their family grieve and fear what sent them; the faithful doubt a little.
     const kin = this.kinOf(e);
@@ -1147,7 +1154,7 @@ export class Hunts {
       if (dear.has(p.id)) {
         this.god.faith.add(p, -9, 'hunt_death');
         this.god.faith.addFear?.(p, 6);
-      } else if (fr && fr.faith > 0) this.god.faith.add(p, -4, 'hunt_death');
+      } else if (fr && fr.faith > 0 && this.god.regard?.knows?.(p.id) > 0) this.god.faith.add(p, -4, 'hunt_death'); // fix round 2: only those who know of it
     }
   }
 
