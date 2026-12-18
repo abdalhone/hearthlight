@@ -2491,7 +2491,6 @@ async function runFix2(w, h) {
   });
   await shot('106-friends-came');
   check(`[${tag}] the friends came over and the group decided together`, !!gathered && gathered.coming === 0 && gathered.members.length >= 2, JSON.stringify(gathered));
-  await ctx.close();
 
   // 4. Item 5: a kind god. Someone prays from home for a sick one; the god answers with the healing
   // touch (X, then a click); faith rises; nobody turns. Then the talk log (L) and a card.
@@ -2544,7 +2543,7 @@ async function runFix2(w, h) {
   const turned = await ev(() => {
     const g = window.__game;
     const G = g.god;
-    return G.people().filter((e) => G.faith.can(e) && (G.faith.peek(e.id)?.stance === 'refused' || G.betrayal.plotOf(e) || G.warnings.believes(e))).map((e) => e.id);
+    return G.people().filter((e) => G.faith.can(e) && (G.faith.peek(e.id)?.stance === 'refused' || G.betrayal.plotOf(e) || G.warnings.believes(e))).map((e) => ({ id: e.id, stance: G.faith.peek(e.id)?.stance, faith: G.faith.peek(e.id)?.faith, fear: G.faith.peek(e.id)?.fear, knows: G.regard.knows(e.id), wrong: G.regard.wrongWords(e.id), plot: !!G.betrayal.plotOf(e), believes: G.warnings.believes(e) }));
   });
   check(`[${tag}] a kind god: nobody refused, plotting or believing the warnings against it`, turned.length === 0, JSON.stringify(turned));
   await page.keyboard.press('KeyL');
@@ -2557,6 +2556,7 @@ async function runFix2(w, h) {
   await closeOpen();
   await openCard('elda');
   await shot('109-elda-card');
+  await ctx.close();
 }
 
 try {

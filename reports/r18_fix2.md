@@ -76,3 +76,47 @@ touches). Each cell: wins out of 2, the great one's health left after each loss,
 | The Iron Shepherd | 3 | 0/2 (99%, 100%) | 0/2 (99%, 87%) · 14 t | 0/2 (100%, 99%) | 0/2 (95%, 93%) · 8 t | 0/2 (96%, 98%) | **2/2 · 12 t** |
 | The Iron Shepherd | 5 | 0/2 (99%, 100%) | 0/2 (98%, 93%) · 10 t | 0/2 (99%, 99%) | 0/2 (80%, 90%) · 12 t | 0/2 (96%, 94%) | **1/2 (51%) · 9 t** |
 | The Iron Shepherd | 8 | 0/2 (99%, 99%) | 0/2 (100%, 92%) · 10 t | 0/2 (100%, 97%) | 0/2 (92%, 81%) · 6 t | 0/2 (96%, 95%) | **2/2 · 8 t** |
+
+## Item 5: what turned people against the god, before and now
+
+Every path that lowered faith, raised fear, set a stance against the god, or made someone plot, warn,
+doubt or betray, with what triggered it before this round and what it needs now:
+
+| Path | Before (trigger) | Now |
+|---|---|---|
+| Step 10 talk: `faith_down` (`converse.js`) | the commonest god outcome: any doubter or anyone fearful (fear 20+) telling anyone about the god, dark god-news, grief "the stones sent them" | only when the teller or the hearer knows a real wrong; the hearer then knows it too |
+| Step 10 talk: `doubt` | fear 20–25+ or faith under 15 in the hearer, on the god, danger, god-news and warning topics | allowed, but to someone who knows a kindness and no wrong it is not taken up; its fall stops at wary |
+| Step 10 talk: `warning` passed on | anyone with a warning to tell | not taken up by someone who knows a kindness and no wrong ("the stones healed my boy") |
+| God-news in the gossip (`gossip.js`) | a warning heard: fear 2–6 and faith −(1..3); crows, a door mark, a bolt seen: fear 1–2 | the same numbers, but for someone who knows no wrong faith stops at 30 and fear at 25 |
+| Hidden warnings (`warnings.js`) | believed at fear 40+ (unless a strong follower): feeds plots and the burning | believed only by someone who knows a real wrong |
+| The morning's decision (`faith.decide`) | a no at faith 40+ (a roll) made someone `refused` (hostile) | a no without a wrong or fear is "not yet"; they stay as they are |
+| Prayers unanswered, offerings refused (`offerings.js`) | −7, −6 faith | the same, but they stop at wary for someone who knows no wrong |
+| Fear from signs (`signs.js`) | statues 3–4, wind 1, light 2, crows 8, door mark 8, bolt: no cap | crows, door marks and bolts laid on someone are wrongs (full fear for those who know); others stop at wary |
+| Betrayal (`betrayal.js`) | a motive from ambition, fear, warnings known, strength; fallback reason "something in me will not kneel" | needs a wrong known or a grudge, or strong ambition with the power to try; the wrong is their first reason, in words |
+| The burning (`uprising.js`) | half the village believing the warnings at fear 40+ | also needs half of them (and two) to know a real wrong |
+| Lapsing (`faith.js`) | any fall below 20 (talk could do it) | talk alone never takes a follower below 30 |
+| Real wrongs (`REAL_WHY`) | (no such idea) | a gift taken back, harsh words from the stones, a death on its errand, kin taken, hurt in its raid, a body taken or a failed taking, a betrayal: fall as far as they go |
+
+People in trouble now pray for help from home (a sickness in the house, an empty larder, a raid or a
+great one near the house): an ask in "Asked of you" and on their card, a notice, their thought. An
+answered prayer raises faith by 12, is told about, and is a kindness they know of.
+
+### The numbers (`node scripts/r18_fix2_regard_sim.mjs 20 1`)
+
+A fast village of 17–19 grown people, four followers at the start and the rest at faith 25–45, the
+real conversations, faith, warnings, plots and the burning; one hidden warning found on day 4.
+Hostile = fear 40+, refused or lapsed, believing a warning, or plotting.
+
+| God | Day | Before: faith | Before: hostile | Before: refused | Before: plotters / burning | Now: faith | Now: hostile | Now: refused | Now: plotters / burning |
+|---|---|---|---|---|---|---|---|---|---|
+| Kind (heals, blesses, answers prayers) | 10 | 100 | 0 | 0 | 0 / no | 100 | 0 | 0 | 0 / no |
+| Kind | 20 | 96 | 0 | 0 | 0 / no | 100 | 0 | 0 | 0 / no |
+| Idle (does nothing) | 10 | 69 | 7 | 2 | 0 / no | 75 | 0 | 0 | 0 / no |
+| Idle | 20 | 55 | 6 | 0 | 0 / no | 64 | 0 | 0 | 0 / no |
+| Cruel (bolts, crows, door marks, gifts taken) | 10 | 11 | 17 | 6 | 0 / yes | 10 | 17 | 1 | 0 / yes |
+| Cruel | 20 | 4 | 17 | 6 | 0 / yes | 3 | 17 | 1 | 0 / yes |
+
+A god that does nothing is no longer drifted into hostility by talk and the warning (7 hostile → 0);
+a cruel god is opposed as before (the stones burned in both), now for what people saw and were told.
+In the old code the kind god in this simulation already had nobody hostile (it heals everyone every
+day); the author's complaint came from ordinary play, which looks more like the idle row.
