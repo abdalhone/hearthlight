@@ -7361,3 +7361,23 @@ me, not just because. I should be something they could ask for help and want to 
   woodcutter fells 3 trees a day, moving between the near and far coppice as they are cut and grow
   back), and a shed proposed on day 1 is built in three days by its builders. Table in
   reports/r18_fix3.md.
+
+### 56.4 After the tester
+
+- **Kit Tolley** (4, Nell and Oswin's boy, a background kin line until now) walks the map too
+  (`spouses.KIN_CHILDREN`, `bringInChild`: an NPC from `newfolk.makeProfile`, his age kept by
+  `calendar.born` from day 1, refreshed each morning by `refreshKin`; the `child`/`parent` tags; the
+  household's member, his kin line gone, `kinEat` −0.5). A minor by age, like Pip.
+- **A day done or stopped sends a worker home** (`economy.entryFor`): the old fixed schedule's "work"
+  never runs after the chain has ended (Oswin swung at nothing on the path when every stand was cut
+  out). The card names every stand when all are out (`noTreesWords`).
+- **No tree falls without him**: while a raid, a call for help or an errand overrides his work entry,
+  `fellDue` fells nothing; at the step's end what he did not cut is not carried (`cutShort`).
+- **The work is seen**: an economy work entry carries `busy` (gather, make, serve: the NPC works with
+  its hands even with no tool drawn) or `roam` (the watch, the Reeve, the chapel, the shop: it walks
+  the round, `npc.performWork`).
+- A baby grown out of babyhood is never still held or laid in the cradle (`births.carry`); a seated
+  parent holds a baby in the lap; a cradle only for a baby (an older foundling sleeps like a child),
+  on a tile with nothing standing above it when the house has one; a baby awake with nobody home is
+  "awake in the cradle"; a foundling takes the name of the flame they come under; old-save repair
+  never makes two people of one sex birth parents (a foundling taken in by both).
