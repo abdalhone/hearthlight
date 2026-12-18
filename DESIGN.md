@@ -7234,3 +7234,42 @@ only when everyone is dead, down with no touch to lift them, or 400 px off its g
 - Shown on the great one's card ("a great one of level N", and what it means) and on "Send against…"
   (`level N · in their favour / even / hard / hopeless`: `oddsWord`, ≥ 1.3, ≥ 1, ≥ 0.6, below), with
   the reason in the title (counting on the healing, not trusting it yet, wounded).
+
+### 55.5 They turn against the god only for a reason (item 5; `src/god/regard.js`, `god.regard`)
+
+The author: "They find it easy really to hate me … Just make them hate me if there's a reason to hate
+me, not just because. I should be something they could ask for help and want to help."
+
+- **What turned people before** (each now gated): talk (step 10: `faith_down`, `doubt`, `warning`
+  outcomes, the commonest when the god is active; any pair could plant a doubt); dark god-news in the
+  gossip (`gossip.js`: fear and −faith for warnings, ominous signs, a bolt seen); the hidden warnings
+  (`warnings.js`: believed at fear 40+, feeding plots and the burning); the morning's decision
+  (`faith.decide`: a no at faith 40+ became `refused`, a hostile stance, on a roll); unanswered
+  prayers (−7, `ignored`) and refused offerings (−6); a betrayer's motive from fear and warnings alone
+  (with the fallback reason "something in me will not kneel"); the burning from village belief and
+  fear alone; fear from any sign (statues, wind, crows, a bolt) with no cap.
+- **Wrongs** (`addWrong`, weights `WRONG_WEIGHT`): a bolt on a person 3 or on a house 2, crows 1, a door
+  mark 1.5, a body taken / a failed taking / a body broken 4, someone dead on its errand 2, a gift taken
+  back 1 (0.5 in part), harsh words from the stones 0.5. Who knows: the one it was done to, their kin,
+  anyone awake within `SEE_R` 170 px; and those a knower tells (`tell`, in a talk that turns against the
+  god, or for it). Bus `god_wrong`. **Kindnesses** (`addKind`): a healing touch, blessed fields, the
+  well, an answered prayer, a raid driven off (those it saved).
+- **The gate** (`faith.add`/`addFear`): a fall in faith for any reason that is not a real wrong
+  (`REAL_WHY`: takes, harsh words, a death on its errand, kin taken, raid hurt, possession, betrayal)
+  stops at `WARY_FAITH` 30 (or where it was, if lower), half as hard for someone who knows a kindness;
+  fear stops at `WARY_FEAR` 25; both unless they know a wrong. A morning's no without a wrong or fear
+  is "not yet", not `refused`.
+- **Talk** (`converse.allowed`): `faith_down` only when the teller or hearer knows a wrong (the hearer
+  then knows it); to someone who knows a kindness and no wrong, `doubt` and `warning` are not taken up
+  ("the stones healed my boy"); `faith_up` passes on the good the teller saw.
+- **Warnings** (`warnings.believes`): believed only by someone who knows a wrong. **The burning**
+  (`uprising.check`): only when at least half of those who believe (and two) know a wrong.
+  **Betrayal** (`betrayal.eligible`): a real reason (a wrong known, a grudge) or a strong ambition
+  (`ambitious` ≥ 0.6) with the power to try (strength ≥ 0.5); the wrong is their first reason, in words.
+- **Asks from trouble** (`trouble`, hourly 7–21, `TROUBLE_A_DAY` 3): a sickness in the house (heal),
+  an empty larder (harvest), a raid or a great one within 30 tiles of home (safety): an ask in
+  `offerings.asks` (`home: true`), a notice, their thought; answered as any ask (`offerings.grant`: +12
+  faith, told about, a kindness they know of).
+- **Measured** (`node scripts/r18_fix2_regard_sim.mjs 20 1`, a fast village of 17–19 grown people, one
+  warning found on day 4): see reports/r18_fix2.md (kind, idle and cruel gods, days 10 and 20, before
+  and after). Saved: `regard` (wrongs, kindnesses, who knows; children dropped).
