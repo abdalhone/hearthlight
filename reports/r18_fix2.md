@@ -2,7 +2,7 @@
 
 Branch `r18/god-fix2`, from `main` (`b86409d`). Not pushed to `main` or `integration`, and no pull
 request: the coordinating session checks it and moves it. DESIGN §55 is the contract (it overrides
-§51.4 where they differ). Tests: `tests/r18_fix2.test.mjs` (33). Item 5 ("they hate me too easily") came from the author through the coordinating session during the round and is in this branch too.
+§51.4 where they differ). Tests: `tests/r18_fix2.test.mjs` (34). Items 5 and 6 ("they hate me too easily"; "one person can't rebuild the shrine") came from the author through the coordinating session during the round and are in this branch too.
 
 ## How to play
 
@@ -38,6 +38,10 @@ request: the coordinating session checks it and moves it. DESIGN §55 is the con
   of from someone who saw it: lightning on a person or a house, crows or a door mark laid on a family,
   someone dead on your errand, a gift taken back, harsh words from the stones, taking a body. The
   worse the deed and the more who know, the more turn.
+- **One follower can raise your stones.** If your stones are burned, one follower who loves you
+  (faith 50 or more) starts raising them again; kin, friends and believers help. You can also ask any
+  follower: "Raise my stones" on their card, or "raise my stones" in a dream. It took 4 game days
+  unasked and 3–4 asked, with just one follower (before, it never happened with one).
 - **People ask you for help.** Someone with sickness in the house, an empty larder, a raid or a great
   one near their home prays to you from home: a notice, and the prayer in "Asked of you" (top left)
   and on their card, with what would answer it. Answer it (the healing touch, blessing the fields, a
@@ -149,6 +153,27 @@ Found by my own browser check (each fixed): the "go alone" bar at 1.2 was too th
 lightning, sure at 1.38, needed 21 touches with 20 to pay): now 1.5; a hunt death booked for someone
 only asked to come along (Lyra, again); the check's own Esc opening the game menu.
 
+## Item 6: one follower can raise the stones
+
+The author: "my people, one person, can't rebuild the shrine". The shrine project needed two followers
+at faith 70; with one the stones were never raised. Now one follower at faith 50 starts it (helpers
+join for the bond), and the god can ask any follower ("Raise my stones" on the card while shrineless,
+or a dream's "raise my stones"). A failure stops them and they think (step 9); while the stones are
+down and someone loving follows, the project is proposed again each morning.
+
+`node scripts/r18_fix2_shrine_sim.mjs 3` (exactly one follower, everyone else unaware):
+
+| Case | Seed 1 | Seed 2 | Seed 3 |
+|---|---|---|---|
+| Unasked, follower at faith 60 | 4 days | 4 days | 4 days |
+| Asked ("Raise my stones"), follower at faith 40 | 3 days | 3 days | 4 days |
+| Before this round, one follower | never | never | never |
+
+Test: `item 6` in `tests/r18_fix2.test.mjs`. Browser look (`--fix2`, both sizes): the card's "Raise
+my stones", "Rowan alone will raise the stones", the village view (P); screenshot
+`1280x720-110-raise-stones.png` (the notice "Rowan means to build the stones raised again" — it said
+"mean" before, fixed — and Rowan's thought "It asked me to raise its stones…").
+
 ## The new numbers
 
 - **A lone fighter** (`soloOdds`): time to kill = `KILL_T` × wound ÷ punch; time they last = `ALIVE` ×
@@ -225,14 +250,14 @@ only asked to come along (Lyra, again); the check's own Esc opening the game men
 
 ## Checks
 
-All run on code head `5e56b18cf0053228895a0ef78ff0afc090e948e0` (the commits after it change only this report and add `reports/r18_fix2.done`). npm test and the full browser check ran on the code one commit earlier; that last commit changed only the check script.
+All run on code head `522b0d5a2d03ef8320c402ea0cfd39fa96646891` (item 6 included), except the full browser check, which ran before item 6 (item 6's scenes are in the `--fix2` run).
 
 | Check | Result |
 |---|---|
-| `npm test` | **2196 / 2196 pass** (this round: `tests/r18_fix2.test.mjs`, 33; older tests that relied on talk or warnings alone turning people now set up a real wrong, as the new rule asks) |
-| `npm run build` | ok (`dist/index.html` 5520 KB) |
+| `npm test` | **2197 / 2197 pass** (this round: `tests/r18_fix2.test.mjs`, 34; older tests that relied on talk or warnings alone turning people now set up a real wrong, as the new rule asks) |
+| `npm run build` | ok (`dist/index.html` 5522 KB) |
 | `node scripts/smoke.mjs` | **SMOKE PASSED** |
-| `node scripts/r18_god_check.mjs --fix2` (1920x1080 and 1280x720, keys and mouse) | **PASSED, 32 ok**: call Rowan from his card (mouse), he walks to the stones and waits, he answers there; the send list shows levels and words; Rowan (level 5, 50% lightning) goes alone against Varek at 10%, healed with the healing touch (X, then a click) and wins; Tobias (level 1) asks friends, they come over, the group decides; a prayer from home shows, is answered with the healing touch, faith rises; a kind god: nobody refused, plotting or believing the warnings; the talk log (L); a card |
+| `node scripts/r18_god_check.mjs --fix2` (1920x1080 and 1280x720, keys and mouse) | **PASSED, 38 ok**: call Rowan from his card (mouse), he walks to the stones and waits, he answers there; the send list shows levels and words; Rowan (level 5, 50% lightning) goes alone against Varek at 10%, healed with the healing touch (X, then a click) and wins; Tobias (level 1) asks friends, they come over, the group decides; a prayer from home shows, is answered with the healing touch, faith rises; a kind god: nobody refused, plotting or believing the warnings; the talk log (L); a card; item 6: "Raise my stones" with one follower and the project in P |
 | `node scripts/r18_god_check.mjs` (every step) | **325 ok, 1 failed** on the run before the last commit: the failure was the check's own Space key unpausing the game before the healing click (fixed in the check; the `--fix2` run above passes) |
 | `node scripts/r18_fix1_fights.mjs --fix2 2` | the table above |
 | `node scripts/r18_fix2_regard_sim.mjs 20 1` | the item 5 table above |
@@ -240,7 +265,7 @@ All run on code head `5e56b18cf0053228895a0ef78ff0afc090e948e0` (the commits aft
 
 ## Final head
 
-Code head (all checks above): `5e56b18cf0053228895a0ef78ff0afc090e948e0`. The final head is the commit
+Code head (all checks above): `522b0d5a2d03ef8320c402ea0cfd39fa96646891`. The final head is the commit
 that adds this report's last version; its full sha is in `reports/r18_fix2.done`, with "green".
 
 ## Still weak
