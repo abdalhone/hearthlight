@@ -564,7 +564,9 @@ export class Hunts {
 
   teamStrength(list, id = null, heal = null) {
     const P = this.god.prowess;
-    const sum = list.reduce((n, o) => n + (P?.strength?.(o, id) ?? 1), 0);
+    // Fix round 1's DANGER was measured without each great one's hide: a group is weighed the same way
+    // (what they have learned of it still counts).
+    const sum = list.reduce((n, o) => n + (P?.strength?.(o, id, { hide: false }) ?? 1), 0);
     const held = list.some((o) => (this.god.giftsOf?.(o) || []).some((x) => x.power === 'healing' || x.power === 'ward'));
     // Fix round 2: the god's healing, when it can be counted on, stands in for a healer and adds.
     if (heal?.counts) return sum * healMul(heal.touches, list.length);

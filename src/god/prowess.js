@@ -171,7 +171,7 @@ export class Prowess {
   // softer blows and a longer wait between them); against a named great one, each gift by that great
   // one's hide (`resistOf`: lightning hardly marks the Thundercrown), and what they have learned of
   // it before (fight experience) a little.
-  strength(e, bossId = null) {
+  strength(e, bossId = null, { hide = true } = {}) {
     if (!e) return 0;
     const gifts = this.god.giftsOf ? this.god.giftsOf(e) : [this.god.giftOf?.(e)].filter(Boolean);
     // Measured against the fight table (scripts/r18_fix1_fights.mjs; tester's fights): a level is
@@ -183,7 +183,7 @@ export class Prowess {
       const p = this.god.powerOf?.(g.power);
       if (g.power === 'healing') s += (g.share / 100) * 4;
       else if (g.power === 'ward') s += (g.share / 100) * 3.5;
-      else if (p?.fights) s += 5 * (p.kind === 'weave' ? shareWorth(g.share) : g.share / 100) * resistOf(bossId, p);
+      else if (p?.fights) s += 5 * (p.kind === 'weave' ? shareWorth(g.share) : g.share / 100) * (hide ? resistOf(bossId, p) : 1);
       else s += (g.share / 100) * 1.5;
     }
     if (bossId) s *= 1 + this.knows(e, bossId);
