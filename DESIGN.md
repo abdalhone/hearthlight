@@ -7287,3 +7287,77 @@ me, not just because. I should be something they could ask for help and want to 
 - Shown: the propose notice, the card's project line and button ("Raising your stones"), the village
   view (P). Measured (`node scripts/r18_fix2_shrine_sim.mjs 3`, one follower, everyone else unaware):
   4 game days unasked (faith 60), 3–4 asked (faith 40); before, never.
+
+## 56. The god game, fix round 3: no child from one person; children drawn as children; the woodcutter cuts trees (round 18; the author, playing Version 29: "There is a guy that literally made a child by himself. No idea how that works. And also, children do not look like children. And also, there's a guy who should cut trees, but he's literally going to the same place each day and just sitting there.")
+
+### 56.1 A child is born only to two people on the map
+
+- **Background spouses brought in** (`src/god/spouses.js`, `bringInSpouses(god)`, called by `god.begin`
+  after `economy.ensure`): every background wife or husband of someone the game shows, living in
+  Hearthvale, is a real villager (an NPC with name, age, house, work, card, schedule, a bed of her own,
+  the `spouse` tag both ways, a household member; her kin line removed and `kinEat` lowered by 0.8 in an
+  old save). Today that is Nell Tolley (24, Oswin's wife, LORE §5). Idempotent on new games, old saves
+  and loads; a dead Nell's body comes back as anyone's. `SPOUSES` lists them; the Holloways are a
+  background flame with nobody shown, so no couple of theirs exists.
+- **Couples** (`births.couples`) are only two people the game shows (the `bg:` branch is gone).
+  `births.conceive` refuses unless both are `shown` (on the map, alive, not hidden, with a profile).
+  The newborn's `parents` are both, and `parentNames` read from the entities.
+- **Foundlings** carry `keepers` (who took them in) and `from`; their card reads "A foundling, not
+  born here: came up the road from Saltmere with the carter and was taken in by Hess and Sabeth on
+  day N." (`takenInWords`); parents' cards say "Took in …", the village view "taken in by …".
+- **Newcomers' children** (`growth.originWords`, `growth.cardFor`): "Came up the road from Brindlecombe
+  with his mother, Marta Brook (a widow …), on day N. Not born here."
+- **Cards and P**: a parent's card names each child and the other parent ("Father of Alric (with
+  Nell), born on day 1"); the village view tags each child "born to Nell and Oswin" or "taken in by …",
+  and the births of late say the same.
+- **Old saves** (`births.repair`, in `afterBegin`): `bg:Nell`'s pregnancy, couple (`oswin+bg` →
+  `nell+oswin`), awaiting foundling and log names move to Nell; a baby with one parent gets that
+  parent's spouse or partner on the map, or, with nobody, becomes a foundling taken in by the
+  household's grown people ("came up the road from Brightwater").
+
+### 56.2 Children drawn by their life stage
+
+- `src/art/body_size.js`: `heightFor(age)` as a share of a grown body's 23 px (baby 0.30–0.34, small
+  child 0.40–0.46, child 0.48–0.64, youth 0.78–0.90, grown 1), a little smaller than life so a child
+  reads as one from the god's height; `scaleFor(age, build)` divides by the build's own height, so a
+  'tiny' baby build is no taller than any other. `bodyOf(game, e)` caches `{ stage, scale, height,
+  pace, head, mid }` per day and sprite key on the entity (`e.bodyScale`, `e.sizePace`).
+- Drawing: `atlas.draw(…, { scale })` shrinks about the anchor (the feet); `Entity.draw` passes it and
+  shrinks the shadow. A baby is never a sprite: `drawBaby` paints a cream swaddle with the family's
+  band, lying (cradle, bed, floor) or upright in the arms of a grown person of their own house
+  (`carrierOf`: a parent within 30 px first); the carrier draws it at the chest, or over the shoulder
+  facing away. `births.carry` moves a held baby with its carrier and lays an unheld one in its cradle.
+  A baby sleeps, and is awake 12–13.5 (a feed) and 18.5–20.5 (`newfolk.scheduleFor`).
+- Size follows: `sizePace` (a small child 0.7, a child 0.82–1, a baby 0: carried), bubbles and name
+  tags (`bubbles.headHeight` → `body_size.headHeight`), the god's hover ring and click
+  (`view.pick`/`place` use `midHeight`; the body under the cursor wins), a child in a grown bed lies
+  smaller under the blanket (`characters_bed.drawSleeperInBed`).
+- **The cradle** is a one-tile `Bed` with `cradle: true` and its own sprite (`prop:cradle`, 14×17, a
+  pale blue quilt), placed on one free floor tile; an old save's two-tile cot becomes a cradle on its
+  foot tile. Oswin's bed sprite (`prop:bed:guest`) never existed and drew nothing: his bed is the
+  `patch` quilt, Nell's `honey`.
+- Everyone is sized: Pip, Tansy, babies, foundlings, newcomers' children; the stage follows the
+  calendar, so saves keep it.
+
+### 56.3 The woodcutter fells real trees; every worker works
+
+- **Why he sat**: the stand was only a number; every day he walked to one tile at the near coppice
+  (`spotOf`) and, with no `workTool`, the NPC's work only "tended" (stood and looked about).
+- **The stands are real trees** (`src/god/stands.js`): the trees within `STAND_R` 7 tiles of a place's
+  tile; `places[id].n` is how many stand (`economy.syncStand`, each morning and each tree felled). A
+  new place, `wild_stand` ("the near wilds past the wood's north edge", tile 61,−4, beyond the bell).
+  `TRADES.oswin.stands = ['near_coppice', 'far_coppice', 'wild_stand']`.
+- **The day**: `plan` picks the nearest stand with a tree standing and the way open (`standFor`); at
+  `work`, `took` is whole trees (`round(take × strength…)`, at most what stands), felled one by one
+  over the step's hours (`fellDue`; never while the player watches him still walking to it; the rest
+  when the step ends); the entry's spot is beside the target tree, facing it (`workSpot`), and his
+  appearance has `workTool: 'axe'`, so he swings. A felled tree goes over and leaves a stump
+  (`stands.fell`, no logs on the ground); stumps stand again after `REGROW_DAYS` 4 (`economy.felled`,
+  saved by tree id; `restoreFelled` on load). The smith's "fetch it myself" fells one too.
+- **Nothing to cut**: the work fails `no_trees` ("no trees left standing at the near coppice (6
+  stumps, growing back)"); the mind chooses among the real options (find out why, go farther only if
+  a farther stand has a tree, sell something else, wait, ask the god); the card shows the reason.
+- **Measured** (`node scripts/r18_fix3_work_sim.mjs 10 1`): every trade works every day of ten (the
+  woodcutter fells 3 trees a day, moving between the near and far coppice as they are cut and grow
+  back), and a shed proposed on day 1 is built in three days by its builders. Table in
+  reports/r18_fix3.md.
