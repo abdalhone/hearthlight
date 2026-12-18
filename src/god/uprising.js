@@ -169,6 +169,8 @@ export class Uprising {
     if (!W || W.foundCount() < 1) return null;
     const b = W.villageBelief();
     const believers = this.crowdIds();
+    // Fix round 2, item 5: the village burns the stones only for what it knows the god did.
+    if (G.regard && believers.filter((id) => G.regard.knows(id) > 0).length < Math.max(2, believers.length / 2)) return null;
     if (b.ratio < GATHER_RATIO || !believers.length) return null;
     const fear = believers.reduce((s, id) => s + (G.faith.peek(id)?.fear || 0), 0) / believers.length;
     if (fear < GATHER_FEAR) return null;

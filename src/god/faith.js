@@ -28,10 +28,13 @@ import { COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
 import { AWE, FEAR } from './reactions.js';
 import { shortName } from './names.js';
+import { WARY_FAITH, WARY_FEAR } from './regard.js';
 
 export const BELIEVE_AT = 35;
 export const DECIDE_AT = 40;
 export const LAPSE_UNDER = 20;
+// Fix round 2, item 5: the reasons a fall in faith is real (a wrong done to them or theirs).
+export const REAL_WHY = new Set(['betrayed', 'cast_out', 'hunt_death', 'kin_taken', 'raid_hurt', 'taken', 'wrong', 'bolt', 'possess']);
 export const REFUSE_DAYS = 3;
 export const POOL_PER_FOLLOWER = 5;
 export const POOL_MAX = Infinity; // fix round 1 (item 8): no cap; the level sets the base (levels.js)
@@ -116,6 +119,15 @@ export class Faith {
     const was = r.stance;
     const before = r.faith;
     r.faith = clamp(Math.round((r.faith + amount) * 10) / 10, 0, 100);
+    // Fix round 2, item 5 (DESIGN §55.5): talk, rumour, warnings and drift alone never turn someone
+    // against a god they know no wrong of: hearsay stops at WARY_FAITH (half as hard on those who
+    // know a kindness); a real wrong (REAL_WHY) or knowing of one lets it fall as far as it goes.
+    if (amount < 0 && !REAL_WHY.has(why) && !(this.god.regard?.knows?.(e.id) > 0)) {
+      const loss = before - r.faith;
+      const soft = this.god.regard?.goodOf?.(e.id) > 0 ? loss / 2 : loss;
+      r.faith = Math.max(before - soft, Math.min(before, WARY_FAITH));
+      r.faith = Math.round(r.faith * 10) / 10;
+    }
     // Step 3: faith gained anywhere is remembered (renown) and feeds might.
     const gained = r.faith - before;
     if (gained > 0) safe(() => this.god.levels?.gain(gained * 0.25, why || 'faith', { might: gained * 0.1 }));
@@ -133,7 +145,10 @@ export class Faith {
   addFear(e, amount) {
     if (!this.can(e) || !Number.isFinite(amount) || !amount) return this.peek(e?.id)?.fear || 0;
     const r = this.of(e.id);
-    r.fear = clamp(Math.round(((r.fear || 0) + amount) * 10) / 10, 0, 100);
+    const was = r.fear || 0;
+    r.fear = clamp(Math.round((was + amount) * 10) / 10, 0, 100);
+    // Fix round 2, item 5: without a wrong they know of, fear stops at wary.
+    if (amount > 0 && !(this.god.regard?.knows?.(e.id) > 0)) r.fear = Math.min(r.fear, Math.max(was, WARY_FEAR));
     this.game.bus?.emit('god_fear', { id: e.id, fear: r.fear });
     return r.fear;
   }
@@ -208,6 +223,8 @@ export class Faith {
     void lyra;
     p -= (r.fear || 0) / 250; // step 3: fear holds people back
     const yes = rng() < clamp(p, 0.05, 0.95);
+    // Fix round 2, item 5: a no with no wrong known and little fear is "not yet", not a refusal.
+    if (!yes && !(this.god.regard?.knows?.(e.id) > 0) && (r.fear || 0) < WARY_FEAR) return null;
     const was = r.stance;
     r.stance = yes ? 'follower' : 'refused';
     if (!yes) r.refusedDay = day;

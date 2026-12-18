@@ -319,6 +319,7 @@ export class Offerings {
         prompt: `You asked the old forgotten stones in Whisperwood: "${a.text}" with an offering. Now it has come true.`,
       });
       this.god.gossip?.('god_answered', e.id, { witnesses: [] });
+      safe(() => this.god.regard?.addKind('answered', e.id, { near: e })); // fix round 2: a kindness they know of
       this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.game.clock?.day ?? 1, id: a.id, text: `You answered ${shortName(e)}: “${a.text}”`, kind: 'answered' });
       safe(() => this.game.ui?.toast?.(`You answered ${shortName(e)}'s prayer.`, 'good'));
       this.game.bus?.emit('god_ask', { n: a.n, id: a.id, kind: a.kind, status: 'granted' });

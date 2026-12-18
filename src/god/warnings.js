@@ -369,6 +369,9 @@ export class Warnings {
 
   believes(e) {
     const r = this.god.faith.peek(e.id);
+    // Fix round 2, item 5: a warning is believed against the god only by someone who knows a real wrong
+    // of it; to one who knows only its kindness it is an old tale ("the stones healed my boy").
+    if (this.god.regard && !(this.god.regard.knows(e.id) > 0)) return false;
     return !!this.knownCount(e.id) && (r?.fear || 0) >= BELIEVE_FEAR && !(r?.stance === 'follower' && (r?.faith || 0) >= 60);
   }
 

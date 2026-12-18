@@ -225,6 +225,9 @@ export class Betrayal {
   // Who may plan it: grown, strong enough, close to the god (they know what it gave them).
   eligible(e) {
     if (!this.can(e) || this.exposed[e.id] || this.plotOf(e) || this.allyOf(e)) return false;
+    // Fix round 2, item 5 (§55.5): a secret betrayer needs a real reason: a wrong they know of, a grudge
+    // (someone of theirs dead on its errand, a gift taken), or a strong ambition with the power to try it.
+    if (this.god.regard && !this.god.regard.hasReason(e.id) && !(bentOf(e.id, 'ambitious') >= 0.6 && this.strengthOf(e) >= 0.5)) return false;
     if (this.god.hunts?.huntOf?.(e)) return false;
     const st = this.god.faith.peek(e.id)?.stance;
     if (!['follower', 'believer', 'lapsed'].includes(st)) return false;
@@ -308,6 +311,8 @@ export class Betrayal {
     if (dead) out.push({ kind: 'grudge', text: `It sent ${dead} to die.` });
     else if ((this.grudges[e.id] || 0) > 0) out.push({ kind: 'grudge', text: 'It has cost me: what it gave, it took back.' });
     if ((c.strength || 0) >= 0.5) out.push({ kind: 'strength', text: 'I am strong now, strong enough to think I could break it.' });
+    const wrong = this.god.regard?.wrongWords?.(e.id);
+    if (wrong) out.unshift({ kind: 'grudge', text: `I know what it did: ${wrong}.` });
     if (!out.length) out.push({ kind: 'doubt', text: 'Something in me will not kneel to a voice in the stones.' });
     return out;
   }

@@ -552,6 +552,15 @@ export class Converse {
     const kid = this.minor(ctx.s) || this.minor(ctx.h) || (ctx.members || []).some((m) => this.minor(m));
     let list = (D.TOPIC_OUTCOMES[ctx.topic] || ['none']).filter((o) => this.possible(ctx, o));
     if (kid) list = list.filter((o) => D.CHILD_OUTCOMES.has(o));
+    // Fix round 2, item 5 (DESIGN §55.5): talk turns someone against the god only when one of them
+    // knows a real wrong of it (the teller tells it). A warning to someone who knows only kindness from
+    // it is met with doubt ("the stones healed my boy"): it is not taken up.
+    const R = this.god.regard;
+    if (R) {
+      const wrong = R.knows(ctx.s?.id) > 0 || R.knows(ctx.h?.id) > 0;
+      if (!wrong) list = list.filter((o) => o !== 'faith_down' && !(o === 'doubt' && R.goodOf(ctx.h?.id) > 0));
+      if (!wrong && R.goodOf(ctx.h?.id) > 0) list = list.filter((o) => o !== 'warning');
+    }
     return list.length ? list : ['none'];
   }
 
@@ -1031,17 +1040,20 @@ export class Converse {
         break;
       case 'faith_up': {
         const who = topic === 'follower' ? s : h;
+        safe(() => G.regard?.tell(topic === 'follower' ? h : s, who)); // the good the teller saw, too
         G.faith?.add?.(who, D.FAITH_STEP, 'talk');
         this.movedFaith(who);
         effect = `${this.name(who)}'s faith rose`;
         break;
       }
       case 'faith_down':
+        safe(() => G.regard?.tell(s, h)); // what the teller saw of it, the hearer now knows
         G.faith?.add?.(h, -D.FAITH_STEP, 'talk');
         this.movedFaith(h);
         effect = `${B}'s faith fell`;
         break;
       case 'doubt':
+        safe(() => G.regard?.tell(s, h));
         G.faith?.addFear?.(h, D.FEAR_STEP);
         G.faith?.add?.(h, -1.5, 'talk');
         this.movedFaith(h);
