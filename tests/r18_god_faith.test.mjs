@@ -366,8 +366,8 @@ test('finding 12: saying no again is not news; a card never makes a child a reco
   const g = world({ hour: 23 });
   const god = g.god;
   const corran = person(g, 'corran');
-  god.faith.add(corran, 50);
   god.regard.addWrong('door_mark', 'corran'); // fix round 2: a refusal needs a reason
+  god.faith.add(corran, 50);
   assert.equal(god.faith.decide(corran, () => 0.99), 'refuse');
   g.clock.day += 5;
   assert.equal(god.faith.decide(corran, () => 0.99), null, 'still no, no notice');

@@ -120,3 +120,31 @@ A god that does nothing is no longer drifted into hostility by talk and the warn
 a cruel god is opposed as before (the stones burned in both), now for what people saw and were told.
 In the old code the kind god in this simulation already had nobody hostile (it heals everyone every
 day); the author's complaint came from ordinary play, which looks more like the idle row.
+
+## What the tester tried and what I fixed
+
+One tester agent, which did not trust this report, played the built game in Chromium at 1920x1080
+and 1280x720 with keys and mouse. No page or console errors, no alert or confirm. It confirmed: the
+call button and the decisions (a follower and a believer came; a doubter and a mother with Pip at her
+side refused, with the right card line, notice and thought); the walk up (0.5–1 game hour) and the
+wait (about 1.5 h), then back to their day; a sleeper hearing it as a dream; a night raid as a reason;
+dream words calling someone with no gift; saves keeping calls and dreams; a level-8 follower with
+100% lightning going alone against the Lake's Hum and winning with 13 heals; 50% lightning at level 5
+"hopeless" against every great one at full health; the god's healing not counted with under 3 touches
+or faith 40 (the button's title says they do not trust it yet); the great one's card explaining its
+level; the talk log; cards at 1280x720. What it found, each fixed with a test in
+`tests/r18_fix2.test.mjs`:
+
+| # | Found | Fix | Test |
+|---|---|---|---|
+| 1 | Lyra walks into the Mother's ground on day 1 of every game and dies; the death was booked as "it sent Lyra to die" for 11+ people | A death of someone not sent (`dieAlone`, hunt 0) or only on their way is no wrong and costs nobody faith (found by my browser check too); a grown person who wanders in unsent, ungifted and not fighting runs out like a child | `tester 1`, `item 5 (check finding)` |
+| 2 | A bolt, crows and a door mark raised the victims' faith (signs add faith when seen) and turned nobody | A wrong turns those who know of it at once (`regard.turn`: −7 faith and +6 fear per weight, the victim fully, kin and witnesses 0.6, those told 0.3), their thought says what it did; a bolt or ominous sign adds no faith to those it wronged | `tester 2` |
+| 3 | "In their favour" at odds 1.3 while going alone needs 1.5; friends who came over made the fight look worse | The words follow `ALONE_AT` (in their favour ≥ 1.5); a party is weighed by the leader's own odds plus what the friends add (`partyOdds`), never less | `tester 3` |
+| 4 | Rowan (level 5, 50% lightning) against Varek at 10%: healed 23 times by hand and still lost (Varek mended while he walked) | Not changed beyond `ALONE_AT` 1.5; see Still weak (a weak striker's long fight is the model's weakest case) | — |
+| 5 | The shown level did not say it is measured with the gift the great one's hide takes worst (the Thundercrown: fire) | The card and the send button say "with 100% fire / lightning, its weak point" | `tester 5` |
+| 6 | Someone who would never come named "their work" | A refusal by someone whose will was low anyway names their doubt or fear | `tester 6` |
+| 7 | A believer called in a dream walked 5.5 h during a raid without arriving | Not changed: the raid's entry comes after the call's (people hold indoors in a raid); see Still weak | — |
+
+Found by my own browser check (each fixed): the "go alone" bar at 1.2 was too thin (a level-5 with 50%
+lightning, sure at 1.38, needed 21 touches with 20 to pay): now 1.5; a hunt death booked for someone
+only asked to come along (Lyra, again); the check's own Esc opening the game menu.

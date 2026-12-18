@@ -87,8 +87,10 @@ export class Regard {
     return [...ids].filter((id) => !isMinor(this.game, this.game.entities?.get?.(id) || { id }));
   }
 
-  addWrong(kind, about = null, { weight = WRONG_WEIGHT[kind] ?? 1, near = null } = {}) {
-    const w = { n: ++this.n, kind, about, day: this.day, weight, knows: this.witnesses(about, near) };
+  addWrong(kind, about = null, { weight = WRONG_WEIGHT[kind] ?? 1, near = null, secret = false } = {}) {
+    // A secret wrong (a taking happens inside a body: nobody sees it) is known only to the one it was
+    // done to, until they tell it.
+    const w = { n: ++this.n, kind, about, day: this.day, weight, knows: secret ? [about].filter(Boolean) : this.witnesses(about, near) };
     this.wrongs.push(w);
     if (this.wrongs.length > 60) this.wrongs.shift();
     // Those who know of it turn, in proportion: the one it was done to most, then kin and witnesses.
@@ -176,7 +178,7 @@ export class Regard {
     bus?.on?.('god_possess', (p) => safe(() => {
       if (!p?.id) return;
       const e = this.game.entities?.get?.(p.id);
-      if (p.phase === 'taken' || p.phase === 'cast_out' || p.phase === 'body_broke') this.addWrong(p.phase, p.id, { near: e });
+      if (p.phase === 'taken' || p.phase === 'cast_out' || p.phase === 'body_broke') this.addWrong(p.phase, p.id, { near: p.phase === 'body_broke' ? e : null, secret: p.phase !== 'body_broke' });
     }));
     bus?.on?.('god_raid_over', (p) => safe(() => {
       // Driven off by those who carry the god's power: the ones they saved know it.
