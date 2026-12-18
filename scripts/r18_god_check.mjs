@@ -20,6 +20,7 @@ const ONLY8 = process.argv.includes('--step8');
 const ONLYF = process.argv.includes('--fix1');
 const ONLY9 = process.argv.includes('--step9');
 const ONLY10 = process.argv.includes('--step10');
+const ONLYF2 = process.argv.includes('--fix2');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -2257,7 +2258,240 @@ async function run10(w, h) {
   await ctx.close();
 }
 
+// Fix round 2 (DESIGN §55): call someone to the stones and talk to them when they arrive; send a
+// level-5 follower with 50% lightning alone against a great one they can beat (Varek, badly hurt),
+// heal them with the healing touch (X, then click them) and watch the fight; send a weak one and see
+// them ask friends, who come over.
+async function runFix2(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} fix2] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} fix2] console.error: ${t}`);
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const screenOf = (id) => ev((pid) => {
+    const g = window.__game;
+    const e = g.entities.get(pid);
+    const p = g.renderer.worldToCss(e.x, e.y - 9);
+    const r = g.canvas.getBoundingClientRect();
+    return { x: p.x + r.left, y: p.y + r.top };
+  }, id);
+  // Esc only when something of the god's is open to close (else it opens the game's menu).
+  const closeOpen = async () => {
+    for (let i = 0; i < 3; i++) {
+      const open = await ev(() => !!document.querySelector('.god-card:not([hidden])') || !!window.__game.godView?.targeting);
+      if (!open) break;
+      await closeOpen();
+      await page.waitForTimeout(120);
+    }
+    const menu = await ev(() => {
+      const m = document.querySelector('.pause-menu');
+      return !!m && m.offsetParent !== null;
+    });
+    if (menu) await page.keyboard.press('Escape');
+  };
+  const openCard = async (id) => {
+    await ev((pid) => {
+      const g = window.__game;
+      g.god.cam.follow = null;
+      const e = g.entities.get(pid);
+      g.god.cam.centerOn(e.x, e.y);
+    }, id);
+    await page.waitForTimeout(250);
+    const at = await screenOf(id);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction((pid) => window.__game.godView?.card?.e?.id === pid || document.querySelector('.god-card:not([hidden]) .god-card-title'), id, { timeout: 5000 }).catch(() => {});
+    return ev(() => document.querySelector('.god-card:not([hidden]) .god-card-title')?.textContent || '');
+  };
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await closeOpen();
+  await page.waitForTimeout(400);
+  await ev(() => {
+    const g = window.__game;
+    g.god.levels.setLevel(5);
+    g.god.levels.might = 100;
+    g.god.recountPool();
+    g.clock.skipTo(9);
+    const e = g.entities.get('rowan');
+    g.god.faith.of('rowan').faith = 90;
+    g.god.faith.of('rowan').stance = 'follower';
+    g.god.prowess.rec('rowan').level = 5;
+    g.god.prowess.apply(e);
+    e.hp = e.maxHp;
+    g.god.give(e, 'lightning', 50);
+    g.god.calls.rand = () => 0.5; // a follower nearly always comes; this time he does
+  });
+  // 1. Call Rowan to the stones from his card (mouse), and talk to him when he arrives.
+  await page.keyboard.press('Space');
+  const t1 = await openCard('rowan');
+  check(`[${tag}] clicking Rowan opens his card`, /Rowan/.test(t1), t1);
+  const callBtn = await page.$('.god-card:not([hidden]) .god-call');
+  check(`[${tag}] his card has "Call to the stones" (he carries a gift)`, !!callBtn);
+  if (callBtn) await callBtn.click();
+  await page.waitForTimeout(300);
+  const line = await ev(() => document.querySelector('.god-call-line')?.textContent || '');
+  await shot('100-called');
+  check(`[${tag}] the card says he is coming`, /Called to the stones: coming/.test(line), line);
+  await page.keyboard.press('KeyF');
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => window.__game.god.calls.of('rowan')?.answer === 'waiting', null, { timeout: 90000 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const arrived = await ev(() => window.__game.god.calls.of('rowan')?.answer);
+  check(`[${tag}] Rowan walked up to the stones and waits there`, arrived === 'waiting', String(arrived));
+  await openCard('rowan');
+  const input = await page.$('.god-card:not([hidden]) .god-talk-input');
+  check(`[${tag}] at the stones his card lets the god speak to him`, !!input);
+  if (input) {
+    await input.click();
+    await page.keyboard.type('Thank you for coming, Rowan.');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.__game.god.talks.some((t) => t.id === 'rowan' && t.from === 'them'), null, { timeout: 30000 }).catch(() => {});
+  }
+  const answered = await ev(() => window.__game.god.talks.filter((t) => t.id === 'rowan').map((t) => `${t.from}: ${t.text}`));
+  await page.waitForTimeout(300);
+  await shot('101-talk-at-stones');
+  check(`[${tag}] he answers at the stones`, answered.some((t) => t.startsWith('them:')), JSON.stringify(answered));
+  await closeOpen();
+
+  // 2. Alone against a great one he can beat: Varek, badly hurt. The send list says the odds in words.
+  await ev(() => {
+    const g = window.__game;
+    const b = g.bosses.get('varek');
+    if (b.mode === 'hidden') {
+      b.mode = 'idle';
+      b.setVeiled(false);
+    }
+    b.hp = Math.round(b.maxHp * 0.15);
+    g.god.calls.list.delete('rowan');
+    const e = g.entities.get('rowan');
+    e.hp = e.maxHp;
+    g.god.levels.might = 100;
+  });
+  await openCard('rowan');
+  const sends = await ev(() => [...document.querySelectorAll('.god-card:not([hidden]) .god-send')].map((b) => ({ boss: b.dataset.boss, text: b.textContent, title: b.title })));
+  const vb = sends.find((x) => x.boss === 'varek');
+  const mb = sends.find((x) => x.boss === 'mother_of_slimes');
+  check(`[${tag}] "Send against…" shows the levels on a person's scale and the odds he feels`, !!vb && /level 5/.test(vb.text) && /in their favour|even/.test(vb.text) && !!mb && /hopeless/.test(mb.text), JSON.stringify(sends.map((x) => x.text)));
+  await shot('102-send-odds');
+  await page.click('.god-card:not([hidden]) .god-send[data-boss="varek"]');
+  await page.waitForTimeout(500);
+  const hu = await ev(() => {
+    const H = window.__game.god.hunts;
+    const x = H.huntOf('rowan');
+    return x ? { alone: x.alone, members: x.members, heal: x.heal, phase: x.phase, thought: window.__game.god.thoughts.get('rowan')?.thought } : null;
+  });
+  check(`[${tag}] he goes alone, counting on the god's healing`, hu?.alone && hu.members.length === 1 && hu.heal && /stones are with me/.test(hu.thought || ''), JSON.stringify(hu));
+  await closeOpen();
+  await ev(() => window.__game.god.cam.setFollow(window.__game.entities.get('rowan')));
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => {
+    const x = window.__game.god.hunts.list.find((h) => h.members.includes('rowan'));
+    if (x?.phase === 'edge') window.__game.god.hunts.go(x.n);
+    return x && (x.phase === 'fight' || x.done);
+  }, null, { timeout: 120000, polling: 250 }).catch(() => {});
+  // Heal him when he is hurt: Space, X, the healing touch, click him.
+  let healed = 0;
+  for (let k = 0; k < 600; k++) {
+    const st = await ev(() => {
+      const g = window.__game;
+      const e = g.entities.get('rowan');
+      const x = g.god.hunts.list.find((h) => h.members.includes('rowan'));
+      return { hp: e.hp / e.maxHp, down: !!e.downed, dead: !!e.dead, phase: x?.phase, done: !!x?.done, boss: Math.round(g.bosses.get('varek').hp) };
+    });
+    if (st.done || st.dead) break;
+    if (st.phase === 'fight' && (st.hp < 0.5 || st.down)) {
+      await page.keyboard.press('Space');
+      await page.keyboard.press('KeyX');
+      await page.waitForSelector('.god-sign-btn[data-sign="mend"]', { timeout: 3000 }).catch(() => {});
+      await page.click('.god-sign-btn[data-sign="mend"]').catch(() => {});
+      await page.waitForTimeout(150);
+      const at = await screenOf('rowan');
+      const before = await ev(() => window.__game.god.signs.made);
+      await page.mouse.click(at.x, at.y);
+      await page.waitForTimeout(200);
+      const after = await ev(() => window.__game.god.signs.made);
+      if (after > before) healed++;
+      if (healed === 1) await shot('103-healing-touch');
+      await closeOpen();
+      await page.keyboard.press('Digit3');
+    }
+    await page.waitForTimeout(250);
+  }
+  await page.waitForFunction(() => {
+    const x = window.__game.god.hunts.list.find((h) => h.members.includes('rowan'));
+    return !x || x.done || x.phase === 'home';
+  }, null, { timeout: 60000, polling: 250 }).catch(() => {});
+  const fightEnd = await ev(() => {
+    const g = window.__game;
+    const x = g.god.hunts.list.find((h) => h.members.includes('rowan'));
+    return { outcome: x?.outcome, phase: x?.phase, varek: g.bosses.status('varek'), rowanDead: !!g.entities.get('rowan')?.dead, healedBy: g.god.hunts.healedBy.rowan || 0 };
+  });
+  await shot('104-fight-over');
+  check(`[${tag}] the healing touch was cast on him in the fight (${healed} by keys and mouse)`, healed >= 1 && fightEnd.healedBy >= 1, JSON.stringify(fightEnd));
+  check(`[${tag}] healed, he beat Varek`, fightEnd.varek === 'defeated' || fightEnd.outcome === 'won', JSON.stringify(fightEnd));
+
+  // 3. A weak one alone asks friends; they come over before the decision.
+  await ev(() => {
+    const g = window.__game;
+    g.god.levels.might = 0; // no healing to count on
+    for (const [i, id] of ['hess', 'wys', 'bram'].entries()) {
+      const e = g.entities.get(id);
+      g.god.faith.of(id).faith = 95;
+      g.god.faith.of(id).stance = 'follower';
+      g.god.prowess.rec(id).level = 6;
+      g.god.prowess.apply(e);
+      e.hp = e.maxHp;
+      if (!g.god.giftOf(e)) g.god.give(e, i === 2 ? 'ward' : 'fire', 100);
+    }
+    g.god.hunts.rand = () => 0;
+    const t = g.entities.get('tobias');
+    g.god.faith.of('tobias').faith = 95;
+    g.god.faith.of('tobias').stance = 'follower';
+    if (!g.god.giftOf(t)) g.god.give(t, 'lightning', 50);
+    t.hp = t.maxHp;
+  });
+  await openCard('tobias');
+  const ok = await page.$('.god-card:not([hidden]) .god-send[data-boss="greyjaw"]:not([disabled])') || await page.$('.god-card:not([hidden]) .god-send:not([disabled])');
+  const boss = ok ? await ok.getAttribute('data-boss') : null;
+  if (ok) await ok.click();
+  await page.waitForTimeout(400);
+  const asked = await ev(() => {
+    const g = window.__game;
+    const x = g.god.hunts.huntOf('tobias');
+    return x ? { coming: (x.coming || []).slice(), members: x.members.slice(), log: x.log.map((l) => l.text), thought: g.god.thoughts.get('tobias')?.thought } : null;
+  });
+  await shot('105-asks-friends');
+  check(`[${tag}] Tobias (level 1, 50% lightning) will not go alone against ${boss}; he asks friends, who are on their way`, !!asked && asked.coming.length >= 1 && /asked .* to come/.test(asked.log.join(' ')), JSON.stringify(asked));
+  await closeOpen();
+  await page.keyboard.press('Digit3');
+  await page.waitForFunction(() => {
+    const x = window.__game.god.hunts.list.find((h) => h.leader === 'tobias');
+    return x && (!(x.coming || []).length);
+  }, null, { timeout: 60000, polling: 250 }).catch(() => {});
+  await page.keyboard.press('Space');
+  const gathered = await ev(() => {
+    const x = window.__game.god.hunts.list.find((h) => h.leader === 'tobias');
+    return x ? { members: x.members.slice(), coming: (x.coming || []).length, phase: x.phase, outcome: x.outcome, log: x.log.slice(-3).map((l) => l.text) } : null;
+  });
+  await shot('106-friends-came');
+  check(`[${tag}] the friends came over and the group decided together`, !!gathered && gathered.coming === 0 && gathered.members.length >= 2, JSON.stringify(gathered));
+  await ctx.close();
+}
+
 try {
+  if (ONLYF2) {
+    await runFix2(1920, 1080);
+    await runFix2(1280, 720);
+  }
   if (ONLY10) {
     await run10(1920, 1080);
     await run10(1280, 720);
@@ -2270,17 +2504,17 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9 && !ONLY10) {
+  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
@@ -2289,6 +2523,8 @@ try {
     await run9(1280, 720);
     await run10(1920, 1080);
     await run10(1280, 720);
+    await runFix2(1920, 1080);
+    await runFix2(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

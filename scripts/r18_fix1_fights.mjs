@@ -101,7 +101,21 @@ export function fight(id, group, { seed = 0, onGame = null, heal = false, might 
   return { g, won: g.bosses.isDefeated(id) || b.mode === 'defeat', left: Math.max(0, Math.round((b.hp / b.maxHp) * 100)), dead: people.filter((e) => e.dead).length, t: Math.round(t), touches };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Fix round 2 (DESIGN §55): one follower (levels 3, 5, 8; 50% lightning, 50% lightning + 50% ward,
+// 100% lightning) against each great one, without and with the god's healing touch (cast whenever
+// they fall below half and the might allows; 100 might = 20 touches).
+//   node scripts/r18_fix1_fights.mjs --fix2 [runs] [boss…]
+export const FIX2_GIFTS = { 'lightning 50%': [['lightning', 50]], 'lightning 50% + ward 50%': [['lightning', 50], ['ward', 50]], 'lightning 100%': [['lightning', 100]] };
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === '--fix2') {
+  const runs = Number(process.argv[3]) || 2;
+  const ids = process.argv.slice(4).length ? process.argv.slice(4) : BOSS_IDS;
+  for (const id of ids) for (const lv of [3, 5, 8]) for (const [gn, gifts] of Object.entries(FIX2_GIFTS)) for (const heal of [false, true]) {
+    const res = [];
+    for (let r = 0; r < runs; r++) res.push(fight(id, [{ id: 'rowan', level: lv, gifts }], { seed: r, heal, might: heal ? 100 : 0 }));
+    console.log(`${BOSSES[id].name.padEnd(20)} | level ${lv} | ${gn.padEnd(25)} | ${heal ? 'healed ' : 'alone  '} | won ${res.filter((x) => x.won).length}/${runs} | left ${res.map((x) => x.left + '%').join(' ')} | touches ${res.map((x) => x.touches).join(' ')} | ${res.map((x) => x.t + 's').join(' ')}`);
+  }
+}
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] !== '--fix2') {
   const runs = Number(process.argv[2]) || 2;
   const ids = process.argv.slice(3).length ? process.argv.slice(3) : BOSS_IDS;
   const only = process.env.GROUP;

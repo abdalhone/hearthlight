@@ -65,7 +65,7 @@ export const GOD_LAYOUT = {
     { id: 'years', title: 'The years', keys: ['yearDays', 'oldAge'] },
   ],
   controls: [
-    { id: 'god', title: 'Keys and mouse', note: 'W A S D, a screen edge or a drag looks around; the wheel zooms; a click opens a card; G gives a power; X makes a sign (then click where it falls); M makes a miracle of your own; Send against… on a follower\'s card sends them after a great one, and the hunt\'s card speaks to it; F follows; Space pauses; 1 2 3 set the pace; Home goes to the shrine; H shows Notices; V shows Hearthvale today; Esc closes.', keys: [], howTo: true },
+    { id: 'god', title: 'Keys and mouse', note: 'W A S D, a screen edge or a drag looks around; the wheel zooms; a click opens a card; G gives a power; X makes a sign (then click where it falls); M makes a miracle of your own; Send against… on a follower\'s card sends them after a great one (with its level and their odds in words); Call to the stones on the card of anyone who carries your power orders them up to the stones; F follows; Space pauses; 1 2 3 set the pace; Home goes to the shrine; H shows Notices; V shows Hearthvale today; Esc closes.', keys: [], howTo: true },
   ],
   sound: [{ id: 'volume', title: 'Volume', keys: ['musicVol', 'sfxVol'] }],
   minds: SETTINGS_LAYOUT.minds,

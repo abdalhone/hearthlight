@@ -7149,3 +7149,88 @@ conversation and reaction fell to the offline rules.
 - Tests: `tests/r18_claudeai_shape.test.mjs` (a stand-in claude.ai that can only use the key names the
   prompt gives: the shrine reply is usable; prompts that name their keys are left alone; each reason).
 
+
+## 55. The god game, fix round 2: the call to the stones; sizing up a great one (round 18; the author, playing Version 27: "to talk to make them come to my shrine, like as an order. Come to my shrine"; "I give someone 50% lightning … they still did not accept to go to a boss that is level 4 while they are level 5, and I will be healing them"; "they should refuse every raid if they are alone", a complaint)
+
+This section overrides §51.4 where they differ.
+
+### 55.1 The call to the stones (`src/god/calls.js`, `god.calls`)
+
+- **Who.** By the card ("Call to the stones", `view12.js`): anyone grown who carries one of the god's
+  gifts (the power links them). In a dream: anyone the god may dream to; the dream's words are read by
+  the game's rules (`isCall`: "come to my shrine / the stones / me", "walk up to the old shrine",
+  "visit my stones"; never with "don't / stay away"). Claude only words the dream's answer as before.
+  Children: no button (`canCall` → `child`), a child's dream does not send them, an old save's call on a
+  child is dropped.
+- **Weighing** (`weigh`, offline rules, no Claude): `STANCE_WILL` (follower 0.95, believer 0.68,
+  curious 0.25, lapsed 0.12, refused 0.08) + (faith − 50)/300 − fear/200, nature (AWE +0.08, FEAR −0.2,
+  traits ±0.05–0.07), minus what holds them back (`HOLD`): a raid 0.6, a great one's ground on the road
+  to the stones or one roaming near it 0.5 (`greatOnRoad`), a small child of theirs at their side with no
+  other grown kin there 0.45, night 0.3 (a card's call only), beasts or raiders near 0.3, wounds (under
+  half health) 0.3, work 0.12 (a card's call only). `rand() < score` (0.02..0.98). The biggest hold is
+  the reason; with none, fear (fear ≥ 30), else "not today" (follower/believer) or doubt. A doubter
+  (or a frightened one) who refuses spreads `god_called`.
+- **Asleep:** a card's call is heard as a dream (`answer: 'dream'`) and decided when they wake (the
+  night is then no reason).
+- **Coming:** `entryFor` (read first in `faith.entryFor`, before sleep and work; Lyra through
+  `lyraEntry`): to the shrine (or the god's seat now), `vl:god-called-*`. Arrived (`atShrine`):
+  `waiting` for `WAIT_HOURS` 1.5 (faith +2), the card's talk box is there as for anyone at the stones;
+  then `done` and back to their day. Not there in `ROAD_HOURS` 6: `missed`. A refused card call cannot be
+  repeated for `CALL_AGAIN_HOURS` 2.
+- **Shown:** the card line ("Called to the stones: coming / refused (why) / waiting for your words /
+  asleep, they hear it as a dream"), a notice and the log; their thought (`kind: 'call'`). Bus
+  `god_call { id, how, answer, why }`. Saved: `calls`.
+
+### 55.2 Sizing up a great one (`hunts.odds`, `soloOdds`, `groupOdds`, `godHeal`, `wound`)
+
+Measured with `scripts/r18_fix1_fights.mjs` (extended: `heal`, `might`, `bossHp`; a fight is lost
+only when everyone is dead, down with no touch to lift them, or 400 px off its ground):
+
+- **Every gift** (`prowess.strength(e, bossId)`): healing 4 × share, ward 3.5 × share, a body gift
+  that does not fight 1.5 × share, a fighting gift 5 × `shareWorth(share)` × `resistOf(boss, power)`.
+  `shareWorth`: a weave's blow over its wait against 100%, after a great one's hide (`HIDE` 1 of
+  `scaleOf.dmg`): 100% 1, 75% 0.37, 50% 0.13, 25% or less next to nothing (measured: 50% lightning dealt
+  about 0.13 of what 100% dealt). The body gift strength counts its share as before. Against a named
+  great one, fight experience adds up to 15% (`knows`).
+- **The god's healing** (`godHeal`): counted when the god's level has the healing touch (`mend`), the
+  lair is within its reach, its might pays at least `HEAL_MIN` 3 touches (5 each), and someone in the
+  group trusts it (faith ≥ `TRUST_FAITH` 50, or healed by the god before: `healedBy`, saved). It
+  stands in for a healer (no `UNSUPPORTED` cut) and multiplies: `healMul` = 1 + `HEAL_PER` 0.3 ×
+  touches ÷ the group's size (measured alone: 8 touches about ×3.4, 20 about ×7).
+- **Its wounds** (`wound` = health share): a lone fighter's time to kill scales with it; a group's
+  danger is `DANGER` × (0.15 + 0.85 × wound).
+- **A lone fighter** (`soloOdds`): time to kill = `KILL_T[boss]` × wound ÷ `punch` (whole fighting
+  gifts, each by `shareWorth` and resist, + 0.01 a level); time they last = `ALIVE[boss]` × `hold`
+  (1 + 0.5L + 0.01L² + relics + ward 3.5 × share + healing 4 × share; × 0.75 unsupported; × (1 +
+  knows)) × `healMul`. Odds = last ÷ kill; a kill beyond `FIGHT_LIMIT` 255 s caps it. `KILL_T`: Varek
+  120, Greyjaw 230, the Mother 190, the Lake's Hum 163, the Warden 170, the Stag 160, the Shepherd 228,
+  the Thundercrown 158. `ALIVE`: 5.2, 8.3, 3.7, 11.7, 7.4, 11.2, 12.1, 14.7 (the Mother's brood makes her
+  the deadliest alone).
+- **A group** (`groupOdds`): fix round 1's measured rule, unchanged in scale: Σ strength (without the
+  great ones' resist, as `DANGER` was measured) × 0.75 unsupported, or × `healMul` with the god's
+  healing; ÷ danger; goes at `ODDS_AT` 0.9.
+- Being given power never sends anyone: 50% lightning alone never has the punch to kill a great one at
+  full health, healed or not; it may finish a badly wounded one (Varek at 15%: measured 2 of 2).
+
+### 55.3 Going alone; friends come over
+
+- `decided` (they chose to go): their own odds (`soloOdds`) ≥ `ALONE_AT` 1.2 → they go alone ("Alone,
+  but the stones are with me. The stones will close my wounds." / "Alone. I can take it.").
+- Else they ask friends (`findCompanion`, the strongest and dearest first, until the party's odds reach
+  1.25 of the bar or `GROUP_MAX`); those who say yes go into `hunt.coming` and walk over to the one who
+  asked (`entryFor`: `vl:god-hunt-gather-*`); the prepare time stretches to `GATHER_SECONDS` 40. Each who
+  arrives (within 72 px), or all still standing when the time is up, joins; then the group is weighed
+  (`groupOdds`): too weak, they all stay home ("There are not enough of us…"); else they set out.
+- Nobody would come: they stay home at once ("Not alone against that, and nobody would come.").
+- `will` counts every gift's share (to one whole power) and the odds against the bar (−0.3..+0.3).
+
+### 55.4 Levels mean the same thing
+
+- `shownLevelOf(boss)`: the least level N at which one person with one whole fighting gift (lightning
+  or fire, the better against its hide) and `STD_TOUCHES` 20 healing touches has odds ≥ 1 alone at full
+  health. Measured and shown: Varek 5, Greyjaw 4 (fire), the Mother 8 (fire), the Lake's Hum 2, the Bone
+  Warden 4, the Hollow Stag 1 (fire), the Iron Shepherd 2, the Thundercrown 2 (fire). The great ones'
+  own numbers (health, might) are unchanged; `BOSSES[id].level` stays the stranger's level.
+- Shown on the great one's card ("a great one of level N", and what it means) and on "Send against…"
+  (`level N · in their favour / even / hard / hopeless`: `oddsWord`, ≥ 1.3, ≥ 1, ≥ 0.6, below), with
+  the reason in the title (counting on the healing, not trusting it yet, wounded).
