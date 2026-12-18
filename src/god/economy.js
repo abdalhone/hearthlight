@@ -1686,7 +1686,11 @@ export class Economy {
     const thinking = job.state === 'thinking';
     const doing = thinking ? `thinking: ${job.fail?.text || 'something is wrong'}` : this.doing(job, s);
     const activity = thinking ? 'rest' : s.k === 'work' || s.k === 'fetch' || s.k === 'keep' || s.k === 'second' || s.k === 'mend' ? 'work' : s.k === 'rest' || s.k === 'wait' ? 'rest' : 'rest';
-    return { activity, at, spot, vl: `work-${npc.id}-${job.n}-${job.i}${thinking ? 't' : ''}${tree ? `-${tree.id}` : ''}`, doing };
+    // Fix round 3: the work is seen. Gathering and making is done with the hands (a swing, even
+    // with no tool drawn); the watch, the Reeve, the chapel and the shop walk their round.
+    const busy = activity === 'work' && !thinking && (T?.kind === 'gather' || T?.kind === 'make' || T?.kind === 'serve' || s.k === 'fetch' || s.k === 'mend');
+    const roam = activity === 'work' && !thinking && !busy;
+    return { activity, at, spot, busy, roam, vl: `work-${npc.id}-${job.n}-${job.i}${thinking ? 't' : ''}${tree ? `-${tree.id}` : ''}`, doing };
   }
 
   spotOf(pid, npc) {

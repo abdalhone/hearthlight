@@ -858,7 +858,7 @@ export class NPC extends Actor {
     }
     // Only people with a tool in hand (hammer, hoe, ladle) swing it; shopkeepers and
     // the sister tend their place instead.
-    const hands = !!this.profile.appearance?.workTool;
+    const hands = !!this.profile.appearance?.workTool || !!r.entry?.busy; // fix round 3: a day's work is done with the hands
     if (r.sub === 'work' && !hands) r.sub = 'tend';
     if (r.sub === 'tend') {
       if (tick && rand(g) < 0.08) this.faceDir(DIR_CYCLE[Math.floor(rand(g) * 4)]);
@@ -886,8 +886,8 @@ export class NPC extends Actor {
     }
     if (r.subT > r.subDur) {
       // Farmers and shopkeepers move between jobs; smiths stay at the anvil.
-      const roams = this.activity === 'farm' || ['garrick', 'mira', 'elda', 'tobias'].includes(this.profile.id);
-      if (roams && rand(g) < 0.35) {
+      const roams = this.activity === 'farm' || !!r.entry?.roam || ['garrick', 'mira', 'elda', 'tobias'].includes(this.profile.id);
+      if (roams && rand(g) < (r.entry?.roam ? 0.6 : 0.35)) {
         const s = this.spotFor(r.entry || this.currentEntry(), true);
         if (s && this.distToPoint(s.x, s.y) > 6) {
           this.walkTo(s, 0.85, s.face);

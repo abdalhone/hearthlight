@@ -409,3 +409,23 @@ test('item 3: every worker works in a 10-day simulation; nobody sits in one plac
   assert.ok(doneAt >= 0, 'the shed is finished');
   for (const r of b.slice(0, doneAt + 1)) assert.ok(r.units > 0, `day ${r.day}: ${r.why}`);
 });
+
+test('item 3 (probe): work is seen: gatherers and makers work with their hands, the watch, the Reeve, the chapel and the shop walk a round', () => {
+  const g = village();
+  const E = g.god.economy;
+  g.clock.day++;
+  for (let h = 5.5; h <= 9.5; h += 0.25) {
+    g.clock.hour = h;
+    E.update(0.6);
+    g.god.households.update(1.1);
+  }
+  const en = (id) => E.entryFor(g.entities.get(id), { activity: 'work', at: 'town_square' }, 9.5);
+  for (const id of ['wenna', 'mira', 'hess', 'bram', 'oswin']) {
+    const x = en(id);
+    assert.ok(x && x.activity === 'work' && x.busy && !x.roam, `${id}: ${JSON.stringify(x && { a: x.activity, busy: x.busy })}`);
+  }
+  for (const id of ['rowan', 'wys', 'alder', 'aveline']) {
+    const x = en(id);
+    assert.ok(x && x.activity === 'work' && x.roam && !x.busy, `${id}`);
+  }
+});
