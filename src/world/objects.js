@@ -1141,6 +1141,7 @@ export class Bed extends WorldObject {
     const f = o.footprint || { x: o.tx, y: o.ty - 1, w: 1, h: 2 };
     super(game, { ...o, objType: 'bed', footprint: f, solid: true, low: true, interactReach: 8, shadow: { dx: 1, dy: -2, rx: 8, ry: 3 } });
     this.owner = o.owner ?? null;
+    this.cradle = !!o.cradle; // a baby's cradle (fix round 3): one tile, the baby drawn as a bundle in it
     // A room Lyra pays for herself at the Ember Kettle (DESIGN §16.1): hers, not the player's.
     this.rented = !!o.rented;
     this.name = o.name ?? (this.owner === 'lyra' ? "Lyra's bed" : 'Bed');

@@ -1711,11 +1711,11 @@ async function run9(w, h) {
     const g = window.__game;
     const B = g.god.births;
     Object.assign(g.god.households.get('tolley').store, { coin: 120, food: 40, firewood: 10, repair: 90 });
-    const r = B.hooks.decide('oswin+bg');
+    const r = B.hooks.decide('nell+oswin');
     const e = g.entities.get('oswin');
     g.god.cam.follow = null;
     g.god.cam.centerOn(e.x, e.y);
-    return { r, C: B.couples_['oswin+bg'] };
+    return { r, C: B.couples_['nell+oswin'] };
   });
   check(`[${tag}] a couple decides (Oswin and Nell): ${dec.C?.choice} by ${dec.C?.by}`, ['try', 'ask_stones', 'wait'].includes(dec.C?.choice) && !!dec.C?.thought, JSON.stringify(dec));
   await page.waitForTimeout(300);
@@ -1913,8 +1913,8 @@ async function run9(w, h) {
     const G = g.god;
     G.growth.hooks.crowd(8);
     Object.assign(G.households.get('tolley').store, { coin: 120, food: 40, firewood: 10, repair: 90 });
-    G.births.hooks.conceive('oswin+bg');
-    G.births.hooks.born('oswin+bg');
+    G.births.hooks.conceive('nell+oswin');
+    G.births.hooks.born('nell+oswin');
     g.godView.closeCard();
     G.cam.scale = 2;
     g.renderer.resize?.();

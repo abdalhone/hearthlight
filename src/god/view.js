@@ -12,6 +12,7 @@
 //
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
+import { midHeight } from '../art/body_size.js';
 import { whoAnswered } from './ask.js';
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { powerOf, SHARES, fits } from './powers.js';
@@ -386,7 +387,7 @@ export class GodView {
       if (e.type !== 'actor' || e.removed || e.hidden || e.presence) continue;
       if (e.dead && !isPerson(e)) continue;
       const dx = e.x - w.x;
-      const dy = e.y - 9 - w.y;
+      const dy = e.y - midHeight(e) - w.y; // a child's middle is lower (fix round 3)
       let d2 = dx * dx + dy * dy * 0.6;
       if (!isPerson(e)) d2 *= 1.6; // people first
       if (d2 < bd) {
@@ -629,8 +630,8 @@ export class GodView {
       return;
     }
     const r = this.game.renderer;
-    const p = r.worldToCss(e.x, e.y - 9);
-    const size = Math.max(16, (20 * r.scale) / r.dpr);
+    const p = r.worldToCss(e.x, e.y - midHeight(e));
+    const size = Math.max(16, ((e._body && e._body.stage !== 'grown' ? 12 + 8 * e._body.height : 20) * r.scale) / r.dpr);
     el.hidden = false;
     el.style.transform = `translate(${Math.round(p.x - size / 2)}px, ${Math.round(p.y - size / 2)}px)`;
     el.style.width = `${size}px`;

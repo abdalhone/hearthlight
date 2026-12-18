@@ -582,12 +582,12 @@ export class Births {
     const O = g.objects;
     if (!b?.interior || !O?.add) return null;
     const I = b.interior;
-    for (let y = I.y; y < I.y + I.h - 1; y++) {
+    // One tile (a cradle, fix round 3), the far rows first, never the door's column.
+    for (let y = I.y; y < I.y + I.h; y++) {
       for (let x = I.x; x < I.x + I.w; x++) {
-        if (!this.freeTile(x, y) || !this.freeTile(x, y + 1)) continue;
-        // Keep the way to the door clear: not the door's column.
+        if (!this.freeTile(x, y)) continue;
         if ((b.doorTiles || []).some((d) => d.tx === x)) continue;
-        const fp = { x, y, w: 1, h: 2 };
+        const fp = { x, y, w: 1, h: 1 };
         safe(() => O.add(this.cradleObject(rec, fp)));
         return fp;
       }
@@ -595,15 +595,47 @@ export class Births {
     return null;
   }
 
+  // A cradle, one tile long and about half a bed (fix round 3: it was the cot, as big as a bed).
   cradleObject(rec, fp) {
-    return this.game.god.building?.makeObject?.({ objType: 'bed', id: `cradle_${rec.id}`, footprint: fp, owner: rec.id, cot: true, name: `${rec.name.split(' ')[0]}’s cradle` }) || null;
+    return this.game.god.building?.makeObject?.({ objType: 'bed', id: `cradle_${rec.id}`, footprint: { x: fp.x, y: fp.y + (fp.h > 1 ? 1 : 0), w: 1, h: 1 }, owner: rec.id, cradle: true, sprite: 'prop:cradle', name: `${rec.name.split(' ')[0]}’s cradle` }) || null;
+  }
+
+  // Babies are carried, never walk: in the arms of whoever holds them, else laid in the cradle
+  // to sleep (every frame, so the bundle moves with the one who carries it).
+  carry() {
+    for (const rec of Object.values(this.people)) {
+      const e = this.entity(rec.id);
+      if (!e || e._body?.stage !== 'baby') continue;
+      const by = e._heldBy;
+      if (by && !by.removed && by._holding === e && e.state !== 'sleep') {
+        e.x = by.x;
+        e.y = by.y + 1;
+        continue;
+      }
+      // Asleep, or awake with nobody of the house to hold them: laid in the cradle.
+      e._laidIn = null;
+      if (!e.inBed) {
+        const c = this.game.objects?.get?.(`cradle_${rec.id}`);
+        if (c && !c.removed) {
+          // Just in front of the cradle in the draw order, drawn lying under its hood.
+          e.x = c.x;
+          e.y = c.y + (e.state === 'sleep' ? -4 : 0.5);
+          if (e.state !== 'sleep') e._laidIn = c;
+        }
+      }
+    }
   }
 
   restoreCradle(rec) {
     const O = this.game.objects;
     if (!O?.add || O.get?.(`cradle_${rec.id}`)) return;
     const fp = rec.bed;
-    if (!fp || !this.freeTile(fp.x, fp.y) || !this.freeTile(fp.x, fp.y + 1)) return;
+    // An old save kept a cot two tiles long: the cradle stands on its foot tile.
+    if (fp && fp.h > 1) {
+      rec.bed = { x: fp.x, y: fp.y + 1, w: 1, h: 1 };
+      return this.restoreCradle(rec);
+    }
+    if (!fp || !this.freeTile(fp.x, fp.y)) return;
     const o = this.cradleObject(rec, fp);
     if (o) safe(() => O.add(o));
   }
@@ -849,6 +881,7 @@ export class Births {
   }
 
   update(dt) {
+    safe(() => this.carry());
     this._t += dt;
     if (this._t < 1) return;
     this._t = 0;

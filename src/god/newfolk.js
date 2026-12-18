@@ -60,7 +60,14 @@ export function stageWord(age) {
 
 // Their day by life stage. `home` is their household's house (a location id).
 export function scheduleFor(stage, home, rec = {}) {
-  if (stage === 'baby') return [{ from: 0, to: 24, activity: 'sleep', at: home }];
+  // A baby sleeps in the cradle, and is awake in someone's arms in the evening (fix round 3).
+  if (stage === 'baby') {
+    return [
+      { from: 0, to: 17, activity: 'sleep', at: home },
+      { from: 17, to: 19, activity: 'rest', at: home, doing: 'awake, in someone’s arms' },
+      { from: 19, to: 24, activity: 'sleep', at: home },
+    ];
+  }
   if (stage === 'small') {
     return [
       { from: 0, to: 7.5, activity: 'sleep', at: home },

@@ -1,3 +1,4 @@
+import { bodyOf, drawBaby } from '../art/body_size.js';
 import { otherStep } from '../world/footsteps.js';
 import { TILE, FACTION } from '../core/constants.js';
 import { dirFromVec, vecFromDir, norm } from '../core/math.js';
@@ -194,7 +195,7 @@ export class Actor extends Entity {
     const mi = this.moveIntent;
     const moving = this.lockTime <= 0 && this.rootTime <= 0 && (Math.abs(mi.x) > 0.01 || Math.abs(mi.y) > 0.01);
     if (moving) {
-      const s = this.speed * this.speedMul;
+      const s = this.speed * this.speedMul * (this.sizePace || 1); // a small child walks slower
       vx += mi.x * s;
       vy += mi.y * s;
       this.facing = norm(mi.x, mi.y);
@@ -232,10 +233,26 @@ export class Actor extends Entity {
   draw(ctx, ox, oy, time) {
     const sx = Math.round(this.x - ox);
     const sy = Math.round(this.y - oy);
+    // A person is drawn by their life stage (fix round 3, §56.2): a baby a bundle, a child small.
+    const body = this.profile ? bodyOf(this.game, this) : null;
+    const k = body ? body.scale : 1;
+    if (body?.stage === 'baby') {
+      const held = carrierOf(this.game, this);
+      if (held) return; // drawn in the arms of whoever holds them (their draw)
+      if ((!this.flying || this.z < 1) && !this._laidIn) {
+        ctx.fillStyle = SHADOW;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, 4, 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (this._laidIn && !this._laidIn.removed) drawBaby(ctx, sx, sy - 4, this, { lying: true }); // awake in the cradle
+      else drawBaby(ctx, sx, sy, this, { lying: true });
+      return;
+    }
     if (!this.flying || this.z < 1) {
       ctx.fillStyle = SHADOW;
       ctx.beginPath();
-      ctx.ellipse(sx, sy, this.radius + 1, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, Math.max(2.5, (this.radius + 1) * k), 2.5 * Math.max(0.6, k), 0, 0, Math.PI * 2);
       ctx.fill();
     }
     // A fallen body dragging itself along (game.survival sets crawlPose, DESIGN §27).
@@ -245,7 +262,16 @@ export class Actor extends Entity {
       alpha: this.invuln > 0 && !this.downed ? (Math.floor(this.invuln * 20) % 2 ? 0.55 : 1) : 1,
       state: this.state,
       frame: crawl ? crawl.frame : undefined,
+      scale: k,
     });
+    // A baby in their arms, at the chest.
+    const babe = this._holding;
+    if (babe && !babe.removed && babe._heldBy === this && this.state !== 'sleep' && !this.downed) {
+      const f = this.dir === 'left' ? -2 : this.dir === 'right' ? 2 : 0;
+      // Facing away: the little head over the shoulder; else the bundle at the chest.
+      if (this.dir === 'up') drawBaby(ctx, sx + 3, sy - Math.round(this.z) - Math.round(13 * k), babe, {});
+      else drawBaby(ctx, sx + f, sy - Math.round(this.z) - Math.round(9 * k), babe, {});
+    }
   }
 
   serialize() {
@@ -267,4 +293,41 @@ export class Actor extends Entity {
     if (d.inventory) this.inventory.deserialize(d.inventory);
     this.facing = vecFromDir(this.dir);
   }
+}
+
+// Who holds a baby who is awake and out of the cradle: a grown person of their own household (a
+// parent first) standing within a stride. Cached for half a second on the baby. Null: the baby
+// lies where they are (a cradle, a bed, a blanket on the floor).
+export function carrierOf(game, babe) {
+  if (!babe || babe.state === 'sleep' || babe.inBed) {
+    if (babe?._heldBy) {
+      if (babe._heldBy._holding === babe) babe._heldBy._holding = null;
+      babe._heldBy = null;
+    }
+    return null;
+  }
+  const t = game?.time ?? 0;
+  if (babe._heldAt != null && t - babe._heldAt < 0.5) return babe._heldBy || null;
+  babe._heldAt = t;
+  const prev = babe._heldBy;
+  let best = null;
+  let bd = 30 * 30; // a parent across the room, anyone of the house close by
+  const parents = babe.profile?.family?.parent || [];
+  const near = game?.entities?.all?.() || [];
+  for (const e of near) {
+    if (e === babe || e.type !== 'actor' || !e.profile || e.dead || e.downed || e.removed || e.state === 'sleep' || e.presence) continue;
+    if (e._body && e._body.stage !== 'grown') continue;
+    if (e._holding && e._holding !== babe) continue;
+    if (!parents.includes(e.id) && e.profile.home !== babe.profile?.home) continue; // only their own house
+    const d = (e.x - babe.x) ** 2 + (e.y - babe.y) ** 2;
+    const w = parents.includes(e.id) ? d * 0.4 : d * 1.6;
+    if (w < bd) {
+      bd = w;
+      best = e;
+    }
+  }
+  if (prev && prev !== best && prev._holding === babe) prev._holding = null;
+  babe._heldBy = best;
+  if (best) best._holding = babe;
+  return best;
 }

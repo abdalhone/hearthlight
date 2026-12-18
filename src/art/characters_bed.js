@@ -11,6 +11,7 @@
 
 import { drawCharacter } from './characters_art.js';
 import { BED_HEAD_ROW, ANCHOR_Y } from './characters_humanoid.js';
+import { bodyOf, drawBaby } from './body_size.js';
 
 const TILE = 16;
 // Bed sprites (props_furniture.js) are 16 x 36, anchored at (8, 35): headboard rows 0-7,
@@ -116,13 +117,22 @@ export function drawSleeperInBed(ctx, atlas, actor, bed, ox, oy, time = 0) {
   const meta = atlas.get?.(name) || atlas.get?.('prop:bed');
   const bx = Math.round(bed.x - ox);
   const top = Math.round(bed.y - oy) - (meta?.oy ?? BED_OY); // the bed sprite's top row on screen
-  // Head on the pillow: the 'bed' frame's head row goes to bed row HEAD_AT.
-  const feetY = top + HEAD_AT - BED_HEAD_ROW + ANCHOR_Y;
+  // A baby (fix round 3): a bundle under the cradle's hood, or small on a grown bed's pillow.
+  const body = actor.profile ? bodyOf(actor.game, actor) : null;
+  if (body?.stage === 'baby') {
+    drawBaby(ctx, bx, top + (bed.cradle ? 13 : HEAD_AT + 9), actor, { lying: true });
+    return true;
+  }
+  // Head on the pillow: the 'bed' frame's head row goes to bed row HEAD_AT (a child drawn
+  // smaller, head on the same pillow, the blanket over a shorter body).
+  const k = body ? body.scale : 1;
+  const feetY = top + HEAD_AT + Math.round((ANCHOR_Y - BED_HEAD_ROW) * k);
   try {
-    drawCharacter(ctx, atlas, actor.spriteKey || actor.id, 'bed', 'down', time, bx, feetY, { state: 'sleep', alpha: 1 });
+    drawCharacter(ctx, atlas, actor.spriteKey || actor.id, 'bed', 'down', time, bx, feetY, { state: 'sleep', alpha: 1, scale: k });
   } catch {
     return false;
   }
+  if (bed.cradle) return true;
   const cover = coverFor(atlas, name) || coverFor(atlas, 'prop:bed');
   if (cover) {
     const breath = Math.floor(((time || 0) + (actor.jitter || 0) * 3) * 0.7) % 2;

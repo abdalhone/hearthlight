@@ -60,14 +60,19 @@ export class Atlas {
     const fi = ((index % n) + n) % n;
     let img = s.frames[fi];
     if (opts.flip) img = this._flipped(name, fi, img);
-    const dx = Math.round(x - (opts.flip ? s.w - s.ox : s.ox));
-    const dy = Math.round(y - s.oy);
+    // A scale (fix round 3: a child drawn by their size) shrinks about the anchor (the feet).
+    const k = opts.scale > 0 && opts.scale !== 1 ? opts.scale : 1;
+    const dx = Math.round(x - (opts.flip ? s.w - s.ox : s.ox) * k);
+    const dy = Math.round(y - s.oy * k);
     const prevAlpha = ctx.globalAlpha;
     if (opts.alpha != null) ctx.globalAlpha = prevAlpha * opts.alpha;
-    ctx.drawImage(img, dx, dy);
+    if (k !== 1) ctx.drawImage(img, dx, dy, Math.max(1, Math.round(s.w * k)), Math.max(1, Math.round(s.h * k)));
+    else ctx.drawImage(img, dx, dy);
     if (opts.flash > 0) {
       ctx.globalAlpha = prevAlpha * Math.min(1, opts.flash);
-      ctx.drawImage(this._flash(name, fi, img, !!opts.flip), dx, dy);
+      const fl = this._flash(name, fi, img, !!opts.flip);
+      if (k !== 1) ctx.drawImage(fl, dx, dy, Math.max(1, Math.round(s.w * k)), Math.max(1, Math.round(s.h * k)));
+      else ctx.drawImage(fl, dx, dy);
     }
     ctx.globalAlpha = prevAlpha;
     return true;

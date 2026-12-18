@@ -171,5 +171,5 @@ function placeBed(g, s) {
     fp.x = found.x;
     fp.y = found.y;
   }
-  O.add(makeObject(g, { objType: 'bed', id, footprint: fp, owner: s.id, name: `${s.profile.name.split(' ')[0]}’s bed`, variant: 'guest', sleepSide: 'left' }));
+  O.add(makeObject(g, { objType: 'bed', id, footprint: fp, owner: s.id, name: `${s.profile.name.split(' ')[0]}’s bed`, variant: 'honey', sleepSide: 'left' }));
 }

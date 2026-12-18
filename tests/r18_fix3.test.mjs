@@ -186,3 +186,111 @@ test('item 1: no way a child appears shows one parent alone (60 days of births, 
   }
   for (const p of B.preg) for (const x of [p.mother, p.father]) assert.ok(!String(x).startsWith('bg:'));
 });
+
+// ---------------------------------------------------------------- 2. children look like children
+
+import { heightFor, scaleFor, paceFor, bodyOf, headHeight, midHeight, stageOfAge, BUILD_HEIGHT, GROWN_HEIGHT } from '../src/art/body_size.js';
+import { Atlas } from '../src/art/atlas.js';
+
+test('item 2: the drawn height follows the life stage: a baby small, a small child about half, a child smaller, a youth near grown', () => {
+  assert.equal(stageOfAge(0), 'baby');
+  assert.equal(stageOfAge(3), 'small');
+  assert.equal(stageOfAge(9), 'child');
+  assert.equal(stageOfAge(15), 'youth');
+  assert.equal(stageOfAge(30), 'grown');
+  assert.ok(heightFor(0) < 0.4, 'a baby is small');
+  for (const a of [2, 3, 4]) assert.ok(heightFor(a) >= 0.38 && heightFor(a) <= 0.52, `a small child of ${a} about half`);
+  for (const a of [5, 9, 12]) assert.ok(heightFor(a) < 0.7, `a child of ${a} clearly smaller`);
+  for (const a of [13, 14, 15]) assert.ok(heightFor(a) >= 0.75 && heightFor(a) < 1, `a youth of ${a} near grown`);
+  assert.equal(heightFor(16), 1);
+  // It grows with every year, never shrinks.
+  for (let a = 0; a < 16; a++) assert.ok(heightFor(a + 1) > heightFor(a), `${a} -> ${a + 1}`);
+  // Whatever the build, the drawn height is the same for the same age (a 'tiny' baby build is no taller).
+  for (const b of ['child', 'tiny', 'teen', 'normal', 'slim']) assert.ok(Math.abs(scaleFor(9, b) * BUILD_HEIGHT[b] - heightFor(9) * GROWN_HEIGHT) < 0.01, b);
+  assert.ok(paceFor(3) < paceFor(9) && paceFor(9) < paceFor(20), 'a small child walks slower');
+  assert.equal(paceFor(0), 0, 'a baby does not walk');
+});
+
+test('item 2: Pip, Tansy and the grown are sized by age; a newborn is a baby and grows with the calendar; saves keep it', () => {
+  const g = village();
+  const pip = bodyOf(g, g.entities.get('pip'));
+  const tansy = bodyOf(g, g.entities.get('tansy'));
+  const elda = bodyOf(g, g.entities.get('elda'));
+  assert.equal(pip.stage, 'child');
+  assert.ok(pip.scale * BUILD_HEIGHT.child < 0.7 * GROWN_HEIGHT, `Pip drawn ${pip.scale * BUILD_HEIGHT.child}px`);
+  assert.equal(tansy.stage, 'youth');
+  assert.equal(elda.stage, 'grown');
+  assert.equal(elda.scale, 1);
+  assert.ok(headHeight(g.entities.get('pip')) < headHeight(g.entities.get('elda')), 'a bubble sits lower over a child');
+  assert.ok(midHeight(g.entities.get('pip')) < midHeight(g.entities.get('elda')), 'the click and hover ring lower too');
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  B.hooks.conceive('nell+oswin');
+  B.hooks.labour('nell+oswin', 1);
+  const baby = B.hooks.born('nell+oswin');
+  const e = g.entities.get(baby.id);
+  assert.equal(bodyOf(g, e).stage, 'baby');
+  assert.equal(e.sizePace, 0, 'carried, never walking');
+  // A Hearthvale year is 12 days: three years on, a small child; nine, a child.
+  const Y = B.yearDays();
+  const sizes = [];
+  for (const years of [3, 9, 14]) {
+    g.clock.day = B.people[baby.id].born + years * Y + 1;
+    B.morning();
+    const b = bodyOf(g, e);
+    sizes.push([years, b.stage, b.height]);
+  }
+  assert.deepEqual(sizes.map((x) => x[1]), ['small', 'child', 'youth']);
+  assert.ok(sizes[0][2] < sizes[1][2] && sizes[1][2] < sizes[2][2], JSON.stringify(sizes));
+  // Saved and loaded on the same day: the same size.
+  const g2 = load(g.god.serialize(), g.clock.day);
+  const e2 = g2.entities.get(baby.id);
+  assert.ok(e2);
+  assert.equal(bodyOf(g2, e2).stage, 'youth');
+  assert.ok(Math.abs(bodyOf(g2, e2).height - sizes[2][2]) < 1e-9);
+});
+
+test('item 2: the sprite is drawn scaled about the feet; a child walks at their size', () => {
+  const atlas = new Atlas();
+  const img = { width: 32, height: 32 };
+  atlas.add('x', [img], { ox: 16, oy: 28 });
+  const calls = [];
+  const ctx = { globalAlpha: 1, drawImage: (...a) => calls.push(a) };
+  atlas.draw(ctx, 'x', 0, 100, 200, {});
+  atlas.draw(ctx, 'x', 0, 100, 200, { scale: 0.5 });
+  assert.deepEqual(calls[0], [img, 84, 172]);
+  assert.deepEqual(calls[1], [img, 92, 186, 16, 16], 'half size, the feet at the same point');
+  const g = village();
+  const pip = g.entities.get('pip');
+  bodyOf(g, pip);
+  assert.ok(pip.sizePace < 1 && pip.sizePace > 0.8, `Pip's pace ${pip.sizePace}`);
+});
+
+test('item 2: the cradle is small (one tile, its own sprite), never the cot; an old save’s two-tile cot becomes one', () => {
+  const g = village();
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  B.hooks.conceive('nell+oswin');
+  B.hooks.labour('nell+oswin', 1);
+  const baby = B.hooks.born('nell+oswin');
+  const c = g.objects.get(`cradle_${baby.id}`);
+  assert.ok(c, 'a cradle in the Tolleys’ small house');
+  assert.equal(c.sprite, 'prop:cradle');
+  assert.equal(c.footprint.w * c.footprint.h, 1, 'one tile, not a bed’s two');
+  assert.ok(c.cradle);
+  // An old save: rec.bed two tiles long.
+  const d = g.god.serialize();
+  d.births.people[baby.id].bed = { x: c.footprint.x, y: c.footprint.y - 1, w: 1, h: 2 };
+  const g2 = load(d, g.clock.day);
+  const c2 = g2.objects.get(`cradle_${baby.id}`);
+  assert.ok(c2);
+  assert.equal(c2.footprint.h, 1);
+  assert.equal(c2.footprint.y, c.footprint.y, 'on the old cot’s foot tile');
+  // Asleep, the baby lies in it; awake with nobody of the house near, laid in it too.
+  const e = g2.entities.get(baby.id);
+  e.state = 'sleep';
+  e.inBed = null;
+  bodyOf(g2, e);
+  g2.god.births.carry();
+  assert.ok(Math.abs(e.x - c2.x) < 1 && Math.abs(e.y - (c2.y - 4)) < 1);
+});

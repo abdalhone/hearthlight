@@ -246,6 +246,36 @@ function bed(quilt, { patternC = null, stars = false, simple = false } = {}) {
   return b;
 }
 
+// A cradle (fix round 3, §56.2): a small hooded cot on rockers, 14 x 17, one tile long, about half
+// a bed. The baby lies under the hood (characters drawn by body_size.drawBaby, rows 4-11).
+function cradle(quilt) {
+  const b = buf(14, 17);
+  const Q = lut(quilt);
+  // The hood at the head, and the low sides.
+  for (let y = 0; y < 6; y++) for (let x = 1; x < 13; x++) {
+    const edge = x === 1 || x === 12 || y === 0;
+    if (!edge && y > 2) continue;
+    b.set(x, y, dtone(PAL.wood, (edge ? 0.55 : 0.4) + (x === 12 ? -0.2 : 0) + (ih(x, y, 731) - 0.5) * 0.06, x, y));
+  }
+  for (let y = 3; y < 13; y++) {
+    for (let x = 1; x < 13; x++) {
+      const side = x < 3 || x > 10;
+      if (side) b.set(x, y, dtone(PAL.wood, x === 1 ? 0.6 : x === 12 ? 0.22 : 0.45, x, y));
+      else if (y >= 6) b.set(x, y, dtone(Q, y === 6 ? 0.85 : 0.6 - (x - 3) * 0.02, x, y, 0.04)); // the little quilt
+      else b.set(x, y, tone(PAL.bone, 0.8)); // the pillow under the hood
+    }
+  }
+  for (let x = 1; x < 13; x++) b.set(x, 12, tone(PAL.wood, x === 12 ? 0.2 : 0.62));
+  // Rockers.
+  for (let x = 0; x < 14; x++) {
+    const y = 14 + (x < 2 || x > 11 ? -1 : 0);
+    b.set(x, y, tone(PAL.wood, 0.35));
+    if (x === 3 || x === 10) b.set(x, 13, tone(PAL.wood, 0.3));
+  }
+  finish(b);
+  return b;
+}
+
 // ---------------------------------------------------------------------------
 // Fires and lamps
 
@@ -850,6 +880,8 @@ export function registerFurniture(add) {
     add(`prop:bed:${v}`, [bed(ramp, opts)], { ox: 8, oy: 35 });
     add(`prop:bunk:${v}`, [bed(ramp, { ...opts, simple: true })], { ox: 8, oy: 35 });
   }
+  add('prop:cradle', [cradle(['#3a2a1e', '#5e3f2a', '#8a6a4a', '#b89a6a', '#e0cba0', '#f6ecd0'])], { ox: 7, oy: 16 });
+  for (const [v, ramp] of BED_QUILTS) add(`prop:cradle:${v}`, [cradle(ramp)], { ox: 7, oy: 16 });
   add('prop:hearth', hearthFrames(), { ox: 16, oy: 31, fps: 6 });
   add('prop:campfire', campfireFrames(), { ox: 10, oy: 19, fps: 8 });
   add('prop:lamp', [lampPost(false)], { ox: 6, oy: 33 });

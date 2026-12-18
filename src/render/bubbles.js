@@ -1,3 +1,4 @@
+import { headHeight as sizedHead } from '../art/body_size.js';
 import { OUTLINE, UI } from '../art/palette.js';
 import { portrait } from '../art/characters_art.js';
 import { stripEmoji } from '../art/faces_art.js';
@@ -138,7 +139,7 @@ function headHeight(e) {
   if (e.inBed && e.state === 'sleep' && Number.isFinite(e.inBed.y)) return Math.max(12, e.y - e.inBed.y + 34);
   if (e.state === 'downed' || e.state === 'sleep' || e.downed) return 12;
   if (e.kind === 'animal' || e.kind === 'monster') return 16;
-  return 26;
+  return sizedHead(e); // a child's head is lower (fix round 3); a grown person's at 26
 }
 
 function hitsAny(a, list, gap) {

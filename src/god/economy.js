@@ -1698,10 +1698,13 @@ export class Economy {
 
   placeBed() {
     const O = this.game.objects;
-    if (!O?.add || O.get?.('bed_oswin')) return;
+    const had = O?.get?.('bed_oswin');
+    // Fix round 3: the 'guest' quilt was never painted as a bed (it drew nothing): a patchwork one.
+    if (had && had.sprite === 'prop:bed:guest') had.sprite = 'prop:bed:patch';
+    if (!O?.add || had) return;
     const bunk = (O.all?.() || []).find((o) => o.objType === 'bunk' && !o.removed && (o.footprint?.x ?? o.tx) === 74 && (o.footprint?.y ?? o.ty) === 75);
     if (bunk) O.remove(bunk);
-    O.add(makeObject(this.game, { objType: 'bed', id: 'bed_oswin', footprint: { x: 74, y: 75, w: 1, h: 2 }, owner: WOODCUTTER_ID, name: 'Oswin and Nell’s bed', variant: 'guest', sleepSide: 'right' }));
+    O.add(makeObject(this.game, { objType: 'bed', id: 'bed_oswin', footprint: { x: 74, y: 75, w: 1, h: 2 }, owner: WOODCUTTER_ID, name: 'Oswin’s bed', variant: 'patch', sleepSide: 'right' }));
   }
 
   afterBegin() {
