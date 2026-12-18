@@ -147,7 +147,7 @@ downed one morning by another system.
 | Check | Result |
 |---|---|
 | `npm test` | **2222 passed, 0 failed** |
-| `node --test tests/r18_fix3.test.mjs` | 26 passed (item 1: 8, item 2: 4, item 3: 6, tester: 8) |
+| `node --test tests/r18_fix3.test.mjs` | 25 passed (item 1: 8, item 2: 4, item 3: 6, the tester's findings: 7) |
 | `npm run build` | built |
 | `node scripts/smoke.mjs` | **SMOKE PASSED** |
 | `node scripts/r18_god_check.mjs --fix3` (1920x1080 and 1280x720, keys and mouse) | **PASSED** (21 checks at each size) |
@@ -193,6 +193,11 @@ downed one morning by another system.
   and Oswin's never-painted bed sprite is replaced. A dead Nell or Kit stays dead (body restored).
 - **Story branches:** LORE §5–6 say who Nell and Kit are, how a baby sleeps, and how the coppice is
   cut and grows back. DESIGN §56 is the contract; How to play is updated.
+
+## Final head
+
+Code head (all checks above): `b67e169750497dca90554d5ff60f00038d618b98`. The final head is the commit
+that adds this report's last version; its full sha is in `reports/r18_fix3.done`, with "green".
 
 ## Still weak
 
