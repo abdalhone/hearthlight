@@ -7273,3 +7273,17 @@ me, not just because. I should be something they could ask for help and want to 
 - **Measured** (`node scripts/r18_fix2_regard_sim.mjs 20 1`, a fast village of 17–19 grown people, one
   warning found on day 4): see reports/r18_fix2.md (kind, idle and cruel gods, days 10 and 20, before
   and after). Saved: `regard` (wrongs, kindnesses, who knows; children dropped).
+
+### 55.6 One follower can raise the stones (item 6; the author: "my people, one person, can't rebuild the shrine")
+
+- `building.morning`: while the god is shrineless, one follower at faith `SHRINE_FAITH` 50 or more is
+  enough to propose the shrine project (was: two at 70); kin, friends and believers join by the bond
+  (step 9's helpers), slower alone. A project that fails stops them and they think (step 9); while the
+  stones are down and anyone loving still follows, a new one is proposed each morning: never given up
+  for good. Statues still need two at 70.
+- The god may ask (`building.askShrine(e, how)`): "Raise my stones" on a gifted follower's card while
+  shrineless, or a dream with "raise / rebuild / restore … stones / shrine / altar". Any follower agrees
+  unless their fear is greater than their faith; one already at it keeps at it; never a child.
+- Shown: the propose notice, the card's project line and button ("Raising your stones"), the village
+  view (P). Measured (`node scripts/r18_fix2_shrine_sim.mjs 3`, one follower, everyone else unaware):
+  4 game days unasked (faith 60), 3–4 asked (faith 40); before, never.

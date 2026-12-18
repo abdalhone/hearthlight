@@ -681,3 +681,29 @@ test('tester 6: someone who would not come anyway names their doubt, not the sma
   assert.notEqual(C.of(tob).why, 'work');
   assert.ok(['doubt', 'fear'].includes(C.of(tob).why), C.of(tob).why);
 });
+
+// ---------------------------------------------------------------- 6. one follower can raise the stones
+
+import { shrineDays } from '../scripts/r18_fix2_shrine_sim.mjs';
+
+test('item 6: with exactly one follower the stones stand again within days, with and without the god\'s ask; a dream can ask it', async () => {
+  const a = shrineDays({ seed: 1 });
+  assert.ok(a.days && a.days <= 8, `unasked: ${JSON.stringify(a)}`);
+  const b = shrineDays({ seed: 1, ask: true, faith: 40 });
+  assert.ok(b.days && b.days <= 8, `asked: ${JSON.stringify(b)}`);
+  // The dream's words ask it.
+  const g = world({ hour: 1 });
+  const G = g.god;
+  G.shrineless = true;
+  const hess = person(g, 'hess', { gifts: [], faith: 40 });
+  hess.state = 'sleep';
+  g.clock.hour = 7;
+  hess.state = 'idle';
+  const out = await G.dreams.wake(hess, { text: 'Raise my stones again.', night: 0 });
+  assert.equal(out.shrine, true);
+  assert.ok(G.building.active().some((P) => P.kind === 'shrine' && P.by === 'hess'), 'the project is hers');
+  // A child is never asked.
+  const prof = NPC_PROFILES.find((p) => p.id === 'pip');
+  const pip = g.entities.get('pip') || g.entities.add(new NPC(g, prof, { x: 80 * T, y: 62 * T }));
+  assert.equal(G.building.askShrine(pip).ok, false);
+});

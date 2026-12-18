@@ -40,6 +40,16 @@ export const Fix2View = {
     const line = callLine(r, shortName(e));
     if (line && (r.answer !== 'refused' || G.calls.now - r.at < G.calls.hours(6))) el.append(h('p', { class: `god-card-note god-call-line god-call-${r.answer}`, text: line }));
     if (!G.giftOf(e)) return;
+    // Fix round 2, item 6: with the stones down, ask a follower to raise them.
+    if (G.shrineless && G.faith.peek(e.id)?.stance === 'follower') {
+      const P = G.building?.active?.().find((x) => x.kind === 'shrine');
+      const on = P && (P.by === e.id || P.builders.includes(e.id));
+      el.append(h('div', { class: 'god-actions god-shrine-row' }, button(on ? 'Raising your stones' : 'Raise my stones', { cls: 'god-btn god-raise-stones', disabled: !!on, title: on ? 'They are at it' : `Ask ${shortName(e)} to raise your stones again (they ask others to help)`, onClick: () => {
+        const r = G.building.askShrine(e, 'card');
+        this.game.ui?.toast?.(r.ok ? `${shortName(e)} will raise your stones.` : r.reason === 'afraid' ? `${shortName(e)} is too afraid.` : 'They cannot now.', r.ok ? 'good' : 'warn');
+        this.renderCard();
+      } })));
+    }
     const can = G.calls.canCall(e, 'card');
     if (!can.ok && (can.reason === 'here' || can.reason === 'waiting')) return;
     el.append(h('div', { class: 'god-actions god-call-row' }, button('Call to the stones', { cls: 'god-btn god-call', disabled: !can.ok, title: can.ok ? `Order ${shortName(e)} to come to the stones. The power in them feels the pull; they choose whether to come.` : CALL_WHY_NOT[can.reason] || can.reason, onClick: () => {

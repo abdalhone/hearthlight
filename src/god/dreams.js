@@ -196,6 +196,12 @@ export class Dreams {
     } catch {
       /* the dream still stands */
     }
+    // Fix round 2, item 6: "raise my stones" / "rebuild my shrine" in a dream, while the stones are down.
+    try {
+      if (this.god.shrineless && /\b(raise|rebuild|build|restore|mend)\b[^.]*\b(stones|shrine|altar)\b/i.test(p.text)) out.shrine = this.god.building?.askShrine?.(e, 'dream')?.ok || false;
+    } catch {
+      /* the dream still stands */
+    }
     // Step 4: a dream that names a great one and asks it of them is an urging (DESIGN §46.1).
     try {
       this.god.hunts?.heard?.(e, p.text, 'dream');

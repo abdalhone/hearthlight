@@ -2556,6 +2556,31 @@ async function runFix2(w, h) {
   await closeOpen();
   await openCard('elda');
   await shot('109-elda-card');
+  // 5. Item 6: the stones burned, one follower; "Raise my stones" on her card; the project in P.
+  await closeOpen();
+  await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.shrineless = true;
+    if (G.shrine) G.shrine.broken = true;
+    for (const e of G.people()) if (e.id !== 'rowan' && G.faith.peek(e.id)?.stance === 'follower') G.faith.of(e.id).stance = 'believer';
+    G.faith.of('rowan').faith = 45;
+  });
+  await openCard('rowan');
+  const raise = await page.$('.god-card:not([hidden]) .god-raise-stones:not([disabled])');
+  check(`[${tag}] with the stones down, a follower's card has "Raise my stones"`, !!raise);
+  if (raise) await page.click('.god-card:not([hidden]) .god-raise-stones');
+  await page.waitForTimeout(400);
+  const proj = await ev(() => window.__game.god.building.active().filter((P) => P.kind === 'shrine').map((P) => ({ by: P.by, state: P.state, step: P.step })));
+  await shot('110-raise-stones');
+  check(`[${tag}] Rowan alone will raise the stones`, proj.length === 1 && proj[0].by === 'rowan', JSON.stringify(proj));
+  await closeOpen();
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(500);
+  await shot('111-village-view-shrine');
+  const pv = await ev(() => document.querySelector('.god-econ:not([hidden])')?.textContent || '');
+  check(`[${tag}] the village view (P) lists the stones being raised`, /stones raised again|old stones/i.test(pv), pv.slice(0, 200));
+  await page.keyboard.press('Escape');
   await ctx.close();
 }
 

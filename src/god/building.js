@@ -49,6 +49,7 @@ const AVOID_KINDS = new Set(['square', 'lake', 'ruins', 'camp', 'road', 'buildin
 const AVOID_IDS = new Set(['reed_farm', 'stonecut_quarry', 'moonpetal_glade', 'wenna_hives', 'mirror_lake']);
 // Where to look, in order: the village grounds inside the vale, the rest of the vale near the
 // village, then the near wilds just outside the vale's edge.
+export const SHRINE_FAITH = 50; // fix round 2, item 6: a follower who loves the god may start raising the stones alone
 export const TIERS = Object.freeze([
   { name: 'inside the village', x0: 44, y0: 34, x1: 118, y1: 86, max: 45 },
   { name: 'at the edge of the vale', x0: 4, y0: 4, x1: 155, y1: 115, max: 60 },
@@ -436,7 +437,7 @@ export class Building {
       const old = this.projects.findIndex((x) => x.state === 'done' || x.state === 'abandoned');
       if (old >= 0) this.projects.splice(old, 1);
     }
-    this.note(P, `${o.byText || (P.by ? this.name(P.by) : 'The Moot')} ${P.kind === 'shrine' ? 'mean' : 'means'} to build ${this.what(P)}${P.why ? `: ${P.why}` : ''}.`);
+    this.note(P, `${o.byText || (P.by ? this.name(P.by) : 'The Moot')} ${P.kind === 'shrine' && !P.by ? 'mean' : 'means'} to build ${this.what(P)}${P.why ? `: ${P.why}` : ''}.`);
     this.game.bus?.emit('god_build', { phase: 'proposed', n: P.n, kind });
     return P;
   }
@@ -1047,6 +1048,26 @@ export class Building {
     this.note(P, `The faithful raised a new statue for you${by ? `, ${shortName(by)} at their head` : ''}. It is your hands now, as the old ones are.`);
   }
 
+  // Fix round 2, item 6: the god asks a follower to raise its stones (a dream, or "Raise my stones" on
+  // their card). A follower (any faith) agrees unless the fear in them is greater; one already at it
+  // keeps at it. -> { ok, reason, project }
+  askShrine(e, how = 'card') {
+    const G = this.god;
+    if (!G.shrineless) return { ok: false, reason: 'standing' };
+    if (!e || !this.alive(e) || isMinor(this.game, e)) return { ok: false, reason: 'cannot' };
+    const f = G.faith?.peek?.(e.id);
+    if (!f || f.stance !== 'follower') return { ok: false, reason: 'not_follower' };
+    const now = this.active().find((P) => P.kind === 'shrine');
+    if (now) {
+      if (!now.builders.includes(e.id) && now.by !== e.id) now.builders.push(e.id);
+      return { ok: true, reason: 'joined', project: now };
+    }
+    if ((f.fear || 0) > f.faith) return { ok: false, reason: 'afraid' };
+    const P = this.propose('shrine', { by: e.id, why: how === 'dream' ? 'the stones asked it of them in a dream' : 'the stones asked it of them' });
+    if (P) safe(() => this.god.thoughts.set(e.id, { id: e.id, feeling: 'awe', thought: 'It asked me to raise its stones. I will, if I have to carry every one of them myself.', say: 'I will raise the stones.', by: 'offline', kind: 'build', t: this.game.clock?.t ?? 0 }));
+    return P ? { ok: true, project: P } : { ok: false, reason: 'cannot' };
+  }
+
   // The stones raised again: the god has its shrine back to speak at (DESIGN §47.4, §52.4).
   raiseShrine(P) {
     const G = this.god;
@@ -1501,8 +1522,11 @@ export class Building {
     // Followers who love the god: a statue now and then; the stones raised when they were burned.
     const fol = (this.god.faith?.followers?.() || []).map((id) => this.entity(id)).filter((e) => e && this.alive(e) && !isMinor(this.game, e));
     const devout = fol.filter((e) => (this.god.faith.peek(e.id)?.faith || 0) >= 70).sort((a, b) => (this.god.faith.peek(b.id)?.faith || 0) - (this.god.faith.peek(a.id)?.faith || 0));
-    if (this.god.shrineless && devout.length >= 2 && !this.active().some((P) => P.kind === 'shrine')) {
-      this.propose('shrine', { by: devout[0].id, why: 'the old stones must stand again' });
+    // Fix round 2, item 6 (the author: "my people, one person, can't rebuild the shrine"): one follower
+    // who loves the god (SHRINE_FAITH) is enough to start; kin, friends and believers help by the bond.
+    const loving = fol.filter((e) => (this.god.faith.peek(e.id)?.faith || 0) >= SHRINE_FAITH).sort((a, b) => (this.god.faith.peek(b.id)?.faith || 0) - (this.god.faith.peek(a.id)?.faith || 0));
+    if (this.god.shrineless && loving.length >= 1 && !this.active().some((P) => P.kind === 'shrine')) {
+      this.propose('shrine', { by: loving[0].id, why: 'the old stones must stand again' });
     } else if (devout.length >= 2 && (this.god.levels?.level ?? 1) >= 2 && this.raised.length < 3 && !this.active().some((P) => P.kind === 'statue') && (!this.lastStatue || day - this.lastStatue >= 10) && this.rand() < 0.25) {
       this.lastStatue = day;
       this.propose('statue', { by: devout[0].id, why: 'so the village sees it is real' });
