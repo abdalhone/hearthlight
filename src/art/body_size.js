@@ -92,8 +92,8 @@ export function midHeight(e) {
   return s && s.stage !== 'grown' ? s.mid : 9;
 }
 
-// A baby: a swaddled bundle (blanket in the family's cloth, a round face, a tuft of hair), lying
-// (asleep, in a cradle or a bed) or upright in someone's arms. 9 px long lying, 7 tall upright.
+// A baby: a swaddled bundle (a cream swaddle with a band of the family's cloth, a round face, a tuft
+// of hair), lying (asleep, in a cradle or a bed) or upright in someone's arms. 10 px long lying, 8 tall.
 const SKIN = { fair: '#f3d6c2', light: '#e8bf9e', tan: '#c99468', brown: '#9a6a44', deep: '#6b4429' };
 const HAIR = { brown: '#5a3a22', black: '#231a18', blonde: '#d8b45a', auburn: '#8a3a1e', ginger: '#c0622a', grey: '#9a9aa0', white: '#e8e8ec' };
 const CLOTH = { green: '#6f9a5a', blue: '#6a86b8', brown: '#8a6a4a', red: '#b85a50', cream: '#e8dcbc' };
@@ -109,21 +109,28 @@ export function drawBaby(ctx, x, y, e, opts = {}) {
   };
   const prev = ctx.globalAlpha;
   if (opts.alpha != null) ctx.globalAlpha = prev * opts.alpha;
+  const swaddle = '#f1e8d4'; // a cream swaddle reads against any clothes, any floor
+  const shade = '#cdbf9f';
   if (opts.lying) {
-    // Lying along the cradle: head at the top, blanket below.
-    px(-3, -9, 6, 9, '#2a2030'); // outline
-    px(-2, -8, 4, 8, cloth);
-    px(-2, -3, 4, 1, 'rgba(0,0,0,0.18)'); // a fold
-    px(-2, -9, 4, 4, '#2a2030');
-    px(-1, -8, 2, 3, skin); // the face
-    px(-1, -9, 2, 1, hair);
+    // Lying along the cradle: head at the top, the swaddle below, the family's colour as a band.
+    px(-3, -10, 7, 10, '#2a2030'); // outline
+    px(-2, -9, 5, 9, swaddle);
+    px(2, -9, 1, 9, shade);
+    px(-2, -4, 5, 1, cloth); // the band
+    px(-1, -9, 3, 3, skin); // the face
+    px(-1, -10, 3, 1, hair);
+    px(-1, -8, 1, 1, '#2a2030'); // closed eyes
+    px(1, -8, 1, 1, '#2a2030');
   } else {
     // Upright in arms: a bundle with a face peeping out.
-    px(-3, -7, 6, 7, '#2a2030');
-    px(-2, -6, 4, 6, cloth);
-    px(-2, -2, 4, 1, 'rgba(0,0,0,0.18)');
-    px(-1, -6, 2, 2, skin);
-    px(-1, -7, 2, 1, hair);
+    px(-3, -8, 7, 8, '#2a2030');
+    px(-2, -7, 5, 7, swaddle);
+    px(2, -7, 1, 7, shade);
+    px(-2, -3, 5, 1, cloth);
+    px(-1, -7, 3, 3, skin);
+    px(-1, -8, 3, 1, hair);
+    px(-1, -6, 1, 1, '#2a2030');
+    px(1, -6, 1, 1, '#2a2030');
   }
   ctx.globalAlpha = prev;
 }

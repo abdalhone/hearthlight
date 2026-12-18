@@ -2666,13 +2666,24 @@ async function runFix3(w, h) {
     const B = g.god.births;
     B.hooks.labour('nell+oswin', 1);
     const b = B.hooks.born('nell+oswin');
-    g.clock.skipTo(19.3); // the evening: both parents home, the baby awake in someone's arms
+    g.clock.skipTo(12.3); // midday: the baby awake for a feed, in the resting mother's arms
     g.god.paused = false;
     return { id: b.id, parents: B.people[b.id].parents };
   });
   check(`[${tag}] the newborn has both parents`, baby.parents.join('+') === 'nell+oswin', JSON.stringify(baby));
   await zoomTo(4);
+  for (let i = 0; i < 5; i++) {
+    await centerOn('nell', -4);
+    await page.waitForTimeout(600);
+  }
+  await ev(() => { window.__game.god.paused = true; });
   await centerOn('nell', -4);
+  await page.waitForTimeout(150);
+  await shot('119-newborn-in-arms-midday');
+  await page.screenshot({ path: `${OUT}/${tag}-119b-newborn-crop.png`, clip: { x: Math.round(w / 2 - 160), y: Math.round(h / 2 - 140), width: 320, height: 220 } });
+  const midHeld = await ev(({ id }) => { const b = window.__game.entities.get(id); return { by: b._heldBy?.id || null, laid: !!b._laidIn, doing: b.r?.entry?.doing }; }, baby);
+  check(`[${tag}] at midday the baby is awake in someone’s arms (or laid in the cradle)`, !!(midHeld.by || midHeld.laid), JSON.stringify(midHeld));
+  await ev(() => { const g = window.__game; g.clock.skipTo(20.3); g.god.paused = false; }); // the evening: both parents home
   for (let i = 0; i < 6; i++) {
     await page.waitForTimeout(700);
     await centerOn('nell', -4);

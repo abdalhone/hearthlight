@@ -880,7 +880,7 @@ export function registerFurniture(add) {
     add(`prop:bed:${v}`, [bed(ramp, opts)], { ox: 8, oy: 35 });
     add(`prop:bunk:${v}`, [bed(ramp, { ...opts, simple: true })], { ox: 8, oy: 35 });
   }
-  add('prop:cradle', [cradle(['#3a2a1e', '#5e3f2a', '#8a6a4a', '#b89a6a', '#e0cba0', '#f6ecd0'])], { ox: 7, oy: 16 });
+  add('prop:cradle', [cradle(['#1e2a40', '#2e4466', '#4a6a94', '#7a9cc4', '#a8c4e0', '#dcebf8'])], { ox: 7, oy: 16 }); // a pale blue quilt: it reads apart from the wood around it
   for (const [v, ramp] of BED_QUILTS) add(`prop:cradle:${v}`, [cradle(ramp)], { ox: 7, oy: 16 });
   add('prop:hearth', hearthFrames(), { ox: 16, oy: 31, fps: 6 });
   add('prop:campfire', campfireFrames(), { ox: 10, oy: 19, fps: 8 });
