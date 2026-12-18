@@ -78,12 +78,12 @@ export const Step9View = {
     const Bi = this.god.births;
     const Bu = this.god.building;
     if (!Bi || !Bu || e.presence || e.dead) return;
-    const lines = safe(() => Bi.cardFor(e.id), []) || [];
+    const lines = [...(safe(() => Bi.cardFor(e.id), []) || []), ...(safe(() => this.god.growth?.cardFor?.(e.id), []) || [])];
     const sum = safe(() => Bu.cardFor(e.id), null);
     if (!lines.length && !sum) return;
     const box = h('section', { class: 'god-person-family9' });
     if (lines.length) {
-      box.append(h('div', { class: 'god-label', text: Bi.people[e.id] ? 'A child of the village' : 'Family' }));
+      box.append(h('div', { class: 'god-label', text: Bi.people[e.id] ? (Bi.people[e.id].kind === 'foundling' ? 'Taken in' : 'A child of the village') : this.god.growth?.people?.[e.id] ? 'Came from the road' : 'Family' }));
       for (const t of lines) box.append(h('p', { class: `god-card-note god-birth-line${/With child|with child/.test(t) ? ' god-with-child' : ''}`, text: t }));
     }
     if (sum) box.append(this.projectBox(sum));
@@ -194,7 +194,7 @@ export const Step9View = {
       pl.append(h('li', {}, m ? this.villLink(m) : h('span', { text: p.motherName }), h('small', { text: ` · ${p.labour ? 'in labour now' : left2 <= 0 ? 'due today' : `due day ${p.due} (in ${left2} day${left2 === 1 ? '' : 's'})`}${p.father ? ` · with ${p.fatherName}` : ''}${p.blessed ? ' · blessed' : ''} · ${houseTitle(H.get(p.house) || { flame: '?' })}` })));
     }
     const hope = Bi.couples().filter((c) => (Bi.couples_[c.key]?.tryingUntil || 0) >= Bi.today && !preg.some((p) => p.key === c.key));
-    for (const c of hope) pl.append(h('li', { class: 'dim' }, h('span', { text: `${Bi.name(c.a)} and ${c.bg ? c.bg.short : Bi.name(c.b)}` }), h('small', { text: ' · hoping for a child' })));
+    for (const c of hope) pl.append(h('li', { class: 'dim' }, h('span', { text: `${Bi.name(c.a)} and ${Bi.name(c.b)}` }), h('small', { text: ' · hoping for a child' })));
     ps.append(pl);
     left.append(ps);
     const ev = Gr.events.slice(-8).reverse();
@@ -204,7 +204,9 @@ export const Step9View = {
     const KW = { birth: 'born', death: 'died', arrived: 'came', left: 'left' };
     for (const x of ev) {
       const e = x.id && this.game.entities.get(x.id);
-      el2.append(h('li', { class: `ev-${x.kind}` }, h('small', { text: `Day ${x.day} · ${KW[x.kind] || x.kind} · ` }), e && !e.removed ? this.villLink(e, x.name) : h('span', { text: x.name || '' })));
+      const ori = x.kind === 'birth' || x.kind === 'arrived' ? Bi.originWords(x.id) || Gr.originWords?.(x.id) : null;
+      const kw = x.kind === 'arrived' && Bi.people[x.id]?.kind === 'foundling' ? 'taken in' : KW[x.kind] || x.kind;
+      el2.append(h('li', { class: `ev-${x.kind}` }, h('small', { text: `Day ${x.day} · ${kw} · ` }), e && !e.removed ? this.villLink(e, x.name) : h('span', { text: x.name || '' }), ori ? h('small', { text: ` · ${ori}` }) : null));
     }
     es.append(el2);
     left.append(es);
@@ -240,7 +242,8 @@ export const Step9View = {
       mem.forEach((m, i) => {
         const tag = [];
         if (Bi.pregnancyOf(m.id)?.mother === m.id) tag.push('with child');
-        if (Bi.people[m.id]) tag.push(stageWord(Bi.ageOf(m) ?? 0));
+        if (Bi.people[m.id]) tag.push(stageWord(Bi.ageOf(m) ?? 0), Bi.originWords(m.id));
+        else if (Gr.people?.[m.id]?.parents?.length) tag.push(...[isMinor(this.game, m) ? stageWord(Bi.ageOf(m) ?? 0) : null, Gr.originWords?.(m.id)].filter(Boolean));
         else if (isMinor(this.game, m)) tag.push(lifeStage(this.game, m) === 'teen' ? 'youth' : 'child');
         li.append(...[this.villLink(m), tag.length ? h('small', { class: 'god-vill-tag', text: ` (${tag.join(', ')})` }) : null, i < mem.length - 1 ? h('span', { text: ', ' }) : null].filter(Boolean));
       });

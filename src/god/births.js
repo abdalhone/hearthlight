@@ -1,8 +1,8 @@
 // Births (god game, step 9; DESIGN §52.1; the author: "I think about the village: it should be
 // able to expand and build stuff, and also give birth"). `god.births`.
 //
-// A couple (step 7's bonds: spouses and partners, or a man the game shows and his background
-// wife) may decide to have a child. It is a real decision point: the offline rules weigh the
+// A couple (step 7's bonds: spouses and partners, both people the game shows: fix round 3, no
+// child ever comes to one shown person and a wife nobody sees) may decide to have a child. It is a real decision point: the offline rules weigh the
 // household's purse and larder, their room, the age and health of the one who would carry, grief
 // in the house, fear of raids and the great ones, the children they have, the village's room to
 // grow (growth.pressure) and their faith; with Claude reachable and the budget free, ONE call
@@ -138,8 +138,7 @@ export class Births {
   name(id) {
     const e = this.entity(id);
     if (e) return shortName(e);
-    const bg = Object.values(D.BG_SPOUSE).find((b) => `bg:${b.short}` === id);
-    return bg ? bg.short : this.people[id]?.name?.split(' ')[0] || String(id || 'someone');
+    return this.people[id]?.name?.split(' ')[0] || D.OLD_BG[id]?.name?.split(' ')[0] || String(id || 'someone');
   }
 
   // ---------------------------------------------------------------- couples
@@ -162,17 +161,6 @@ export class Births {
         // Too old to carry or to raise a foundling (both past sixty): no decision to make.
         if (!pairBears && Math.min(this.ageOf(a) ?? 99, this.ageOf(b) ?? 99) > 60) continue;
         out.push({ key, a: a.id, b: b.id, bearer: pairBears ? bearer : null, other: pairBears ? (bearer === a.id ? b.id : a.id) : null, house: this.H?.of(a.id)?.id || this.H?.of(b.id)?.id || null, take: !pairBears });
-      }
-      // A man the game shows and his wife under the same flame whom it does not (Nell Tolley).
-      const bg = D.BG_SPOUSE[a.id];
-      if (bg) {
-        const key = `${a.id}+bg`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          const age = bg.age + Math.floor((this.today - 1) / this.yearDays());
-          const bears = bg.sex === 'f' && age <= D.CARRY_AGE[1] && !this.couples_[key]?.bgGone;
-          out.push({ key, a: a.id, b: `bg:${bg.short}`, bg, bearer: bears ? `bg:${bg.short}` : null, other: bears ? a.id : null, house: this.H?.of(a.id)?.id || null, take: !bears });
-        }
       }
     }
     return out.filter((c) => c.house);
@@ -213,7 +201,7 @@ export class Births {
     }
     // Age and health of the one who would carry.
     const be = c.bearer && this.entity(c.bearer);
-    const age = be ? this.ageOf(be) : c.bg ? c.bg.age + Math.floor((this.today - 1) / this.yearDays()) : null;
+    const age = be ? this.ageOf(be) : null;
     if (Number.isFinite(age) && age >= 38) {
       s -= age >= 42 ? 0.4 : 0.2;
       why.push('she is not young');
@@ -315,7 +303,7 @@ export class Births {
     if (prov && budget && who && this.callsToday() < D.CALLS_PER_DAY && this.pending.size < 2) {
       this.callsByDay[this.today] = this.callsToday() + 1;
       this.pending.set(c.key, { offline, words });
-      const partner = c.bg ? c.bg.name : this.entity(c.b === who.id ? c.a : c.b)?.name || 'your partner';
+      const partner = this.entity(c.b === who.id ? c.a : c.b)?.name || 'your partner';
       const task = `You and ${partner} share a house in Hearthvale (${houseTitle(this.H.get(c.house))}). ${c.take ? 'Neither of you can carry a child; a foundling from Brindlecombe or Saltmere could be taken under your flame.' : 'You are thinking about having a child.'} What weighs on it: ${w.why.join('; ') || 'nothing much'}. Choose one: ${opts.map((o) => `"${o}" (${D.CHOICE_WORDS[o]})`).join(', ')}.`;
       askChoice(this.god, who, { task, choices: opts }).then((r) => {
         const p = this.pending.get(c.key);
@@ -330,7 +318,7 @@ export class Births {
   }
 
   offlineWords(c, choice, w) {
-    const p = c.bg ? c.bg.short : this.name(c.b);
+    const p = this.name(c.b);
     if (choice === 'try') return { thought: `There is room at our hearth for one more. ${cap(p)} thinks so too.`, say: 'A little one. Why not now?' };
     if (choice === 'take_in') return { thought: 'There are children with no flame on the roads. One could have ours.', say: 'Let us ask the Reeve about a foundling.' };
     if (choice === 'ask_stones') return { thought: 'If something in the stones listens, I will ask it to bless us with a child.', say: 'I will go up to the stones in the morning.' };
@@ -359,7 +347,7 @@ export class Births {
     }
     if (choice === 'take_in' && !this.awaiting.some((x) => x.key === c.key)) this.awaiting.push({ key: c.key, house: c.house, a: c.a, b: c.b, day: this.today + 2 });
     const h = this.H?.get(c.house);
-    const names = c.bg ? `${this.name(c.a)} and ${c.bg.short}` : `${this.name(c.a)} and ${this.name(c.b)}`;
+    const names = `${this.name(c.a)} and ${this.name(c.b)}`;
     if (h && choice !== 'wait') this.H.moment(h, null, 'child_wish', choice === 'take_in' ? `${names} mean to take in a child who needs a flame.` : choice === 'ask_stones' ? `${names} hope for a child, and one of them will ask at the stones.` : `${names} hope for a child.`, c.a, by);
     this.game.bus?.emit('god_birth', { phase: 'decided', key: c.key, choice, by });
     return { choice, by };
@@ -369,6 +357,8 @@ export class Births {
 
   conceive(c, { blessed = false } = {}) {
     if (!c.bearer || this.preg.some((p) => !p.done && p.key === c.key)) return null;
+    // Two people the player can see and click, both on the map (fix round 3: never a man alone).
+    if (!this.shown(c.bearer) || !this.shown(c.other)) return null;
     const C = (this.couples_[c.key] ||= {});
     const p = { n: ++this.seq, key: c.key, mother: c.bearer, motherName: this.name(c.bearer), father: c.other, fatherName: this.name(c.other), house: c.house, since: this.today, due: this.today + this.carryDays(), blessed: !!(blessed || C.blessed), hard: null, labour: false, done: false, kind: 'carry' };
     this.preg.push(p);
@@ -490,8 +480,9 @@ export class Births {
     const first = p.nameChoice || this.nameChoices(p, sex)[0] || (sex === 'f' ? 'Mae' : 'Tam');
     const name = `${first} ${this.surname(p)}`;
     const h = this.H.get(p.house);
-    const parents = [p.mother, p.father].filter((x) => x && !String(x).startsWith('bg:'));
-    const rec = { id, name, sex, born: this.today, parents, parentNames: [p.motherName, p.fatherName].filter(Boolean), house: p.house, home: h?.house || 'town_square', kind: p.kind === 'take_in' ? 'foundling' : 'born', bed: null };
+    // Both parents, both on the map (a pregnancy whose father was lost on the way: still two names).
+    const parents = [p.mother, p.father].filter((x) => x && this.entity(x));
+    const rec = { id, name, sex, born: this.today, parents, parentNames: [this.name(p.mother) || p.motherName, this.name(p.father) || p.fatherName].filter(Boolean), house: p.house, home: h?.house || 'town_square', kind: p.kind === 'take_in' ? 'foundling' : 'born', bed: null };
     this.people[id] = rec;
     const e = this.make(rec);
     p.done = true;
@@ -506,7 +497,7 @@ export class Births {
       if (paid && att && att !== h && (p.attend.as === 'healer' || p.attend.as === 'midwife')) this.H.deposit(att, paid, 'a birth attended');
     }
     // The mother rests from work (longer after a hard labour).
-    if (p.mother && !String(p.mother).startsWith('bg:')) this.rest[p.mother] = { until: this.today + (p.hard ? D.HARD_REST : D.REST_DAYS), why: p.hard ? 'weak' : 'birth' };
+    if (p.mother && this.entity(p.mother)) this.rest[p.mother] = { until: this.today + (p.hard ? D.HARD_REST : D.REST_DAYS), why: p.hard ? 'weak' : 'birth' };
     this.bonds(rec, p);
     const C = (this.couples_[p.key] ||= {});
     C.lastBirth = this.today;
@@ -542,8 +533,9 @@ export class Births {
     const first = pool[(this.seq * 5) % Math.max(1, pool.length)] || (sex === 'f' ? 'Wren' : 'Bryn');
     const from = this.rand() < 0.5 ? 'Brindlecombe' : 'Saltmere';
     const age0 = 1 + Math.floor(this.rand() * 8);
-    const parents = [c.a, c.b].filter((y) => y && !String(y).startsWith('bg:'));
-    const rec = { id, name: `${first} ${this.surname(p)}`, sex, born: this.today, arrived: this.today, age0, parents, parentNames: [this.name(c.a), c.bg ? c.bg.short : this.name(c.b)], house: x.house, home: h.house, kind: 'foundling', from, bed: null };
+    // Taken in, never born to them: the two who took the child in are its keepers, not parents.
+    const parents = [c.a, c.b].filter((y) => y && this.entity(y));
+    const rec = { id, name: `${first} ${this.surname(p)}`, sex, born: this.today, arrived: this.today, age0, parents, keepers: [...parents], parentNames: [this.name(c.a), this.name(c.b)], house: x.house, home: h.house, kind: 'foundling', from, bed: null };
     this.people[id] = rec;
     const e = this.make(rec);
     if (!h.members.includes(id)) h.members.push(id);
@@ -663,6 +655,98 @@ export class Births {
     void p;
   }
 
+  // A foundling's card: taken in, never born here; who took them in and where they came from.
+  takenInWords(rec, age = null) {
+    const by = (rec.keepers || rec.parents || []).map((x) => this.name(x)).filter(Boolean);
+    const names = by.length ? by.join(' and ') : rec.parentNames?.length ? rec.parentNames.join(' and ') : 'a household of the village';
+    const from = rec.from ? ` from ${rec.from}` : '';
+    const old = Number.isFinite(age) ? ` ${cap(stageWord(age))}, ${age === 0 ? 'not a year old' : `${age} year${age === 1 ? '' : 's'} old`}.` : '';
+    return `A foundling, not born here: came up the road${from}${rec.oldSave ? '' : ' with the carter'} and was taken in by ${names} on day ${rec.arrived ?? rec.born}.${old}`;
+  }
+
+  // Who someone is to a child of this house, in words ("born to Nell and Oswin", "taken in by…").
+  originWords(id) {
+    const rec = this.people[id];
+    if (!rec) return null;
+    if (rec.kind === 'foundling') return `taken in by ${(rec.keepers || rec.parents || []).map((x) => this.name(x)).join(' and ') || 'the house'}${rec.from ? ` (from ${rec.from})` : ''}`;
+    return `born to ${(rec.parentNames || []).join(' and ')}`;
+  }
+
+  // Someone the player can see and click: a person on the map, alive, with a card.
+  shown(id) {
+    if (!id || String(id).startsWith('bg:')) return false;
+    const e = this.entity(id);
+    return !!e && this.alive(e) && !e.hidden && !e.presence && !!e.profile;
+  }
+
+  // An old save (steps 9–10, fix rounds 1–2): a background wife's pregnancy, couple or baby now
+  // belongs to the real villager she is; a baby shown with one parent gets the other (the one
+  // parent's spouse, if anyone), or is marked a foundling taken in by those who keep them.
+  repair() {
+    const fixed = [];
+    for (const [old, to] of Object.entries(D.OLD_BG)) {
+      if (!this.entity(to.id)) continue;
+      const oldKey = `${to.of}+bg`;
+      const newKey = [to.id, to.of].sort().join('+');
+      if (this.couples_[oldKey]) {
+        this.couples_[newKey] = { ...this.couples_[oldKey], ...(this.couples_[newKey] || {}) };
+        delete this.couples_[newKey].bgGone;
+        delete this.couples_[oldKey];
+        fixed.push(`couple ${oldKey} -> ${newKey}`);
+      }
+      for (const p of this.preg) {
+        if (p.key === oldKey) p.key = newKey;
+        if (p.mother === old) {
+          p.mother = to.id;
+          p.motherName = this.name(to.id);
+          fixed.push(`pregnancy ${p.n}: mother ${to.id}`);
+        }
+        if (p.father === old) {
+          p.father = to.id;
+          p.fatherName = this.name(to.id);
+        }
+        if (p.attend?.id === old) p.attend = null;
+      }
+      for (const x of this.awaiting) if (x.key === oldKey) x.key = newKey;
+      for (const r of this.log) if (Array.isArray(r.parents)) r.parents = r.parents.map((n) => (n === old.slice(3) ? this.name(to.id) : n));
+    }
+    for (const rec of Object.values(this.people)) {
+      if (rec.kind === 'foundling') {
+        if (!rec.keepers) rec.keepers = [...(rec.parents || [])];
+        continue;
+      }
+      const ps = (rec.parents || []).filter((x) => this.entity(x));
+      if (ps.length >= 2) continue;
+      // The missing parent: the one parent's spouse or partner (Nell, for Oswin's baby).
+      const one = ps[0] || null;
+      let other = null;
+      if (one) for (const e of safe(() => this.god.people(), []) || []) if (e.id !== one && e.id !== rec.id && this.shown(e.id) && ['spouse', 'partner'].includes(bondOf(this.god, one, e.id)?.label)) other = other || e.id;
+      if (one && other) {
+        const both = this.sexOf(this.entity(other)) === 'f' ? [other, one] : [one, other];
+        rec.parents = both;
+        rec.parentNames = both.map((x) => this.name(x));
+        safe(() => this.bonds(rec, {}));
+        fixed.push(`${rec.id}: both parents (${rec.parentNames.join(' and ')})`);
+      } else {
+        // Nobody to be the other parent: a foundling taken in by whoever keeps them.
+        const h = this.H?.of(rec.id) || this.H?.get(rec.house);
+        const keepers = ps.length ? ps : h ? this.H.grown(h).map((e) => e.id).slice(0, 2) : [];
+        rec.kind = 'foundling';
+        rec.keepers = keepers;
+        rec.parents = keepers;
+        rec.parentNames = keepers.map((x) => this.name(x));
+        rec.arrived = rec.arrived ?? rec.born;
+        rec.age0 = rec.age0 ?? 0;
+        rec.from = rec.from || 'the road from Brightwater';
+        rec.oldSave = true;
+        if (h) (h.adopted ||= []).includes(rec.id) || h.adopted.push(rec.id);
+        fixed.push(`${rec.id}: a foundling taken in by ${rec.parentNames.join(' and ') || 'the house'}`);
+      }
+    }
+    this.repaired = fixed;
+    return fixed;
+  }
+
   // ---------------------------------------------------------------- systems that ask
 
   // A mother resting after a birth (economy: no work today), or labouring.
@@ -718,7 +802,16 @@ export class Births {
     if (rec) {
       const e = this.entity(id);
       const age = e ? this.ageOf(e) : 0;
-      out.push(`${rec.kind === 'foundling' ? `Taken in on day ${rec.arrived ?? rec.born}` : `Born on day ${rec.born}`}${rec.parentNames?.length ? ` to ${rec.parentNames.join(' and ')}` : ''}. ${cap(stageWord(age))}, ${age === 0 ? 'not a year old' : `${age} year${age === 1 ? '' : 's'} old`}.`);
+      out.push(rec.kind === 'foundling' ? this.takenInWords(rec, age) : `Born on day ${rec.born} to ${rec.parentNames?.length ? rec.parentNames.join(' and ') : 'parents unknown'}. ${cap(stageWord(age))}, ${age === 0 ? 'not a year old' : `${age} year${age === 1 ? '' : 's'} old`}.`);
+    }
+    // A parent's card names each child and the other parent (both, always).
+    const me = this.entity(id);
+    for (const k of Object.values(this.people)) {
+      if (k.id === id || !(k.parents || []).includes(id)) continue;
+      const other = (k.parents || []).filter((x) => x !== id).map((x) => this.name(x));
+      const first = k.name.split(' ')[0];
+      if (k.kind === 'foundling') out.push(`Took in ${first}${other.length ? ` with ${other.join(' and ')}` : ''}${k.from ? `, a foundling from ${k.from}` : ''}, on day ${k.arrived ?? k.born}.`);
+      else out.push(`${this.sexOf(me) === 'f' ? 'Mother' : 'Father'} of ${first}${other.length ? ` (with ${other.join(' and ')})` : ''}, born on day ${k.born}.`);
     }
     const c = this.coupleOf(id);
     const C = c && this.couples_[c.key];
@@ -750,7 +843,7 @@ export class Births {
       const C = this.couples_[c.key];
       if (!C || C.asker !== e.id || C.askedDone) continue;
       C.askedDone = true;
-      const partner = c.bg ? c.bg.short : this.name(c.a === e.id ? c.b : c.a);
+      const partner = this.name(c.a === e.id ? c.b : c.a);
       safe(() => this.god.offerings?.bring?.(e, 'candle', { kind: 'child', about: c.a === e.id ? c.b : c.a, text: `A child for ${partner} and me, if you will bless it.` }));
     }
   }
@@ -806,7 +899,7 @@ export class Births {
       this.awaiting.splice(this.awaiting.indexOf(x), 1);
       this.takeIn(x);
     }
-    for (const p of this.preg) if (!p.done && p.mother && !String(p.mother).startsWith('bg:') && !this.alive(this.entity(p.mother))) p.done = true; // a mother who died: no birth (never shown)
+    for (const p of this.preg) if (!p.done && p.mother && !this.alive(this.entity(p.mother))) p.done = true; // a mother who died: no birth (never shown)
     // Couples: those trying may conceive; others may come to a decision point.
     for (const c of this.couples()) {
       const C = (this.couples_[c.key] ||= {});
@@ -861,6 +954,7 @@ export class Births {
   afterBegin() {
     this.listen();
     if (this._day == null) this._day = this.today;
+    safe(() => this.repair());
     for (const rec of Object.values(this.people)) {
       const h = this.H?.get(rec.house) || this.H?.of(rec.id);
       if (h) rec.home = h.house;

@@ -58,6 +58,8 @@ export function kinCount(h) {
   return n;
 }
 
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
 export class Growth {
   constructor(god) {
     this.god = god;
@@ -236,6 +238,27 @@ export class Growth {
     if (spec.role !== 'builder') this.lastComer = this.today;
     this.game.bus?.emit('god_growth', { kind: 'arrived', id });
     return e;
+  }
+
+  // Who a newcomer's child came with (fix round 3: never shown as a newborn of one parent).
+  originWords(id) {
+    const rec = this.people[id];
+    if (!rec) return null;
+    const ps = (rec.parents || []).map((x) => this.people[x]?.name || safe(() => this.game.entities.get(x).name, null)).filter(Boolean);
+    if (!ps.length) return `came from ${rec.from}`;
+    const par = this.people[rec.parents[0]];
+    const rel = par?.sex === 'f' ? 'mother' : 'father';
+    return `came up the road from ${rec.from} with ${rec.sex === 'f' ? 'her' : 'his'} ${rel}, ${ps[0]}${/widow/.test(par?.why || '') ? ` (a widow: the ${rel === 'mother' ? 'father' : 'mother'} died in ${rec.from})` : ''}`;
+  }
+
+  cardFor(id) {
+    const rec = this.people[id];
+    if (!rec) return [];
+    const out = [];
+    if (rec.parents?.length) out.push(`${cap(this.originWords(id))}, on day ${rec.arrived}. Not born here.`);
+    else out.push(`Came to Hearthvale from ${rec.from} on day ${rec.arrived}: ${rec.why}.`);
+    for (const k of Object.values(this.people)) if ((k.parents || []).includes(id)) out.push(`${rec.sex === 'f' ? 'Mother' : 'Father'} of ${k.name.split(' ')[0]}, who came with ${rec.sex === 'f' ? 'her' : 'him'}.`);
+    return out;
   }
 
   make(rec) {

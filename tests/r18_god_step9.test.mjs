@@ -56,8 +56,8 @@ function withBaby(g = village()) {
 test('a couple decides by the offline rules: try when the house is comfortable, wait when it is desperate', () => {
   const g = village();
   const B = g.god.births;
-  const c = B.hooks.couple('oswin+bg');
-  assert.ok(c && c.bearer === 'bg:Nell', 'Oswin and Nell (his wife under the flame the game does not show)');
+  const c = B.hooks.couple('nell+oswin');
+  assert.ok(c && c.bearer === 'nell', 'Oswin and Nell (both on the map since fix round 3)');
   comfortable(g, 'tolley');
   const r = B.decide(c, { force: true });
   assert.ok(['try', 'ask_stones'].includes(r.choice), `chose ${r.choice}`);
@@ -68,9 +68,9 @@ test('a couple decides by the offline rules: try when the house is comfortable, 
   const g2 = village();
   const h2 = g2.god.households.get('tolley');
   Object.assign(h2.store, { coin: 0, food: 0.5, firewood: 0, repair: 20 });
-  const r2 = g2.god.births.decide(g2.god.births.hooks.couple('oswin+bg'), { force: true });
+  const r2 = g2.god.births.decide(g2.god.births.hooks.couple('nell+oswin'), { force: true });
   assert.equal(r2.choice, 'wait');
-  assert.match(g2.god.births.couples_['oswin+bg'].thought, /Not now/);
+  assert.match(g2.god.births.couples_['nell+oswin'].thought, /Not now/);
 });
 
 test('a couple decides with a stand-in Claude: its choice is obeyed, an off-list answer never is; calls are budgeted', async () => {
@@ -79,22 +79,22 @@ test('a couple decides with a stand-in Claude: its choice is obeyed, an off-list
   const B = g.god.births;
   comfortable(g, 'tolley');
   const before = g.god.minds.calls;
-  const r = B.decide(B.hooks.couple('oswin+bg'), { force: true });
+  const r = B.decide(B.hooks.couple('nell+oswin'), { force: true });
   assert.ok(r.pending, 'a call is out');
   await flush();
   assert.equal(prov.calls.length, 1);
   assert.equal(g.god.minds.calls, before + 1, 'counted in the minds’ budget');
-  assert.equal(B.couples_['oswin+bg'].choice, 'wait');
-  assert.equal(B.couples_['oswin+bg'].by, 'claude');
-  assert.match(B.couples_['oswin+bg'].thought, /bandits/);
+  assert.equal(B.couples_['nell+oswin'].choice, 'wait');
+  assert.equal(B.couples_['nell+oswin'].by, 'claude');
+  assert.match(B.couples_['nell+oswin'].thought, /bandits/);
   // Off the list: the offline choice stands.
   const prov2 = stub({ choice: 'elope', thought: 'x', say: 'y' });
   const g2 = village({ provider: prov2 });
   comfortable(g2, 'tolley');
-  g2.god.births.decide(g2.god.births.hooks.couple('oswin+bg'), { force: true });
+  g2.god.births.decide(g2.god.births.hooks.couple('nell+oswin'), { force: true });
   await flush();
-  assert.equal(g2.god.births.couples_['oswin+bg'].by, 'offline');
-  assert.ok(['try', 'ask_stones'].includes(g2.god.births.couples_['oswin+bg'].choice));
+  assert.equal(g2.god.births.couples_['nell+oswin'].by, 'offline');
+  assert.ok(['try', 'ask_stones'].includes(g2.god.births.couples_['nell+oswin'].choice));
 });
 
 test('a couple where neither can carry may take in a foundling (Hess and Sabeth); one too old to raise one decides nothing', () => {
@@ -194,7 +194,7 @@ test('the god blesses (an offering taken with a child’s ask, a healing touch);
   const g = village();
   const B = g.god.births;
   comfortable(g, 'tolley');
-  const c = B.hooks.couple('oswin+bg');
+  const c = B.hooks.couple('nell+oswin');
   B.resolve(c, 'try', 'offline', { thought: '', say: '' });
   assert.equal(B.preg.length, 0, 'deciding is not conceiving');
   assert.equal(B.bless('oswin', 'touch'), 1, 'blessed while hoping');
@@ -327,7 +327,7 @@ test('saves: the baby, the pregnancy and the household come back; nothing double
   const { g, B, baby } = withBaby();
   // A second pregnancy in flight too (Oswin and Nell).
   comfortable(g, 'tolley');
-  B.hooks.conceive('oswin+bg');
+  B.hooks.conceive('nell+oswin');
   const d = g.god.serialize();
   const load = (data) => {
     const g2 = makeGame({ hour: 10, fresh: true });
@@ -349,7 +349,7 @@ test('saves: the baby, the pregnancy and the household come back; nothing double
   assert.ok(isMinor(g2, b2));
   assert.ok(g2.god.households.of(baby.id), 'in a household');
   assert.equal(g2.god.households.of(baby.id).id, g.god.households.of(baby.id).id);
-  assert.ok(g2.god.births.preg.some((p) => !p.done && p.key === 'oswin+bg'), 'Nell is still with child');
+  assert.ok(g2.god.births.preg.some((p) => !p.done && p.key === 'nell+oswin'), 'Nell is still with child');
   assert.ok(g2.objects.get(`cradle_${baby.id}`), 'the cradle where it stood');
   const g3 = load(g2.god.serialize());
   assert.equal(g3.god.people().filter((e) => e.id === baby.id).length, 1);
@@ -691,7 +691,7 @@ test('asking at the stones for a child: the follower brings a candle with the as
   r.stance = 'follower';
   r.faith = 80;
   comfortable(g, 'tolley');
-  const c = B.hooks.couple('oswin+bg');
+  const c = B.hooks.couple('nell+oswin');
   assert.ok(B.options(c).includes('ask_stones'));
   assert.equal(B.offlineChoice(c), 'ask_stones', 'a devout follower asks');
   B.resolve(c, 'ask_stones', 'offline', { thought: '', say: '' });
@@ -724,10 +724,10 @@ test('tester 2: the name the parents chose at the labour is the baby’s name', 
   const g = village();
   const B = g.god.births;
   comfortable(g, 'tolley');
-  B.hooks.conceive('oswin+bg');
-  const p = B.hooks.labour('oswin+bg', 1);
+  B.hooks.conceive('nell+oswin');
+  const p = B.hooks.labour('nell+oswin', 1);
   const chosen = p.nameChoice;
-  const baby = B.hooks.born('oswin+bg');
+  const baby = B.hooks.born('nell+oswin');
   assert.equal(baby.name.split(' ')[0], chosen);
 });
 
@@ -777,7 +777,7 @@ test('tester 6: one who went up for a child and stands by the stones leaves the 
   r.stance = 'follower';
   r.faith = 90;
   comfortable(g, 'tolley');
-  B.resolve(B.hooks.couple('oswin+bg'), 'ask_stones', 'offline', { thought: '', say: '' });
+  B.resolve(B.hooks.couple('nell+oswin'), 'ask_stones', 'offline', { thought: '', say: '' });
   const o = g.entities.get('oswin');
   o.x = G.shrine.x + 80;
   o.y = G.shrine.y;
@@ -804,7 +804,7 @@ test('tester 10: plain words (no capital The mid-sentence, him/her, a shed for w
   const S = Bu.propose('shed', { for: 'reed', by: 'tobias' });
   assert.equal(Bu.what(S), 'a shed for the Reed house');
   comfortable(g, 'tolley');
-  B.hooks.conceive('oswin+bg');
+  B.hooks.conceive('nell+oswin');
   void B;
   const g2 = village();
   for (const [a, b] of [['mira', 'rowan'], ['rowan', 'mira']]) setTag(g2.god, a, b, 'partner');

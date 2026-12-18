@@ -23,6 +23,7 @@
 // point of view for (which creatures sleep, who may be moved off-screen, where things spawn)
 // follows the god's eye instead (focus.js).
 
+import { bringInSpouses } from './spouses.js';
 import { powerOf, POOL_START, isShare, fits, bodyEffect, clearCustomPowers } from './powers.js';
 import { shortName } from './names.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -246,6 +247,7 @@ export class God {
     safe(() => this.prowess.afterBegin()); // fix round 1: levels (and what they carry) into bodies
     safe(() => this.great.install()); // fix round 1: the great ones roam their ground
     safe(() => this.economy.ensure()); // step 8: the woodcutter walks in the god's game
+    safe(() => bringInSpouses(this)); // fix round 3: Nell Tolley walks the map (no child to one shown person)
     safe(() => this.households.afterBegin()); // step 7: everyone under a flame (an old save too)
     safe(() => this.building.afterBegin()); // step 9: the houses built in this game stand again (by position)
     safe(() => this.births.afterBegin()); // step 9: the babies and foundlings, at home

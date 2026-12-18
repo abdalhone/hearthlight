@@ -1,0 +1,188 @@
+// The god game, fix round 3 (DESIGN §56): no child from one person; children drawn by their life
+// stage; the woodcutter (and every worker) really working.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { village, day } from '../scripts/r18_step9_sim.mjs';
+import { God } from '../src/god/god.js';
+import { NPC } from '../src/entities/npc.js';
+import { NPC_PROFILES } from '../src/entities/npc_data.js';
+import { MORE_PROFILES } from '../src/entities/npc_data_more.js';
+import { makeGame } from '../scripts/stats_sim.mjs';
+import { bondOf, setTag } from '../src/god/kin.js';
+import { SPOUSES } from '../src/god/spouses.js';
+
+const comfortable = (g, hid) => {
+  const h = g.god.households.get(hid);
+  Object.assign(h.store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+  return h;
+};
+
+export function load(data, day = 1, hour = 10) {
+  const g2 = makeGame({ hour, fresh: true });
+  g2.camera = { x: -9999, y: -9999, vw: 400, vh: 240, follow() {}, clampToMap() {}, inView: () => false, shake() {} };
+  g2.brain = { providers: { current: () => null } };
+  g2.ui = { toast() {} };
+  g2.village = { rumors: { list: [] }, addRumor: () => null };
+  g2.god = new God(g2);
+  for (const p of [...NPC_PROFILES, ...MORE_PROFILES]) if (!g2.entities.get(p.id)) g2.entities.add(new NPC(g2, p, { x: 1280, y: 992 })).state = 'idle';
+  g2.clock.day = day;
+  g2.god.deserialize(JSON.parse(JSON.stringify(data)));
+  g2.god.begin({ loaded: true });
+  return g2;
+}
+
+// ---------------------------------------------------------------- 1. no child from one person
+
+test('item 1: Nell Tolley, once a background wife, walks the map: name, age, house, work, card, spouse bond', () => {
+  const g = village();
+  const n = g.entities.get('nell');
+  assert.ok(n, 'Nell is a real villager');
+  assert.equal(n.name, 'Nell Tolley');
+  assert.equal(n.profile.age, 24);
+  assert.equal(g.god.households.of('nell')?.id, 'tolley', 'under the Tolley flame');
+  assert.ok(!g.god.households.get('tolley').kin.some((k) => /^Nell/.test(k)), 'no longer a line of background kin');
+  assert.equal(bondOf(g.god, 'nell', 'oswin')?.label, 'spouse');
+  assert.equal(bondOf(g.god, 'oswin', 'nell')?.label, 'spouse');
+  assert.ok(n.profile.schedule.some((s) => s.activity === 'work'), 'a day of work of her own');
+  assert.ok(g.objects.get('bed_nell'), 'a bed of her own beside her husband');
+  assert.ok(g.god.people().includes(n), 'one of the people the god sees (cards, faith, talk)');
+  // Every background spouse the data names is brought in.
+  for (const s of SPOUSES) assert.ok(g.entities.get(s.id), s.id);
+});
+
+test('item 1: no couple has a background person; every couple that can carry is two people on the map', () => {
+  const g = village();
+  const B = g.god.births;
+  for (const c of B.couples()) {
+    for (const x of [c.a, c.b]) {
+      assert.ok(!String(x).startsWith('bg:'), `${c.key}: ${x}`);
+      assert.ok(g.entities.get(x), `${c.key}: ${x} is on the map`);
+    }
+  }
+  assert.ok(B.couples().some((c) => c.key === 'nell+oswin' && c.bearer === 'nell' && c.other === 'oswin'));
+});
+
+test('item 1: no birth to a single shown person: conceive refuses when either parent is not on the map', () => {
+  const g = village();
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  // An old-style couple with a background wife: never a pregnancy.
+  assert.equal(B.conceive({ key: 'oswin+bg', a: 'oswin', b: 'bg:Nell', bearer: 'bg:Nell', other: 'oswin', house: 'tolley' }), null);
+  // A father gone from the map: no pregnancy either.
+  const c = B.couples().find((x) => x.key === 'nell+oswin');
+  const o = g.entities.get('oswin');
+  o.hidden = true;
+  assert.equal(B.conceive(c), null, 'not with one of them unseen');
+  o.hidden = false;
+  const p = B.conceive(c);
+  assert.ok(p, 'both on the map: a pregnancy');
+  assert.equal(p.mother, 'nell');
+  assert.equal(p.father, 'oswin');
+});
+
+test('item 1: the newborn has both parents on its card, on both parents’ cards and in the village view', () => {
+  const g = village();
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  B.hooks.conceive('nell+oswin');
+  assert.match(B.cardFor('nell').join(' '), /With child/, 'the pregnancy shown on the mother');
+  assert.match(B.cardFor('oswin').join(' '), /Nell is with child by him/);
+  B.hooks.labour('nell+oswin', 1);
+  const baby = B.hooks.born('nell+oswin');
+  const rec = B.people[baby.id];
+  assert.deepEqual(rec.parents, ['nell', 'oswin']);
+  assert.match(B.cardFor(baby.id).join(' '), /Born on day \d+ to Nell and Oswin/);
+  assert.match(B.cardFor('nell').join(' '), /Mother of \w+ \(with Oswin\)/);
+  assert.match(B.cardFor('oswin').join(' '), /Father of \w+ \(with Nell\)/);
+  assert.equal(B.originWords(baby.id), 'born to Nell and Oswin');
+  assert.deepEqual(g.entities.get(baby.id).profile.family.parent, ['nell', 'oswin']);
+});
+
+test('item 1: a foundling is shown as taken in, never born: who took them in and where they came from', () => {
+  const g = village();
+  const B = g.god.births;
+  const c = B.couples().find((x) => x.key === 'hess+sabeth');
+  assert.ok(c?.take, 'Hess and Sabeth may take in a child');
+  const e = B.takeIn({ key: c.key, house: c.house, a: c.a, b: c.b, day: B.today });
+  const rec = B.people[e.id];
+  assert.equal(rec.kind, 'foundling');
+  const card = B.cardFor(e.id).join(' ');
+  assert.match(card, /A foundling, not born here/);
+  assert.match(card, /taken in by (Hess and Sabeth|Sabeth and Hess)/);
+  assert.match(card, new RegExp(`from ${rec.from}`));
+  assert.doesNotMatch(card, /Born on day/);
+  assert.match(B.cardFor('hess').join(' '), /Took in \w+ with Sabeth, a foundling from/);
+  assert.match(B.originWords(e.id), /^taken in by/);
+});
+
+test('item 1: a newcomer’s child came with a parent: its card says so, never “born”', () => {
+  const g = village();
+  const Gr = g.god.growth;
+  const e = Gr.arrive({ first: 'Marta', last: 'Brook', sex: 'f', age: 31, role: 'weaver', from: 'Brindlecombe', why: 'a widow from Brindlecombe', child: { first: 'Tib', sex: 'm', age: 6 } });
+  const kid = Object.values(Gr.people).find((r) => r.parents?.includes(e.id));
+  assert.ok(kid);
+  const card = Gr.cardFor(kid.id).join(' ');
+  assert.match(card, /came up the road from Brindlecombe with his mother, Marta Brook \(a widow/i);
+  assert.match(card, /Not born here/);
+  assert.match(Gr.cardFor(e.id).join(' '), /Mother of Tib/);
+});
+
+test('item 1: an old save with a background wife’s pregnancy and a one-parent baby is repaired', () => {
+  const g = village();
+  const d = g.god.serialize();
+  // A step 9 – fix 2 save: Nell only a line of kin, a pregnancy of `bg:Nell`, a baby of Oswin's alone,
+  // and a baby with no parent the game can find.
+  d.births.couples = { 'oswin+bg': { decidedDay: 1, choice: 'try', lastBirth: 2 } };
+  d.births.preg = [{ n: 9, key: 'oswin+bg', mother: 'bg:Nell', motherName: 'Nell', father: 'oswin', fatherName: 'Oswin', house: 'tolley', since: 1, due: 8, blessed: false, hard: null, labour: false, done: false, kind: 'carry' }];
+  d.births.people = {
+    born_1: { id: 'born_1', name: 'Rose Tolley', sex: 'f', born: 1, parents: ['oswin'], parentNames: ['Nell', 'Oswin'], house: 'tolley', home: 'tolley_house', kind: 'born', bed: null },
+    born_2: { id: 'born_2', name: 'Ivy Hale', sex: 'f', born: 1, parents: ['garrick'], parentNames: ['Garrick'], house: 'hale', home: 'general_store', kind: 'born', bed: null },
+  };
+  d.births.seq = 9;
+  d.households.houses.tolley.members = ['oswin', 'born_1'];
+  d.households.houses.tolley.kin = ['Nell Tolley, his wife (a Brindlecombe child, married in)', 'Kit, their boy', 'old Tolley the thatcher, his father'];
+  d.households.houses.tolley.kinEat = 2.4;
+  d.households.houses.hale.members = ['garrick', 'born_2'];
+  const g2 = load(d, 3);
+  const B = g2.god.births;
+  assert.ok(g2.entities.get('nell'), 'Nell brought in on load');
+  assert.ok(g2.god.households.get('tolley').members.includes('nell'));
+  assert.ok(!g2.god.households.get('tolley').kin.some((k) => /^Nell/.test(k)));
+  assert.equal(g2.god.households.get('tolley').kinEat, 1.6, 'she eats as a member now, not twice');
+  const p = B.preg.find((x) => x.n === 9);
+  assert.equal(p.mother, 'nell');
+  assert.equal(p.key, 'nell+oswin');
+  assert.ok(B.couples_['nell+oswin'] && !B.couples_['oswin+bg']);
+  assert.deepEqual(B.people.born_1.parents, ['nell', 'oswin'], 'the missing mother is the real Nell');
+  assert.equal(bondOf(g2.god, 'nell', 'born_1')?.label, 'child');
+  assert.equal(B.people.born_2.kind, 'foundling', 'no other parent anywhere: a foundling');
+  assert.match(B.cardFor('born_2').join(' '), /A foundling, not born here.*taken in by Garrick/);
+  // The pregnancy runs on to a birth with both parents.
+  B.hooks.labour('nell+oswin', 1);
+  const baby = B.hooks.born('nell+oswin');
+  assert.deepEqual(B.people[baby.id].parents, ['nell', 'oswin']);
+  // Saved again and loaded: still repaired, nothing doubles.
+  const g3 = load(g2.god.serialize(), 3);
+  assert.equal(g3.god.people().filter((e) => e.id === 'nell').length, 1);
+  assert.deepEqual(g3.god.births.people.born_1.parents, ['nell', 'oswin']);
+  assert.equal(g3.god.households.get('tolley').members.filter((x) => x === 'nell').length, 1);
+});
+
+test('item 1: no way a child appears shows one parent alone (60 days of births, foundlings and newcomers)', () => {
+  const g = village({ seed: 4 });
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  for (const [a, b] of [['mira', 'rowan'], ['rowan', 'mira']]) setTag(g.god, a, b, 'partner');
+  for (let i = 0; i < 60; i++) {
+    day(g);
+    if (i % 10 === 0) for (const h of ['tolley', 'fennick', 'vale']) comfortable(g, h);
+  }
+  for (const rec of Object.values(B.people)) {
+    if (rec.kind === 'foundling') assert.match(B.cardFor(rec.id).join(' '), /taken in by/, rec.name);
+    else {
+      assert.equal(rec.parents.length, 2, `${rec.name}: both parents`);
+      for (const x of rec.parents) assert.ok(g.entities.get(x), `${rec.name}: ${x} on the map`);
+    }
+  }
+  for (const p of B.preg) for (const x of [p.mother, p.father]) assert.ok(!String(x).startsWith('bg:'));
+});

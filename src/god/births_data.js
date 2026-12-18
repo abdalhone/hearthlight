@@ -1,19 +1,19 @@
 // Births, the village's naming and who may carry a child (god game, step 9; DESIGN §52;
 // docs/LORE.md §5 "Births and new roofs"). Public words only; the rules are in births.js.
 
-// Who can carry a child among the people the game shows (and the background wife of a man the
-// game shows). Everyone else, and anyone outside CARRY_AGE, cannot: a couple with nobody who
+// Who can carry a child among the people the game shows (fix round 3: only the people the game
+// shows; Nell Tolley walks the map now, src/god/spouses.js). Everyone else, and anyone outside CARRY_AGE, cannot: a couple with nobody who
 // can may still take in a child who needs a flame (a foundling from Brindlecombe or Saltmere).
 export const SEX = Object.freeze({
   hobb: 'm', bram: 'm', pip: 'm', rowan: 'm', tobias: 'm', garrick: 'm', alder: 'm', corran: 'm', wys: 'm', oswin: 'm',
+  nell: 'f',
   wenna: 'f', elda: 'f', mira: 'f', aveline: 'f', hess: 'f', sabeth: 'f', petra: 'f', tilly: 'f', tansy: 'f', lyra: 'f',
 });
 export const CARRY_AGE = Object.freeze([18, 44]);
 
-// A spouse the game does not show, under the same flame (LORE §5: Nell Tolley, 24, Oswin's wife).
-export const BG_SPOUSE = Object.freeze({
-  oswin: { name: 'Nell Tolley', short: 'Nell', sex: 'f', age: 24 },
-});
+// Before fix round 3 a man the game showed could have a child with a background wife (`bg:Nell`).
+// Old saves still carry those ids: births.repair() maps each to the real villager she is now.
+export const OLD_BG = Object.freeze({ 'bg:Nell': { id: 'nell', of: 'oswin', name: 'Nell Tolley' } });
 
 // How long things take, in game days (a Hearthvale year is `yearDays` days: 12 by default).
 export const CARRY_YEAR = 0.75; // a pregnancy lasts three quarters of a year (9 days at 12 a year)
