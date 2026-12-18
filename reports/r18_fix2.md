@@ -2,7 +2,7 @@
 
 Branch `r18/god-fix2`, from `main` (`b86409d`). Not pushed to `main` or `integration`, and no pull
 request: the coordinating session checks it and moves it. DESIGN §55 is the contract (it overrides
-§51.4 where they differ). Tests: `tests/r18_fix2.test.mjs` (21).
+§51.4 where they differ). Tests: `tests/r18_fix2.test.mjs` (33). Item 5 ("they hate me too easily") came from the author through the coordinating session during the round and is in this branch too.
 
 ## How to play
 
@@ -222,3 +222,34 @@ only asked to come along (Lyra, again); the check's own Esc opening the game men
   children dropped.
 - **10. Story:** going alone when the odds say so; friends asked; hate only for a reason; people pray
   for help and love a god that answers.
+
+## Checks
+
+All run on code head `5e56b18cf0053228895a0ef78ff0afc090e948e0` (the commits after it change only this report and add `reports/r18_fix2.done`). npm test and the full browser check ran on the code one commit earlier; that last commit changed only the check script.
+
+| Check | Result |
+|---|---|
+| `npm test` | **2196 / 2196 pass** (this round: `tests/r18_fix2.test.mjs`, 33; older tests that relied on talk or warnings alone turning people now set up a real wrong, as the new rule asks) |
+| `npm run build` | ok (`dist/index.html` 5520 KB) |
+| `node scripts/smoke.mjs` | **SMOKE PASSED** |
+| `node scripts/r18_god_check.mjs --fix2` (1920x1080 and 1280x720, keys and mouse) | **PASSED, 32 ok**: call Rowan from his card (mouse), he walks to the stones and waits, he answers there; the send list shows levels and words; Rowan (level 5, 50% lightning) goes alone against Varek at 10%, healed with the healing touch (X, then a click) and wins; Tobias (level 1) asks friends, they come over, the group decides; a prayer from home shows, is answered with the healing touch, faith rises; a kind god: nobody refused, plotting or believing the warnings; the talk log (L); a card |
+| `node scripts/r18_god_check.mjs` (every step) | **325 ok, 1 failed** on the run before the last commit: the failure was the check's own Space key unpausing the game before the healing click (fixed in the check; the `--fix2` run above passes) |
+| `node scripts/r18_fix1_fights.mjs --fix2 2` | the table above |
+| `node scripts/r18_fix2_regard_sim.mjs 20 1` | the item 5 table above |
+| Tester agent (one; did not trust this report) | 7 findings: 5 fixed, each with a test; 2 under Still weak |
+
+## Final head
+
+Code head (all checks above): `5e56b18cf0053228895a0ef78ff0afc090e948e0`. The final head is the commit
+that adds this report's last version; its full sha is in `reports/r18_fix2.done`, with "green".
+
+## Still weak
+
+- The lone-fighter model is weakest for a weak striker in a long fight. The tester healed Rowan (level 5, 50% lightning) 23 times against Varek at 10% and he still lost; Varek had mended while he walked there. My own runs of the same fight won (headless 2/2 at 15% health, and the browser check). The odds are taken when they are sent, and the great one mends on the way.
+- Shown levels are measured with the gift the great one's hide takes worst (fire for Greyjaw, the Mother, the Stag and the Thundercrown). With another gift a person at that level can be far from even; the card says which gift. The far three come out much easier for one person healed by the god than their old (the stranger's) levels said. Their health and might are unchanged.
+- Groups with the god's healing were not measured (the table is one follower at a time); for a group the healing is the measured lone rule shared out.
+- Fight cells are 2 runs each; the village simulation is one seed for each god.
+- A believer called during a raid can be held indoors by the raid for hours ("coming" but not arriving; the tester saw 5.5 h).
+- Lyra still walks into the Mother's ground on day 1. She now runs out of it, unsent and ungifted, and her death there would no longer be blamed on the god. Why she goes there was not traced.
+- Item 5's "a promise broken" and "a sacrifice taken" are not wrongs yet: the game has no promise or sacrifice to keep or take.
+- No tester round was run after the final fixes (the tester's findings were fixed and tested afterwards).
