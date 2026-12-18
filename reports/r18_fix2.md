@@ -153,7 +153,18 @@ Found by my own browser check (each fixed): the "go alone" bar at 1.2 was too th
 lightning, sure at 1.38, needed 21 touches with 20 to pay): now 1.5; a hunt death booked for someone
 only asked to come along (Lyra, again); the check's own Esc opening the game menu.
 
-## Item 6: one follower can raise the stones
+## Item 6
+
+### How to play
+
+If the village burns your stones, one follower who loves you (faith 50 or more) is now enough to raise
+them again: they start the work, and kin, friends and believers come to help. You can also ask any
+follower yourself: open their card and press **Raise my stones** (it shows while your stones are down),
+or send them a dream that says "raise my stones". If something stops them (no stone, no wood, a raid,
+a great one near the quarry) they stop and think it over, but while they still follow you they come
+back to it. You see it as a notice, on their card ("Raising your stones") and in the village view (P).
+
+### What changed
 
 The author: "my people, one person, can't rebuild the shrine". The shrine project needed two followers
 at faith 70; with one the stones were never raised. Now one follower at faith 50 starts it (helpers
@@ -169,7 +180,17 @@ down and someone loving follows, the project is proposed again each morning.
 | Asked ("Raise my stones"), follower at faith 40 | 3 days | 3 days | 4 days |
 | Before this round, one follower | never | never | never |
 
-Test: `item 6` in `tests/r18_fix2.test.mjs`. Browser look (`--fix2`, both sizes): the card's "Raise
+### Checks (item 6, code head `522b0d5a2d03ef8320c402ea0cfd39fa96646891`)
+
+| Check | Result |
+|---|---|
+| `npm test` | 2197 / 2197 pass (`item 6` in `tests/r18_fix2.test.mjs`: one follower unasked and asked, the dream's words, a child never asked) |
+| `npm run build` | ok |
+| `node scripts/smoke.mjs` | SMOKE PASSED |
+| `node scripts/r18_god_check.mjs --fix2` | PASSED, 38 ok (both sizes), with the three item 6 checks below |
+| `node scripts/r18_fix2_shrine_sim.mjs 3` | the day counts above |
+
+Browser look (`--fix2`, both sizes): the card's "Raise
 my stones", "Rowan alone will raise the stones", the village view (P); screenshot
 `1280x720-110-raise-stones.png` (the notice "Rowan means to build the stones raised again" — it said
 "mean" before, fixed — and Rowan's thought "It asked me to raise its stones…").
