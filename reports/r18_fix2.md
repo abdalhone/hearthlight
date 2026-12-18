@@ -111,13 +111,13 @@ Hostile = fear 40+, refused or lapsed, believing a warning, or plotting.
 |---|---|---|---|---|---|---|---|---|---|
 | Kind (heals, blesses, answers prayers) | 10 | 100 | 0 | 0 | 0 / no | 100 | 0 | 0 | 0 / no |
 | Kind | 20 | 96 | 0 | 0 | 0 / no | 100 | 0 | 0 | 0 / no |
-| Idle (does nothing) | 10 | 69 | 7 | 2 | 0 / no | 75 | 0 | 0 | 0 / no |
-| Idle | 20 | 55 | 6 | 0 | 0 / no | 64 | 0 | 0 | 0 / no |
-| Cruel (bolts, crows, door marks, gifts taken) | 10 | 11 | 17 | 6 | 0 / yes | 10 | 17 | 1 | 0 / yes |
-| Cruel | 20 | 4 | 17 | 6 | 0 / yes | 3 | 17 | 1 | 0 / yes |
+| Idle (does nothing) | 10 | 69 | 7 | 2 | 0 / no | 88 | 0 | 0 | 0 / no |
+| Idle | 20 | 55 | 6 | 0 | 0 / no | 84 | 0 | 0 | 0 / no |
+| Cruel (bolts, crows, door marks, gifts taken) | 10 | 11 | 17 of 18 | 6 | 0 / yes | 0 | 17 of 17 | 4 | 0 / yes |
+| Cruel | 20 | 4 | 17 of 19 | 6 | 0 / yes | 0 | 18 of 18 | 4 | 0 / yes |
 
 A god that does nothing is no longer drifted into hostility by talk and the warning (7 hostile → 0);
-a cruel god is opposed as before (the stones burned in both), now for what people saw and were told.
+a cruel god is opposed at least as hard as before (everyone hostile, the stones burned), now for what people saw, suffered and were told (each wrong turns those who know of it at once: the tester's finding 2).
 In the old code the kind god in this simulation already had nobody hostile (it heals everyone every
 day); the author's complaint came from ordinary play, which looks more like the idle row.
 
@@ -148,3 +148,77 @@ level; the talk log; cards at 1280x720. What it found, each fixed with a test in
 Found by my own browser check (each fixed): the "go alone" bar at 1.2 was too thin (a level-5 with 50%
 lightning, sure at 1.38, needed 21 touches with 20 to pay): now 1.5; a hunt death booked for someone
 only asked to come along (Lyra, again); the check's own Esc opening the game menu.
+
+## The new numbers
+
+- **A lone fighter** (`soloOdds`): time to kill = `KILL_T` × wound ÷ punch; time they last = `ALIVE` ×
+  hold × the god's healing (1 + 0.3 × touches); go alone at **1.5**. `KILL_T` (seconds for one whole
+  fighting gift from full health): Varek 120, Greyjaw 230, the Mother 190, the Lake's Hum 163, the
+  Warden 170, the Stag 160, the Shepherd 228, the Thundercrown 158. `ALIVE` (seconds per point of
+  hold): 5.2, 8.3, 3.7, 11.7, 7.4, 11.2, 12.1, 14.7. A fight past 255 s is lost.
+- **A share's worth** against a great one: 100% 1, 75% 0.37, 50% 0.13, 25% or less next to nothing
+  (measured: 50% lightning did about 0.13 of the damage of 100%).
+- **The god's healing** counts with the healing touch unlocked, the lair in reach, might for 3+
+  touches, and trust (faith 50+ or healed before).
+- **A group** keeps fix round 1's `DANGER` (44–58) and `ODDS_AT` 0.9, with the god's healing as
+  1 + 0.3 × touches ÷ group size, and a party never weighs less than the leader's own odds plus what
+  the friends add. `GATHER_SECONDS` 40 for friends to come over.
+- **Shown levels** (even for one person at that level with 100% of the gift its hide takes worst and
+  20 healing touches): Varek 5 (lightning), Greyjaw 4 (fire), the Mother of Slimes 8 (fire), the Lake's
+  Hum 2 (lightning), the Bone Warden 4 (lightning), the Hollow Stag 1 (fire), the Iron Shepherd 2
+  (lightning), the Thundercrown 2 (fire). The great ones' own health and might are unchanged; by this
+  measure the far three (the Stag, the Shepherd, the Thundercrown) are much easier for one person
+  healed by the god than their old numbers (9–11, the stranger's) said. That is what the table shows,
+  not a change.
+- **The call:** a follower comes at a will of 0.95 before holds, a believer 0.68, the curious 0.25;
+  holds: a raid 0.6, a great one by the road 0.5, a child to mind 0.45, night, beasts and wounds 0.3,
+  work 0.12. Waits 1.5 game hours; a call holds 6.
+- **Item 5:** hearsay stops at faith 30 and fear 25 for someone who knows no wrong; a wrong of weight
+  1 turns the one it was done to by −7 faith and +6 fear (kin and witnesses 0.6 of that, those told
+  0.3); weights: a bolt on a person 3, on a house 2, crows 1, a door mark 1.5, a taking 4, a death on
+  its errand 2 (0.5 if it healed them), a gift taken back 1, harsh words 0.5. Up to 3 prayers from
+  home a day.
+
+## Screenshots I looked at (deviceScaleFactor 1, `screenshots/r18/`)
+
+- `1280x720-102-send-odds.png`: Rowan arrived at the stones ("Rowan has come to the stones and waits
+  for your words"), his card with the talk box and his answer, and "Send against…" with levels and
+  words ("The Lake's Hum · level 2 · hopeless").
+- `1920x1080-103-healing-touch.png`: Rowan alone at Varek's camp, the healing touch cast on him in the
+  fight (the notice "A healing touch."); he won.
+- `1920x1080-104-fight-over.png` (an early run): found my check's Esc opening the game menu and
+  pausing the fight (fixed in the check).
+- `1920x1080-105-asks-friends.png`: "Tobias will not face Greyjaw alone. They ask others to come",
+  "Tobias asked Rowan, Hess, Wys and Bram to come; they are on their way"; his card's call button
+  disabled while he hunts.
+- `1280x720-108-talk-log.png`: the talk log with a kind god: Rowan telling Wenna he killed Varek with
+  the power from the stones ("Well. That changes things.").
+- `1280x720-109-elda-card.png`: Elda after her prayer from home was answered: faith 59, "believes in
+  you", her thought "I saw it with my own eyes"; Corran's prayer about the Lake's Hum in "Asked of
+  you".
+- `1920x1080-100-called.png`, `1920x1080-101-talk-at-stones.png`, `1920x1080-107-prayer-from-home.png`,
+  `1920x1080-106-friends-came.png`: the call line, the talk at the stones, the prayer in the HUD, the
+  friends arrived and the group's decision.
+
+## IMPACT axes (docs/IMPACT.md §11, row "Fix round 2")
+
+- **1. Builds:** strength counts every gift by what it really does at its share and against each
+  great one's hide, with fight experience; a lone fighter's hold and punch; no new power.
+- **2. Terrain:** none changed; the road to the stones is read for a great one's ground.
+- **3. Places:** the shrine (or the god's seat) is where the called go and wait; the lair's reach
+  decides the healing; the vale keeps its coordinates.
+- **4. Characters:** anyone grown can be called (a gift for the card, anyone by a dream); stray grown
+  people run out of a great one's ground; never a child (no call, no ask, no knowledge of wrongs, no
+  plot).
+- **5. States:** a call (dream → coming / refused → waiting → done / missed); a hunt's friends on
+  their way; trust in the healing (`healedBy`); wrongs and kindnesses and who knows.
+- **6. Devices:** "Call to the stones", the call line, the send buttons' levels and words, the great
+  one's card, prayers from home in "Asked of you"; computer only, checked at 1920x1080 and 1280x720.
+- **7. Time:** a call holds 6 game hours, the wait 1.5; friends have 40 world seconds; prayers from
+  home hourly 7–21.
+- **8. Claude:** no new call (the call and the odds are the game's rules; the dream's own answer is
+  worded as before; talk outcomes Claude may choose are filtered by what the two know).
+- **9. Saves:** `calls`, `regard`, `hunts.healedBy`, a hunt's `coming`; older saves load with none;
+  children dropped.
+- **10. Story:** going alone when the odds say so; friends asked; hate only for a reason; people pray
+  for help and love a god that answers.
