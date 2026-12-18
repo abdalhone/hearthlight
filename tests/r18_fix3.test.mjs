@@ -294,3 +294,118 @@ test('item 2: the cradle is small (one tile, its own sprite), never the cot; an 
   g2.god.births.carry();
   assert.ok(Math.abs(e.x - c2.x) < 1 && Math.abs(e.y - (c2.y - 4)) < 1);
 });
+
+// ---------------------------------------------------------------- 3. the woodcutter cuts trees
+
+import * as ST from '../src/god/stands.js';
+import { simulate } from '../scripts/r18_fix3_work_sim.mjs';
+import { TRADES } from '../src/god/economy_data.js';
+
+const workDay = (g) => day(g);
+
+test('item 3: the stands are real trees; he walks to a standing tree, faces it, swings the axe and fells it', () => {
+  const g = village();
+  const E = g.god.economy;
+  const o = g.entities.get('oswin');
+  assert.equal(o.profile.appearance.workTool, 'axe', 'an axe in hand to swing (with none he only stood)');
+  const near = ST.treesOf(g, 'near_coppice');
+  assert.ok(near.length >= 3, `real trees at the near coppice: ${near.length}`);
+  assert.equal(E.places.near_coppice.n, ST.standing(g, 'near_coppice').length, 'the number is what stands');
+  g.clock.day++;
+  g.clock.hour = 5.5;
+  const { hours } = { hours: (from, to) => { for (let h = from; h <= to; h += 0.25) { g.clock.hour = h; E.update(0.6); g.god.households.update(1.1); } } };
+  hours(5.5, 9);
+  const j = E.jobOf('oswin');
+  const s = j.steps[j.i];
+  assert.equal(s.k, 'work');
+  assert.ok(s.fells >= 1 && s.tree, 'a tree to fell');
+  const en = E.entryFor(o, { activity: 'work', at: 'whisperwood' }, 9);
+  const t = g.objects.get(s.tree);
+  assert.ok(Math.hypot(en.spot.x - t.x, en.spot.y - t.y) < 24, 'beside the tree');
+  assert.ok(['up', 'left', 'right', 'down'].includes(en.spot.face));
+  assert.equal(en.activity, 'work');
+  hours(9.25, 13);
+  assert.ok(j.trees.length >= 1, 'trees felled');
+  for (const id of j.trees) assert.ok(g.objects.get(id).state.depleted, `${id} is a stump`);
+  assert.ok(j.sold?.n > 0, 'and the wood sold');
+});
+
+test('item 3: the nearest stand with trees, then farther stands, then the near wilds; felled trees grow back', () => {
+  const g = village();
+  const E = g.god.economy;
+  E.forcePack = -1;
+  E.hooks.trees('near_coppice', 0);
+  workDay(g);
+  assert.ok(E.jobOf('oswin').steps.some((s) => s.k === 'work' && s.place === 'far_coppice'), 'the near one cut out: the far coppice');
+  E.hooks.trees('near_coppice', 0);
+  E.hooks.trees('far_coppice', 0);
+  workDay(g);
+  const j = E.jobOf('oswin');
+  assert.ok(j.steps.some((s) => s.k === 'work' && s.place === 'wild_stand'), 'both cut out: the near wilds');
+  assert.ok(j.trees.length >= 1 && j.sold?.n > 0, 'and he fells and sells there');
+  // Stumps stand again after REGROW_DAYS days.
+  const stump = j.trees[0];
+  const felledOn = E.felled[stump] - ST.REGROW_DAYS;
+  const at = [];
+  for (let i = 0; i < ST.REGROW_DAYS + 1; i++) {
+    workDay(g);
+    at.push(E.jobOf('oswin').steps.find((s) => s.k === 'work')?.place);
+  }
+  assert.ok(!g.objects.get(stump).state.depleted || E.felled[stump] - ST.REGROW_DAYS > felledOn, 'grown back (or felled again since)');
+  assert.ok(at.includes('near_coppice'), `the near coppice grew back and he cut it again: ${at}`);
+});
+
+test('item 3: when nothing can be cut, the failure reaches his mind; he chooses something real and the card says why', () => {
+  const g = village();
+  const E = g.god.economy;
+  workDay(g);
+  g.clock.day++;
+  g.clock.hour = 5.5;
+  for (let h = 5.5; h <= 6.5; h += 0.25) {
+    g.clock.hour = h;
+    E.update(0.6);
+  }
+  for (const pid of ['near_coppice', 'far_coppice', 'wild_stand']) E.hooks.trees(pid, 0);
+  for (let h = 6.75; h <= 8.5; h += 0.25) {
+    g.clock.hour = h;
+    E.update(0.6);
+  }
+  const j = E.jobOf('oswin');
+  assert.equal(j.fail?.cause, 'no_trees');
+  assert.match(j.fail.text, /no trees left standing at the near coppice \(\d+ stumps, growing back\)/);
+  assert.ok(j.thought && ['find out why', 'sell something else', 'wait', 'ask the god'].includes(j.thought.choice), j.thought?.choice);
+  assert.notEqual(j.thought.choice, 'go farther', 'no farther stand has a tree');
+  const sum = E.summary('oswin');
+  assert.equal(sum.fail.cause, 'no_trees');
+  assert.match(sum.fail.text, /no trees left standing/);
+});
+
+test('item 3: stumps are saved and stay stumps over a load; then grow back on their day', () => {
+  const g = village();
+  const E = g.god.economy;
+  workDay(g);
+  const felled = Object.keys(E.felled);
+  assert.ok(felled.length >= 1);
+  const g2 = load(g.god.serialize(), g.clock.day);
+  for (const id of felled) assert.ok(g2.objects.get(id).state.depleted, `${id} still a stump`);
+  assert.deepEqual(Object.keys(g2.god.economy.felled).sort(), felled.sort());
+  assert.equal(g2.god.economy.places.near_coppice.n, ST.standing(g2, 'near_coppice').length);
+});
+
+test('item 3: every worker works in a 10-day simulation; nobody sits in one place day after day without working', () => {
+  const { rows } = simulate(10, 1);
+  for (const id of Object.keys(TRADES)) {
+    const rs = rows[id];
+    assert.equal(rs.length, 10, id);
+    const idle = rs.filter((r) => r.idle);
+    assert.equal(idle.length, 0, `${id} idle: ${idle.map((r) => `${r.day} ${r.why}`).join('; ')}`);
+  }
+  // The woodcutter fells real trees every day, and not always at the same stand.
+  assert.ok(rows.oswin.every((r) => r.unit === 'trees felled' && r.units >= 1));
+  assert.ok(new Set(rows.oswin.map((r) => r.where)).size >= 2, 'he moves between stands');
+  // The builders move the shed every day until it is done.
+  const b = rows.builders;
+  const doneAt = b.findIndex((r) => /done/.test(r.where));
+  assert.ok(doneAt >= 0, 'the shed is finished');
+  for (const r of b.slice(0, doneAt + 1)) assert.ok(r.units > 0, `day ${r.day}: ${r.why}`);
+});

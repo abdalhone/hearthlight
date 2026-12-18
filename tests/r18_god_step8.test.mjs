@@ -19,7 +19,7 @@ import { COMPANION_ID } from '../src/core/constants.js';
 const PROFILES = [...NPC_PROFILES, ...MORE_PROFILES];
 
 function world({ provider = null, hour = 5 } = {}) {
-  const g = makeGame({ hour });
+  const g = makeGame({ hour, fresh: true }); // fix round 3: its own trees (a felled stand is real now)
   g.camera = { x: -9999, y: -9999, vw: 400, vh: 240, follow() {}, clampToMap() {}, inView: () => false, shake() {} };
   g.brain = { providers: { current: () => provider } };
   g.ui = { toast() {} };
@@ -81,7 +81,7 @@ test('the woodcutter: placed in the Tolley house; his day runs wake, axe, coppic
     if (h === 9) {
       const en = E.entryFor(o, { activity: 'work', at: 'whisperwood' }, 9);
       assert.equal(en.at, 'whisperwood');
-      assert.ok(en.spot && Math.abs(en.spot.x / 16 - 72) < 3, 'at the near coppice');
+      assert.ok(en.spot && Math.hypot(en.spot.x / 16 - 72, en.spot.y / 16 - 36) < 9, 'at the near coppice (fix round 3: beside a real tree of the stand)');
       assert.match(en.doing, /cutting wood at the near coppice/);
     }
   }
@@ -115,8 +115,9 @@ test('a tree run out stops the chain; he thinks: find out why (at the Kettle), t
   const g = world();
   const E = g.god.economy;
   nextDay(g);
+  hours(g, 5.75, 6.25); // fix round 3: the day planned at the near coppice (it had trees at dawn)
   E.hooks.trees('near_coppice', 0, 'the Holloways cut it for barrel staves');
-  hours(g, 5.75, 8.25);
+  hours(g, 6.5, 8.25);
   const j = E.jobOf('oswin');
   assert.equal(j.fail.cause, 'no_trees');
   assert.equal(j.thought.choice, 'find out why');
@@ -126,11 +127,12 @@ test('a tree run out stops the chain; he thinks: find out why (at the Kettle), t
   assert.ok(j.steps.some((s) => s.k === 'work' && s.place === 'far_coppice'), 'went farther');
   assert.ok(j.sold?.n > 0, 'and sold the far wood');
   assert.match(E.memOf('oswin').known.no_trees.text, /cut out/);
-  // The next day he knows why and goes farther at once.
+  // The next day (fix round 3: the near stand is stumps, growing back) he plans the far stand at once.
   nextDay(g);
-  E.hooks.trees('near_coppice', 0);
   hours(g, 5.75, 8.25);
-  assert.equal(E.jobOf('oswin').thought.choice, 'go farther');
+  assert.equal(E.places.near_coppice.n, 0, 'the near coppice is still stumps');
+  assert.ok(E.jobOf('oswin').steps.some((s) => s.k === 'work' && s.place === 'far_coppice'), 'straight to the far coppice');
+  assert.equal(E.jobOf('oswin').fail, null);
 });
 
 test('each failure cause is real and stops the chain', () => {
@@ -211,8 +213,9 @@ test('a stand-in Claude chooses among the options; an off-list answer is never o
   const g = world({ provider: p });
   const E = g.god.economy;
   nextDay(g);
+  hours(g, 5.75, 6.25); // fix round 3: the day planned at the near coppice (it had trees at dawn)
   E.hooks.trees('near_coppice', 0);
-  hours(g, 5.75, 8.25);
+  hours(g, 6.5, 8.25);
   const j = E.jobOf('oswin');
   assert.equal(j.state, 'thinking');
   assert.ok(j.pending);
@@ -243,8 +246,9 @@ test('no provider or no budget: offline; at most CALLS_PER_DAY calls a day', asy
   nextDay(g);
   g.god.minds.budgetLeft = () => 99;
   E.callsByDay[g.clock.day] = CALLS_PER_DAY;
+  hours(g, 5.75, 6.25); // fix round 3: the day planned at the near coppice (it had trees at dawn)
   E.hooks.trees('near_coppice', 0);
-  hours(g, 5.75, 8.25);
+  hours(g, 6.5, 8.25);
   assert.equal(p.calls.length, 0);
   assert.equal(E.jobOf('oswin').thought.by, 'offline');
 });
@@ -254,8 +258,9 @@ test('saved while a thought is in flight: decided offline on load', async () => 
   const g = world({ provider: p });
   const E = g.god.economy;
   nextDay(g);
+  hours(g, 5.75, 6.25); // fix round 3: the day planned at the near coppice (it had trees at dawn)
   E.hooks.trees('near_coppice', 0);
-  hours(g, 5.75, 8.25);
+  hours(g, 6.5, 8.25);
   assert.ok(E.jobOf('oswin').pending);
   const save = JSON.parse(JSON.stringify(g.god.serialize()));
   const g2 = world();
@@ -332,10 +337,12 @@ test('the god’s acts and the great ones: blessed fields, a gift of strength, a
   g.bus.emit('god_sign', { sign: 'bless_fields' });
   assert.ok(E.places.reed_field.n > f0);
   nextDay(g);
+  E.hooks.trees('near_coppice', 6); // fix round 3: six real trees standing at the near coppice both days
   hours(g, 5.75, 13);
   const plain = E.jobOf('oswin').sold.n;
   g.god.gifts.set('oswin', { power: 'strength', share: 10 });
   nextDay(g);
+  E.hooks.trees('near_coppice', 6);
   hours(g, 5.75, 13);
   assert.ok(E.jobOf('oswin').sold.n > plain, 'more wood with strength');
   const fp = E.price('food');
@@ -470,8 +477,9 @@ test('tester 6: no "buy what there is" with nothing to buy; the Kettle cooks les
   nextDay(g);
   E.hooks.stock('wood', 0);
   E.kettle.wood = 0;
+  hours(g, 5.75, 6.25); // fix round 3: the day planned at the near coppice (it had trees at dawn)
   E.hooks.trees('near_coppice', 0);
-  hours(g, 5.75, 15);
+  hours(g, 6.5, 15);
   assert.ok(!E.thoughts.some((t) => t.id === 'bram' && t.choice === 'buy what there is'));
   assert.ok(E.jobOf('elda').sold?.n > 0, 'cooked with the food and fish there was');
 });

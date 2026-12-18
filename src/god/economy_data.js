@@ -47,6 +47,8 @@ export const BACKGROUND = Object.freeze({
 export const PLACES = Object.freeze({
   near_coppice: { name: 'the near coppice', loc: 'whisperwood', tile: [72, 36], kind: 'trees', start: 10, max: 12, regrow: 2.2, beyond: false },
   far_coppice: { name: 'the far coppice, out in the hem', loc: 'whisperwood', tile: [60, 22], kind: 'trees', start: 12, max: 14, regrow: 1.6, beyond: true },
+  // Fix round 3 (§56.3): when both coppices are cut out, the near wilds past the wood's north edge.
+  wild_stand: { name: 'the near wilds past the wood’s north edge', loc: 'whisperwood', tile: [61, -4], kind: 'trees', start: 14, max: 16, regrow: 1.4, beyond: true },
   reed_field: { name: 'the Reed field', loc: 'reed_farm', tile: [36, 60], kind: 'crop', start: 40, max: 60, regrow: 6, beyond: false },
   lake: { name: 'Mirror Lake', loc: 'mirror_lake', tile: [112, 50], kind: 'fish', start: 30, max: 40, regrow: 5, beyond: false },
   hives: { name: 'the hives', loc: 'wenna_hives', tile: [90, 34], kind: 'honey', start: 10, max: 14, regrow: 1.6, beyond: false },
@@ -68,7 +70,7 @@ export const PLACES = Object.freeze({
 //   outdoor  rain stops it; dangerous: never a child's work
 //   alt      something else they could make and sell when theirs will not sell
 export const TRADES = Object.freeze({
-  oswin: { trade: 'woodcutter', kind: 'gather', tool: 'the felling axe', place: 'near_coppice', far: 'far_coppice', take: 2.5, good: 'wood', per: 3.5, buyers: ['garrick', 'elda'], outdoor: true, dangerous: true, alt: { good: 'food', out: 2, what: 'mushrooms and hazelnuts from the wood' }, verb: 'cutting wood', where: 'the coppice' },
+  oswin: { trade: 'woodcutter', kind: 'gather', tool: 'the felling axe', place: 'near_coppice', far: 'far_coppice', stands: ['near_coppice', 'far_coppice', 'wild_stand'], take: 2.5, good: 'wood', per: 3.5, buyers: ['garrick', 'elda'], outdoor: true, dangerous: true, alt: { good: 'food', out: 2, what: 'mushrooms and hazelnuts from the wood' }, verb: 'cutting wood', where: 'the coppice' },
   tobias: { trade: 'farmer', kind: 'gather', tool: 'the pitchfork', place: 'reed_field', take: 5, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: false, alt: { good: 'wood', out: 2, what: 'hedge-wood from the field edge' }, verb: 'harvesting', where: 'the field' },
   corran: { trade: 'fisherman', kind: 'gather', tool: 'nets', place: 'lake', take: 4, good: 'fish', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: true, alt: { good: 'food', out: 1, what: 'eels from under the dock' }, verb: 'fishing', where: 'the lake' },
   hess: { trade: 'hunter', kind: 'gather', tool: 'her bow', place: 'deep_wood', take: 3, good: 'food', per: 1, buyers: ['elda', 'garrick'], outdoor: true, dangerous: true, alt: { good: 'herbs', out: 1, what: 'roots she knows in the hem' }, verb: 'hunting', where: 'the deep wood' },

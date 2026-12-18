@@ -46,6 +46,7 @@ import { ensureVillagers } from '../entities/npc.js';
 import { ensureCharacter } from '../art/characters_art.js';
 import { makeObject } from '../world/objects.js';
 import { houseTitle } from './households.js';
+import * as ST from './stands.js';
 
 export const CALLS_PER_DAY = 10; // Claude calls the economy may make in one in-game day
 export const IN_FLIGHT = 2;
@@ -112,6 +113,7 @@ export class Economy {
     this.kettle = { food: 10, fish: 6, wood: 4 }; // Elda's larder (she buys for the kitchen)
     this.places = {};
     for (const [id, p] of Object.entries(PLACES)) this.places[id] = { n: p.start, why: null, blessed: 0 };
+    this.felled = {}; // fix round 3: tree id -> the day its stump stands again (stands.js)
     this.moot = { coin: MOOT_START, owes: {} };
     this.jobs = new Map(); // id -> today's job
     this.mem = {}; // id -> { known: {cause: {day, text}}, history: [{day, ok, cause, coin}], held: {good: n}, second, changed, lastDecide: {kind: day} }
@@ -244,8 +246,30 @@ export class Economy {
   setPlace(id, n, why = null) {
     const p = this.places[id];
     if (!p) return false;
-    p.n = Math.max(0, n);
     if (why != null) p.why = why;
+    if (this.realStand(id)) {
+      // Real trees (fix round 3): fell standing ones down to n (stumps that grow back), or raise
+      // stumps up to n. The number is always what stands.
+      const want = Math.max(0, Math.round(n));
+      let up = ST.standing(this.game, id);
+      for (let i = up.length - 1; i >= want; i--) {
+        ST.fell(this.game, up[i]);
+        this.felled[up[i].id] = this.today + ST.REGROW_DAYS;
+      }
+      if (up.length < want) {
+        for (const t of ST.treesOf(this.game, id)) {
+          if (ST.standing(this.game, id).length >= want) break;
+          if (!ST.isStanding(t)) {
+            this.felled[t.id] = this.today;
+            ST.regrow(this.game, { [t.id]: this.today }, this.today);
+            delete this.felled[t.id];
+          }
+        }
+      }
+      this.syncStand(id);
+      return true;
+    }
+    p.n = Math.max(0, n);
     return true;
   }
 
@@ -404,8 +428,10 @@ export class Economy {
     add('wake', 6, 6.5, home);
     add('tool', 6.5, 7, home);
     if (T.kind === 'gather') {
-      add('walk', 7, 8, PLACES[T.place]?.loc || home, { place: T.place });
-      add('work', 8, 12, PLACES[T.place]?.loc || home, { place: T.place });
+      // A woodcutter goes to the nearest stand that still has trees (fix round 3).
+      const at = this.standFor(T) || T.place;
+      add('walk', 7, 8, PLACES[at]?.loc || home, { place: at });
+      add('work', 8, 12, PLACES[at]?.loc || home, { place: at });
       add('carry', 12, 13, null);
       add('sell', 13, 14, null);
     } else if (T.kind === 'make') {
@@ -440,6 +466,65 @@ export class Economy {
     const M = this.mem[id];
     if (M?.changed === 'farmhand') return { trade: 'farmhand', kind: 'wage', tool: null, at: 'reed_farm', wage: 2.2, payer: 'reed', dangerous: false, verb: 'working Reed Farm for a wage', where: 'the farm' };
     return TRADES[id] || null;
+  }
+
+  // ---------------------------------------------------------------- the stands (fix round 3)
+
+  // Real trees on the map stand behind a stand's number when the world has them.
+  realStand(pid) {
+    return PLACES[pid]?.kind === 'trees' && ST.treesOf(this.game, pid).length > 0;
+  }
+
+  // The nearest stand (in the trade's order) with a tree standing and the way open; else null.
+  standFor(T, after = null) {
+    const list = T?.stands;
+    if (!list) return null;
+    const from = after ? list.indexOf(after) + 1 : 0;
+    for (const pid of list.slice(Math.max(0, from))) {
+      if (this.closed(pid)) continue;
+      if ((this.places[pid]?.n || 0) >= 1) return pid;
+    }
+    return null;
+  }
+
+  // A stand's number follows its standing trees (the morning, and each tree felled).
+  syncStand(pid) {
+    if (!this.realStand(pid)) return;
+    const p = this.places[pid];
+    p.n = Math.min(PLACES[pid].max, ST.standing(this.game, pid).length);
+  }
+
+  // The tree they are at (or the nearest standing one to them).
+  targetTree(job, s, e) {
+    let t = s.tree ? safe(() => this.game.objects.get(s.tree), null) : null;
+    if (!ST.isStanding(t)) {
+      t = ST.nearestStanding(this.game, s.place, e?.x ?? 0, e?.y ?? 0);
+      s.tree = t?.id || null;
+    }
+    return t;
+  }
+
+  // Fell the next tree of the day's work when its time has come (and he is at it, if anyone is
+  // watching: never a tree falling with the woodcutter across the wood).
+  fellDue(job, s, force = false) {
+    if (!s.fells || (s.felled || 0) >= s.fells) return;
+    const due = force ? s.fells : Math.min(s.fells, Math.floor(((this.hour - s.from) / Math.max(0.5, s.to - s.from)) * (s.fells + 0.6)));
+    const e = this.entity(job.id);
+    let guard = 0;
+    while ((s.felled || 0) < due && guard++ < 8) {
+      const t = this.targetTree(job, s, e);
+      if (!t) break;
+      const seen = safe(() => e?.visibleToPlayer?.(64), false);
+      if (!force && seen && Math.hypot(e.x - t.x, e.y - t.y) > 30) break; // still walking to it
+      ST.fell(this.game, t, ST.REGROW_DAYS, e && e.x > t.x ? -1 : 1);
+      this.felled[t.id] = this.today + ST.REGROW_DAYS;
+      s.felled = (s.felled || 0) + 1;
+      (job.trees ||= []).push(t.id);
+      s.tree = null;
+      this.targetTree(job, s, e);
+      this.syncStand(s.place);
+      if (e && seen) sayOver(e, ['Timber!', 'Down she goes.', 'Mind out!'][s.felled % 3]);
+    }
   }
 
   // ---------------------------------------------------------------- running the chain
@@ -477,8 +562,15 @@ export class Economy {
     // Step 9: fields dug in this game bring food to market each morning (building.js).
     if (this.fieldBonus > 0) this.stock.food = r1(this.stock.food + this.fieldBonus);
     // The places grow back (a blessed field twice as fast).
+    // Felled trees whose day has come stand again (fix round 3: the stands are real trees).
+    safe(() => ST.regrow(this.game, this.felled, this.today));
     for (const [id, p] of Object.entries(this.places)) {
       const P = PLACES[id];
+      if (this.realStand(id)) {
+        this.syncStand(id);
+        if (p.n >= P.max * 0.5) p.why = null;
+        continue;
+      }
       const grow = P.regrow * (p.blessed >= this.today ? 2 : 1);
       p.n = r1(Math.min(Math.max(P.max, p.n), p.n + grow));
       if (p.n >= P.max * 0.5) p.why = null;
@@ -577,6 +669,7 @@ export class Economy {
         if (!ok) return; // a failure: they stop and think
         if (job.state !== 'working') return;
       }
+      if ((s.k === 'work' || s.k === 'fetch') && s.fells) this.fellDue(job, s);
       if (hour < s.to) return;
       this.finish(job, s);
       job.i++;
@@ -623,8 +716,15 @@ export class Economy {
       case 'fetch':
         if (s.wood) {
           const p = this.places.near_coppice;
+          if (this.realStand('near_coppice')) this.syncStand('near_coppice');
           if (p.n < 1) return this.fail(job, s, 'no_trees', 'no trees left standing at the near coppice', { place: 'near_coppice' });
-          p.n = r1(p.n - 1);
+          if (this.realStand('near_coppice')) {
+            s.place = 'near_coppice';
+            s.fells = 1;
+            s.felled = 0;
+            s.from = s.from ?? this.hour;
+            this.targetTree(job, s, this.entity(job.id));
+          } else p.n = r1(p.n - 1);
         }
         return true;
       case 'borrow':
@@ -700,6 +800,7 @@ export class Economy {
       sayOver(this.entity(job.id), s.learn.say || s.learn.text);
     }
     if (s.k === 'mend' && h) h.store.repair = Math.min(100, h.store.repair + 6);
+    if ((s.k === 'work' || s.k === 'fetch') && s.fells) this.fellDue(job, s, true); // the day's last trees before he goes
     if (s.k === 'fetch' && s.lentKey) delete this.lent[s.lentKey];
     if (s.k === 'stones') safe(() => H.toTheStones(this.entity(job.id), 'work'));
   }
@@ -772,9 +873,16 @@ export class Economy {
       const pid = s.place || T.place;
       const p = this.places[pid];
       const P = PLACES[pid];
-      if (!p || p.n < 1) return this.fail(job, s, P?.kind === 'trees' ? 'no_trees' : 'no_resource', P?.kind === 'trees' ? `no trees left standing at ${P.name}` : `nothing to take at ${P?.name || 'the place'}`, { place: pid });
-      const took = Math.min(p.n, Math.max(0.5, T.take * mul));
-      p.n = r1(p.n - took);
+      if (this.realStand(pid)) this.syncStand(pid);
+      if (!p || p.n < 1) return this.fail(job, s, P?.kind === 'trees' ? 'no_trees' : 'no_resource', P?.kind === 'trees' ? `no trees left standing at ${P.name}${this.realStand(pid) ? ` (${ST.treesOf(this.game, pid).length} stumps, growing back)` : ''}` : `nothing to take at ${P?.name || 'the place'}`, { place: pid });
+      let took = Math.min(p.n, Math.max(0.5, T.take * mul));
+      if (this.realStand(pid)) {
+        // Whole trees, felled one by one over the work (fellDue), each a stump that grows back.
+        took = Math.max(1, Math.min(p.n, Math.round(T.take * mul)));
+        s.fells = took;
+        s.felled = 0;
+        this.targetTree(job, s, this.entity(job.id));
+      } else p.n = r1(p.n - took);
       let n = r1(took * (T.per || 1));
       // The woodcutter's own hearth is fed first.
       if (T.good === 'wood' && h.store.firewood < 6) {
@@ -957,7 +1065,7 @@ export class Economy {
     const T = this.tradeOf(job.id);
     const h = this.H.of(job.id);
     if (o === 'sell something else') return !!T?.alt;
-    if (o === 'go farther') return !!T?.far || (cause === 'no_resource' && T?.place === 'lake');
+    if (o === 'go farther') return T?.stands && cause !== 'pack' ? !!this.standFor(T, extra?.place) : !!T?.far || (cause === 'no_resource' && T?.place === 'lake');
     if (o === 'ask the god') return !!this.god.faith?.can?.(this.entity(job.id)) && this.god.faith.of(job.id)?.stance !== 'refused';
     if (o === 'borrow one') return !!this.lenderFor(job);
     if (o === 'get it back') return !!extra.lent;
@@ -1051,7 +1159,7 @@ export class Economy {
       case 'no_trees':
       case 'no_resource':
         if (!knows) return pick('find out why', 'go farther', 'wait');
-        if (T?.far && !this.closed(T.far) && (this.places[T.far]?.n || 0) >= 1) return pick('go farther', 'sell something else', 'wait');
+        if (T?.stands ? this.standFor(T, extra.place) : T?.far && !this.closed(T.far) && (this.places[T.far]?.n || 0) >= 1) return pick('go farther', 'sell something else', 'wait');
         return poor ? pick('sell something else', 'ask the god', 'wait') : pick('wait', 'sell something else');
       case 'weather':
         return poor ? pick('work in the wet', 'wait for it to pass') : this.hour < 10 ? pick('wait for it to pass', 'mend at home') : pick('mend at home', 'wait for it to pass');
@@ -1144,12 +1252,18 @@ export class Economy {
     return `Today, ${st ? this.doing(job, st) : 'at work'}, you could not go on: ${f?.text || CAUSES[cause]}. ${base} What do you do now?`;
   }
 
+  fartherWords(job, extra = {}) {
+    const T = this.tradeOf(job.id);
+    const nx = T?.stands ? this.standFor(T, extra?.place || job.fail?.place) : T?.far;
+    return nx ? `${cap(PLACES[nx].name)}, then.` : 'Farther out, then.';
+  }
+
   offlineWords(job, cause, choice, extra) {
     const f = job.fail;
     const why = f?.text || CAUSES[cause] || cause;
     const lines = {
       'find out why': [`${cap(why)}. That’s not usual. I should find out why.`, 'Something’s wrong. I’ll ask.'],
-      'go farther': [`${cap(why)}. The far stand, then, out in the hem.`, 'Farther out, then.'],
+      'go farther': [`${cap(why)}. ${this.fartherWords(job, extra)}`, 'Farther out, then.'],
       'sell something else': ['If this won’t do, something else will.', 'I’ll bring something else instead.'],
       wait: ['Nothing for it today. Tomorrow.', 'Tomorrow, then.'],
       'wait for it to pass': ['Rain like this passes. I’ll wait it out.', 'Let it pass.'],
@@ -1248,7 +1362,8 @@ export class Economy {
         return this.applyChoice(job, cause, next, extra, { t, steps, rest });
       }
       case 'go farther': {
-        const far = T?.far || T?.place;
+        // The next stand with trees standing (the far coppice, then the near wilds), fix round 3.
+        const far = (T?.stands && this.standFor(T, extra?.place || job.fail?.place)) || T?.far || T?.place;
         add('walk', 1.25, PLACES[far]?.loc, { place: far });
         add('work', Math.max(1, 13.5 - t), PLACES[far]?.loc, { place: far, part: 0.8 });
         sellAfter();
@@ -1565,11 +1680,13 @@ export class Economy {
     const at = s.at || this.placeOfBuyer(s.buyer || (s.alt ? 'garrick' : T?.buyers?.[0] || 'garrick'));
     if (!at || !this.game.locations?.get?.(at)) return null;
     const P = s.place ? PLACES[s.place] : null;
-    const spot = P && (s.k === 'work' || s.k === 'walk' || s.k === 'fetch') ? this.spotOf(s.place, npc) : null;
+    // At a real stand: beside the tree they are felling, facing it (fix round 3).
+    const tree = s.fells && (s.k === 'work' || s.k === 'fetch') ? this.targetTree(job, s, npc) : null;
+    const spot = tree ? ST.workSpot(this.game, tree) : P && (s.k === 'work' || s.k === 'walk' || s.k === 'fetch') ? this.spotOf(s.place, npc) : null;
     const thinking = job.state === 'thinking';
     const doing = thinking ? `thinking: ${job.fail?.text || 'something is wrong'}` : this.doing(job, s);
     const activity = thinking ? 'rest' : s.k === 'work' || s.k === 'fetch' || s.k === 'keep' || s.k === 'second' || s.k === 'mend' ? 'work' : s.k === 'rest' || s.k === 'wait' ? 'rest' : 'rest';
-    return { activity, at, spot, vl: `work-${npc.id}-${job.n}-${job.i}${thinking ? 't' : ''}`, doing };
+    return { activity, at, spot, vl: `work-${npc.id}-${job.n}-${job.i}${thinking ? 't' : ''}${tree ? `-${tree.id}` : ''}`, doing };
   }
 
   spotOf(pid, npc) {
@@ -1710,6 +1827,8 @@ export class Economy {
   afterBegin() {
     this.listen();
     this.ensure();
+    safe(() => ST.restoreFelled(this.game, this.felled)); // the stumps stay stumps over a load
+    for (const id of Object.keys(PLACES)) if (this.realStand(id)) this.syncStand(id);
     if (this._day == null) this._day = this.today;
     // A new game, an old save (steps 1–7) or a load: today's jobs from now on.
     if (!this.jobs.size) {
@@ -1738,7 +1857,7 @@ export class Economy {
     for (const [id, j] of this.jobs) {
       jobs[id] = { id, trade: j.trade, day: j.day, n: j.n, i: j.i, state: j.state === 'thinking' ? 'working' : j.state, why: j.why, steps: j.steps.map((s) => ({ ...s, learn: s.learn ? { ...s.learn } : undefined })), fail: j.fail, thought: j.thought, carry: j.carry, coin: j.coin, thinks: j.thinks, out: j.out, earned: j.earned || 0, sold: j.sold || null, borrowed: j.borrowed || null, pending: j.pending ? { cause: j.pending.cause, offline: j.pending.offline, words: j.pending.words } : null, done: !!j.done };
     }
-    return { v: 1, day: this._day, tick: this._tick ?? null, stock: { ...this.stock }, prices: { ...this.prices }, hist: JSON.parse(JSON.stringify(this.hist)), kettle: { ...this.kettle }, places: JSON.parse(JSON.stringify(this.places)), moot: { coin: this.moot.coin, owes: { ...this.moot.owes } }, jobs, mem: JSON.parse(JSON.stringify(this.mem)), lent: { ...this.lent }, away: { ...this.away }, arrears: { ...this.arrears }, apprentices: { ...this.apprentices }, thoughts: this.thoughts.slice(-20), calls: this.calls, callsByDay: { ...this.callsByDay }, seq: this.seq, events: this.events.slice(-12) };
+    return { v: 1, day: this._day, tick: this._tick ?? null, stock: { ...this.stock }, prices: { ...this.prices }, hist: JSON.parse(JSON.stringify(this.hist)), kettle: { ...this.kettle }, places: JSON.parse(JSON.stringify(this.places)), felled: { ...this.felled }, moot: { coin: this.moot.coin, owes: { ...this.moot.owes } }, jobs, mem: JSON.parse(JSON.stringify(this.mem)), lent: { ...this.lent }, away: { ...this.away }, arrears: { ...this.arrears }, apprentices: { ...this.apprentices }, thoughts: this.thoughts.slice(-20), calls: this.calls, callsByDay: { ...this.callsByDay }, seq: this.seq, events: this.events.slice(-12) };
   }
 
   // A step 1–7 save has no economy: the market is seeded and today's jobs planned at begin.
@@ -1757,6 +1876,8 @@ export class Economy {
       const p = d.places?.[id];
       if (p) this.places[id] = { n: num(p.n, 0, 999, this.places[id].n), why: typeof p.why === 'string' ? p.why.slice(0, 120) : null, blessed: num(p.blessed, 0, 1e6, 0) };
     }
+    this.felled = {};
+    for (const [id, day] of Object.entries(d.felled || {})) if (typeof id === 'string' && /^tree@-?\d+,-?\d+$/.test(id) && Number.isFinite(day)) this.felled[id] = day;
     this.moot = { coin: num(d.moot?.coin, 0, 99999, MOOT_START), owes: d.moot?.owes && typeof d.moot.owes === 'object' ? { ...d.moot.owes } : {} };
     this.mem = d.mem && typeof d.mem === 'object' ? JSON.parse(JSON.stringify(d.mem)) : {};
     for (const M of Object.values(this.mem)) {

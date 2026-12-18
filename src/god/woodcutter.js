@@ -24,6 +24,7 @@ export const WOODCUTTER = Object.freeze({
     accent: 'leather',
     shoes: 'leather',
     held: 'axe',
+    workTool: 'axe', // fix round 3: he swings it at a tree (with no work tool he only stood and looked about)
     build: 'broad',
     eyes: '#5a4a2a',
   },
