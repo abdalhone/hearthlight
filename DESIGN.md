@@ -7210,11 +7210,11 @@ only when everyone is dead, down with no touch to lift them, or 400 px off its g
   great ones' resist, as `DANGER` was measured) × 0.75 unsupported, or × `healMul` with the god's
   healing; ÷ danger; goes at `ODDS_AT` 0.9.
 - Being given power never sends anyone: 50% lightning alone never has the punch to kill a great one at
-  full health, healed or not; it may finish a badly wounded one (Varek at 15%: measured 2 of 2).
+  full health, healed or not; it may finish a badly wounded one (Varek at 10–15%: measured 2 of 2 at 15%).
 
 ### 55.3 Going alone; friends come over
 
-- `decided` (they chose to go): their own odds (`soloOdds`) ≥ `ALONE_AT` 1.2 → they go alone ("Alone,
+- `decided` (they chose to go): their own odds (`soloOdds`) ≥ `ALONE_AT` 1.5 → they go alone ("Alone,
   but the stones are with me. The stones will close my wounds." / "Alone. I can take it.").
 - Else they ask friends (`findCompanion`, the strongest and dearest first, until the party's odds reach
   1.25 of the bar or `GROUP_MAX`); those who say yes go into `hunt.coming` and walk over to the one who

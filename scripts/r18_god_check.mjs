@@ -2287,7 +2287,7 @@ async function runFix2(w, h) {
     for (let i = 0; i < 3; i++) {
       const open = await ev(() => !!document.querySelector('.god-card:not([hidden])') || !!window.__game.godView?.targeting);
       if (!open) break;
-      await closeOpen();
+      await page.keyboard.press('Escape');
       await page.waitForTimeout(120);
     }
     const menu = await ev(() => {
@@ -2313,7 +2313,7 @@ async function runFix2(w, h) {
   await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
   await page.click('.title-newGame');
   await page.waitForSelector('.god-opening', { timeout: 15000 });
-  await closeOpen();
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   await ev(() => {
     const g = window.__game;
@@ -2370,7 +2370,7 @@ async function runFix2(w, h) {
       b.mode = 'idle';
       b.setVeiled(false);
     }
-    b.hp = Math.round(b.maxHp * 0.15);
+    b.hp = Math.round(b.maxHp * 0.1);
     g.god.calls.list.delete('rowan');
     const e = g.entities.get('rowan');
     e.hp = e.maxHp;
@@ -2405,7 +2405,7 @@ async function runFix2(w, h) {
       const g = window.__game;
       const e = g.entities.get('rowan');
       const x = g.god.hunts.list.find((h) => h.members.includes('rowan'));
-      return { hp: e.hp / e.maxHp, down: !!e.downed, dead: !!e.dead, phase: x?.phase, done: !!x?.done, boss: Math.round(g.bosses.get('varek').hp) };
+      return { hp: e.hp / e.maxHp, down: !!e.downed, dead: !!e.dead, phase: x?.phase, done: !!x?.done, boss: Math.round(g.bosses.get('varek')?.hp ?? 0) };
     });
     if (st.done || st.dead) break;
     if (st.phase === 'fight' && (st.hp < 0.5 || st.down)) {
@@ -2459,6 +2459,12 @@ async function runFix2(w, h) {
     if (!g.god.giftOf(t)) g.god.give(t, 'lightning', 50);
     t.hp = t.maxHp;
   });
+  const why = await ev(() => {
+    const g = window.__game;
+    const t = g.entities.get('tobias');
+    return g.god.hunts.known().map((id) => `${id}:${g.god.hunts.canSend(t, id).reason || 'ok'}`).join(' ') + ` state ${t.state}`;
+  });
+  console.log(`[${tag}] Tobias can be sent: ${why}`);
   await openCard('tobias');
   const ok = await page.$('.god-card:not([hidden]) .god-send[data-boss="greyjaw"]:not([disabled])') || await page.$('.god-card:not([hidden]) .god-send:not([disabled])');
   const boss = ok ? await ok.getAttribute('data-boss') : null;

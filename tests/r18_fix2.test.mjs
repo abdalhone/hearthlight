@@ -290,13 +290,13 @@ test('call: saves keep who is coming and who waits; a child in an old save is dr
 
 // ---------------------------------------------------------------- 2. sizing up a fight
 
-test('odds: a level-5 follower with 50% lightning, the god able to heal, goes against a great one they can beat (Varek, badly wounded) and refuses one that would kill them (the Mother)', () => {
+test('odds: a level-5 follower with 50% lightning, the god able to heal, goes against a great one they can beat (Varek, at a tenth of his health) and refuses one that would kill them (the Mother)', () => {
   const g = world();
   noFriends(g);
   const H = g.god.hunts;
   const rowan = person(g, 'rowan', { gifts: [['lightning', 50]], level: 5, faith: 90 });
   const varek = unveil(g, 'varek');
-  varek.hp = Math.round(varek.maxHp * 0.15);
+  varek.hp = Math.round(varek.maxHp * 0.1);
   const o = H.soloOdds(rowan, 'varek');
   assert.ok(o.heal.counts, 'the god can heal: level 5, 100 might, he trusts it');
   assert.ok(o.odds >= ALONE_AT, `odds ${o.odds}`);

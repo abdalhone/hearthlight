@@ -90,7 +90,7 @@ export const GATHER_SECONDS = 40; // world seconds the friends they asked have t
 // (DANGER, ODDS_AT), with the god's healing added. A fight that would outlast FIGHT_LIMIT is lost.
 export const KILL_T = { varek: 120, greyjaw: 230, mother_of_slimes: 190, lakes_hum: 163, bone_warden: 170, hollow_stag: 160, iron_shepherd: 228, storm_echo: 158 };
 export const ALIVE = { varek: 5.2, greyjaw: 8.3, mother_of_slimes: 3.7, lakes_hum: 11.7, bone_warden: 7.4, hollow_stag: 11.2, iron_shepherd: 12.1, storm_echo: 14.7 };
-export const ALONE_AT = 1.2; // a lone fighter's odds (time they last ÷ time it takes) to go alone
+export const ALONE_AT = 1.5; // a lone fighter's odds (time they last ÷ time it takes) to go alone (1.2 was too thin: in the game a level-5 with 50% lightning, sure at 1.38, needed 21 touches with 20 to pay; a weak striker's long fight wears on)
 export const FIGHT_LIMIT = 255; // seconds: a fight longer than this wears out before the great one falls
 // The god's healing touch (signs.js `mend`, 5 might, full health): counted when the god can cast it
 // at the lair (its level, its reach) and pay at least HEAL_MIN touches, and the person trusts it.
