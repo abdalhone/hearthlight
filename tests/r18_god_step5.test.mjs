@@ -216,6 +216,7 @@ test('warnings: a find moves fear and faith by nature (the devout less), is noti
 test('warnings: words, dreams, signs and gifts push back on the fear, or make it worse', () => {
   const g = world();
   const tob = person(g, 'tobias', { faith: 50, fear: 40 });
+  g.god.regard.addWrong('crows', 'tobias'); // fix round 2: a warning bites only on someone who knows a wrong
   g.god.warnings.find(tob, 'taken_grave');
   const f0 = g.god.faith.of('tobias').fear;
   g.god.warnings.onWords(tob, 'I will keep you safe. I am your friend.');
@@ -238,6 +239,7 @@ test('warnings: words, dreams, signs and gifts push back on the fear, or make it
 // ---------------------------------------------------------------- betrayal
 
 function strongRowan(g, o = {}) {
+  g.god.regard.addWrong('door_mark', 'rowan'); // fix round 2: a betrayer needs a real reason
   return person(g, 'rowan', { share: 100, faith: 45, stance: 'follower', fear: 60, kills: ['varek', 'greyjaw', 'mother_of_slimes'], ...o });
 }
 
@@ -404,6 +406,9 @@ function frightenedVillage(g) {
   const ids = ['aveline', 'rowan', 'alder', 'petra', 'corran', 'tobias', 'elda', 'mira'];
   const out = ids.map((id, i) => person(g, id, { faith: 20, stance: 'curious', fear: 60, x: (76 + i * 2) * T, y: 60 * T }));
   for (const e of out) g.god.warnings.heard(e.id, 'taken_grave');
+  // Fix round 2: the village burns the stones for what it knows the god did (a bolt on a house).
+  const w = g.god.regard.addWrong('bolt_house', 'aveline');
+  for (const e of out) if (!w.knows.includes(e.id)) w.knows.push(e.id);
   g.god.warnings.found.taken_grave = { by: 'aveline', day: 1, how: 'x', finders: ['aveline'] };
   return out;
 }

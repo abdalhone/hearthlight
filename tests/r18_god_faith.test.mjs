@@ -84,6 +84,10 @@ test('followers decide for themselves; the faithful lean in, the fearful away; L
   assert.equal(god.faith.decide(aveline, () => 0.5), 'follow', 'awe at 49: yes on an even roll');
   assert.equal(god.faith.of('aveline').stance, 'follower');
   god.faith.add(corran, 50);
+  // Fix round 2, item 5: a no is a refusal only with a reason (here, a wrong he knows of).
+  assert.equal(god.faith.decide(corran, () => 0.5), null, 'with no reason, a no is "not yet"');
+  god.faith.of('corran').decidedDay = 0;
+  god.regard.addWrong('crows', 'corran');
   assert.equal(god.faith.decide(corran, () => 0.5), 'refuse', 'fear at 50: no on an even roll');
   assert.equal(god.faith.decide(corran, () => 0), null, 'a refusal stands for a few days');
   // Once a day.
@@ -109,7 +113,9 @@ test('the pool grows by five for each follower and shrinks when one lapses', () 
   god.faith.decide(a, () => 0);
   god.faith.decide(b, () => 0);
   assert.equal(god.pool, POOL_START + 2 * POOL_PER_FOLLOWER);
-  god.faith.add(a, -50);
+  god.faith.add(a, -50, 'talk');
+  assert.equal(god.faith.of('aveline').stance, 'follower', 'talk alone never makes someone lapse (fix round 2)');
+  god.faith.add(a, -50, 'wrong');
   assert.equal(god.faith.of('aveline').stance, 'lapsed');
   assert.equal(god.pool, POOL_START + POOL_PER_FOLLOWER);
 });
@@ -361,6 +367,7 @@ test('finding 12: saying no again is not news; a card never makes a child a reco
   const god = g.god;
   const corran = person(g, 'corran');
   god.faith.add(corran, 50);
+  god.regard.addWrong('door_mark', 'corran'); // fix round 2: a refusal needs a reason
   assert.equal(god.faith.decide(corran, () => 0.99), 'refuse');
   g.clock.day += 5;
   assert.equal(god.faith.decide(corran, () => 0.99), null, 'still no, no notice');

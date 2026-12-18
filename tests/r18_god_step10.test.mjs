@@ -248,6 +248,7 @@ test('faith outcomes: an opinion about the god spreads (faith up or down, a doub
   assert.match(up.summary, /Hess told Elda that .*: Elda's faith rose/);
   // A doubter: Bram, who fears it, tells Mira the shrine is cursed.
   faith(g, 'bram', 10, 'curious', 60);
+  G.regard.addWrong('bolt_house', 'bram'); // fix round 2: he knows a wrong of it (and tells it)
   faith(g, 'mira', 40);
   const m0 = G.faith.peek('mira').faith;
   const down = G.convo.hooks.outcome('bram', 'mira', 'god', 'faith_down');
@@ -549,6 +550,7 @@ test('the god\'s acts become things people talk about within hours (a sign, a dr
   const g2 = world();
   faith(g2, 'bram', 5, 'curious', 70);
   faith(g2, 'elda', 30);
+  g2.god.regard.addWrong('bolt_person', 'bram'); // fix round 2: the bolt was on him: a real wrong
   g2.god.gossip('god_sign_bolt', 'bram', { witnesses: [] });
   const c2 = g2.god.convo.begin(E(g2, 'bram'), E(g2, 'elda'), { topic: 'godnews', force: true });
   assert.ok(['faith_down', 'doubt'].includes(c2.outcome), `a bolt from a frightened man: ${c2.outcome}`);

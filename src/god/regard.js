@@ -37,7 +37,7 @@ import { kinIds } from './kin.js';
 export const WARY_FAITH = 30; // hearsay alone never takes faith below this (or below where it was)
 export const WARY_FEAR = 25; // nor fear above this
 export const SEE_R = 170; // px: near enough to see a deed
-export const WRONG_WEIGHT = Object.freeze({ bolt_person: 3, bolt_house: 2, crows: 1, door_mark: 1.5, taken: 4, cast_out: 4, body_broke: 4, hunt_death: 2, take_back: 1 });
+export const WRONG_WEIGHT = Object.freeze({ bolt_person: 3, bolt_house: 2, crows: 1, door_mark: 1.5, taken: 4, cast_out: 4, body_broke: 4, hunt_death: 2, take_back: 1, harsh: 0.5 });
 export const TROUBLE_A_DAY = 3; // asks from trouble a day, in all
 
 function safe(fn, fallback = null) {
@@ -119,7 +119,7 @@ export class Regard {
     if (!w) return null;
     const who = w.about ? shortName(this.game.entities?.get?.(w.about) || { id: w.about }) : 'someone';
     const mine = w.about === id;
-    const T = { bolt_person: mine ? 'it struck me with lightning' : `it struck ${who} with lightning`, bolt_house: mine ? 'it set its lightning on my house' : `it struck ${who}'s house`, crows: mine ? 'it sent crows over my house' : `it sent crows over ${who}`, door_mark: mine ? 'it burned its mark on my door' : `it burned its mark on ${who}'s door`, taken: `it took ${who}'s body`, cast_out: `it tried to take ${who}'s body`, body_broke: `it broke ${who} trying to wear them`, hunt_death: `it sent ${who} to die`, take_back: mine ? 'it took back what it gave me' : `it took back what it gave ${who}` };
+    const T = { bolt_person: mine ? 'it struck me with lightning' : `it struck ${who} with lightning`, bolt_house: mine ? 'it set its lightning on my house' : `it struck ${who}'s house`, crows: mine ? 'it sent crows over my house' : `it sent crows over ${who}`, door_mark: mine ? 'it burned its mark on my door' : `it burned its mark on ${who}'s door`, taken: `it took ${who}'s body`, cast_out: `it tried to take ${who}'s body`, body_broke: `it broke ${who} trying to wear them`, hunt_death: `it sent ${who} to die`, take_back: mine ? 'it took back what it gave me' : `it took back what it gave ${who}`, harsh: mine ? 'it spoke to me like a master to a dog' : `it spoke to ${who} like a master to a dog` };
     return T[w.kind] || 'it did harm';
   }
 

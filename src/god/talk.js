@@ -167,6 +167,8 @@ export async function speak(game, e, text) {
     game.bus?.emit('god_answer', { id: e.id, from: 'them', text: '', lost: true });
     return { ok: false, reason: 'left' };
   }
+  // Fix round 2, item 5: harsh words from the stones are a wrong of the god's own (they heard it).
+  if (!plot && tone(words).kind < 0) safe5(() => god.regard?.addWrong('harsh', e.id, { weight: 0.5 }));
   r.delta = plot ? 0 : god.faith.addWords(e, r.delta);
   // Step 5: words push back on what the warnings did to them (or make it worse); to someone in
   // a crowd come to burn the stones, kind words may send them home.

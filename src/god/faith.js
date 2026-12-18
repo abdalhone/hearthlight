@@ -34,7 +34,7 @@ export const BELIEVE_AT = 35;
 export const DECIDE_AT = 40;
 export const LAPSE_UNDER = 20;
 // Fix round 2, item 5: the reasons a fall in faith is real (a wrong done to them or theirs).
-export const REAL_WHY = new Set(['betrayed', 'cast_out', 'hunt_death', 'kin_taken', 'raid_hurt', 'taken', 'wrong', 'bolt', 'possess']);
+export const REAL_WHY = new Set(['take', 'take_part', 'take_all', 'shrink', 'harsh', 'betrayed', 'cast_out', 'hunt_death', 'kin_taken', 'raid_hurt', 'taken', 'wrong', 'bolt', 'possess']);
 export const REFUSE_DAYS = 3;
 export const POOL_PER_FOLLOWER = 5;
 export const POOL_MAX = Infinity; // fix round 1 (item 8): no cap; the level sets the base (levels.js)

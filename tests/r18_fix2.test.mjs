@@ -496,3 +496,96 @@ test('fights: the god\'s healing really happens in the fight when cast; without 
   const weak = fight('mother_of_slimes', [{ id: 'rowan', level: 5, gifts: [['lightning', 50]] }], { heal: true, might: 100 });
   assert.equal(weak.won, false);
 });
+
+// ---------------------------------------------------------------- 5. they hate the god only for a reason
+
+import { WARY_FAITH, WARY_FEAR } from '../src/god/regard.js';
+import { run as regardRun } from '../scripts/r18_fix2_regard_sim.mjs';
+
+test('item 5: a god who only helps for 20 game days gains faith; nobody plots, no burning, nobody hostile', async () => {
+  const res = await regardRun('kind', { days: 20, seed: 1 });
+  for (const d of [10, 20]) {
+    const c = res[d];
+    assert.equal(c.plotters, 0, `day ${d}: plotters`);
+    assert.equal(c.burning, false, `day ${d}: no burning`);
+    assert.equal(c.hostile, 0, `day ${d}: hostile`);
+    assert.equal(c.refused, 0, `day ${d}: refused`);
+    assert.ok(c.faith >= 60, `day ${d}: faith ${c.faith}`);
+    assert.equal(c.wrongs, 0);
+    assert.ok(c.kinds > 5, 'the village knows of its kindnesses');
+  }
+});
+
+test('item 5: a bad deed turns those who know of it (the one it was done to, kin, those who saw), in proportion; those far off only when told', () => {
+  const g = world({ level: 4, might: 100 });
+  const G = g.god;
+  const v = person(g, 'tobias', { gifts: [], faith: 60, stance: 'believer' });
+  const seer = person(g, 'hess', { gifts: [], faith: 60, stance: 'believer', x: v.x + 60 });
+  const far = person(g, 'wys', { gifts: [], faith: 60, stance: 'believer', x: v.x + 3000 });
+  assert.ok(G.signs.make('bolt', { x: v.x, y: v.y - 6 }).ok);
+  const w = G.regard.wrongs.at(-1);
+  assert.equal(w.kind, 'bolt_person');
+  assert.ok(G.regard.knows('tobias') >= 3 && G.regard.knows('hess') >= 3, 'he suffered it, she saw it');
+  assert.equal(G.regard.knows('wys'), 0, 'far off, she knows nothing');
+  // Talk against the god can now take faith below wary for those who know.
+  G.faith.add(seer, -50, 'talk');
+  assert.ok(G.faith.peek('hess').faith < WARY_FAITH, 'she saw it: talk may turn her');
+  G.faith.add(far, -50, 'talk');
+  assert.ok(G.faith.peek('wys').faith >= WARY_FAITH, 'hearsay alone does not');
+  // Told by one who saw it, she knows it too.
+  G.regard.tell('hess', 'wys');
+  assert.ok(G.regard.knows('wys') > 0);
+  // In proportion: crows weigh less than a bolt.
+  G.signs.make('crows', far);
+  assert.ok(G.regard.wrongs.at(-1).weight < w.weight);
+  // A refusal needs a reason now; Tobias has one.
+  assert.ok(G.regard.hasReason('tobias'));
+});
+
+test('item 5: a warning alone makes someone wary but never hostile; to one who knows a kindness it is met with doubt', () => {
+  const g = world({ level: 4 });
+  const G = g.god;
+  const e = person(g, 'tobias', { gifts: [['lightning', 100]], faith: 50, stance: 'follower' });
+  G.warnings.find(e, 'taken_grave');
+  G.warnings.heard(e.id, 'priest_notes');
+  for (let i = 0; i < 10; i++) {
+    G.faith.addFear(e, 15);
+    G.faith.add(e, -10, 'warning');
+  }
+  const f = G.faith.peek('tobias');
+  assert.ok(f.fear <= WARY_FEAR, `fear ${f.fear}: wary at most`);
+  assert.ok(f.faith >= WARY_FAITH, `faith ${f.faith}`);
+  assert.equal(f.stance, 'follower', 'he still follows');
+  assert.equal(G.warnings.believes(e), false, 'he does not believe it against a god that did him no wrong');
+  assert.equal(G.betrayal.eligible(e), false, 'no reason to plot');
+  // He knows a kindness: talk of the warning does not take with him.
+  const hess = person(g, 'hess', { gifts: [], faith: 20, stance: 'curious', x: e.x + 20 });
+  assert.ok(G.signs.make('mend', e).ok);
+  assert.ok(G.regard.goodOf('tobias') > 0);
+  const allowed = G.convo.allowed({ s: hess, h: e, topic: 'warning', facts: { warn: 'taken_grave' } });
+  assert.ok(!allowed.includes('warning') && !allowed.includes('doubt'), `allowed: ${allowed}`);
+  const allowed2 = G.convo.allowed({ s: hess, h: e, topic: 'god', facts: {} });
+  assert.ok(!allowed2.includes('faith_down'), 'no faith_down without a wrong');
+});
+
+test('item 5: people in trouble pray for help from home; it shows; answering it raises faith and is told about', () => {
+  const g = world({ level: 4, might: 100, hour: 10 });
+  const G = g.god;
+  const e = person(g, 'tobias', { gifts: [], faith: 30, stance: 'curious' });
+  const hh = G.households.of('tobias');
+  assert.ok(hh, 'he has a house');
+  G.households.fallIll('tobias', 2);
+  const n = G.regard.trouble();
+  assert.ok(n >= 1, 'an ask from trouble');
+  const ask = G.offerings.open().find((a) => a.id === 'tobias');
+  assert.ok(ask && ask.kind === 'heal' && ask.home, JSON.stringify(ask));
+  assert.ok(g.toasts.some((t) => /Tobias prays to you for help/.test(t)), 'a notice');
+  assert.equal(G.thoughts.get('tobias').kind, 'ask');
+  const f0 = G.faith.peek('tobias').faith;
+  const r0 = g.village.rumors.list.length;
+  assert.ok(G.signs.make('mend', e).ok);
+  assert.equal(ask.status, 'granted');
+  assert.ok(G.faith.peek('tobias').faith > f0 + 10, 'faith grows');
+  assert.ok(g.village.rumors.list.slice(r0).some((x) => x.kind === 'god_answered'), 'he tells others');
+  assert.ok(G.regard.goodOf('tobias') >= 1);
+});
