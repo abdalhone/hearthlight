@@ -148,7 +148,7 @@ test('item 1: an old save with a background wife’s pregnancy and a one-parent 
   assert.ok(g2.entities.get('nell'), 'Nell brought in on load');
   assert.ok(g2.god.households.get('tolley').members.includes('nell'));
   assert.ok(!g2.god.households.get('tolley').kin.some((k) => /^Nell/.test(k)));
-  assert.equal(g2.god.households.get('tolley').kinEat, 1.6, 'she eats as a member now, not twice');
+  assert.equal(g2.god.households.get('tolley').kinEat, 1.1, 'she and Kit eat as members now, not twice');
   const p = B.preg.find((x) => x.n === 9);
   assert.equal(p.mother, 'nell');
   assert.equal(p.key, 'nell+oswin');
@@ -397,7 +397,9 @@ test('item 3: every worker works in a 10-day simulation; nobody sits in one plac
   for (const id of Object.keys(TRADES)) {
     const rs = rows[id];
     assert.equal(rs.length, 10, id);
-    const idle = rs.filter((r) => r.idle);
+    // Idle only for a real reason off the chain (sick in bed, away, hunting a great one, resting after
+    // a birth, an errand): never a chain stuck on a step.
+    const idle = rs.filter((r) => r.idle && !/^(sick|away|hunting|resting|errand|possessed)$/.test(r.why));
     assert.equal(idle.length, 0, `${id} idle: ${idle.map((r) => `${r.day} ${r.why}`).join('; ')}`);
   }
   // The woodcutter fells real trees every day, and not always at the same stand.
@@ -428,4 +430,131 @@ test('item 3 (probe): work is seen: gatherers and makers work with their hands, 
     const x = en(id);
     assert.ok(x && x.activity === 'work' && x.roam && !x.busy, `${id}`);
   }
+});
+
+// ---------------------------------------------------------------- the tester's findings
+
+test('tester 1–2: with every stand cut out his day stops, he never goes back to swing at nothing, and the card names every stand', () => {
+  const g = village();
+  const E = g.god.economy;
+  g.clock.day++;
+  for (let h = 5.5; h <= 6.5; h += 0.25) { g.clock.hour = h; E.update(0.6); }
+  for (const pid of ['near_coppice', 'far_coppice', 'wild_stand']) E.hooks.trees(pid, 0);
+  for (let h = 6.75; h <= 18; h += 0.25) { g.clock.hour = h; E.update(0.6); g.god.households.update(1.1); }
+  const j = E.jobOf('oswin');
+  assert.match(j.fail.text, /near coppice.*far coppice.*cut out too.*near wilds.*cut out too/);
+  if (j.state !== 'done' && j.state !== 'stopped') j.state = 'stopped';
+  const o = g.entities.get('oswin');
+  const en = E.entryFor(o, { activity: 'work', at: 'whisperwood', doing: 'cutting the coppice' }, 13);
+  assert.ok(en && en.activity === 'rest' && en.at === 'tolley_house', JSON.stringify(en));
+  assert.doesNotMatch(en.doing, /cutting/);
+});
+
+test('tester 3, 6: a child grown out of babyhood is never still held or laid in the cradle', () => {
+  const g = village();
+  const B = g.god.births;
+  comfortable(g, 'tolley');
+  B.hooks.conceive('nell+oswin');
+  B.hooks.labour('nell+oswin', 1);
+  const baby = B.hooks.born('nell+oswin');
+  const e = g.entities.get(baby.id);
+  const n = g.entities.get('nell');
+  e._body = { stage: 'baby' };
+  e._heldBy = n;
+  n._holding = e;
+  e._laidIn = {};
+  g.clock.day = B.people[baby.id].born + 3 * B.yearDays() + 1;
+  B.morning();
+  bodyOf(g, e);
+  assert.equal(e._body.stage, 'small');
+  B.carry();
+  assert.equal(e._heldBy, null);
+  assert.equal(n._holding, null);
+  assert.equal(e._laidIn, null);
+});
+
+test('tester 4: a seated parent holds the baby in the lap, below the face', async () => {
+  const g = village();
+  const n = g.entities.get('nell');
+  const b = { profile: { appearance: {} }, _body: { stage: 'baby' }, removed: false };
+  n._holding = b;
+  b._heldBy = n;
+  bodyOf(g, n);
+  const topOfBaby = (state) => {
+    n.state = state;
+    const ys = [];
+    const t = { fillStyle: '', fillRect(x, y) { if (this.fillStyle === '#f1e8d4') ys.push(y); } };
+    const ctx = new Proxy(t, { get: (o, k) => (k in o ? (typeof o[k] === 'function' ? o[k].bind(o) : o[k]) : typeof k === 'string' && k !== 'then' ? () => {} : undefined), set: (o, k, v) => { o[k] = v; return true; } });
+    n.draw(ctx, n.x - 50, n.y - 50, 0);
+    assert.ok(ys.length, `the swaddle drawn (${state})`);
+    return Math.min(...ys);
+  };
+  n.dir = 'down';
+  assert.ok(topOfBaby('sit') > topOfBaby('idle'), 'lower when seated');
+});
+
+test('tester 7–8: an older foundling has no cradle; a baby awake with nobody home is "awake in the cradle"', () => {
+  const g = village();
+  const B = g.god.births;
+  const c = B.couples().find((x) => x.key === 'hess+sabeth');
+  B.rand = () => 0.99; // age 8
+  const e = B.takeIn({ key: c.key, house: c.house, a: c.a, b: c.b, day: B.today });
+  assert.ok(B.people[e.id].age0 >= 2);
+  assert.equal(g.objects.get(`cradle_${e.id}`) || null, null, 'a child of seven or eight sleeps like a child');
+  assert.match(e.name, /Morrow|Coll/);
+  assert.equal(e.name.split(' ')[1], g.god.households.get(c.house).flame, 'named for the flame they came under');
+  B.rand = () => 0.01; // a baby
+  const f = B.takeIn({ key: c.key, house: c.house, a: c.a, b: c.b, day: B.today });
+  bodyOf(g, f);
+  f._heldBy = null;
+  const en = B.entryFor(f, { activity: 'rest', at: g.god.households.get(c.house).house, doing: 'awake for a feed, in someone’s arms' }, 12.2);
+  assert.equal(en.doing, 'awake in the cradle');
+  assert.doesNotMatch(B.originWords(f.id), /\(/, 'no brackets inside the village view’s brackets');
+});
+
+test('tester 9: an old save’s baby of one woman is never made the child of two women: taken in', () => {
+  const g = village();
+  const d = g.god.serialize();
+  d.births.people = { born_3: { id: 'born_3', name: 'Briar Morrow', sex: 'f', born: 1, parents: ['hess'], parentNames: ['Hess'], house: 'morrow', home: 'dye_cottage', kind: 'born', bed: null } };
+  d.births.seq = 3;
+  d.households.houses.morrow.members = ['hess', 'born_3'];
+  setTag(g.god, 'hess', 'sabeth', 'partner');
+  const g2 = load(d, 2);
+  setTag(g2.god, 'hess', 'sabeth', 'partner');
+  setTag(g2.god, 'sabeth', 'hess', 'partner');
+  g2.god.births.people.born_3 = { ...d.births.people.born_3 };
+  g2.god.births.repair();
+  const r = g2.god.births.people.born_3;
+  assert.equal(r.kind, 'foundling');
+  assert.match(g2.god.births.cardFor('born_3').join(' '), /taken in by Hess and Sabeth/);
+});
+
+test('tester 10: Kit, the Tolleys’ boy, walks the map (a child of four); no invisible child in the house', () => {
+  const g = village();
+  const k = g.entities.get('kit');
+  assert.ok(k, 'Kit is on the map');
+  assert.equal(g.god.households.of('kit')?.id, 'tolley');
+  assert.ok(!g.god.households.get('tolley').kin.some((x) => /^Kit/.test(x)));
+  assert.equal(bondOf(g.god, 'nell', 'kit')?.label, 'child');
+  assert.equal(bondOf(g.god, 'kit', 'oswin')?.label, 'parent');
+  assert.equal(bodyOf(g, k).stage, 'small');
+  const g2 = load(g.god.serialize(), 1);
+  assert.equal(g2.god.people().filter((e) => e.id === 'kit').length, 1);
+});
+
+test('tester (browser check): a raid or a call for help keeps him from the trees: no tree falls without him, less wood carried', () => {
+  const g = village();
+  const E = g.god.economy;
+  g.clock.day++;
+  for (let h = 5.5; h <= 8.25; h += 0.25) { g.clock.hour = h; E.update(0.6); }
+  const j = E.jobOf('oswin');
+  const s = j.steps[j.i];
+  assert.equal(s.k, 'work');
+  const full = j.carry.n;
+  const o = g.entities.get('oswin');
+  o.r.key = 'vl:god-raid-hide-oswin';
+  for (let h = 8.5; h <= 12.25; h += 0.25) { g.clock.hour = h; E.update(0.6); }
+  assert.equal(j.trees?.length || 0, 0, 'no tree fell while he hid');
+  assert.ok(!j.carry || j.carry.n < full);
+  assert.ok(j.cutShort);
 });

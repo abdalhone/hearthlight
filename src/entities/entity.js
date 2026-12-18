@@ -266,10 +266,12 @@ export class Actor extends Entity {
     });
     // A baby in their arms, at the chest.
     const babe = this._holding;
-    if (babe && !babe.removed && babe._heldBy === this && this.state !== 'sleep' && !this.downed) {
+    if (babe && !babe.removed && babe._heldBy === this && babe._body?.stage === 'baby' && this.state !== 'sleep' && !this.downed) {
       const f = this.dir === 'left' ? -2 : this.dir === 'right' ? 2 : 0;
       // Facing away: the little head over the shoulder; else the bundle at the chest.
-      if (this.dir === 'up') drawBaby(ctx, sx + 3, sy - Math.round(this.z) - Math.round(13 * k), babe, {});
+      // Seated: in the lap, below the face (tester, fix round 3: it hid her face).
+      if (this.state === 'sit') drawBaby(ctx, sx + (this.dir === 'left' ? -3 : 3), sy - Math.round(this.z) - Math.round(3 * k), babe, {});
+      else if (this.dir === 'up') drawBaby(ctx, sx + 3, sy - Math.round(this.z) - Math.round(13 * k), babe, {});
       else drawBaby(ctx, sx + f, sy - Math.round(this.z) - Math.round(9 * k), babe, {});
     }
   }

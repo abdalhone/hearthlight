@@ -510,6 +510,13 @@ export class Economy {
     if (!s.fells || (s.felled || 0) >= s.fells) return;
     const due = force ? s.fells : Math.min(s.fells, Math.floor(((this.hour - s.from) / Math.max(0.5, s.to - s.from)) * (s.fells + 0.6)));
     const e = this.entity(job.id);
+    // Kept from the trees (a raid sends him indoors, he ran to help someone, an errand): no tree falls
+    // without him (tester, fix round 3); what he did not cut is not carried.
+    const elsewhere = !!e && ((e.mode && e.mode !== 'routine') || (e.r?.key && !String(e.r.key).includes(`work-${job.id}-`)));
+    if (elsewhere) {
+      if (force) this.cutShort(job, s, e);
+      return;
+    }
     let guard = 0;
     while ((s.felled || 0) < due && guard++ < 8) {
       const t = this.targetTree(job, s, e);
@@ -525,6 +532,27 @@ export class Economy {
       this.syncStand(s.place);
       if (e && seen) sayOver(e, ['Timber!', 'Down she goes.', 'Mind out!'][s.felled % 3]);
     }
+  }
+
+  // Why there is nothing to cut, in words: this stand, and every farther one (tester, fix round 3).
+  noTreesWords(T, pid) {
+    const P = PLACES[pid];
+    const stumps = this.realStand(pid) ? ` (${ST.treesOf(this.game, pid).length} stumps, growing back)` : '';
+    const others = (T?.stands || []).filter((x) => x !== pid);
+    if (!others.length) return `no trees left standing at ${P.name}${stumps}`;
+    if (this.standFor(T, pid)) return `no trees left standing at ${P.name}${stumps}`;
+    const why = others.map((x) => `${PLACES[x].name.replace(/,.*$/, '')} ${this.closed(x) ? (this.closed(x) === 'pack' ? 'has Greyjaw’s pack in it' : 'is shut by a raid') : 'is cut out too'}`);
+    return `no trees left standing at ${P.name}${stumps}, and ${why.join(', and ')}`;
+  }
+
+  cutShort(job, s, e) {
+    const done = s.felled || 0;
+    if (job.carry && s.fells) {
+      job.carry.n = r1(job.carry.n * (done / s.fells));
+      if (!(job.carry.n > 0)) job.carry = null;
+    }
+    job.cutShort = { felled: done, of: s.fells, why: e?.mode === 'help' ? 'he went to help someone' : 'something kept him from the trees' };
+    s.fells = done;
   }
 
   // ---------------------------------------------------------------- running the chain
@@ -874,7 +902,7 @@ export class Economy {
       const p = this.places[pid];
       const P = PLACES[pid];
       if (this.realStand(pid)) this.syncStand(pid);
-      if (!p || p.n < 1) return this.fail(job, s, P?.kind === 'trees' ? 'no_trees' : 'no_resource', P?.kind === 'trees' ? `no trees left standing at ${P.name}${this.realStand(pid) ? ` (${ST.treesOf(this.game, pid).length} stumps, growing back)` : ''}` : `nothing to take at ${P?.name || 'the place'}`, { place: pid });
+      if (!p || p.n < 1) return this.fail(job, s, P?.kind === 'trees' ? 'no_trees' : 'no_resource', P?.kind === 'trees' ? this.noTreesWords(T, pid) : `nothing to take at ${P?.name || 'the place'}`, { place: pid });
       let took = Math.min(p.n, Math.max(0.5, T.take * mul));
       if (this.realStand(pid)) {
         // Whole trees, felled one by one over the work (fellDue), each a stump that grows back.
@@ -1671,6 +1699,12 @@ export class Economy {
 
   entryFor(npc, base, hour) {
     const job = this.jobs.get(npc.id);
+    // A day's work done or stopped: never back to the old fixed schedule's "work" (tester, fix
+    // round 3: with every stand cut out Oswin went and swung his axe at nothing until three).
+    if (job && (job.state === 'done' || job.state === 'stopped') && base?.activity === 'work' && !this.storyErrand(npc.id)) {
+      const home = this.H?.sleepsAt?.(npc.id) || npc.profile?.home;
+      if (home && this.game.locations?.get?.(home)) return { activity: 'rest', at: home, vl: `work-over-${npc.id}-${job.n}`, doing: job.state === 'done' ? 'home, the day’s work done' : `home: ${job.fail?.text || 'the work stopped for the day'}` };
+    }
     if (!job || job.state === 'off' || job.state === 'done' || job.state === 'stopped') return null;
     if (this.storyErrand(npc.id)) return null; // their own errand first (and never a jump to work)
     if (base && base.activity === 'sleep' && hour >= 20) return null;

@@ -36,6 +36,7 @@ import { FEAR } from './reactions.js';
 import { askChoice } from './hunts.js';
 import { houseTitle } from './households.js';
 import * as D from './births_data.js';
+import { refreshKin } from './spouses.js';
 import { makeProfile, placePerson, refreshPerson, ageFrom, stageFor, stageWord, safe } from './newfolk.js';
 import { RUMOR_KINDS } from '../ai/social/rumors.js';
 
@@ -535,7 +536,9 @@ export class Births {
     const age0 = 1 + Math.floor(this.rand() * 8);
     // Taken in, never born to them: the two who took the child in are its keepers, not parents.
     const parents = [c.a, c.b].filter((y) => y && this.entity(y));
-    const rec = { id, name: `${first} ${this.surname(p)}`, sex, born: this.today, arrived: this.today, age0, parents, keepers: [...parents], parentNames: [this.name(c.a), this.name(c.b)], house: x.house, home: h.house, kind: 'foundling', from, bed: null };
+    // The flame they come under names them (Hess keeps the Morrow flame: Tamsin Morrow).
+    const fam = h.flame && !/^the /i.test(h.flame) ? h.flame : this.surname(p);
+    const rec = { id, name: `${first} ${fam}`, sex, born: this.today, arrived: this.today, age0, parents, keepers: [...parents], parentNames: [this.name(c.a), this.name(c.b)], house: x.house, home: h.house, kind: 'foundling', from, bed: null };
     this.people[id] = rec;
     const e = this.make(rec);
     if (!h.members.includes(id)) h.members.push(id);
@@ -575,24 +578,33 @@ export class Births {
     return L?.center ? { x: L.center.x, y: L.center.y } : null;
   }
 
-  // A cradle (a cot) on free floor inside the house: never on an object, never moving one.
+  // A cradle on free floor inside the house: never on an object, never moving one. Only for a baby
+  // (a foundling of seven sleeps like any child, not squeezed into a cradle: tester, fix round 3).
   placeCradle(rec) {
+    const Y = this.yearDays();
+    const age = rec.kind === 'foundling' && Number.isFinite(rec.age0) ? rec.age0 + ageFrom(rec.arrived ?? rec.born, this.today, Y) : ageFrom(rec.born, this.today, Y);
+    if (age >= 2) return null;
     const g = this.game;
     const b = (g.map?.buildings || []).find((x) => x.id === rec.home);
     const O = g.objects;
     if (!b?.interior || !O?.add) return null;
     const I = b.interior;
-    // One tile (a cradle, fix round 3), the far rows first, never the door's column.
+    // One tile (a cradle, fix round 3), never the door's column; a tile with nothing standing just
+    // above it first, so it never reads as stacked under a barrel or a shelf (tester).
+    const cands = [];
     for (let y = I.y; y < I.y + I.h; y++) {
       for (let x = I.x; x < I.x + I.w; x++) {
         if (!this.freeTile(x, y)) continue;
         if ((b.doorTiles || []).some((d) => d.tx === x)) continue;
-        const fp = { x, y, w: 1, h: 1 };
-        safe(() => O.add(this.cradleObject(rec, fp)));
-        return fp;
+        const above = O.tileIndex?.[O._idx(x, y - 1)];
+        cands.push({ x, y, clear: !above?.length || above.every((o) => o.objType === 'bed') });
       }
     }
-    return null;
+    const pick = cands.find((c) => c.clear) || cands[0];
+    if (!pick) return null;
+    const fp = { x: pick.x, y: pick.y, w: 1, h: 1 };
+    safe(() => O.add(this.cradleObject(rec, fp)));
+    return fp;
   }
 
   // A cradle, one tile long and about half a bed (fix round 3: it was the cot, as big as a bed).
@@ -605,7 +617,15 @@ export class Births {
   carry() {
     for (const rec of Object.values(this.people)) {
       const e = this.entity(rec.id);
-      if (!e || e._body?.stage !== 'baby') continue;
+      if (!e) continue;
+      if (e._body && e._body.stage !== 'baby') {
+        // Grown out of arms and cradle (tester, fix round 3): nobody holds them, nothing lays them.
+        if (e._heldBy?._holding === e) e._heldBy._holding = null;
+        e._heldBy = null;
+        e._laidIn = null;
+        continue;
+      }
+      if (!e._body) continue;
       const by = e._heldBy;
       if (by && !by.removed && by._holding === e && e.state !== 'sleep') {
         e.x = by.x;
@@ -700,7 +720,7 @@ export class Births {
   originWords(id) {
     const rec = this.people[id];
     if (!rec) return null;
-    if (rec.kind === 'foundling') return `taken in by ${(rec.keepers || rec.parents || []).map((x) => this.name(x)).join(' and ') || 'the house'}${rec.from ? ` (from ${rec.from})` : ''}`;
+    if (rec.kind === 'foundling') return `taken in by ${(rec.keepers || rec.parents || []).map((x) => this.name(x)).join(' and ') || 'the house'}${rec.from ? `, from ${rec.from}` : ''}`;
     return `born to ${(rec.parentNames || []).join(' and ')}`;
   }
 
@@ -753,6 +773,8 @@ export class Births {
       const one = ps[0] || null;
       let other = null;
       if (one) for (const e of safe(() => this.god.people(), []) || []) if (e.id !== one && e.id !== rec.id && this.shown(e.id) && ['spouse', 'partner'].includes(bondOf(this.god, one, e.id)?.label)) other = other || e.id;
+      // Only a man and a woman can have been its parents (two women or two men took it in).
+      if (one && other && this.sexOf(this.entity(one)) === this.sexOf(this.entity(other))) other = null;
       if (one && other) {
         const both = this.sexOf(this.entity(other)) === 'f' ? [other, one] : [one, other];
         rec.parents = both;
@@ -765,11 +787,13 @@ export class Births {
         const keepers = ps.length ? ps : h ? this.H.grown(h).map((e) => e.id).slice(0, 2) : [];
         rec.kind = 'foundling';
         rec.keepers = keepers;
+        // The one parent's partner took the child in with them (Sabeth with Hess).
+        if (ps.length === 1) for (const m of safe(() => this.god.people(), []) || []) if (m.id !== ps[0] && m.id !== rec.id && keepers.length < 2 && this.shown(m.id) && ['spouse', 'partner'].includes(bondOf(this.god, ps[0], m.id)?.label)) keepers.push(m.id);
         rec.parents = keepers;
         rec.parentNames = keepers.map((x) => this.name(x));
         rec.arrived = rec.arrived ?? rec.born;
         rec.age0 = rec.age0 ?? 0;
-        rec.from = rec.from || 'the road from Brightwater';
+        rec.from = rec.from || 'Brightwater';
         rec.oldSave = true;
         if (h) (h.adopted ||= []).includes(rec.id) || h.adopted.push(rec.id);
         fixed.push(`${rec.id}: a foundling taken in by ${rec.parentNames.join(' and ') || 'the house'}`);
@@ -800,6 +824,11 @@ export class Births {
   }
 
   entryFor(npc, base, hour) {
+    // A baby awake: held, or awake in the cradle when nobody of the house is home (tester).
+    if (this.people[npc.id] && npc._body?.stage === 'baby' && base?.activity === 'rest') {
+      const by = npc._heldBy;
+      return { ...base, vl: `god-babe-${npc.id}-${by?.id || 'cradle'}`, doing: by ? `awake, in ${shortName(by)}’s arms` : 'awake in the cradle' };
+    }
     // The healer (or whoever attends) goes to the mother's house while she labours.
     for (const p of this.preg) {
       if (p.done || !p.labour) continue;
@@ -928,6 +957,7 @@ export class Births {
         if (h) this.H.moment(h, null, 'grown', `${rec.name.split(' ')[0]} is ${r.age} today: grown, to the village.`, rec.id);
       }
     }
+    safe(() => refreshKin(this.god)); // Kit Tolley grows up too (fix round 3)
     for (const x of this.awaiting.filter((y) => y.day <= this.today)) {
       this.awaiting.splice(this.awaiting.indexOf(x), 1);
       this.takeIn(x);

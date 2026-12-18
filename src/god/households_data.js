@@ -110,8 +110,8 @@ export const HOUSEHOLDS = Object.freeze([
   // (src/god/spouses.js). They rent from the Hales.
   {
     id: 'tolley', flame: 'Tolley', house: 'tolley_house', tenure: 'rents', head: 'oswin', members: ['oswin', 'nell'],
-    kinEat: 1.6,
-    kin: ['Kit, their boy', 'old Tolley the thatcher, his father'],
+    kinEat: 1.4,
+    kin: ['Kit, their boy', 'old Tolley the thatcher, his father'], // Kit walks the map (spouses.js KIN_CHILDREN): his line goes
     store: { coin: 40, food: 22, firewood: 9, repair: 60, tools: ['the felling axe', 'a splitting maul', 'thatching spars'], things: ['Nell’s Brindlecombe shawl', 'old Tolley’s silver buckle'] },
     income: 4.5, note: 'Woodcutters and thatchers on Weavers’ Row. Oswin cuts the near coppice; they rent the house from Garrick Hale.',
   },

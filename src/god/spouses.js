@@ -17,6 +17,7 @@ import { ensureVillagers } from '../entities/npc.js';
 import { ensureCharacter } from '../art/characters_art.js';
 import { makeObject } from '../world/objects.js';
 import { setTag, adjust, bondOf } from './kin.js';
+import { makeProfile, placePerson, refreshPerson } from './newfolk.js';
 
 function safe(fn, fallback = null) {
   try {
@@ -97,6 +98,10 @@ export const NELL = Object.freeze({
 });
 
 // Every background spouse of someone the game shows, who lives in Hearthvale.
+// Background children of a couple the game shows (tester, fix round 3: "Kit, their boy" was talked
+// of at every breakfast and never seen). Brought in like the spouses, a child of four.
+export const KIN_CHILDREN = Object.freeze([{ id: 'kit', name: 'Kit Tolley', sex: 'm', age: 4, parents: ['nell', 'oswin'], house: 'tolley', line: /^Kit\b/ }]);
+
 export const SPOUSES = Object.freeze([{ id: 'nell', of: 'oswin', house: 'tolley', profile: NELL, bed: { x: 75, y: 75 } }]);
 export const SPOUSE_IDS = new Set(SPOUSES.map((s) => s.id));
 
@@ -145,7 +150,66 @@ export function bringInSpouses(god) {
     safe(() => placeBed(g, s));
     out.push(e);
   }
+  for (const k of KIN_CHILDREN) {
+    const e = safe(() => bringInChild(god, k), null);
+    if (e) out.push(e);
+  }
   return out;
+}
+
+const yearOf = (g) => safe(() => g.calendar?.yearDays?.(), null) || g.settings?.yearDays || 12;
+
+// A background child brought in: a real child of the house (minor by age, never anything else).
+function bringInChild(god, k) {
+  const g = god.game;
+  if (!k.parents.every((id) => g.entities?.get?.(id))) return null;
+  if (god.economy?.mem?.[`__${k.id}Gone`]) return null;
+  const H = god.households;
+  const h = H?.get?.(k.house);
+  if (!h) return null;
+  // Their age: born before the first morning (the calendar keeps it, so they grow).
+  if (!g.calendar?.born?.[k.id]) safe(() => g.calendar?.registerBorn?.(k.id, 1, k.age));
+  let e = safe(() => g.entities.get(k.id), null);
+  if (!e) {
+    const age = safe(() => g.calendar?.ageOf?.(k.id), null) ?? k.age;
+    const prof = makeProfile({ id: k.id, name: k.name, sex: k.sex, age, home: h.house, parents: k.parents, kind: 'kin' });
+    const L = safe(() => g.locations?.get?.(h.house), null);
+    e = placePerson(g, prof, L?.center || null);
+    if (!e) return null;
+    e.broughtIn = true;
+  }
+  safe(() => refreshKin(god));
+  for (const p of k.parents) {
+    if (bondOf(god, p, k.id)?.label !== 'child') {
+      setTag(god, p, k.id, 'child');
+      setTag(god, k.id, p, 'parent');
+      adjust(god, p, k.id, { warmth: 85, trust: 60 }, 'their boy');
+      adjust(god, k.id, p, { warmth: 85, trust: 85 }, 'a parent');
+    }
+    const pf = g.entities.get(p)?.profile?.family;
+    if (pf) pf.child = [...new Set([...(pf.child || []), k.id])];
+  }
+  if (e.profile?.family) e.profile.family.parent = [...k.parents];
+  for (const other of H.all?.() || []) if (other !== h) other.members = other.members.filter((x) => x !== k.id);
+  if (!h.members.includes(k.id)) h.members.push(k.id);
+  const before = (h.kin || []).length;
+  h.kin = (h.kin || []).filter((x) => !k.line.test(String(x)));
+  if (h.kin.length < before && Number.isFinite(h.kinEat)) h.kinEat = Math.max(0, Math.round((h.kinEat - 0.5) * 10) / 10);
+  return e;
+}
+
+// Each morning (and on load): their age, day and look for today.
+export function refreshKin(god) {
+  const g = god?.game;
+  if (!g) return;
+  const Y = yearOf(g);
+  for (const k of KIN_CHILDREN) {
+    const e = safe(() => g.entities.get(k.id), null);
+    const h = god.households?.of?.(k.id) || god.households?.get?.(k.house);
+    if (!e || !h) continue;
+    const b = g.calendar?.born?.[k.id];
+    safe(() => refreshPerson(g, e, { born: b ? b.day - (b.age || 0) * Y : 1 - k.age * Y, home: h.house }, Y));
+  }
 }
 
 // A bed of her own beside her husband's (two sleepers never share one bed's drawing).
