@@ -458,7 +458,7 @@ test('levels: each great one shows the level at which one person with one whole 
     const e = person(g, 'rowan', { level, gifts: [[gift, 100]], faith: 90 });
     const o = H.soloOdds(e, id);
     assert.ok(o.odds >= 1 && o.odds < 1.6, `${id} at its level: ${o.odds}`);
-    assert.equal(oddsWord(o.odds), o.odds >= 1.3 ? 'in their favour' : 'even');
+    assert.equal(oddsWord(o.odds), o.odds >= ALONE_AT ? 'in their favour' : 'even');
     g.god.take(e, 0);
   }
   assert.equal(oddsWord(1.1), 'even');
@@ -616,4 +616,68 @@ test('item 5: dead on the god\'s errand weighs less when the god healed them in 
   G.hunts.die(r.hunt, rowan);
   const w = G.regard.wrongs.find((x) => x.kind === 'hunt_death');
   assert.ok(w && w.weight < 1, JSON.stringify(w));
+});
+
+// ---------------------------------------------------------------- the tester's findings
+
+test('tester 1: a grown person who wanders into a great one\'s ground unsent and ungifted (Lyra on day 1) gets out of it', () => {
+  const g = world();
+  const z = g.god.great.zoneOf('mother_of_slimes');
+  unveil(g, 'mother_of_slimes');
+  const tob = person(g, 'tobias', { gifts: [], x: z.x + 10, y: z.y });
+  tob.mode = 'routine';
+  g.god.great.update(0.3);
+  assert.equal(tob.mode, 'flee', 'he runs out');
+  const rowan = person(g, 'rowan', { x: z.x - 10, y: z.y }); // carries a gift: may stand and fight
+  rowan.mode = 'routine';
+  g.god.great.update(0.3);
+  assert.notEqual(rowan.mode, 'flee');
+});
+
+test('tester 2: a bolt or crows turn the victim, kin and witnesses (faith falls, fear rises, their thought says why); it adds no faith', () => {
+  const g = world({ level: 6, might: 100 });
+  const G = g.god;
+  const tob = person(g, 'tobias', { gifts: [], faith: 60, stance: 'believer' });
+  const hess = person(g, 'hess', { gifts: [], faith: 60, stance: 'believer', x: tob.x + 50 });
+  assert.ok(G.signs.make('bolt', { x: tob.x, y: tob.y - 6 }).ok);
+  const ft = G.faith.peek('tobias');
+  assert.ok(ft.faith <= 40, `the one struck: faith ${ft.faith}`);
+  assert.ok(ft.fear >= 15, `fear ${ft.fear}`);
+  assert.match(G.thoughts.get('tobias').thought, /It struck me with lightning/);
+  assert.ok(G.faith.peek('hess').faith < 60, 'the one who saw it');
+  const mira = person(g, 'mira', { gifts: [], faith: 60, stance: 'believer', x: tob.x + 900 });
+  assert.ok(G.signs.make('crows', mira).ok);
+  assert.ok(G.faith.peek('mira').faith < 60, `crows on her: ${G.faith.peek('mira').faith}`);
+});
+
+test('tester 3: "in their favour" means they go alone; a party counts the leader\'s own odds and what friends add', () => {
+  assert.equal(oddsWord(ALONE_AT), 'in their favour');
+  assert.equal(oddsWord(ALONE_AT - 0.01), 'even');
+  const g = world();
+  const H = g.god.hunts;
+  const hess = person(g, 'hess', { level: 2, faith: 95 });
+  const wys = person(g, 'wys', { level: 1, gifts: [['lightning', 25]], faith: 95, x: 82 * T });
+  const solo = H.soloOdds(hess, 'lakes_hum').odds;
+  const party = H.partyOdds([hess, wys], 'lakes_hum', 'hess').odds;
+  assert.ok(party >= (solo / ALONE_AT) * ODDS_AT, `friends never make it look worse (${party} vs ${solo})`);
+});
+
+test('tester 5: the shown level says the gift it is measured with (fire against the Thundercrown)', () => {
+  assert.equal(shownLevelOf('storm_echo').gift, 'fire');
+  const g = world({ might: 100 });
+  const e = person(g, 'rowan', { level: 2, gifts: [['fire', 100]], faith: 90 });
+  assert.ok(g.god.hunts.soloOdds(e, 'storm_echo').odds >= 1, 'with fire, even at its level');
+  const l = person(g, 'bram', { level: 2, gifts: [['lightning', 100]], faith: 90, x: 82 * T });
+  assert.ok(g.god.hunts.soloOdds(l, 'storm_echo').odds < 0.6, 'with lightning, hopeless');
+});
+
+test('tester 6: someone who would not come anyway names their doubt, not the smallest thing in the way', () => {
+  const g = world({ hour: 10 });
+  const C = g.god.calls;
+  C.rand = () => 0.99;
+  const tob = person(g, 'tobias', { stance: 'refused', faith: 5 });
+  tob.r.entry = { activity: 'work', at: 'farm' };
+  C.call(tob, 'card');
+  assert.notEqual(C.of(tob).why, 'work');
+  assert.ok(['doubt', 'fear'].includes(C.of(tob).why), C.of(tob).why);
 });

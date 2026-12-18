@@ -38,7 +38,8 @@ export const WARY_FAITH = 30; // hearsay alone never takes faith below this (or 
 export const WARY_FEAR = 25; // nor fear above this
 export const SEE_R = 170; // px: near enough to see a deed
 export const WRONG_WEIGHT = Object.freeze({ bolt_person: 3, bolt_house: 2, crows: 1, door_mark: 1.5, taken: 4, cast_out: 4, body_broke: 4, hunt_death: 2, take_back: 1, harsh: 0.5 });
-export const TROUBLE_A_DAY = 3; // asks from trouble a day, in all
+export const TROUBLE_A_DAY = 3;
+export const TURN = Object.freeze({ faith: 7, fear: 6 }); // a wrong of weight 1 done to them: −7 faith, +6 fear (a bolt on them: −21, +18) // asks from trouble a day, in all
 
 function safe(fn, fallback = null) {
   try {
@@ -90,6 +91,8 @@ export class Regard {
     const w = { n: ++this.n, kind, about, day: this.day, weight, knows: this.witnesses(about, near) };
     this.wrongs.push(w);
     if (this.wrongs.length > 60) this.wrongs.shift();
+    // Those who know of it turn, in proportion: the one it was done to most, then kin and witnesses.
+    for (const id of w.knows) this.turn(id, w, id === about ? 1 : 0.6);
     this.game.bus?.emit('god_wrong', { kind, about, n: w.n, knows: w.knows.length });
     return w;
   }
@@ -131,9 +134,22 @@ export class Regard {
     let n = 0;
     for (const w of [...this.wrongs, ...this.kinds]) if (w.knows.includes(a) && !w.knows.includes(b)) {
       w.knows.push(b);
+      if (this.wrongs.includes(w)) this.turn(b, w, 0.3); // heard from one who saw it: less than seeing it
       n++;
     }
     return n;
+  }
+
+  // A wrong known moves faith and fear (TURN per weight, × how near it came to them), and their thought.
+  turn(id, w, k) {
+    const e = this.game.entities?.get?.(id);
+    if (!e || e.dead || !this.god.faith?.can?.(e)) return;
+    safe(() => this.god.faith.add(e, -TURN.faith * w.weight * k, 'wrong'));
+    safe(() => this.god.faith.addFear(e, TURN.fear * w.weight * k));
+    if (k >= 0.6) {
+      const words = this.wrongWords(id);
+      if (words) safe(() => this.god.thoughts.set(id, { id, feeling: 'fear', thought: `${words.charAt(0).toUpperCase()}${words.slice(1)}. Whatever is in the stones, it is no friend of ours.`, say: '', by: 'offline', why: 'rules', kind: 'wrong', t: this.game.clock?.t ?? 0 }));
+    }
   }
 
   // A real reason to turn against the god: a wrong they know of, or what it cost them.

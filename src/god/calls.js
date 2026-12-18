@@ -204,6 +204,7 @@ export class Calls {
     if (/devout|curious|brave|bold|loyal/i.test(traits)) s += 0.05;
     if (/timid|cautious|stubborn|proud|sceptic|skeptic/i.test(traits)) s -= 0.07;
     // What holds them back now.
+    const will = s; // their will before anything in the way
     const holds = [];
     const R = G.raids;
     if (safe(() => R?.on?.(), false)) holds.push(['raid', HOLD.raid]);
@@ -218,7 +219,9 @@ export class Calls {
     for (const [, v] of holds) s -= v;
     holds.sort((a, b) => b[1] - a[1]);
     // With nothing in the way, a refusal is their faith, their fear, or their doubt.
-    let why = holds[0]?.[0] || null;
+    // Fix round 2 (tester): someone who would not come anyway says so (their fear or doubt), not the
+    // smallest thing in the way.
+    let why = will >= 0.45 ? holds[0]?.[0] || null : null;
     if (!why) why = (fr.fear || 0) >= 30 || FEAR.has(e.id) ? 'fear' : fr.stance === 'follower' || fr.stance === 'believer' ? 'faith' : 'doubt';
     return { score: Math.round(s * 100) / 100, why, boss, child };
   }

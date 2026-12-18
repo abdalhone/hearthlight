@@ -575,12 +575,16 @@ export class Signs {
     const k = times === 1 ? 1 : times === 2 ? 0.5 : 0;
     eff.faith *= k;
     eff.fear *= k;
+    // Fix round 2, item 5 (tester): a bolt or an ominous sign is no wonder to those it was a wrong to
+    // (regard.js turns them): it adds no faith.
+    if ((def.ominous || m.sign === 'bolt') && this.god.regard?.knows?.(e.id) > 0) eff.faith = Math.min(0, eff.faith);
     this.god.faith.add(e, eff.faith, 'sign');
     if (eff.fear) this.god.faith.addFear(e, eff.fear);
     const feeling = feelingFor(e, def);
     const L = (m.sign === 'mend' && m.about && m.about !== e.id ? LINES.mend_seen : LINES[m.sign]) || LINES.wind;
     const say = feeling === 'awe' ? L.awe : feeling === 'fear' ? L.fear : L.plain;
-    const thought = feeling === 'fear' ? 'Something is out there, and it wants us to know it.' : feeling === 'awe' ? 'It is real. Whatever is in the old stones, it is real.' : feeling === 'wary' ? 'That was no Weave I know. Something old is showing itself.' : 'I saw it with my own eyes. I need to tell someone.';
+    const wronged = (def.ominous || m.sign === 'bolt') ? this.god.regard?.wrongWords?.(e.id) : null;
+    const thought = wronged ? `${wronged.charAt(0).toUpperCase()}${wronged.slice(1)}. Whatever is in the stones, it is no friend of ours.` : feeling === 'fear' ? 'Something is out there, and it wants us to know it.' : feeling === 'awe' ? 'It is real. Whatever is in the old stones, it is real.' : feeling === 'wary' ? 'That was no Weave I know. Something old is showing itself.' : 'I saw it with my own eyes. I need to tell someone.';
     // The first few think about it aloud (Claude, budgeted); the rest quietly.
     const ask = m.sign === 'mend' && m.about && m.about !== e.id ? ASKS.mend_seen : ASKS[m.sign];
     this.god.minds.think(e, { kind: 'sign', about: m.sign, feeling, offline: { thought, say }, prompt: m.seers <= 2 ? ask : null, quiet: m.seers > 3 });

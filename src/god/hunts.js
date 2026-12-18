@@ -98,7 +98,7 @@ export const HEAL_MIN = 3;
 export const HEAL_PER = 0.3; // each touch lets a lone fighter last 0.3 of their own time again (measured: 8 touches about ×3.4, 20 about ×7)
 export const TRUST_FAITH = 50; // faith at which they count on the stones' healing without having felt it
 export const STD_TOUCHES = 20; // the god's healing a great one's shown level is measured with
-export const ODDS_WORDS = [[1.3, 'in their favour'], [1, 'even'], [0.6, 'hard'], [0, 'hopeless']];
+export const ODDS_WORDS = [[ALONE_AT, 'in their favour'], [1, 'even'], [0.6, 'hard'], [0, 'hopeless']];
 export function oddsWord(odds) {
   for (const [at, w] of ODDS_WORDS) if (odds >= at) return w;
   return 'hopeless';
@@ -408,6 +408,20 @@ export class Hunts {
     const w = this.wound(id);
     const danger = (DANGER[id] || 10) * (0.15 + 0.85 * w);
     return { odds: Math.round((st / danger) * 100) / 100, strength: Math.round(st * 10) / 10, danger: Math.round(danger * 10) / 10, heal, wound: w, alone: false, at: ODDS_AT };
+  }
+
+  // A party: the one who asked, on their own odds, and what the friends who came add (fix round 2,
+  // tester: friends who came over made a fight the leader alone was even at look worse).
+  partyOdds(list, id, leader) {
+    const lead = list.find((e) => e.id === leader) || list[0];
+    const rest = list.filter((e) => e !== lead);
+    const g = this.groupOdds(list, id);
+    if (!lead || !rest.length) return g;
+    const solo = this.soloOdds(lead, id);
+    const danger = (DANGER[id] || 10) * (0.15 + 0.85 * this.wound(id));
+    const add = this.teamStrength(rest, id, this.godHeal(rest, id)) / danger;
+    const best = Math.max(g.odds, (solo.odds / ALONE_AT) * ODDS_AT + add);
+    return { ...g, odds: Math.round(best * 100) / 100 };
   }
 
   odds(team, id) {
@@ -852,7 +866,8 @@ export class Hunts {
         }
         if (h.coming.length) return;
         // Everyone asked is here (or the time is up): now they weigh it together.
-        const o = this.odds(this.members(h, standing), h.boss);
+        const party = this.members(h, standing);
+        const o = party.length > 1 ? this.partyOdds(party, h.boss, h.leader) : this.odds(party, h.boss);
         h.odds = Math.round((o.odds / o.at) * ODDS_AT * 100) / 100;
         h.heal = !!o.heal?.counts;
         h.alone = h.members.length === 1;

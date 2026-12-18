@@ -263,7 +263,10 @@ export class GreatOnes {
       }
       // A child in its ground runs out of it, at once (never in a great one's fight: tester).
       for (const e of people) {
-        if (!isMinor(g, e) || !standing(e) || e.mode === 'flee') continue;
+        // Fix round 2 (tester): a grown person who wandered in unsent, carrying none of the god's power
+        // and not fighting it (Lyra on day 1, every game), gets out too, rather than dying there.
+        const stray = !isMinor(g, e) && e.mode !== 'fight' && !this.god.giftOf?.(e) && !this.god.hunts?.huntOf?.(e) && !this.god.raids?.sides?.[e.id];
+        if ((!isMinor(g, e) && !stray) || !standing(e) || e.mode === 'flee') continue;
         if (Math.hypot(e.x - z.x, e.y - z.y) > z.r + 40) continue;
         safe(() => e.startFlee?.(b, 8, 'flee', { quiet: true }));
       }
