@@ -12,7 +12,7 @@
 //
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
-import { midHeight } from '../art/body_size.js';
+import { midHeight, headHeight } from '../art/body_size.js';
 import { whoAnswered } from './ask.js';
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { powerOf, SHARES, fits } from './powers.js';
@@ -390,6 +390,10 @@ export class GodView {
       const dy = e.y - midHeight(e) - w.y; // a child's middle is lower (fix round 3)
       let d2 = dx * dx + dy * dy * 0.6;
       if (!isPerson(e)) d2 *= 1.6; // people first
+      // The body drawn under the cursor wins (a child in front of a grown person, fix round 3).
+      const hh = headHeight(e);
+      const half = e._body && e._body.stage !== 'grown' ? 3 + 5 * e._body.height : 7;
+      if (Math.abs(dx) <= half && w.y <= e.y + 1 && w.y >= e.y - hh) d2 *= 0.3;
       if (d2 < bd) {
         bd = d2;
         best = e;

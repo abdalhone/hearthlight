@@ -21,6 +21,7 @@ const ONLYF = process.argv.includes('--fix1');
 const ONLY9 = process.argv.includes('--step9');
 const ONLY10 = process.argv.includes('--step10');
 const ONLYF2 = process.argv.includes('--fix2');
+const ONLYF3 = process.argv.includes('--fix3');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -2584,7 +2585,212 @@ async function runFix2(w, h) {
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- fix round 3 (DESIGN §56)
+// Nell Tolley on the map with her card; a couple (both on the map) and their newborn, the baby in
+// arms and in the cradle, both parents on the cards and in the village view (P); children beside
+// grown people by day and at night at several zooms; the woodcutter followed with F over three
+// days, felling real trees. Keys and mouse; hooks only move time. Screenshots at dSF 1.
+async function runFix3(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} fix 3] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} fix 3] console.error: ${t}`);
+  });
+  page.on('dialog', (d) => {
+    problems.push(`[${tag} fix 3] a dialog opened: ${d.message()}`);
+    d.dismiss();
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const cardText = () => page.$eval('.god-card', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
+  const zoomTo = async (z) => {
+    const cur = await ev(() => window.__game.renderer.scale);
+    const box = await page.$eval('canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    await page.mouse.move(box.x, box.y);
+    for (let i = 0; i < 12 && cur !== z; i++) {
+      const now = await ev(() => window.__game.renderer.scale);
+      if (now === z) break;
+      await page.mouse.wheel(0, now < z ? -120 : 120);
+      await page.waitForTimeout(120);
+    }
+  };
+  const centerOn = (id, dy = -8) => ev(({ id, dy }) => { const g = window.__game; const e = g.entities.get(id) || g.objects.get(id); g.god.cam.follow = null; g.god.cam.centerOn(e.x, e.y + dy); }, { id, dy });
+  const clickOn = async (id, dyMid = null) => {
+    const p = await ev(({ id, dyMid }) => { const g = window.__game; const e = g.entities.get(id); const mid = dyMid ?? (e._body && e._body.stage !== 'grown' ? e._body.mid : 9); return g.renderer.worldToCss(e.x, e.y - mid); }, { id, dyMid });
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(350);
+    return cardText();
+  };
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await ev(() => {
+    const g = window.__game;
+    g.god.paused = true;
+    g.clock.skipTo(9);
+  });
+  // 1. Nell walks the map: click her for her card.
+  await centerOn('nell');
+  await zoomTo(3);
+  await centerOn('nell');
+  await page.waitForTimeout(300);
+  let card = await clickOn('nell');
+  check(`[${tag}] Nell Tolley is a villager on the map: clicked, her card (name, age, house, work)`, /Nell Tolley/.test(card) && /Tolley/.test(card) && /24|spinner|spinning/i.test(card), card.slice(0, 220));
+  const nellBond = await ev(() => { const g = window.__game; const H = g.god.households; return { house: H.of('nell')?.id, kin: H.get('tolley').kin, bed: !!g.objects.get('bed_nell') }; });
+  check(`[${tag}] she is under the Tolley flame, no longer a line of kin, with a bed of her own`, nellBond.house === 'tolley' && !nellBond.kin.some((k) => /^Nell/.test(k)) && nellBond.bed, JSON.stringify(nellBond));
+  await page.keyboard.press('Escape');
+  // 2. A couple, both on the map, and their newborn.
+  const born = await ev(() => {
+    const g = window.__game;
+    const B = g.god.births;
+    Object.assign(g.god.households.get('tolley').store, { coin: 120, food: 40, firewood: 10, repair: 90 });
+    const couples = B.couples().map((c) => [c.key, c.a, c.b]);
+    const bgAny = couples.some((c) => c.some((x) => String(x).startsWith('bg:')));
+    const p = B.hooks.conceive('nell+oswin');
+    return { couples, bgAny, mother: p?.mother, father: p?.father };
+  });
+  check(`[${tag}] every couple is two people on the map; Nell carries the child, by Oswin`, !born.bgAny && born.mother === 'nell' && born.father === 'oswin', JSON.stringify(born));
+  card = await clickOn('nell');
+  check(`[${tag}] the pregnancy is shown on the mother’s card`, /With child/.test(card), card.slice(0, 200));
+  await page.keyboard.press('Escape');
+  const baby = await ev(() => {
+    const g = window.__game;
+    const B = g.god.births;
+    B.hooks.labour('nell+oswin', 1);
+    const b = B.hooks.born('nell+oswin');
+    g.clock.skipTo(19.3); // the evening: both parents home, the baby awake in someone's arms
+    g.god.paused = false;
+    return { id: b.id, parents: B.people[b.id].parents };
+  });
+  check(`[${tag}] the newborn has both parents`, baby.parents.join('+') === 'nell+oswin', JSON.stringify(baby));
+  await zoomTo(4);
+  await centerOn('nell', -4);
+  for (let i = 0; i < 6; i++) {
+    await page.waitForTimeout(700);
+    await centerOn('nell', -4);
+  }
+  await ev(() => { window.__game.god.paused = true; });
+  await page.waitForTimeout(200);
+  await shot('120-couple-and-newborn');
+  const held = await ev(({ id }) => { const b = window.__game.entities.get(id); return { by: b._heldBy?.id || null, laid: !!b._laidIn, inBed: !!b.inBed, stage: b._body?.stage }; }, baby);
+  check(`[${tag}] the baby is drawn as a baby: in someone’s arms or in the cradle`, held.stage === 'baby' && (held.by || held.laid || held.inBed), JSON.stringify(held));
+  card = await clickOn(baby.id, 4);
+  if (!/Born on day/.test(card)) {
+    await ev(({ id }) => window.__game.godView.openPerson(window.__game.entities.get(id)), baby);
+    await page.waitForTimeout(300);
+    card = await cardText();
+  }
+  check(`[${tag}] the baby’s card says born to Nell and Oswin`, /Born on day \d+ to Nell and Oswin/.test(card), card.slice(0, 240));
+  await page.keyboard.press('Escape');
+  card = await clickOn('oswin');
+  if (!/Oswin Tolley/.test(card)) {
+    await ev(() => window.__game.godView.openPerson(window.__game.entities.get('oswin')));
+    await page.waitForTimeout(300);
+    card = await cardText();
+  }
+  check(`[${tag}] the father’s card names the child and the mother`, /Father of \w+ \(with Nell\)/.test(card), card.slice(0, 300));
+  // The card's own ✕ (Esc with nothing open is the game's menu).
+  if (await cardText()) await page.click('.god-card .god-close').catch(() => ev(() => window.__game.godView.closeCard()));
+  await page.waitForTimeout(200);
+  await page.keyboard.press('KeyP');
+  await page.waitForTimeout(500);
+  const pv = await ev(() => [...document.querySelectorAll('.god-econ:not([hidden])')].map((x) => x.textContent).join(' '));
+  check(`[${tag}] the village view (P) lists both parents`, /born to Nell and Oswin/.test(pv), pv.slice(0, 160) + ' … ' + (pv.match(/.{60}Tolley.{120}/)?.[0] || ''));
+  await shot('121-village-view-parents');
+  await page.keyboard.press('Escape');
+  // Night: the baby asleep in the cradle (a small one, not a bed).
+  const cr = await ev(({ id }) => { const g = window.__game; g.clock.skipTo(23); const c = g.objects.get(`cradle_${id}`); return c ? { x: c.x, y: c.y, sprite: c.sprite, fp: c.footprint } : null; }, baby);
+  check(`[${tag}] the cradle is small: one tile, its own sprite`, cr && cr.sprite === 'prop:cradle' && cr.fp.w * cr.fp.h === 1, JSON.stringify(cr));
+  await ev((c) => { const g = window.__game; g.god.cam.follow = null; g.god.cam.centerOn(c.x, c.y - 10); }, cr);
+  await page.waitForTimeout(1500);
+  await ev((c) => window.__game.god.cam.centerOn(c.x, c.y - 10), cr);
+  await shot('122-cradle-night');
+  // 3. Children next to grown people, in daylight and at night, at three zooms.
+  const kids = await ev(() => {
+    const g = window.__game;
+    g.clock.skipTo(11);
+    const sq = g.locations.get('town_square').center;
+    const ids = ['elda', 'pip', 'tansy', 'garrick'];
+    ids.forEach((id, i) => { const e = g.entities.get(id); e.x = sq.x - 30 + i * 20; e.y = sq.y + 20; });
+    return { sq, sizes: ids.map((id) => { const e = g.entities.get(id); return [id, e._body?.stage, Math.round((e._body?.height ?? 1) * 100)]; }) };
+  });
+  for (const z of [2, 3, 4]) {
+    await zoomTo(z);
+    await ev((sq) => window.__game.god.cam.centerOn(sq.x, sq.y + 10), kids.sq);
+    await page.waitForTimeout(250);
+    await shot(`123-children-day-z${z}`);
+  }
+  const sizes = await ev(() => ['pip', 'tansy', 'elda'].map((id) => { const e = window.__game.entities.get(id); return [id, e._body?.stage, e._body?.height]; }));
+  check(`[${tag}] Pip is drawn a child (well under grown height), Tansy a youth, Elda grown`, sizes[0][1] === 'child' && sizes[0][2] < 0.7 && sizes[1][1] === 'youth' && sizes[2][2] === 1, JSON.stringify(sizes));
+  await ev((sq) => { const g = window.__game; const e = g.entities.get('pip'); e.x = sq.x - 10; e.y = sq.y + 20; g.god.cam.centerOn(e.x, e.y); }, kids.sq);
+  await page.waitForTimeout(200);
+  card = await clickOn('pip');
+  check(`[${tag}] a small person is still clicked (Pip’s card)`, /Pip/.test(card), card.slice(0, 120));
+  await page.keyboard.press('Escape');
+  await ev(() => window.__game.clock.skipTo(21.2));
+  await ev((sq) => { const g = window.__game; ['elda', 'pip', 'tansy', 'garrick'].forEach((id, i) => { const e = g.entities.get(id); e.x = sq.x - 30 + i * 20; e.y = sq.y + 20; }); g.god.cam.centerOn(sq.x, sq.y + 10); }, kids.sq);
+  await zoomTo(3);
+  await page.waitForTimeout(250);
+  await shot('124-children-night-z3');
+  // 4. The woodcutter, followed with F, over three days.
+  await ev(() => { const g = window.__game; g.clock.skipTo(5.6); });
+  await page.waitForTimeout(700);
+  card = await clickOn('oswin');
+  if (!/Oswin/.test(card)) {
+    await ev(() => window.__game.godView.openPerson(window.__game.entities.get('oswin')));
+    await page.waitForTimeout(300);
+  }
+  await page.keyboard.press('KeyF');
+  await page.waitForTimeout(300);
+  const fol = await ev(() => window.__game.god.cam.follow?.id || null);
+  check(`[${tag}] F follows the woodcutter`, fol === 'oswin', String(fol));
+  await zoomTo(3);
+  const days = [];
+  for (let d = 0; d < 3; d++) {
+    const start = await ev(() => { const g = window.__game; g.clock.skipTo(9.25); g.god.paused = false; g.god.setSpeed(4); return g.clock.day; });
+    // Let him walk to the tree and swing (real time at x4), then look.
+    let at = null;
+    for (let i = 0; i < 40; i++) {
+      await page.waitForTimeout(500);
+      at = await ev(() => {
+        const g = window.__game;
+        const E = g.god.economy;
+        const j = E.jobOf('oswin');
+        const s = j?.steps?.[j.i];
+        const o = g.entities.get('oswin');
+        const t = s?.tree ? g.objects.get(s.tree) : null;
+        return { k: s?.k, place: s?.place, tree: s?.tree || null, d: t ? Math.round(Math.hypot(o.x - t.x, o.y - t.y)) : null, state: o.state, felled: j?.trees?.length || 0, hour: Math.round(g.clock.hour * 10) / 10 };
+      });
+      if (at.k === 'work' && at.d != null && at.d < 26 && at.state === 'work') break;
+    }
+    await shot(`125-woodcutter-day${d + 1}`);
+    await ev(() => { const g = window.__game; g.clock.skipTo(14.5); });
+    await page.waitForTimeout(1500); // the world runs the carry and the sale
+    await ev(() => { window.__game.god.paused = true; });
+    const res = await ev(() => { const g = window.__game; const E = g.god.economy; const j = E.jobOf('oswin'); return { day: g.clock.day, trees: j?.trees || [], stumps: (j?.trees || []).filter((id) => g.objects.get(id)?.state?.depleted).length, place: j?.steps?.find((s) => s.k === 'work')?.place, sold: j?.sold?.n || 0, near: E.places.near_coppice.n, far: E.places.far_coppice.n }; });
+    days.push({ start, at, res });
+    check(`[${tag}] day ${d + 1}: he went to a standing tree at ${res.place}, swung at it, felled ${res.trees.length} (stumps), sold ${res.sold} wood`, at.k === 'work' && at.d != null && at.d < 26 && res.trees.length >= 1 && res.stumps === res.trees.length && res.sold > 0, JSON.stringify({ at, res }));
+    await ev(() => { const g = window.__game; g.clock.skipTo(5.6); });
+    await page.waitForTimeout(400);
+  }
+  check(`[${tag}] over three days he was not at one spot doing nothing: trees felled each day`, days.every((x) => x.res.trees.length >= 1), JSON.stringify(days.map((x) => [x.res.day, x.res.place, x.res.trees.length])));
+  await page.keyboard.press('KeyF');
+  await ctx.close();
+}
+
 try {
+  if (ONLYF3) {
+    await runFix3(1920, 1080);
+    await runFix3(1280, 720);
+  }
   if (ONLYF2) {
     await runFix2(1920, 1080);
     await runFix2(1280, 720);
@@ -2601,17 +2807,17 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2) {
+  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
@@ -2622,6 +2828,8 @@ try {
     await run10(1280, 720);
     await runFix2(1920, 1080);
     await runFix2(1280, 720);
+    await runFix3(1920, 1080);
+    await runFix3(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

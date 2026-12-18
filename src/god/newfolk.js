@@ -63,9 +63,9 @@ export function scheduleFor(stage, home, rec = {}) {
   // A baby sleeps in the cradle, and is awake in someone's arms in the evening (fix round 3).
   if (stage === 'baby') {
     return [
-      { from: 0, to: 17, activity: 'sleep', at: home },
-      { from: 17, to: 19, activity: 'rest', at: home, doing: 'awake, in someone’s arms' },
-      { from: 19, to: 24, activity: 'sleep', at: home },
+      { from: 0, to: 18.5, activity: 'sleep', at: home },
+      { from: 18.5, to: 20.5, activity: 'rest', at: home, doing: 'awake, in someone’s arms' },
+      { from: 20.5, to: 24, activity: 'sleep', at: home },
     ];
   }
   if (stage === 'small') {
