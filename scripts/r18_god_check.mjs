@@ -2466,9 +2466,10 @@ async function runFix2(w, h) {
   });
   console.log(`[${tag}] Tobias can be sent: ${why}`);
   await openCard('tobias');
-  const ok = await page.$('.god-card:not([hidden]) .god-send[data-boss="greyjaw"]:not([disabled])') || await page.$('.god-card:not([hidden]) .god-send:not([disabled])');
-  const boss = ok ? await ok.getAttribute('data-boss') : null;
-  if (ok) await ok.click();
+  const gsel = '.god-card:not([hidden]) .god-send[data-boss="greyjaw"]:not([disabled])';
+  const sel = (await page.$(gsel)) ? gsel : '.god-card:not([hidden]) .god-send:not([disabled])';
+  const boss = await page.getAttribute(sel, 'data-boss', { timeout: 3000 }).catch(() => null);
+  if (boss) await page.click(`.god-card:not([hidden]) .god-send[data-boss="${boss}"]`, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(400);
   const asked = await ev(() => {
     const g = window.__game;
@@ -2491,6 +2492,71 @@ async function runFix2(w, h) {
   await shot('106-friends-came');
   check(`[${tag}] the friends came over and the group decided together`, !!gathered && gathered.coming === 0 && gathered.members.length >= 2, JSON.stringify(gathered));
   await ctx.close();
+
+  // 4. Item 5: a kind god. Someone prays from home for a sick one; the god answers with the healing
+  // touch (X, then a click); faith rises; nobody turns. Then the talk log (L) and a card.
+  await closeOpen();
+  const asked5 = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    G.levels.might = 100;
+    G.hunts.list.forEach((h) => { if (!h.done) G.hunts.callBack(h.n); });
+    const e = g.entities.get('elda');
+    G.faith.of('elda').faith = 35;
+    G.households.fallIll('elda', 2);
+    G.regard.troubleDay = {};
+    G.regard.asked = {};
+    G.regard.trouble();
+    const a = G.offerings.open().find((x) => x.id === 'elda' || x.about === 'elda');
+    return { ask: a ? { kind: a.kind, text: a.text, about: a.about } : null, faith: G.faith.peek('elda').faith, hud: document.querySelector('.god-asks:not([hidden])')?.textContent || '' };
+  });
+  await page.waitForTimeout(600);
+  const hud5 = await ev(() => document.querySelector('.god-asks')?.textContent || '');
+  await shot('107-prayer-from-home');
+  check(`[${tag}] a prayer from home for help shows (the HUD's asks)`, !!asked5.ask && /Elda/.test(hud5), JSON.stringify({ ...asked5, hud5 }));
+  if (asked5.ask) {
+    const who = asked5.ask.about || 'elda';
+    await ev((id) => {
+      const g = window.__game;
+      const e = g.entities.get(id);
+      g.god.cam.follow = null;
+      g.god.cam.centerOn(e.x, e.y);
+    }, who);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('KeyX');
+    await page.waitForSelector('.god-sign-btn[data-sign="mend"]', { timeout: 3000 }).catch(() => {});
+    await page.click('.god-sign-btn[data-sign="mend"]').catch(() => {});
+    await page.waitForTimeout(150);
+    const at = await screenOf(who);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(300);
+    await closeOpen();
+  }
+  const ans5 = await ev(() => {
+    const G = window.__game.god;
+    return { faith: G.faith.peek('elda').faith, granted: G.offerings.asks.some((a) => (a.id === 'elda') && a.status === 'granted'), kind: G.regard.goodOf('elda') };
+  });
+  check(`[${tag}] answered with the healing touch: granted, her faith rose`, ans5.granted && ans5.faith > asked5.faith, JSON.stringify(ans5));
+  await page.keyboard.press('Digit3');
+  await page.waitForTimeout(12000);
+  await page.keyboard.press('Space');
+  const turned = await ev(() => {
+    const g = window.__game;
+    const G = g.god;
+    return G.people().filter((e) => G.faith.can(e) && (G.faith.peek(e.id)?.stance === 'refused' || G.betrayal.plotOf(e) || G.warnings.believes(e))).map((e) => e.id);
+  });
+  check(`[${tag}] a kind god: nobody refused, plotting or believing the warnings against it`, turned.length === 0, JSON.stringify(turned));
+  await page.keyboard.press('KeyL');
+  await page.waitForTimeout(500);
+  await shot('108-talk-log');
+  const log5 = await ev(() => document.querySelector('.god-talklog:not([hidden])')?.textContent?.slice(0, 400) || '');
+  check(`[${tag}] the talk log opens with L`, log5.length > 0, log5.slice(0, 120));
+  await page.keyboard.press('Escape'); // closes the talk log
+  await page.waitForTimeout(150);
+  await closeOpen();
+  await openCard('elda');
+  await shot('109-elda-card');
 }
 
 try {
