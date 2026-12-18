@@ -2521,7 +2521,7 @@ async function runFix2(w, h) {
       g.god.cam.follow = null;
       g.god.cam.centerOn(e.x, e.y);
     }, who);
-    await page.keyboard.press('Space');
+    if (!(await ev(() => window.__game.god.paused))) await page.keyboard.press('Space'); // pause (Space toggles)
     await page.waitForTimeout(200);
     await page.keyboard.press('KeyX');
     await page.waitForSelector('.god-sign-btn[data-sign="mend"]', { timeout: 3000 }).catch(() => {});
