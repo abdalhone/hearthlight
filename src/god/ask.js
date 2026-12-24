@@ -14,7 +14,7 @@
 //   whoAnswered(rec)                                     -> 'Claude' | 'Offline rules (…)'
 //   claudeCalls(god)                                     -> { day, calls, byKind }
 
-import { callLimitMs, offlineWords } from '../ai/brain/providers.js';
+import { callLimitMs, offlineWords, viaOf, gemmaWhy } from '../ai/brain/providers.js';
 import { extractJson } from '../ai/brain/claude_brain.js';
 import { godNoStranger, scrubText, lyraReplyOk } from './stranger_only.js';
 
@@ -67,7 +67,7 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
   const L = ledger(god);
   L.calls++;
   L.byKind[kind] = (L.byKind[kind] || 0) + 1;
-  const limit = callLimitMs(provider.id, tier) + SLACK_MS;
+  const limit = (provider.id === 'gemma' ? callLimitMs('gemma', tier) + callLimitMs(provider.set?.claudeFallback?.()?.id || 'claude.ai', tier) : callLimitMs(provider.id, tier)) + SLACK_MS; // a chain may ask twice
   let timer = null;
   try {
     let call;
@@ -86,11 +86,13 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
       L.failed++;
       return { ok: false, data: null, by: 'offline', why: 'bad_reply', ms: Date.now() - t0 };
     }
-    return { ok: true, data, by: 'claude', why: null, ms: Date.now() - t0 };
+    // Fix round 4, item 5: who answered (Gemma, or Claude after Gemma did not).
+    const v = viaOf(raw);
+    return { ok: true, data, by: 'claude', why: null, via: v.via, fell: v.fell, ms: Date.now() - t0 };
   } catch (e) {
     L.failed++;
-    const why = e?.code || 'upstream';
-    const said = String(e?.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]').trim();
+    const why = e?.gemma ? `gemma:${e?.code || 'upstream_error'}` : e?.code || 'upstream';
+    const said = String(e?.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}/g, '[key]').trim();
     if (said) REASONS.set(why, said.slice(0, 160));
     return { ok: false, data: null, by: 'offline', why, ms: Date.now() - t0 };
   } finally {
@@ -106,7 +108,11 @@ const SAY_REASON = new Set(['invalid_request', 'upstream', 'upstream_error']);
 // The mark shown on an answer.
 export function whoAnswered(rec) {
   if (!rec) return '';
-  if (rec.by === 'claude') return 'Claude answered';
+  if (rec.by === 'claude') {
+    if (rec.via === 'gemma') return 'Gemma answered';
+    if (rec.fell) return `Gemma did not answer (${gemmaWhy(rec.fell)}), so Claude answered`;
+    return 'Claude answered';
+  }
   const own = { not_asked: 'a passing thought (Claude is asked only for the bigger moments)', busy: 'too many thoughts at once (the rest wait for Claude)' };
   const w = rec.why ? own[rec.why] || offlineWords(rec.why) : 'a passing thought (Claude is asked only for the bigger moments)';
   const said = SAY_REASON.has(rec.why) ? REASONS.get(rec.why) : null;

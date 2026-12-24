@@ -110,7 +110,7 @@ export class Dreams {
     const rules = 'You play one person in the world of Halcyre. Answer only with JSON. Plain words; at most two short sentences each.';
     const task = `You are ${who}. Last night you dreamed, and in the dream a voice you do not know said: "${text}". Your belief in an old power in the woods: ${rec.faith}/100. You have just woken. What do you say to yourself aloud (wake), what do you think (thought), how does it move your belief (faith_change, -15 to 15), and will you go to look at the old stones in Whisperwood this morning (seek)?`;
     const schema = { type: 'object', properties: { wake: { type: 'string' }, thought: { type: 'string' }, faith_change: { type: 'integer' }, seek: { type: 'boolean' } }, required: ['wake', 'thought', 'faith_change', 'seek'], additionalProperties: false };
-    const res = await askClaude(this.god, { rules, task, schema, kind: 'dream' });
+    const res = await askClaude(this.god, { rules, task, schema, kind: 'dream', tier: 'default' });
     this._why = res.why;
     const r = res.data;
     if (!res.ok || !r?.wake) {

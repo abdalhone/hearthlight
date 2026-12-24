@@ -1215,7 +1215,7 @@ export class Building {
       this._inFlight = (this._inFlight || 0) + 1;
       P.pending = { cause, offline, words };
       const task = `You are building ${this.what(P)} in Hearthvale. The step "${STEP_WORDS[P.step]}" has stopped: ${P.fail?.text || CAUSES[cause]}. Choose what to do next: ${opts.map((o) => `"${o}" (${OPTION_WORDS[o]})`).join(', ')}.`;
-      askChoice(this.god, e, { task, choices: opts }).then((r) => {
+      askChoice(this.god, e, { task, choices: opts, tier: 'quick' }).then((r) => { // an everyday choice at work
         this._inFlight = Math.max(0, (this._inFlight || 1) - 1);
         if (!P.pending) return;
         const pend = P.pending;

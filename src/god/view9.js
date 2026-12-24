@@ -101,7 +101,7 @@ export const Fix1View = {
       row.append(a ? button(shortName(a), { cls: 'god-link', onClick: () => this.openPerson(a) }) : h('b', { text: String(l.a) }));
       if (b) row.append(h('span', { text: ' to ' }), button(shortName(b), { cls: 'god-link', onClick: () => this.openPerson(b) }));
       row.append(h('span', { text: `: “${l.text}”` }));
-      if (l.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: ' · Claude' }));
+      if (l.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: l.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
       this.talkBody.append(row);
     }
     requestAnimationFrame(() => (this.talkBody.scrollTop = this.talkBody.scrollHeight));

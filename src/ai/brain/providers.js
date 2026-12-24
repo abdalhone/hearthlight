@@ -27,14 +27,18 @@ export const CALL_LIMIT_MS = 25000; // claude.ai, quick replies
 export const DEEP_CALL_LIMIT_MS = 90000; // claude.ai, deeper thought
 export const KEY_CALL_LIMIT_MS = 90000; // your own key (with the SDK's own retries inside it)
 export const KEY_MIN_TOKENS = 4096; // a key's calls never cap the answer below this
+export const GOOGLE_CALL_LIMIT_MS = 45000; // Google AI Studio, the fast model
+export const GOOGLE_DEEP_LIMIT_MS = 90000; // Google AI Studio, the deep model
 export function callLimitMs(providerId, tier = 'quick') {
   if (providerId === 'api') return KEY_CALL_LIMIT_MS;
+  if (providerId === 'gemma') return tier === 'default' || tier === 'complex' ? GOOGLE_DEEP_LIMIT_MS : GOOGLE_CALL_LIMIT_MS;
   return tier === 'default' || tier === 'complex' ? DEEP_CALL_LIMIT_MS : CALL_LIMIT_MS;
 }
 
 export const PROVIDER_LABELS = {
   'claude.ai': 'Claude (claude.ai)',
   api: 'Claude (your API key)',
+  gemma: 'Gemma (Google AI Studio, your key)',
   local: "Lyra's own instincts (offline)",
 };
 
@@ -236,7 +240,13 @@ export class ClaudeAiProvider {
 export function scrub(text, key) {
   let s = String(text ?? '');
   if (key && key.length > 6) s = s.split(key).join('[key]');
-  return s.replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]');
+  return scrubKeys(s);
+}
+
+// Every key the game knows the shape of: a Claude key (sk-ant-…) and a Google key (AIza…).
+export const KEY_RE = /sk-ant-[A-Za-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}/g;
+export function scrubKeys(text) {
+  return String(text ?? '').replace(KEY_RE, '[key]');
 }
 
 // The API's own one-line reason, never its raw JSON (the SDK's message is "400 {json}").
@@ -658,12 +668,18 @@ const PREFS = {
   key: 'apikey',
   local: 'local',
   offline: 'local',
+  gemma: 'gemma',
+  google: 'gemma',
 };
 
 // Which provider id serves a preference, given what is available right now.
-export function chooseProvider(pref, { claudeAi = false, api = false } = {}) {
+// Fix round 4, item 5 (§57.6): Gemma first when a Google key is set (Automatic, or Gemma chosen);
+// the chain then falls back to Claude, then the offline rules.
+export function chooseProvider(pref, { claudeAi = false, api = false, gemma = false } = {}) {
   const p = PREFS[String(pref || 'auto').toLowerCase()] || 'auto';
   if (p === 'local') return 'local';
+  if ((p === 'auto' || p === 'gemma') && gemma) return 'gemma';
+  if (p === 'gemma') return claudeAi ? 'claude.ai' : api ? 'api' : 'local';
   if (p === 'claude') return claudeAi ? 'claude.ai' : 'local';
   if (p === 'apikey') return api ? 'api' : 'local';
   if (claudeAi) return 'claude.ai';
@@ -676,15 +692,24 @@ export class ProviderSet {
     this.game = game;
     this.claudeAi = new ClaudeAiProvider(game?.runtime);
     this.api = new ApiKeyProvider(game, opts);
+    this.gemma = new GemmaProvider(game, { fetch: opts.fetch || null });
+    this.chain = new ChainProvider(this);
   }
 
   currentId() {
-    return chooseProvider(this.game?.settings?.brain, { claudeAi: this.claudeAi.available(), api: this.api.available() });
+    return chooseProvider(this.game?.settings?.brain, { claudeAi: this.claudeAi.available(), api: this.api.available(), gemma: this.gemma.available() });
   }
 
   current() {
     const id = this.currentId();
-    return id === 'claude.ai' ? this.claudeAi : id === 'api' ? this.api : null;
+    return id === 'gemma' ? this.chain : id === 'claude.ai' ? this.claudeAi : id === 'api' ? this.api : null;
+  }
+
+  // The Claude a Gemma call falls back to: claude.ai when on it, else a Claude key; or none.
+  claudeFallback() {
+    if (this.claudeAi.available()) return this.claudeAi;
+    if (this.api.available()) return this.api;
+    return null;
   }
 
   label(id = this.currentId()) {
@@ -708,6 +733,7 @@ export class ProviderSet {
       return 'withheld';
     }
     if (pref === 'claude') return 'not_claude_ai';
+    if (pref === 'gemma') return this.gemma.blockedReason() || 'no_google_key';
     return this.api.blockedReason() || 'no_key';
   }
 }
@@ -733,11 +759,273 @@ export const OFFLINE_WORDS = {
   auth: "Your Claude API key wasn't accepted, so the offline mind answered. Check the key in Settings.",
   session_expired: 'Your claude.ai session expired. Sign in again to bring Claude back; the offline mind answers until then.',
   upstream: 'The connection to Claude faltered, so the offline mind answered.',
+  no_google_key: 'Offline mind: Gemma is chosen, but no Google AI Studio key is saved in Settings.',
+  google_key_rejected: "Offline mind: your Google AI Studio key wasn't accepted. Check it in Settings.",
+  google_in_host: 'Offline mind: Gemma works only when you play from your own computer (update.bat), not on the claude.ai link.',
 };
+
+// Why Gemma did not answer, in a few words ("quota", "timeout"…), for "who answered".
+export const GEMMA_WHY = { rate_limited: 'quota', timeout: 'too slow', connection: 'unreachable', auth: 'key not accepted', model_denied: 'model not open to the key', invalid_request: 'refused how the game asked', invalid_json: 'not in the form the game needs', empty_completion: 'an empty answer', refused: 'declined', upstream_error: 'its server faltered' };
+export function gemmaWhy(code) {
+  return GEMMA_WHY[code] || 'no answer';
+}
 
 export function offlineWords(code) {
   if (!code) return null;
+  // A Gemma call that failed with no Claude to fall back to (askClaude marks it 'gemma:<code>').
+  if (String(code).startsWith('gemma:')) return `Gemma did not answer (${gemmaWhy(String(code).slice(6))}), and no Claude was reachable, so the offline mind answered.`;
   if (OFFLINE_WORDS[code]) return OFFLINE_WORDS[code];
   if (PERMANENT_CODES.has(code)) return OFFLINE_WORDS.withheld;
   return OFFLINE_WORDS.upstream;
+}
+
+// ------------------------------------------------------- Google AI Studio (Gemma)
+//
+// Fix round 4, item 5 (DESIGN §57.6; the author: "use Gemma … instead of your API"): the minds'
+// first choice when the player has saved a Google AI Studio key and the game runs on their own
+// computer (a claude.ai page reaches no other host). One generateContent call per mind's call,
+// the key in the x-goog-api-key header. The models may refuse a system instruction, JSON mode
+// and a response schema, so the rules go first in the one user turn, the reply's shape is said
+// in the prompt (schemaLine, always), the JSON is read tolerantly (extractJson), and a request
+// the API refuses is asked once more, plainly. Two models by tier: 'quick' (everyday talk,
+// greetings, quick choices) goes to the fast model, 'default' and 'complex' (the big moments) to
+// the deep one. The player's model boxes win; empty, the models the key lists are searched for
+// the family's word (the author asked for it by name): the mixture-of-experts one ("a4b") for
+// fast, the largest for deep. No model id is written into the code.
+
+export const GOOGLE_API = 'https://generativelanguage.googleapis.com/v1beta';
+export const GEMMA_WORD = /gemma/i;
+
+// "gemma-…-26b-a4b-it" -> { total: 26, active: 4 }; sizes read from the name only.
+export function sizeOf(name) {
+  const n = String(name || '').toLowerCase();
+  const tot = [...n.matchAll(/(?<![a-z0-9])(\d+(?:\.\d+)?)b(?![a-z0-9])/g)].map((m) => Number(m[1]));
+  const act = n.match(/(?<![a-z])a(\d+(?:\.\d+)?)b(?![a-z0-9])/);
+  return { total: tot.length ? Math.max(...tot) : 0, active: act ? Number(act[1]) : 0 };
+}
+
+const bare = (name) => String(name || '').replace(/^models\//, '');
+
+// From the key's model list: { fast, deep } (ids without "models/"), or nulls.
+export function pickGemma(models) {
+  const list = (Array.isArray(models) ? models : [])
+    .filter((m) => m && GEMMA_WORD.test(m.name || '') && !/embed|vision-only|aqa/i.test(m.name || '') && (!Array.isArray(m.supportedGenerationMethods) || m.supportedGenerationMethods.includes('generateContent')))
+    .map((m) => ({ id: bare(m.name), ...sizeOf(m.name) }));
+  if (!list.length) return { fast: null, deep: null };
+  const moe = list.filter((m) => m.active > 0).sort((a, b) => b.total - a.total);
+  const bySize = list.slice().sort((a, b) => b.total - a.total);
+  const fast = (moe[0] || bySize[bySize.length - 1]).id;
+  const deep = (bySize.find((m) => m.id !== fast && m.total >= (sizeOf(fast).total || 0)) || bySize[0]).id;
+  return { fast, deep };
+}
+
+export function classifyGoogle(status, message = '', key = '') {
+  const msg = scrub(String(message || ''), key).slice(0, 160);
+  if (status === 400 && /api key not valid|api_key_invalid|invalid api key/i.test(msg)) return new BrainError('auth', 'The Google AI Studio key was rejected.', { status, reason: msg });
+  if (status === 401 || status === 403) return new BrainError(/model|permission/i.test(msg) && !/key/i.test(msg) ? 'model_denied' : 'auth', msg || 'The Google AI Studio key was refused.', { status, reason: msg });
+  if (status === 404) return new BrainError('model_denied', msg || 'That model was not found for this key.', { status, reason: msg });
+  if (status === 429 || /resource_exhausted|quota/i.test(msg)) return new BrainError('rate_limited', msg || 'quota', { status, reason: msg || 'quota' });
+  if (status === 400) return new BrainError('invalid_request', msg, { status, reason: msg });
+  if (status >= 500) return new BrainError('upstream_error', msg, { status, reason: msg });
+  return new BrainError('upstream_error', msg, { status, reason: msg });
+}
+
+export class GemmaProvider {
+  constructor(game, { fetch: f = null } = {}) {
+    this.game = game;
+    this.id = 'gemma';
+    this.label = PROVIDER_LABELS.gemma;
+    this.fetchFn = f;
+    this.rejectedKey = null;
+    this._models = null; // { key, list }
+  }
+
+  key() {
+    return String(this.game?.googleKey || '').trim();
+  }
+
+  fetch(url, opts) {
+    const f = this.fetchFn || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
+    if (!f) throw new BrainError('connection', 'This browser cannot reach Google AI Studio.');
+    return f(url, opts);
+  }
+
+  available() {
+    const k = this.key();
+    if (!k || k === this.rejectedKey) return false;
+    if (this.game?.runtime?.hostPresent) return false; // a claude.ai page reaches no other host
+    return true;
+  }
+
+  blockedReason() {
+    const k = this.key();
+    if (!k) return 'no_google_key';
+    if (k === this.rejectedKey) return 'google_key_rejected';
+    if (this.game?.runtime?.hostPresent) return 'google_in_host';
+    return null;
+  }
+
+  async toolLimit() {
+    return 0;
+  }
+
+  // GET /models with the key: the list (cached per key for the visit).
+  async listModels({ fresh = false } = {}) {
+    const key = this.key();
+    if (!key) throw new BrainError('auth', 'No Google AI Studio key is set.');
+    if (!fresh && this._models?.key === key) return this._models.list;
+    let res;
+    try {
+      res = await this.fetch(`${GOOGLE_API}/models?pageSize=200`, { method: 'GET', headers: { 'x-goog-api-key': key } });
+    } catch (e) {
+      throw new BrainError('connection', scrub(e?.message || 'network error', key));
+    }
+    const j = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = classifyGoogle(res.status, j?.error?.message || '', key);
+      if (err.code === 'auth') this.rejectedKey = key;
+      throw err;
+    }
+    const list = Array.isArray(j?.models) ? j.models : [];
+    this._models = { key, list };
+    return list;
+  }
+
+  // The model for a tier: the player's box, else the one found in the key's list.
+  async modelFor(tier = 'quick') {
+    const deep = tier === 'default' || tier === 'complex';
+    const s = this.game?.settings || {};
+    const typed = String((deep ? s.gemmaDeep : s.gemmaFast) || '').trim();
+    if (typed) return bare(typed);
+    const list = await this.listModels().catch(() => []);
+    const p = pickGemma(list);
+    const id = deep ? p.deep || p.fast : p.fast || p.deep;
+    if (!id) throw new BrainError('model_denied', 'No Gemma model is open to this key. Type one in Settings.');
+    return id;
+  }
+
+  complete({ rules, task, schema = null, tier = 'quick', signal, maxTokens = 2048 } = {}) {
+    return withDeadline(signal, callLimitMs(this.id, tier), (sig) => this._complete({ rules, task, schema, tier, signal: sig, maxTokens }));
+  }
+
+  async _complete({ rules, task, schema, tier, signal, maxTokens }) {
+    const key = this.key();
+    if (!key) throw new BrainError('auth', 'No Google AI Studio key is set.');
+    const model = await this.modelFor(tier);
+    const shape = schemaLine(schema);
+    const text = [rules, task, shape].filter(Boolean).join('\n\n');
+    const contents = [{ role: 'user', parts: [{ text }] }];
+    const body = { contents, generationConfig: { temperature: 0.8, maxOutputTokens: Math.max(1024, maxTokens || 0), responseMimeType: 'application/json' } };
+    let data;
+    try {
+      data = await this.post(model, body, signal);
+    } catch (e) {
+      // The model refused an option (JSON mode): ask once more, plainly.
+      if (e?.code !== 'invalid_request' || signal?.aborted) throw e;
+      data = await this.post(model, { contents, generationConfig: { maxOutputTokens: Math.max(1024, maxTokens || 0) } }, signal);
+    }
+    if (data?.promptFeedback?.blockReason) throw new BrainError('refused', 'declined');
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const out = parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('').trim();
+    if (!out) throw new BrainError('empty_completion', 'no text in reply');
+    let j = null;
+    try {
+      j = JSON.parse(out);
+    } catch {
+      j = extractJson(out);
+    }
+    if (j == null) throw new BrainError('invalid_json', 'reply was not JSON', { text: scrub(out, key).slice(0, 400) });
+    return j;
+  }
+
+  async post(model, body, signal) {
+    const key = this.key();
+    let res;
+    try {
+      res = await this.fetch(`${GOOGLE_API}/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body), signal });
+    } catch (e) {
+      if (e?.name === 'AbortError') throw new BrainError('cancelled', 'cancelled');
+      throw new BrainError('connection', scrub(e?.message || 'network error', key));
+    }
+    const j = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = classifyGoogle(res.status, j?.error?.message || j?.error?.status || '', key);
+      if (err.code === 'auth') this.rejectedKey = key;
+      throw err;
+    }
+    return j;
+  }
+
+  // Settings → Minds "Test key": one tiny call on the fast model; never the key in what comes back.
+  async probe() {
+    const t0 = Date.now();
+    this.rejectedKey = null;
+    let model = null;
+    try {
+      model = await this.modelFor('quick');
+      const out = await this.complete({ rules: 'You are a connection test. Reply with JSON only.', task: 'Reply with {"say": "ready"}.', schema: { type: 'object', required: ['say'], properties: { say: { type: 'string' } } }, tier: 'quick', maxTokens: 64 });
+      return { ok: true, model, ms: Date.now() - t0, say: String(out?.say ?? '').slice(0, 80) };
+    } catch (e) {
+      const err = e instanceof BrainError ? e : toBrainError(e);
+      return { ok: false, model, ms: Date.now() - t0, code: err.code, status: err.status ?? null, reason: scrub(err.reason || err.message || '', this.key()).slice(0, 200) };
+    }
+  }
+}
+
+// Who answered a reply, carried on it out of sight: { via: 'gemma'|'claude.ai'|'api', fell: code|null }.
+export function tagVia(out, via, fell = null) {
+  if (out && typeof out === 'object') {
+    try {
+      Object.defineProperty(out, '__via', { value: via, enumerable: false, configurable: true });
+      Object.defineProperty(out, '__fell', { value: fell, enumerable: false, configurable: true });
+    } catch {
+      /* a frozen reply keeps no tag */
+    }
+  }
+  return out;
+}
+export function viaOf(out) {
+  return { via: out && typeof out === 'object' ? out.__via || null : null, fell: out && typeof out === 'object' ? out.__fell || null : null };
+}
+
+// Gemma first; if it does not answer, the same call goes to Claude (claude.ai on it, else a Claude
+// key); if neither answers, the error is the caller's (the offline rules answer). An error that
+// Gemma alone gave is marked `gemma` (the offline words name it).
+export class ChainProvider {
+  constructor(set) {
+    this.set = set;
+    this.id = 'gemma';
+    this.label = PROVIDER_LABELS.gemma;
+  }
+
+  available() {
+    return this.set.gemma.available();
+  }
+
+  async toolLimit() {
+    return 0;
+  }
+
+  async complete(args = {}) {
+    const { tools, ...rest } = args;
+    void tools;
+    try {
+      return tagVia(await this.set.gemma.complete(rest), 'gemma');
+    } catch (e) {
+      const err = e instanceof BrainError ? e : toBrainError(e);
+      if (err.code === 'cancelled' || args.signal?.aborted) throw err;
+      const next = this.set.claudeFallback();
+      if (!next) {
+        err.gemma = true;
+        throw err;
+      }
+      try {
+        return tagVia(await next.complete(rest), next.id, err.code);
+      } catch (e2) {
+        const err2 = e2 instanceof BrainError ? e2 : toBrainError(e2);
+        err2.gemmaFell = err.code;
+        throw err2;
+      }
+    }
+  }
 }

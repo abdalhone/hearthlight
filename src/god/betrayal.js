@@ -36,7 +36,7 @@ import { confidants, warmth, kinIds } from './kin.js';
 import { AWE } from './reactions.js';
 import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
-import { REACT_LIMIT_MS } from './reactions.js';
+import { REACT_LIMIT_MS, DEEP_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
 import { pronoun } from '../ai/village_life/errands_data.js';
 
@@ -123,8 +123,8 @@ export async function askAllies(god, e, cands, plot) {
   const task = `You are ${e.name}${bs ? ` (${bs.line})` : ''}. You have secretly decided to go to the old stones in Whisperwood and destroy the power that sleeps there, and keep what it gave you. ${plot.why || ''} Who, if anyone, do you ask to come with you? Choose at most two by id from: ${list}. Choose nobody if you trust none of them.`;
   const schema = { type: 'object', properties: { allies: { type: 'array', items: { type: 'string', enum: cands.map((c) => c.id) }, maxItems: 2 }, thought: { type: 'string' } }, required: ['allies', 'thought'], additionalProperties: false };
   try {
-    const call = provider.complete({ rules, task, schema, tier: 'quick' });
-    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
+    const call = provider.complete({ rules, task, schema, tier: 'default' }); // a betrayal: a big moment
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), DEEP_LIMIT_MS))]);
     const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
     const ids = (Array.isArray(j?.allies) ? j.allies : []).filter((id) => cands.some((c) => c.id === id)).slice(0, 2);
     return { allies: [...new Set(ids)], thought: String(j?.thought || '').slice(0, 240) };

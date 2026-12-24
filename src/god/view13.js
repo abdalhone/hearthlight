@@ -129,7 +129,7 @@ Object.assign(Fix4View, {
     const lines = h('div', { class: 'god-talk-lines god-servant-lines' });
     for (const l of V.lines.slice(-6)) {
       if (l.from === 'god') lines.append(h('p', { class: 'god-talk-line from-god', text: `You: ${l.text}` }));
-      else lines.append(h('p', { class: 'god-talk-line from-them', text: `${shortName(e)}: ${l.text}` }, h('small', { class: `god-who god-who-${l.by === 'claude' ? 'claude' : 'offline'}`, text: l.by === 'claude' ? ' · Claude' : ' · offline' })));
+      else lines.append(h('p', { class: 'god-talk-line from-them', text: `${shortName(e)}: ${l.text}` }, h('small', { class: `god-who god-who-${l.by === 'claude' ? 'claude' : 'offline'}`, text: l.by === 'claude' ? (l.via === 'gemma' ? ' · Gemma' : ' · Claude') : ' · offline' })));
     }
     if (V.pending > 0) lines.append(h('p', { class: 'god-talk-line god-waiting', text: '…' }));
     const input = h('input', { type: 'text', class: 'god-input god-talk-input god-servant-input', maxlength: '280', placeholder: 'Speak to them: they hear you anywhere…', 'aria-label': 'What you say to your servant' });

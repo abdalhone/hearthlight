@@ -13,9 +13,11 @@ import { shortName } from './names.js';
 import { powerOf } from './powers.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
+import { viaOf } from '../ai/brain/providers.js';
 
 // How long a reaction waits for Claude before their own lines answer.
 export const REACT_LIMIT_MS = 20000;
+export const DEEP_LIMIT_MS = 60000; // fix round 4: a big moment's call (the deep model thinks longer)
 
 export const AWE = new Set(['aveline', 'wenna', 'bram', 'hobb']);
 export const FEAR = new Set(['corran', 'petra']);
@@ -121,7 +123,8 @@ export async function claudeThought(game, e, o) {
     const thought = String(r?.thought || '').trim().slice(0, 240);
     const say = String(r?.say || '').trim().slice(0, 140);
     if (!thought && !say) return null;
-    return { thought, say };
+    const v = viaOf(raw);
+    return { thought, say, via: v.via, fell: v.fell };
   } catch {
     return null;
   }
@@ -161,6 +164,8 @@ export function react(game, e, o = {}) {
       rec.thought = r.thought || rec.thought;
       rec.say = r.say || rec.say;
       rec.by = 'claude';
+      rec.via = r.via || null;
+      rec.fell = r.fell || null;
     }
     sayOver(game, e, rec.say, rec.feeling === 'fear' ? 'shout' : 'say');
     game.bus?.emit('god_reaction', { ...rec });

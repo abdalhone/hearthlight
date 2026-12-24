@@ -883,8 +883,11 @@ export class Converse {
       if (!out) return this.finish(c, ctx, offline, this.offlineLines(c, ctx, offline), 'offline', res?.why || 'upstream');
       const lines = out.lines.map((l) => ({ who: l.who, id: l.who === 'a' ? s.id : h.id, text: l.say }));
       // Claude's words only when there are two lines at least; else the rules' words (marked so).
-      if (lines.length >= 2) this.finish(c, ctx, out.outcome, lines, 'claude');
-      else this.finish(c, ctx, out.outcome, this.offlineLines(c, ctx, out.outcome), 'offline', 'bad_reply');
+      if (lines.length >= 2) {
+        c.via = res.via || null; // fix round 4: Gemma, or Claude after Gemma did not
+        c.fell = res.fell || null;
+        this.finish(c, ctx, out.outcome, lines, 'claude');
+      } else this.finish(c, ctx, out.outcome, this.offlineLines(c, ctx, out.outcome), 'offline', 'bad_reply');
     };
     askClaude(this.god, { rules, task, schema, kind: 'talk' }).then(done, () => done(null));
   }
@@ -919,7 +922,7 @@ export class Converse {
     for (const l of lines) {
       const sp = this.ent(l.id);
       const to = l.id === s.id ? h : s;
-      if (sp && C) C.say(sp, l.text, { a: sp, b: to, kind: 'conv', by, conv: c.id });
+      if (sp && C) C.say(sp, l.text, { a: sp, b: to, kind: 'conv', by, conv: c.id, via: c.via || null });
     }
     const span = this.t + lines.length * LINE_SECONDS + 1.5;
     if (!c.members) {

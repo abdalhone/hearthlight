@@ -239,9 +239,9 @@ export class Chatter {
     }, () => this.topicGod(a, b));
   }
 
-  say(e, text, { a = e, b = null, kind = 'talk', by = 'offline', conv = null } = {}) {
+  say(e, text, { a = e, b = null, kind = 'talk', by = 'offline', conv = null, via = null } = {}) {
     if (!e || !text) return;
-    this.queue.push({ e, text, a: a?.id, b: b?.id, kind, by, conv });
+    this.queue.push({ e, text, a: a?.id, b: b?.id, kind, by, conv, via });
   }
 
   onScreen(e) {
@@ -295,7 +295,7 @@ export class Chatter {
   show(q) {
     if (!q.e || q.e.dead || q.e.removed) return;
     safe(() => (typeof q.e.say === 'function' ? q.e.say(q.text, { kind: 'say', talk: true }) : this.game.bubbles?.say?.(q.e, q.text, { kind: 'say', duration: 2.6 })));
-    this.log.push({ t: this.now, at: this.t, day: this.game.clock?.day ?? 1, hour: this.game.clock?.hour ?? 12, a: q.a, b: q.b, text: q.text, by: q.by, kind: q.kind, conv: q.conv || null });
+    this.log.push({ t: this.now, at: this.t, day: this.game.clock?.day ?? 1, hour: this.game.clock?.hour ?? 12, a: q.a, b: q.b, text: q.text, by: q.by, kind: q.kind, conv: q.conv || null, via: q.via || null });
     if (this.log.length > LOG_MAX) this.log.shift();
     this.game.bus?.emit('god_village_talk', { a: q.a, b: q.b, text: q.text, kind: q.kind, conv: q.conv || null });
   }

@@ -13,6 +13,7 @@
 
 import { COMPANION_ID } from '../core/constants.js';
 import { REACT_LIMIT_MS } from './reactions.js';
+import { viaOf } from '../ai/brain/providers.js';
 
 export const PER_MINUTE = 6;
 export const QUEUE_MAX = 8;
@@ -104,7 +105,8 @@ export class Minds {
         const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
         const thought = String(j?.thought || '').trim().slice(0, 240);
         const say = String(j?.say || '').trim().slice(0, 140);
-        if (thought || say) r = { thought, say };
+        const v = viaOf(raw);
+        if (thought || say) r = { thought, say, via: v.via, fell: v.fell };
       }
     } catch {
       r = null;
@@ -116,6 +118,8 @@ export class Minds {
       rec.thought = r.thought || rec.thought;
       rec.say = r.say || rec.say;
       rec.by = 'claude';
+      rec.via = r.via || null; // fix round 4: Gemma, or Claude after Gemma did not
+      rec.fell = r.fell || null;
     }
     if (!o.quiet && !e.dead && !e.removed) sayOver(e, rec.say, rec.feeling === 'fear' ? 'shout' : 'say');
     this.game.bus?.emit('god_reaction', { ...rec });

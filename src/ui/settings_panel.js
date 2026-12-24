@@ -9,9 +9,9 @@
 import { godEye } from '../god/focus.js';
 import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
-import { saveApiKey, loadApiKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
+import { saveApiKey, loadApiKey, saveGoogleKey, loadGoogleKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
 import { onGameAddress, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
-import { offlineWords } from '../ai/brain/providers.js';
+import { offlineWords, pickGemma } from '../ai/brain/providers.js';
 
 export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
@@ -44,7 +44,7 @@ export const SETTINGS_LAYOUT = {
   ],
   minds: [
     { id: 'lyra', title: 'Minds', keys: ['brain', 'modelTier'], actions: ['backupMind'] },
-    { id: 'apikey', title: 'Your own API key', keys: ['apiModel'] },
+    { id: 'apikey', title: 'Your own keys (Gemma, Claude)', keys: ['apiModel'] },
     { id: 'village', title: 'Villagers', keys: ['villageAi'] },
   ],
   display: [
@@ -102,7 +102,8 @@ export function settingKeysInLayout() {
 }
 
 const BRAIN_CHOICES = [
-  ['auto', 'Automatic', 'Claude on claude.ai when available, then your API key, else her offline mind.'],
+  ['auto', 'Automatic', 'Gemma with your Google AI Studio key when one is saved (from your own computer), then Claude on claude.ai or your Claude key, else the offline mind.'],
+  ['gemma', 'Gemma via Google AI Studio', 'Your own Google AI Studio key, from your own computer (update.bat). If Gemma does not answer, Claude, then the offline mind.'],
   ['claude', 'Claude via claude.ai', 'Only when the game runs on claude.ai; otherwise her offline mind.'],
   ['apikey', 'Claude via your API key', 'For copies of the game you host yourself.'],
   ['local', 'Offline mind', 'Her built-in mind. No network, instant replies.'],
@@ -344,7 +345,7 @@ export class SettingsPanel {
     safe(() => g.brain?.init?.());
     // 'Always' needs Claude (claude.ai or a key); it falls back when neither is there.
     const pid = safe(() => g.brain?.providers?.currentId?.(), null);
-    if (g.settings?.villageAi === 'always' && pid !== 'api' && pid !== 'claude.ai') g.setSetting('villageAi', 'player');
+    if (g.settings?.villageAi === 'always' && pid !== 'api' && pid !== 'claude.ai' && pid !== 'gemma') g.setSetting('villageAi', 'player');
     if (this.villageAiEl?.isConnected) this.villageAiEl.replaceWith(this.villageAiRow());
     this.refreshDeps();
     this.refreshStatus();
@@ -652,7 +653,7 @@ export class SettingsPanel {
   rowFor(key) {
     if (key === 'brain') return this.brainRow();
     if (key === 'villageAi') return this.villageAiRow();
-    if (key === 'apiModel') return this.apiKeyBlock();
+    if (key === 'apiModel') return h('div', { class: 'mind-keys' }, this.googleBlock(), this.apiKeyBlock()); // fix round 4: Google AI Studio first
     const def = SETTING_ROWS[key];
     if (!def) return h('div', { class: 'set-row', 'data-setting': key, text: key });
     const label = def.label;
@@ -776,6 +777,121 @@ export class SettingsPanel {
     const timer = setTimeout(() => done(win ? 'Nothing came from localhost:5173. Start the game with play.bat and try again within ten minutes.' : 'The browser blocked the small window. Allow pop-ups for this page and try again.', 'warn'), 12000);
   }
 
+  // Fix round 4, item 5 (§57.6): Google AI Studio (Gemma). The key is kept like the Claude key (this
+  // browser only, never a setting or a save, never shown); two model boxes; "Find models" fills them
+  // from the models the key can use; "Test key" asks once down the same path.
+  googleBlock() {
+    const g = this.game;
+    const s = g.settings;
+    const keyField = h('input', { type: 'password', class: 'field mono google-key', autocomplete: 'off', spellcheck: 'false', placeholder: g.googleKey ? '•••••••• saved in this browser' : 'AIza…', 'aria-label': 'Google AI Studio key' });
+    const keyStatus = h('span', { class: 'set-note google-key-status', text: g.googleKey || loadGoogleKey() ? 'A key is saved in this browser.' : 'No key saved.' });
+    const out = h('span', { class: 'set-note google-out', text: '' });
+    const saveKey = button('Save key', {
+      cls: 'btn-ember btn-small google-save',
+      onClick: () => {
+        const v = keyField.value.trim();
+        if (!v) return;
+        saveGoogleKey(v);
+        g.googleKey = v;
+        g.bus?.emit('settings_changed', { key: 'googleKey', value: true }); // never the key itself
+        keyField.value = '';
+        keyField.placeholder = '•••••••• saved in this browser';
+        setText(keyStatus, 'Key saved in this browser.');
+        if (g.brain?.providers?.gemma) g.brain.providers.gemma.rejectedKey = null;
+        this.reinitBrain();
+        this.ui.toast('Google AI Studio key saved in this browser only.', 'good');
+      },
+    });
+    const clearKey = button('Forget', {
+      cls: 'btn-ghost btn-small google-forget',
+      onClick: () => {
+        saveGoogleKey('');
+        g.googleKey = '';
+        g.bus?.emit('settings_changed', { key: 'googleKey', value: false });
+        keyField.value = '';
+        keyField.placeholder = 'AIza…';
+        setText(keyStatus, 'No key saved.');
+        this.reinitBrain();
+      },
+    });
+    clearKey.addEventListener('mousedown', (e) => e.preventDefault());
+    keyField.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') saveKey.click();
+    });
+    keyField.addEventListener('change', () => {
+      if (keyField.value.trim()) saveKey.click();
+    });
+    const field = (key, label, aria) => {
+      const f = h('input', { type: 'text', class: `field mono gemma-${key}`, value: String(s[key] || ''), placeholder: 'Found from your key', spellcheck: 'false', autocomplete: 'off', 'aria-label': aria });
+      f.addEventListener('keydown', (e) => e.stopPropagation());
+      f.addEventListener('change', () => this.set(key, f.value.trim()));
+      return { f, row: h('label', { class: 'set-row gemma-model-row' }, h('span', { class: 'set-label', text: label }), f) };
+    };
+    const fast = field('gemmaFast', 'Fast model (everyday talk)', 'Fast model for everyday talk');
+    const deep = field('gemmaDeep', 'Deep model (big moments)', 'Deep model for the big moments');
+    const busy = (t) => setText(out, t);
+    const find = button('Find models', {
+      cls: 'btn-ghost btn-small gemma-find',
+      onClick: async () => {
+        const p = safe(() => g.brain?.providers?.gemma, null);
+        if (g.runtime?.hostPresent) return busy(offlineWords('google_in_host'));
+        if (!g.googleKey || !p) return busy('No key saved yet: paste it above first.');
+        busy('Asking Google AI Studio for your models…');
+        try {
+          const list = await p.listModels({ fresh: true });
+          const pk = pickGemma(list);
+          const n = list.filter((m) => /gemma/i.test(m.name || '')).length;
+          if (!pk.fast && !pk.deep) return busy(`Your key lists ${list.length} models, none of them Gemma. Type the ones you want.`);
+          // The player's boxes win: only empty boxes are filled.
+          if (!String(s.gemmaFast || '').trim() && pk.fast) {
+            this.set('gemmaFast', pk.fast);
+            fast.f.value = pk.fast;
+          }
+          if (!String(s.gemmaDeep || '').trim() && pk.deep) {
+            this.set('gemmaDeep', pk.deep);
+            deep.f.value = pk.deep;
+          }
+          busy(`Found ${n} Gemma model${n === 1 ? '' : 's'} for your key. Fast: ${fast.f.value || pk.fast}. Deep: ${deep.f.value || pk.deep}.`);
+        } catch (e) {
+          busy(`${offlineWords(e?.code) || 'Google AI Studio did not answer.'}${e?.reason ? ` Google said: "${e.reason}"` : ''}`);
+        }
+      },
+    });
+    const test = button('Test key', {
+      cls: 'btn-ghost btn-small gemma-test',
+      onClick: async () => {
+        const p = safe(() => g.brain?.providers?.gemma, null);
+        if (g.runtime?.hostPresent) return busy(offlineWords('google_in_host'));
+        if (!g.googleKey || !p?.probe) return busy('No key saved yet: paste it above first.');
+        if (this._gTesting) return;
+        this._gTesting = true;
+        busy('Asking Gemma…');
+        try {
+          const r = await p.probe();
+          const secs = (r.ms / 1000).toFixed(1);
+          busy(r.ok ? `Your key works: Gemma (${r.model}) answered in ${secs} s.` : `${offlineWords(r.code) || 'Gemma did not answer.'}${r.reason ? ` Google said: "${r.reason}"${r.status ? ` (${r.status})` : ''}.` : ''}`);
+        } finally {
+          this._gTesting = false;
+        }
+      },
+    });
+    const where = safe(() => window.location.host || window.location.origin, '') || 'this address';
+    return h(
+      'details',
+      { class: 'google-key-block', open: s.brain === 'gemma' || !!g.googleKey },
+      h('summary', { text: 'Gemma, with your Google AI Studio key' }),
+      h('p', { class: 'set-note', text: 'Get a key at aistudio.google.com (sign in, then "Get API key", then "Create API key"), and paste it here. Gemma then answers first: the fast model for everyday talk, the deep model for the big moments. If it does not answer, Claude does, then the offline mind.' }),
+      h('p', { class: 'warning', text: `Works when you play from your own computer (update.bat, then play.bat), not on the claude.ai link: a claude.ai page cannot reach Google. Kept only in this browser, for this address only (${where}); never in a save, and sent only to Google when someone thinks.${g.runtime?.hostPresent ? ' You are on claude.ai now: Gemma is off here.' : ''}` }),
+      h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
+      keyStatus,
+      fast.row,
+      deep.row,
+      h('div', { class: 'key-row' }, find, test),
+      out,
+    );
+  }
+
   // The key (stored only in this browser, never a setting or a save) and its model.
   apiKeyBlock() {
     const g = this.game;
@@ -894,7 +1010,7 @@ export class SettingsPanel {
     const s = g.settings;
     const current = s.villageAi === 'always' ? 'always' : 'player';
     const pid = safe(() => g.brain?.providers?.currentId?.(), null);
-    const apiReady = pid === 'api' || (!!g.apiKey && s.brain === 'apikey');
+    const apiReady = pid === 'api' || pid === 'gemma' || (!!g.apiKey && s.brain === 'apikey');
     const claudeReady = apiReady || pid === 'claude.ai';
     const choices = h('div', { class: 'choice-list set-row set-radio', 'data-setting': 'villageAi', role: 'radiogroup', 'aria-label': 'When villagers think with Claude' });
     const always = !claudeReady

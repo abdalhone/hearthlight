@@ -38,6 +38,7 @@ export const COMPANION_ID = 'lyra';
 export const SAVE_KEY = 'hearthlight.save.v1';
 export const SETTINGS_KEY = 'hearthlight.settings.v1';
 export const APIKEY_KEY = 'hearthlight.apikey.v1';
+export const GOOGLEKEY_KEY = 'hearthlight.googlekey.v1'; // fix round 4: Google AI Studio (this browser only)
 
 // Virtual (low-res) screen: the renderer picks an integer scale so the shorter
 // screen side shows about this many world pixels.

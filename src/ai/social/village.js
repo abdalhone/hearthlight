@@ -2071,13 +2071,13 @@ export class Village {
     if (g?.settings?.villageAi !== 'always' || this.claudeBusy) return false;
     if ((g.time ?? 0) - this.ambientAt < AMBIENT_CLAUDE_GAP) return false;
     const p = this.provider();
-    return !!p && p.id === 'api';
+    return !!p && (p.id === 'api' || p.id === 'gemma'); // fix round 4: a Google key too
   }
 
   ambientClaude(a, b) {
     const g = this.game;
     const provider = this.provider();
-    if (!provider || provider.id !== 'api') return null;
+    if (!provider || (provider.id !== 'api' && provider.id !== 'gemma')) return null;
     this.ambientAt = g.time ?? 0;
     const conv = { id: -1, a: a.id, b: b.id, topic: null };
     this.pairAt.set(pairKey(a.id, b.id), this.now());

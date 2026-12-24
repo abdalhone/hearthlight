@@ -258,7 +258,7 @@ export async function deliberate(m, about, { defence = '', checked = [], provide
     const calls = ask.map((id) => {
       const brief = jurorBrief(m, id, about, checked, defence);
       return Promise.resolve()
-        .then(() => provider.complete({ rules: JUROR_RULES, task: brief.text, schema: JUROR_SCHEMA, tier: 'quick', signal: ctrl?.signal, maxTokens: 400 }))
+        .then(() => provider.complete({ rules: JUROR_RULES, task: brief.text, schema: JUROR_SCHEMA, tier: 'default', /* a juror's verdict: a big moment (fix round 4) */ signal: ctrl?.signal, maxTokens: 400 }))
         .then(
           (r) => {
             const v = coerce(r, id, brief.knows);

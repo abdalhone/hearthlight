@@ -435,7 +435,7 @@ export class Births {
     if (who && prov && names.length > 1 && this.callsToday() < D.CALLS_PER_DAY && safe(() => this.god.minds?.budgetLeft?.(), 0) > 0) {
       this.callsByDay[this.today] = this.callsToday() + 1;
       const task = `Your ${p.sex === 'f' ? 'daughter' : 'son'} will be born today in Hearthvale. ${names[0] !== D.NAMES[p.sex][0] && this.H.get(p.house)?.gone?.some((g) => String(g.name).startsWith(names[0])) ? `${names[0]} was the name of someone dear the house lost. ` : ''}Choose the name you give the child.`;
-      askChoice(this.god, who, { task, choices: names }).then((r) => {
+      askChoice(this.god, who, { task, choices: names, tier: 'quick' }).then((r) => { // a name: a quick choice
         if (r && names.includes(r.choice) && !p.done) {
           p.nameChoice = r.choice;
           p.nameBy = 'claude';

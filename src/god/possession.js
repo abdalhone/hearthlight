@@ -41,7 +41,7 @@ import { backstoryOf, bentOf } from './backstories.js';
 import { confidants, bondOf } from './kin.js';
 import { powerOf, scaleOf, bodyEffect, weaveFor } from './powers.js';
 import { pronoun, PLACE_PHRASE } from '../ai/village_life/errands_data.js';
-import { REACT_LIMIT_MS } from './reactions.js';
+import { REACT_LIMIT_MS, DEEP_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
 import { gearFor } from './hunts.js';
 import { makePresence } from './presence.js';
@@ -362,7 +362,7 @@ export class Possession {
     const rules = 'You write the closing lines of one ending of a village game (Halcyre). Plain words, quiet, no stage directions, no names that are not given. Answer only with JSON.';
     const task = `An old, forgotten power under ruined stones in Whisperwood has just taken the body of ${e.name}${backstoryOf(e.id) ? ` (${backstoryOf(e.id).line})` : ''}, who killed all eight great ones of the land for it. It is dawn. What happened, in the game's own words: ${T.ending.join(' ')} Write two or three closing sentences, the power now looking out of ${e.name}'s eyes, about to live as them. Nobody knows yet.`;
     const schema = { type: 'object', properties: { lines: { type: 'array', items: { type: 'string' }, maxItems: 3 } }, required: ['lines'], additionalProperties: false };
-    Promise.race([provider.complete({ rules, task, schema, tier: 'quick' }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]).then((raw) => {
+    Promise.race([provider.complete({ rules, task, schema, tier: 'default' }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), DEEP_LIMIT_MS))]).then((raw) => { // taking a body: a big moment
       const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
       const lines = (Array.isArray(j?.lines) ? j.lines : []).map((s) => String(s).trim().slice(0, 240)).filter(Boolean).slice(0, 3);
       if (!lines.length || this.taken !== T) return;

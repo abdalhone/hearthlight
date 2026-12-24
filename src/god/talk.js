@@ -121,13 +121,13 @@ export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = fa
     required: ['say', 'thought', 'faith_change', 'decision'],
     additionalProperties: false,
   };
-  const res = await askClaude(game.god, { rules, task, schema, kind: 'shrine' });
+  const res = await askClaude(game.god, { rules, task, schema, kind: 'shrine', tier: 'default' });
   if (!res.ok) return { failed: true, why: res.why };
   const r = res.data;
   const say = String(r?.say || '').trim().slice(0, 200);
   if (!say) return { failed: true, why: 'bad_reply' };
   const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
-  return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none' };
+  return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none', via: res.via || null, fell: res.fell || null };
 }
 
 // The god speaks to someone at the shrine. Their faith follows the answer.
@@ -191,7 +191,7 @@ export async function speak(game, e, text) {
   } catch {
     /* a bubble is cosmetic */
   }
-  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, why, t: game.clock?.t ?? 0 };
+  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, why, via: by === 'claude' ? r.via || null : null, fell: by === 'claude' ? r.fell || null : null, t: game.clock?.t ?? 0 };
   god.talks.push(answer);
   if (god.talks.length > 80) god.talks.splice(0, god.talks.length - 80);
   god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.say, by, kind: 'words', t: game.clock?.t ?? 0 });

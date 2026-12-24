@@ -21,7 +21,7 @@ import { ProviderSet, BrainError, toBrainError, PROVIDER_LABELS, offlineWords } 
 // scrubbed of any key), so the player sees what really went wrong.
 function withReason(err) {
   const w = offlineWords(err.code);
-  const said = err.code === 'invalid_request' || err.code === 'upstream_error' ? String(err.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}/g, '[key]').trim().slice(0, 160) : '';
+  const said = err.code === 'invalid_request' || err.code === 'upstream_error' ? String(err.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}/g, '[key]').trim().slice(0, 160) : '';
   return said && w ? `${w} (Claude said: ${said})` : w;
 }
 import { buildChatPrompt, buildRules, buildReflectionTask, buildConversationTask, RESPONSE_SCHEMA, REFLECTION_SCHEMA, CONVERSATION_SCHEMA, clip } from './prompt.js';

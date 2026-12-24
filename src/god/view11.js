@@ -188,7 +188,7 @@ export const Step10View = {
         if (b) head.append(h('span', { text: ' and ' }), link(b));
       }
       head.append(h('span', { class: 'god-talk-topic', text: ` · ${TOPIC_LABEL[gr.topic] || gr.topic}` }));
-      if (c?.by === 'claude') head.append(h('small', { class: 'god-who god-who-claude', text: ' · Claude' }));
+      if (c?.by === 'claude') head.append(h('small', { class: 'god-who god-who-claude', text: c.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
       box.append(head);
       for (const l of gr.lines) {
         const e = this.game.entities.get(l.a);
@@ -263,7 +263,7 @@ export const Step10View = {
       else row.append(link(c.a === e.id ? c.b : c.a), h('span', { text: ' · ' }));
       row.append(h('span', { text: `${TOPIC_LABEL[c.topic] || c.topic}, day ${c.day} ${hhmm(c.hour)}` }));
       if (c.summary) row.append(h('span', { class: 'god-talk-changed', text: ` → ${c.summary.split(': ').slice(1).join(': ') || c.summary}` }));
-      if (c.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: ' · Claude' }));
+      if (c.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: c.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
       box.append(row);
     }
     // What they keep in mind from talk, and the secrets they hold.

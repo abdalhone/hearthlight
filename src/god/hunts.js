@@ -46,7 +46,7 @@
 import { BOSSES, BOSS_IDS } from '../bosses/defs.js';
 import { TILE, COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
-import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
+import { AWE, FEAR, REACT_LIMIT_MS, DEEP_LIMIT_MS } from './reactions.js';
 import { shortName } from './names.js';
 import { reachPx } from './levels.js';
 import { kinIds, mourners, warmth } from './kin.js';
@@ -206,7 +206,9 @@ export function bossInWords(text) {
 }
 
 // One decision by Claude, bounded by the game: -> { choice, say, thought } or null.
-export async function askChoice(god, e, { task, choices }) {
+// tier: a person's important decision is 'default' (the deep model, fix round 4 §57.6); a small
+// everyday choice passes 'quick'.
+export async function askChoice(god, e, { task, choices, tier = 'default' }) {
   const provider = god.game.brain?.providers?.current?.() || null;
   if (!provider) return null;
   const M = god.minds;
@@ -217,8 +219,8 @@ export async function askChoice(god, e, { task, choices }) {
   const rules = 'You decide for one person in the world of Halcyre (a village game), in their own nature. Answer only with JSON. Plain words, no stage directions: one short sentence of thought, at most one short sentence said aloud. You never know for sure what the old power in the stones is.';
   const schema = { type: 'object', properties: { choice: { type: 'string', enum: choices }, say: { type: 'string' }, thought: { type: 'string' } }, required: ['choice', 'say', 'thought'], additionalProperties: false };
   try {
-    const call = provider.complete({ rules, task: `You are ${who}. ${task}`, schema, tier: 'quick' });
-    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), REACT_LIMIT_MS))]);
+    const call = provider.complete({ rules, task: `You are ${who}. ${task}`, schema, tier });
+    const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), tier === 'quick' ? REACT_LIMIT_MS : DEEP_LIMIT_MS))]);
     const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!choices.includes(j?.choice)) return null;
     return { choice: j.choice, say: String(j.say || '').trim().slice(0, 140), thought: String(j.thought || '').trim().slice(0, 240) };

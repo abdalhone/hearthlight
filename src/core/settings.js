@@ -1,4 +1,4 @@
-import { SETTINGS_KEY, APIKEY_KEY } from './constants.js';
+import { SETTINGS_KEY, APIKEY_KEY, GOOGLEKEY_KEY } from './constants.js';
 
 // Player-facing settings. Stored in localStorage (a per-viewer convenience).
 // The API key is kept under its own key and never written into save files.
@@ -11,6 +11,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   brain: 'auto',
   modelTier: 'quick', // claude.ai tier: 'quick' (fast) or 'default' (deeper, slower)
   apiModel: 'claude-opus-4-5', // model used with an API key
+  // Fix round 4, item 5 (§57.6): Google AI Studio's two models (empty: found in the key's list).
+  gemmaFast: '', // everyday talk, greetings, quick choices ('quick' tier)
+  gemmaDeep: '', // the big moments ('default' and 'complex' tiers)
   // Voices are heard only in the cutscenes (DESIGN.md §21, src/audio/voice.js); everyone
   // else's words, Lyra's replies included, are text.
   voices: true,
@@ -106,6 +109,25 @@ export function saveApiKey(key) {
   try {
     if (key) localStorage.setItem(APIKEY_KEY, key);
     else localStorage.removeItem(APIKEY_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+// Fix round 4, item 5: the Google AI Studio key, kept like the Claude key: this browser only, never
+// in a save, never logged or shown.
+export function loadGoogleKey() {
+  try {
+    return localStorage.getItem(GOOGLEKEY_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveGoogleKey(key) {
+  try {
+    if (key) localStorage.setItem(GOOGLEKEY_KEY, key);
+    else localStorage.removeItem(GOOGLEKEY_KEY);
   } catch {
     /* ignore */
   }

@@ -15,10 +15,13 @@ export const CLOUD_MIN_MS = 8 * 1000; // any cloud write: at most every 8 s
 const MIND_EXPORT_KIND = 'hearthlight-mind';
 
 // Keys that must never reach a save file, at any depth.
-const SECRET_KEYS = new Set(['apiKey', 'api_key', 'apikey']);
+const SECRET_KEYS = new Set(['apiKey', 'api_key', 'apikey', 'googleKey', 'google_key', 'googlekey']);
+// A key's shape anywhere in a value (a Claude key, a Google key): scrubbed out (fix round 4).
+const KEY_SHAPE = /sk-ant-[A-Za-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}/g;
 
 export function saveReplacer(key, value) {
   if (SECRET_KEYS.has(key)) return undefined;
+  if (typeof value === 'string' && (value.includes('AIza') || value.includes('sk-ant-'))) return value.replace(KEY_SHAPE, '[key]');
   return value;
 }
 

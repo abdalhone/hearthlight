@@ -171,7 +171,7 @@ export class RaidChat {
       if (m.role === 'raider' && !['break', 'hold'].includes(mood)) mood = 'hold';
       if (m.role !== 'raider' && !['heart', 'fear', 'hold'].includes(mood)) mood = 'hold';
       const line = say || this.offlineLine(m, t, mood);
-      answers.push({ from: m.id, name: m.name, role: m.role, text: line, mood, by: say ? 'claude' : 'offline', why: say ? null : res.why, raid: this.raidKey });
+      answers.push({ from: m.id, name: m.name, role: m.role, text: line, mood, by: say ? 'claude' : 'offline', why: say ? null : res.why, via: say ? res.via || null : null, fell: say ? res.fell || null : null, raid: this.raidKey });
     }
     this.pending.push(...answers);
     this.nextAt = Date.now() + 400;
@@ -191,7 +191,7 @@ export class RaidChat {
     const rules = 'You voice several people in a village game (the world of Halcyre) at once. Answer only with JSON. Each person answers once, in their own voice, one or two short spoken sentences, no stage directions. A raider is a hard bandit; a villager is an ordinary person. Nobody knows for sure what the voice from the air is.';
     const task = `A raid is in the village of Hearthvale. A voice with no body, the old power from the stones in Whisperwood, speaks to everyone in the fight at once: "${words}"\nThe people there:\n${who}\nFor each id, give what they say back (say) and how the words move them (mood): for a raider "break" (the words break their nerve and they leave) or "hold"; for a villager "heart" (it steadies them), "fear" (it frightens them) or "hold".`;
     const schema = { type: 'object', properties: { answers: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, say: { type: 'string' }, mood: { type: 'string', enum: ['break', 'hold', 'heart', 'fear'] } }, required: ['id', 'say', 'mood'], additionalProperties: false } } }, required: ['answers'], additionalProperties: false };
-    return askClaude(this.god, { rules, task, schema, kind: 'raid_chat' });
+    return askClaude(this.god, { rules, task, schema, kind: 'raid_chat', tier: 'default' });
   }
 
   offlineMood(m, t) {

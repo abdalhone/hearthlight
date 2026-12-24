@@ -2,7 +2,7 @@ import { EventBus } from './events.js';
 import { RNG } from './rng.js';
 import { Loop } from './loop.js';
 import { GameClock } from './time.js';
-import { loadSettings, saveSettings, loadApiKey } from './settings.js';
+import { loadSettings, saveSettings, loadApiKey, loadGoogleKey } from './settings.js';
 import { Camera } from './camera.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -84,6 +84,7 @@ export class Game {
     this.root = root;
     this.settings = loadSettings();
     this.apiKey = loadApiKey();
+    this.googleKey = loadGoogleKey(); // fix round 4: Google AI Studio (this browser only)
     this.bus = new EventBus();
     this.seed = 20261123;
     this.rng = new RNG(this.seed);
