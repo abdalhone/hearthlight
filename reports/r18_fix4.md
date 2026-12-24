@@ -2,7 +2,7 @@
 
 Branch `r18/god-fix4`, from `main` (`6db3102`). Not pushed to `main` or `integration`, and no pull
 request: the coordinating session checks it and moves it. DESIGN §57 is the contract. Tests:
-`tests/r18_fix4.test.mjs` (23).
+`tests/r18_fix4.test.mjs` (23) and `tests/r18_fix4_gemma.test.mjs` (6, item 5).
 
 The author, playing Version 30: *"I am unable to take people's power when they are near the shrine
 because the take options disappear. Still hating me is very easy: remove the thing in the map that
@@ -58,6 +58,22 @@ just so I would like him."*
   - The order in hand, its progress and the last orders are on their card, and in notices.
   - With Claude online, Claude words their replies. It never decides an order the game did not offer.
 
+- **Gemma thinks first (item 5, added during the round).** Get a Google AI Studio key: go to
+  aistudio.google.com, sign in, choose "Get API key", then "Create API key", and copy it. In the game
+  press Esc, open Settings, then Minds, then "Gemma, with your Google AI Studio key". Paste the key
+  and press **Save key**, then **Find models** (it fills "Fast model (everyday talk)" with the
+  26B A4B and "Deep model (big moments)" with the larger one), then **Test key**.
+  - The fast model answers everyday talk, greetings and quick choices. The deep one answers the big
+    moments: words at the stones, dreams, the raid chat, betrayal, taking a body, juries and a
+    person's important decisions.
+  - If Gemma does not answer (its quota, say), Claude answers (claude.ai, or your Claude key), then
+    the offline mind.
+  - Cards and the talk log say who answered: "Gemma answered", or "Gemma did not answer (quota), so
+    Claude answered".
+  - It works when you play from your own computer (update.bat, then play.bat), not on the claude.ai
+    link: a claude.ai page cannot reach Google.
+  - The key stays in your browser only. It is never in a save and never shown.
+
 ## What changed
 
 1. **The take buttons at the stones.** The card of someone at the stones gets the class `talking`,
@@ -78,7 +94,14 @@ just so I would like him."*
    `onKill` hook so a servant's killing is followed by the servant's rules (witnesses, alarm, posse,
    arrest, trial, the rope) and never makes the stranger wanted; the step-10 topic `praise`; calls
    take a new `how` ('servant'). A servant never betrays, never plots, never turns.
-5. Smaller: the dead leave "Asked of you"; anyone who lives in the vale is a person to the murder
+5. **Gemma** (item 5; DESIGN §57.6): `GemmaProvider` calls Google AI Studio's generateContent with
+   the key in the `x-goog-api-key` header. No system instruction: the rules come first in the one
+   user turn, the JSON shape is said in the prompt, and the reply is read tolerantly. A model that
+   refuses JSON mode is asked once more, plainly. `ChainProvider` tries Gemma, then Claude, then
+   gives up to the offline rules, and "who answered" names Gemma. Every call site's tier is set (the
+   list is in DESIGN §57.6). Settings → Minds has the Google block. `AIza…` keys are scrubbed like
+   `sk-ant-…` keys, everywhere and in saves.
+6. Smaller: the dead leave "Asked of you"; anyone who lives in the vale is a person to the murder
    system in the god game (so Nell or the woodcutter can be a victim; never a child).
 
 ## The numbers

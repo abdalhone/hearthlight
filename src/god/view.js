@@ -218,13 +218,14 @@ export class GodView {
     g.bus.on('god_gift', () => this.refresh());
     g.bus.on('god_take', () => {
       this.refresh();
-      if (this.card && !this.choose) this.renderCard();
+      if (this.card && !this.choose && this.card.kind !== 'signs') this.renderCard();
     });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
     for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read', 'god_answer', 'god_told']) g.bus.on(ev, () => {
       this.refresh();
-      if (this.card && !this.choose && !this._speaking && !this.typingInCard()) this.renderCard();
+      // Fix round 4: a card with its own live key (Signs) is not rebuilt for every faith change.
+      if (this.card && !this.choose && !this._speaking && !this.typingInCard() && this.card.kind !== 'signs') this.renderCard();
     });
   }
 

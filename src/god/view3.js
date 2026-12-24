@@ -77,7 +77,7 @@ export const Step3View = {
     for (const ev of ['god_level', 'god_might', 'god_offering', 'god_offering_taken', 'god_ask', 'god_sign', 'god_miracle', 'god_fear']) {
       this.game.bus.on(ev, () => {
         this.refreshStep3();
-        if (this.card && !this.choose && !this._speaking && !this.typingInCard() && this.card.kind !== 'miracle') this.renderCard();
+        if (this.card && !this.choose && !this._speaking && !this.typingInCard() && this.card.kind !== 'miracle' && this.card.kind !== 'signs') this.renderCard(); // fix round 4: Signs keeps its own key
       });
     }
     this.refreshStep3();

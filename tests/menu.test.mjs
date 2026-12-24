@@ -23,10 +23,10 @@ test('settings: every key in DEFAULT_SETTINGS (and the touch ones) appears exact
   assert.equal(keys.length, new Set(keys).size);
 });
 
-test('settings: five tabs (Game, Controls, Sound & voices, Minds (Claude), Display), none empty', () => {
+test('settings: five tabs (Game, Controls, Sound & voices, Minds (Gemma, Claude), Display), none empty', () => {
   assert.deepEqual(
     SETTINGS_TABS.map((t) => t.label),
-    ['Game', 'Controls', 'Sound & voices', 'Minds (Claude)', 'Display'],
+    ['Game', 'Controls', 'Sound & voices', 'Minds (Gemma, Claude)', 'Display'],
   );
   assert.deepEqual(Object.keys(SETTINGS_LAYOUT).sort(), SETTINGS_TABS.map((t) => t.id).sort());
   for (const t of SETTINGS_TABS) {

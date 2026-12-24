@@ -17,7 +17,7 @@ export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
   { id: 'controls', label: 'Controls', icon: 'hand' },
   { id: 'sound', label: 'Sound & voices', icon: 'mic' },
-  { id: 'minds', label: 'Minds (Claude)', icon: 'mind' },
+  { id: 'minds', label: 'Minds (Gemma, Claude)', icon: 'mind' },
   { id: 'display', label: 'Display', icon: 'sun' },
 ];
 
@@ -44,7 +44,7 @@ export const SETTINGS_LAYOUT = {
   ],
   minds: [
     { id: 'lyra', title: 'Minds', keys: ['brain', 'modelTier'], actions: ['backupMind'] },
-    { id: 'apikey', title: 'Your own keys (Gemma, Claude)', keys: ['apiModel'] },
+    { id: 'apikey', title: 'Your own keys (Gemma, Claude)', keys: ['apiModel', 'gemmaFast', 'gemmaDeep'] }, // the Gemma boxes are drawn in the Google block
     { id: 'village', title: 'Villagers', keys: ['villageAi'] },
   ],
   display: [
@@ -113,6 +113,9 @@ const BRAIN_CHOICES = [
 // turned off (unset = on). The radio lists (brain, villageAi) and the API model are built
 // by their own methods.
 export const SETTING_ROWS = {
+  // Fix round 4, item 5: drawn inside the Google AI Studio block (googleBlock), described here.
+  gemmaFast: { kind: 'text', label: 'Fast model (everyday talk)', note: 'Gemma for everyday talk, greetings and quick choices. Empty: found from your key.' },
+  gemmaDeep: { kind: 'text', label: 'Deep model (big moments)', note: 'Gemma for the stones, dreams, betrayal, juries and big decisions. Empty: found from your key.' },
   playerName: { kind: 'text', label: 'Your name', note: 'What the people of Hearthvale call you.', max: 20 },
   godName: { kind: 'text', label: "The god's name", note: 'The name you wake with under the shrine. Nobody in Hearthvale knows it yet.', max: 24 },
   companionName: { kind: 'text', label: "Lyra's name", note: 'The name Lyra answers to, if you would rather call her something else.', max: 20 },
@@ -653,6 +656,7 @@ export class SettingsPanel {
   rowFor(key) {
     if (key === 'brain') return this.brainRow();
     if (key === 'villageAi') return this.villageAiRow();
+    if (key === 'gemmaFast' || key === 'gemmaDeep') return document.createDocumentFragment(); // drawn in googleBlock
     if (key === 'apiModel') return h('div', { class: 'mind-keys' }, this.googleBlock(), this.apiKeyBlock()); // fix round 4: Google AI Studio first
     const def = SETTING_ROWS[key];
     if (!def) return h('div', { class: 'set-row', 'data-setting': key, text: key });

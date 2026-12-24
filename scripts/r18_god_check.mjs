@@ -2891,7 +2891,7 @@ async function runFix4(w, h) {
   card = await openCard('bram');
   const make = await page.$('.god-card:not([hidden]) .god-servant-make');
   check(`[${tag}] a follower who loves you has "Make them my servant"`, !!make && !(await make.isDisabled()));
-  if (make) await make.click();
+  if (make) await page.click('.god-card:not([hidden]) .god-servant-make');
   await page.waitForTimeout(300);
   check(`[${tag}] Bram is your servant: the card shows the orders and the chat`, (await ev(() => window.__game.god.servant.id)) === 'bram' && (await visible('.god-card .god-servant-input')) && (await visible('.god-card .god-servant-kill')));
   // 4. Type "go and tell people about me".
@@ -2926,7 +2926,8 @@ async function runFix4(w, h) {
   await page.waitForTimeout(300);
   await shot('f4-4-brought');
   // 6. Order a kill ("Kill…", then click Corran) and watch the village answer.
-  await ev(() => { const g = window.__game; const b = g.entities.get('bram'); const t = g.entities.get('corran'); b.x = t.x + 40; b.y = t.y; b.hp = b.maxHp; });
+  // A strong servant (level 6), so the check sees a killing and not the victim's friends beating them off.
+  await ev(() => { const g = window.__game; const b = g.entities.get('bram'); const t = g.entities.get('corran'); g.god.prowess.rec('bram').level = 6; g.god.prowess.apply(b); b.x = t.x + 40; b.y = t.y; b.hp = b.maxHp; });
   await openCard('bram');
   await page.click('.god-card .god-servant-kill');
   await page.waitForTimeout(200);
@@ -2969,11 +2970,97 @@ async function runFix4(w, h) {
   await ctx.close();
 }
 
+// Fix round 4, item 5 (§57.6): Gemma through Google AI Studio, with a stand-in key and model list
+// (page.route answers every Google request; nothing reaches the network, no real key exists here).
+async function runGemma(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} gemma] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} gemma] console.error: ${t}`);
+  });
+  page.on('dialog', (d) => {
+    problems.push(`[${tag} gemma] a dialog opened: ${d.message()}`);
+    d.dismiss();
+  });
+  const seen = [];
+  await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    seen.push({ url, key: req.headers()['x-goog-api-key'] ? 'set' : 'none' });
+    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemma-x-26b-a4b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemma-x-35b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/other-pro', supportedGenerationMethods: ['generateContent'] }] }) });
+    const body = JSON.parse(req.postData() || '{}');
+    const text = body.contents?.[0]?.parts?.[0]?.text || '';
+    const out = /connection test/.test(text) ? { say: 'ready' } : { say: 'A voice in the stones, and it speaks to me. I am listening.', thought: 'Gemma wrote this.', faith_change: 3, decision: 'none' };
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: `Here it is: ${JSON.stringify(out)}` }] } }] }) });
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await ev(() => { window.__game.god.paused = true; window.__game.ui.openSettings('minds'); });
+  await page.waitForSelector('.google-key', { timeout: 5000, state: 'attached' });
+  await page.$eval('.google-key', (e) => e.closest('details') && (e.closest('details').open = true));
+  await page.click('.google-key');
+  await page.keyboard.type('AIzaStandInKeyForTheCheck0123456789');
+  await page.click('.google-save');
+  await page.waitForTimeout(200);
+  await page.click('.gemma-find');
+  await page.waitForFunction(() => /Found \d+ Gemma/.test(document.querySelector('.google-out')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const boxes = await ev(() => ({ fast: document.querySelector('.gemma-gemmaFast')?.value, deep: document.querySelector('.gemma-gemmaDeep')?.value, out: document.querySelector('.google-out')?.textContent }));
+  check(`[${tag}] Settings → Minds: Find models fills Fast with the 26B A4B and Deep with the larger one`, boxes.fast === 'gemma-x-26b-a4b-it' && boxes.deep === 'gemma-x-35b-it', JSON.stringify(boxes));
+  await page.click('.gemma-test');
+  await page.waitForFunction(() => /Your key works/.test(document.querySelector('.google-out')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const tested = await ev(() => document.querySelector('.google-out')?.textContent || '');
+  check(`[${tag}] Test key: Gemma answered`, /Your key works: Gemma/.test(tested), tested);
+  const leak = await ev(() => document.body.innerText.includes('AIzaStandInKeyForTheCheck') || JSON.stringify(window.__game.settings).includes('AIza'));
+  check(`[${tag}] the key is shown nowhere and is no setting`, !leak);
+  await page.$eval('.google-out', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('f4-7-gemma-settings');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  const pid = await ev(() => window.__game.brain.providers.currentId());
+  check(`[${tag}] with a Google key, Gemma is the minds' first choice`, pid === 'gemma', pid);
+  // A shrine talk answered by the stand-in Gemma.
+  await ev(() => {
+    const g = window.__game;
+    const e = g.entities.get('bram');
+    const s = g.god.shrine;
+    e.x = s.x + 18;
+    e.y = s.y + 14;
+    g.god.cam.centerOn(e.x, e.y);
+  });
+  await page.waitForTimeout(250);
+  const at = await ev(() => { const g = window.__game; const e = g.entities.get('bram'); const p = g.renderer.worldToCss(e.x, e.y - 9); const r = g.canvas.getBoundingClientRect(); return { x: p.x + r.left, y: p.y + r.top }; });
+  await page.mouse.click(at.x, at.y);
+  await page.waitForSelector('.god-card:not([hidden]) .god-talk-input', { timeout: 5000 }).catch(() => {});
+  await page.click('.god-card .god-talk-input');
+  await page.keyboard.type('Who are you, Bram?');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__game.god.talks.some((t) => t.id === 'bram' && t.from === 'them'), null, { timeout: 15000 }).catch(() => {});
+  const talk = await ev(() => { const t = window.__game.god.talks.filter((x) => x.id === 'bram' && x.from === 'them').pop(); return t ? { text: t.text, by: t.by, via: t.via } : null; });
+  const mark = await ev(() => [...document.querySelectorAll('.god-card .god-talk-line small')].map((s) => s.textContent).join(' | '));
+  check(`[${tag}] a shrine talk answered by Gemma (the deep model), marked "Gemma answered"`, talk?.via === 'gemma' && /listening/.test(talk.text) && /Gemma answered/.test(mark) && seen.some((s) => /gemma-x-35b-it:generateContent/.test(s.url)), `${JSON.stringify(talk)} ${mark}`);
+  check(`[${tag}] every Google request carried the key in its header, never the URL`, seen.every((s) => s.key === 'set' && !/AIza/.test(s.url)), String(seen.length));
+  await shot('f4-8-gemma-shrine');
+  await ctx.close();
+}
+
 try {
   if (ONLY5) await run(1920, 1080);
   if (ONLYF4) {
     await runFix4(1920, 1080);
     await runFix4(1280, 720);
+    await runGemma(1920, 1080);
+    await runGemma(1280, 720);
   }
   if (ONLYF3) {
     await runFix3(1920, 1080);
@@ -3020,6 +3107,8 @@ try {
     await runFix3(1280, 720);
     await runFix4(1920, 1080);
     await runFix4(1280, 720);
+    await runGemma(1920, 1080);
+    await runGemma(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

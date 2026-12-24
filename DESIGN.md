@@ -7501,3 +7501,53 @@ traveler) and the player's name. The stranger's game keeps every line.
 - "Asked of you" drops the ask of someone who has died (`offerings.open`).
 - `murder.isPerson`: in the god's game anyone who lives in the vale is a person (as `die` had it), so
   the woodcutter, Nell and newcomers can be killed by the murder system's rules (never a child).
+
+### 57.6 Gemma through Google AI Studio as the minds' first choice (item 5)
+
+The author, during the round: *"I want you to use Gemma 4 26B A4B and Gemma 4 35B instead of your
+API."* Asked how: through Google AI Studio with their own key; the fast model for everyday talk and
+quick choices, the bigger one for the big moments; if Gemma does not answer, Claude (claude.ai or a
+Claude key), then the offline rules.
+
+- **The provider** (`GemmaProvider`, `providers.js`): `POST {GOOGLE_API}/models/{model}:generateContent`
+  with the key in the `x-goog-api-key` header (never the URL). No system instruction: the rules go
+  first in the one user turn, then the task, then the reply's shape (`schemaLine`, always for this
+  provider). It asks for JSON mode (`responseMimeType`); a 400 (a model that refuses an option) is
+  asked once more, plainly. The reply is read tolerantly (`JSON.parse`, else `extractJson`). Errors:
+  a bad key is `auth` (that key is not tried again until it changes), 403 `auth`/`model_denied`,
+  404 `model_denied`, 429 or "quota"/RESOURCE_EXHAUSTED `rate_limited`, other 400 `invalid_request`,
+  5xx `upstream_error`. Limits: 45 s for the fast model, 90 s for the deep one.
+- **Two models by tier**: `quick` goes to the fast model (`settings.gemmaFast`), `default` and
+  `complex` to the deep one (`settings.gemmaDeep`). The player's boxes win; empty, the key's model
+  list (`GET /models`) is searched for the family's word: the mixture-of-experts model (an "a…b"
+  active size in its name) for fast, the largest for deep (`pickGemma`, `sizeOf`). No model id is
+  written into the code.
+- **Tiers at the call sites**: deep (`default`): shrine talk (`talk.js`), dreams, the raid chat, a
+  person's decisions (`hunts.askChoice` by default: going after a great one, fleeing a fight, a
+  betrayal, striking or rousing, a chase, the burning, a child), a betrayer choosing allies, taking
+  a body (the ending's lines), jurors, Lyra's nightly reflection. Quick: every passing thought
+  (`minds.think`), gift reactions, greetings and chatter, the village's conversations, villagers'
+  talk and listening (`village.js`), the village-life reasoner, the economy's and threads' small
+  choices, a builder's next step and a baby's name (`askChoice` with `tier: 'quick'`), the servant's
+  replies, Lyra's chat (her `modelTier` setting) and her talk with villagers. Calls racing a fixed
+  limit wait `DEEP_LIMIT_MS` (60 s) for a deep call, `REACT_LIMIT_MS` (20 s) for a quick one.
+- **The order** (`chooseProvider`, `ProviderSet`): Automatic (and the new choice "Gemma via Google AI
+  Studio") puts Gemma first when a Google key is saved and the page is not on claude.ai (a claude.ai
+  page reaches no other host: `google_in_host`). `ProviderSet.current()` is then a `ChainProvider`:
+  Gemma; if it fails (anything but a cancel), the same call to `claudeFallback()` (claude.ai when on
+  it, else a Claude key); if that fails too, or there is none, the caller's offline rules. Per-day
+  and per-minute budgets are counted at the call sites, so they hold across providers.
+- **Who answered**: a reply carries out of sight who gave it (`tagVia`/`viaOf`: `gemma`, `claude.ai`,
+  `api`, and why Gemma fell); `askClaude` returns `via` and `fell`; the cards' thoughts, shrine talk,
+  the raid chat and the talk log say "Gemma answered", "Gemma did not answer (quota), so Claude
+  answered", or, with no Claude, "Gemma did not answer (quota), and no Claude was reachable, so the
+  offline mind answered" (`why: 'gemma:<code>'`, `offlineWords`). The talk log marks "· Gemma".
+- **Settings → Minds** ("Your own keys (Gemma, Claude)"): a Google AI Studio block: the key (stored
+  in this browser only under its own storage key, never a setting, never in a save, never shown),
+  "Fast model (everyday talk)" and "Deep model (big moments)", **Find models** (lists the key's
+  models and fills only empty boxes), **Test key**, and the words: where to get a key, and that it
+  works when playing from the player's own computer (update.bat, play.bat), not on the claude.ai link.
+- **Keys scrubbed**: `scrubKeys` (sk-ant-… and AIza…) in every error reason, Test key's words, the
+  brain's and the god's call reasons; `saveReplacer` drops `googleKey` and scrubs either key's shape
+  from any string in a save.
+- §41.7's order (claude.ai, then a key, then offline) still holds with no Google key.
