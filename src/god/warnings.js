@@ -65,6 +65,7 @@ export const HIDDEN = Object.freeze(['priest_notes', 'marked_bones', 'waystone']
 export const STUMBLE_RATE = 0.0001;
 export const SEARCH_FIND = 0.5;
 export const HUNT_FIND = 0.04;
+export const SEEN_ENOUGH = 3; // wrongs known (weight) that make the warnings' truth plain without them
 
 export const WARNINGS = Object.freeze({
   priest_notes: {
@@ -383,7 +384,7 @@ export class Warnings {
       const r = this.god.faith.peek(e.id);
       const f = r?.fear || 0;
       fear += f;
-      if (this.knownCount(e.id) && f >= BELIEVE_FEAR && !(r?.stance === 'follower' && (r?.faith || 0) >= 60)) believe++;
+      if (this.believes(e)) believe++;
     }
     const n = ppl.length || 1;
     return { people: ppl.length, believe, ratio: believe / n, fear: fear / n };
@@ -394,7 +395,11 @@ export class Warnings {
     // Fix round 2, item 5: a warning is believed against the god only by someone who knows a real wrong
     // of it; to one who knows only its kindness it is an old tale ("the stones healed my boy").
     if (this.god.regard && !(this.god.regard.knows(e.id) > 0)) return false;
-    return !!this.knownCount(e.id) && (r?.fear || 0) >= BELIEVE_FEAR && !(r?.stance === 'follower' && (r?.faith || 0) >= 60);
+    const devoted = r?.stance === 'follower' && (r?.faith || 0) >= 60;
+    // Fix round 4: with the warnings rare, someone who has seen enough harm for themselves (wrongs of
+    // weight SEEN_ENOUGH) believes what the warnings say without reading them.
+    if ((this.god.regard?.knows?.(e.id) || 0) >= SEEN_ENOUGH && (r?.fear || 0) >= BELIEVE_FEAR && !devoted) return true;
+    return !!this.knownCount(e.id) && (r?.fear || 0) >= BELIEVE_FEAR && !devoted;
   }
 
   // ---------------------------------------------------------------- finding
