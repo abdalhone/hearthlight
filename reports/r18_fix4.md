@@ -171,13 +171,14 @@ the mouse over it, and a sleeper in bed (Hess at 2:00) opens their own card when
 
 | Check | Result |
 |---|---|
-| `npm test` (alone on the machine) | **2245 passed, 0 failed** |
+| `npm test` (last full run, after item 5) | 2249 passed, 2 failed. One was a source-reading test that expected the old deadline line in `ask.js`; I changed that line on purpose (a Gemma chain gets both its limits), updated the test, and `tests/r18_fix1.test.mjs` now passes 37 of 37. The other ("item 1: anyone who comes into its ground is fought") passes when run alone; it is timing under load, as on `main` |
 | `node --test tests/r18_fix4.test.mjs` | 23 passed (item 1: 1, item 2: 5, item 3: 3, item 4: 8, the tester's findings: 6) |
+| `node --test tests/r18_fix4_gemma.test.mjs` | 6 passed (text with JSON inside, the plain retry, tiers and the model choice, the fallback chain and who answered, the key scrubbed, each call site's tier) |
 | `npm run build` | built `dist/index.html` and `dist/artifact.html` |
 | `node scripts/smoke.mjs` | SMOKE PASSED |
-| `node scripts/r18_god_check.mjs --fix4` (new; 1920x1080 and 1280x720, keys and mouse) | GOD CHECK PASSED (32 checks) |
-| `node scripts/r18_god_check.mjs` (the whole check) | 384 ok. Its first run went alongside the tester's browser: 2 of the failures were old expectations this round changes on purpose (a warning is no longer the village's news: the check now expects that), the rest were timing under load (a healed fight with Varek, a woodcutter's day). Re-run on a quiet machine by section: `--step5` (steps 1–5, 56 ok), `--fix2` (38 ok), `--fix3` (36 ok), `--fix4` (32 ok): all PASSED. The other sections passed in the full run. |
-| Old tests changed on purpose | `tests/r18_god_step5.test.mjs` (the four old tales; no errand for ordinary people; told only to the trusted), `tests/r18_god_step10.test.mjs` (warning talk only from the finder to someone close) |
+| `node scripts/r18_god_check.mjs --fix4` (1920x1080 and 1280x720, keys and mouse; with item 5's Gemma part) | GOD CHECK PASSED |
+| `node scripts/r18_god_check.mjs` (the whole check) | 384 ok. Its first run went alongside the tester's browser: 2 failures were old expectations this round changes on purpose (a warning is no longer the village's news; the check now expects that), the rest were timing under load (a healed fight with Varek, a woodcutter's day). Re-run on a quiet machine by section: `--step5` (steps 1–5), `--fix2`, `--fix3` and `--fix4` all PASSED. The other sections passed in the full run |
+| Old tests changed on purpose | `tests/r18_god_step5.test.mjs` (the four old tales; no errand for ordinary people; told only to the trusted), `tests/r18_god_step10.test.mjs` (warning talk only from the finder to someone close), `tests/menu.test.mjs` (the Minds tab is "Minds (Gemma, Claude)"), `tests/r18_fix1.test.mjs` (the deadline line) |
 
 ## Screenshots I looked at
 
@@ -195,6 +196,11 @@ All at deviceScaleFactor 1, in `screenshots/r18/` (not committed: the folder is 
   villagers shouting, Bram's card "Held in the guardhouse; the Moot will try them".
 - `1280x720-f4-6-village.png`: the case of a body found unseen, Rowan asking around, the arrest and the
   Moot's verdict.
+- `1280x720-f4-7-gemma-settings.png`: Settings → Minds with a stand-in Google key: "Key saved in this
+  browser", Fast `gemma-x-26b-a4b-it`, Deep `gemma-x-35b-it` (stand-in names) filled by Find models,
+  "Your key works: Gemma … answered", the key shown nowhere.
+- `1920x1080-f4-8-gemma-shrine.png`: Bram at the stones answering in the stand-in Gemma's words, the
+  line marked "· Gemma answered".
 - The tester's, in the scratchpad: `t19_dont_kill.png` (finding 1), `t12_lyra.png` (finding 3),
   `t18_lyra_night.png` (finding 6).
 
@@ -220,7 +226,11 @@ All at deviceScaleFactor 1, in `screenshots/r18/` (not committed: the folder is 
    given up; the trial at ten (at least three hours after the arrest); a failed posse tries again
    after 6 hours; seekers search by day at most once; at night fewer see a killing (the murder
    system's light).
-8. **Claude online or offline:** typed orders are read by the rules; Claude words the servant's
+8. **Claude online or offline:** with a Google AI Studio key and played from the player's computer,
+   Gemma answers first (the fast model for quick calls, the deep one for the big moments; every call
+   site's tier set), then Claude, then the offline rules. Who answered names Gemma, and the offline
+   words name it when it failed. `AIza…` keys are scrubbed like `sk-ant-…` keys and never saved.
+   Typed orders are read by the rules; Claude words the servant's
    replies and eagerness and may only pick an offered order and a listed grown target when the rules
    find none (schemas passed to `provider.complete`); offline, the servant's own lines. Every prompt
    of Lyra's in a god game is scrubbed of the stranger and a reply naming one is not used (tested with
@@ -235,8 +245,9 @@ All at deviceScaleFactor 1, in `screenshots/r18/` (not committed: the folder is 
 
 ## Final head
 
-The last code commit is `3a379c3ee3eecb41869ecb4e757d6b7584fc13c3`. This report's final version is
-committed on top of it, and `reports/r18_fix4.done` names that final head.
+The last code commit is listed in `reports/r18_fix4.done`, together with this report's final version
+(committed on top of the code). The done marker from before item 5 was taken down when item 5
+arrived, and comes back only now.
 
 ## Still weak
 
@@ -257,3 +268,14 @@ committed on top of it, and `reports/r18_fix4.done` names that final head.
   Other villagers' fixed work places are unchanged (the woodcutter's and others' were already kept to
   safe stands).
 - **The seekers are fixed by name.** No new seeker rises when one dies or is won over.
+- **Gemma has only been run against a stand-in.** The browser check and the tests answer the Google
+  requests themselves; no real Google AI Studio key exists here. A real model may refuse other
+  options than JSON mode (each refusal is asked once more, plainly), may wrap its JSON differently,
+  or may be slower than its limits (45 s fast, 90 s deep). The author's first run with their key is
+  the real test: "Test key" in Settings says what Google answered.
+- **"Who answered" is carried to the cards' thoughts, shrine talk, the raid chat and the talk log.**
+  Other places that show only "Claude" when an AI answered (Lyra's chat status line, villagers' chat
+  in the stranger's game) do not say "Gemma" yet.
+- **Item 5 had no tester pass of its own.** The one tester played items 1–4 before item 5 arrived;
+  item 5 is covered by its tests and the browser check.
+

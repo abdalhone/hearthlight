@@ -2952,11 +2952,14 @@ async function runFix4(w, h) {
   await shot('f4-6-village');
   await page.keyboard.press('Escape');
   // The tester's findings: the Signs card keeps its buttons under the mouse; a sleeper is clickable.
-  await page.keyboard.press('Escape');
+  for (let i = 0; i < 3 && (await ev(() => !!document.querySelector('.god-card:not([hidden])') || !!document.querySelector('.pause-menu'))); i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+  }
   await page.keyboard.press('KeyX');
   await page.waitForTimeout(300);
   const same = await ev(() => new Promise((res) => { const b0 = document.querySelector('.god-card:not([hidden]) .god-sign-list button'); setTimeout(() => res(!!b0 && b0 === document.querySelector('.god-card:not([hidden]) .god-sign-list button') && b0.isConnected), 1500); }));
-  check(`[${tag}] the Signs card is not rebuilt under the mouse (the same button after 1.5 s)`, same);
+  check(`[${tag}] the Signs card is not rebuilt under the mouse (the same button after 1.5 s)`, same, String(await ev(() => window.__game.godView?.card?.kind)));
   await page.keyboard.press('Escape');
   await ev(() => { const g = window.__game; g.clock.skipTo(2); });
   await runGame(3);

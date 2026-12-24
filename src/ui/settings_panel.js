@@ -995,7 +995,7 @@ export class SettingsPanel {
     return h(
       'details',
       { class: 'api-key', open: s.brain === 'apikey' },
-      h('summary', { text: 'Use your own key' }),
+      h('summary', { text: 'Claude, with your own key' }),
       h('p', { class: 'warning', text: `Kept only in this browser, for this address only (${where}): any other page served from this same address could read it. Never in a save, and sent only to Anthropic when she thinks. Do not save a key on a shared computer. Keys do not work inside claude.ai.` }),
       h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
       keyStatus,

@@ -568,7 +568,9 @@ test('item 10: Claude through claude.ai (the sample capability) and through your
 
 test('item 10: the deadline is the provider\'s own (not 20 s); a page waiting on claude.ai waits a moment before going offline', async () => {
   const src = readFileSync(new URL('../src/god/ask.js', import.meta.url), 'utf8');
-  assert.match(src, /callLimitMs\(provider\.id, tier\) \+ SLACK_MS/);
+  // Fix round 4: a Gemma chain gets both its limits (it may ask Gemma, then Claude); else the provider's own.
+  assert.match(src, /callLimitMs\(provider\.id, tier\)\) \+ SLACK_MS/);
+  assert.match(src, /provider\.id === 'gemma' \? callLimitMs\('gemma', tier\)/);
   const g = world();
   let ready = false;
   const answer = { id: 'claude.ai', complete: async () => ({ say: 'late but here' }) };
