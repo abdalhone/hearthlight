@@ -23,6 +23,7 @@ const ONLY10 = process.argv.includes('--step10');
 const ONLYF2 = process.argv.includes('--fix2');
 const ONLYF3 = process.argv.includes('--fix3');
 const ONLYF4 = process.argv.includes('--fix4');
+const ONLY5 = process.argv.includes('--step5'); // steps 1-5 at 1920x1080 only (a quick look)
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -689,7 +690,8 @@ async function step5(page, tag, ev, shot) {
     };
     return { tob: g.god.warnings.knows('tobias'), news: (g.village?.rumors?.list || []).filter((r) => r.kind === 'god_warn_marked_bones').map((r) => r.heardBy), hess: st('hess'), tobias: st('tobias'), tellers: g.god.warnings.tellers.filter((t) => t.from === 'hess') };
   });
-  check(`[${tag}] she told Tobias, whom she trusts; it is the village's news`, !!told.tob.marked_bones && told.news.length > 0, JSON.stringify(told));
+  // Fix round 4 (§57.2): told only to those close, and no longer the whole village's news.
+  check(`[${tag}] she told Tobias, whom she trusts (only those close: not the village's news)`, !!told.tob.marked_bones && told.news.length === 0, JSON.stringify(told));
   await page.click('.god-warns .god-warn-row[data-warn="marked_bones"]');
   await page.waitForSelector('.god-card:not([hidden]) .god-warn-text', { timeout: 5000 });
   const card = await page.$eval('.god-card', (e) => e.textContent);
@@ -760,7 +762,8 @@ async function step5(page, tag, ev, shot) {
   await page.click('.god-danger-box .god-call');
   await page.waitForTimeout(300);
   const called = await ev(() => window.__game.god.betrayal.defenders?.ids || []);
-  check(`[${tag}] "Call your people" with the mouse: followers come to stand`, called.includes('bram') && called.includes('hobb'), JSON.stringify(called));
+  const why = await ev(() => { const g = window.__game; const B = g.god.betrayal; return Object.fromEntries(['bram', 'hobb', 'aveline'].map((id) => { const e = g.entities.get(id); const f = g.god.faith.peek(id); return [id, { dead: !!e?.dead, downed: !!e?.downed, state: e?.state, plot: !!B.plotOf(id), ally: !!B.allyOf(id), hunt: !!g.god.hunts?.huntOf?.(e), stance: f?.stance, faith: Math.round(f?.faith || 0) }]; })); });
+  check(`[${tag}] "Call your people" with the mouse: followers come to stand`, called.includes('bram') && called.includes('hobb'), `${JSON.stringify(called)} ${JSON.stringify(why)}`);
   await page.keyboard.press('Digit3');
   await page.waitForTimeout(3500);
   await page.keyboard.press('Digit1');
@@ -2951,6 +2954,7 @@ async function runFix4(w, h) {
 }
 
 try {
+  if (ONLY5) await run(1920, 1080);
   if (ONLYF4) {
     await runFix4(1920, 1080);
     await runFix4(1280, 720);
@@ -2975,17 +2979,17 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
+  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
