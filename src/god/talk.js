@@ -122,12 +122,12 @@ export async function claudeAnswer(game, e, text, rec, plot = null, inCrowd = fa
     additionalProperties: false,
   };
   const res = await askClaude(game.god, { rules, task, schema, kind: 'shrine', tier: 'default' });
-  if (!res.ok) return { failed: true, why: res.why };
+  if (!res.ok) return { failed: true, why: res.why, tries: res.tries || null, models: res.models || null };
   const r = res.data;
   const say = String(r?.say || '').trim().slice(0, 200);
   if (!say) return { failed: true, why: 'bad_reply' };
   const delta = Math.max(-15, Math.min(15, Math.round(Number(r.faith_change) || 0)));
-  return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none', via: res.via || null, fell: res.fell || null };
+  return { say, thought: String(r.thought || '').trim().slice(0, 240), delta, decision: ['follow', 'leave'].includes(r.decision) ? r.decision : 'none', via: res.via || null, fell: res.fell || null, model: res.model || null, tries: res.tries || null, of: res.of || null };
 }
 
 // The god speaks to someone at the shrine. Their faith follows the answer.
@@ -147,6 +147,7 @@ export async function speak(game, e, text) {
   const inCrowd = !plot && !!safe5(() => god.uprising?.active?.()?.crowd?.includes(e.id));
   let r = await claudeAnswer(game, e, words, rec, plot, inCrowd);
   const why = r?.failed ? r.why : null;
+  const failTries = r?.failed ? { tries: r.tries || null, models: r.models || null } : null;
   if (r?.failed) r = null;
   const by = r ? 'claude' : 'offline';
   if (!r) r = { ...offlineAnswer(game, e, words), decision: 'none' };
@@ -191,7 +192,7 @@ export async function speak(game, e, text) {
   } catch {
     /* a bubble is cosmetic */
   }
-  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, why, via: by === 'claude' ? r.via || null : null, fell: by === 'claude' ? r.fell || null : null, t: game.clock?.t ?? 0 };
+  const answer = { id: e.id, from: 'them', text: r.say, thought: r.thought, delta: r.delta, by, why, via: by === 'claude' ? r.via || null : null, fell: by === 'claude' ? r.fell || null : null, model: by === 'claude' ? r.model || null : null, tries: by === 'claude' ? r.tries || null : failTries?.tries || null, of: by === 'claude' ? r.of || null : null, models: failTries?.models || null, t: game.clock?.t ?? 0 };
   god.talks.push(answer);
   if (god.talks.length > 80) god.talks.splice(0, god.talks.length - 80);
   god.thoughts.set(e.id, { id: e.id, feeling: r.delta < 0 ? 'fear' : 'awe', thought: r.thought, say: r.say, by, kind: 'words', t: game.clock?.t ?? 0 });

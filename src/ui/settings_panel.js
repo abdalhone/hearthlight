@@ -11,7 +11,7 @@ import { h, button, clear, setText, icon } from './dom.js';
 import { makePanel } from './modal.js';
 import { saveApiKey, loadApiKey, saveGoogleKey, loadGoogleKey, DEFAULT_SETTINGS, AUTO_MODEL } from '../core/settings.js';
 import { onGameAddress, moveRequest, acceptMove, OLD_ORIGIN } from '../core/old_address.js';
-import { offlineWords, pickGemma } from '../ai/brain/providers.js';
+import { offlineWords, pickGemma, pickLite, triesFrom } from '../ai/brain/providers.js';
 
 export const SETTINGS_TABS = [
   { id: 'game', label: 'Game', icon: 'flag' },
@@ -44,7 +44,7 @@ export const SETTINGS_LAYOUT = {
   ],
   minds: [
     { id: 'lyra', title: 'Minds', keys: ['brain', 'modelTier'], actions: ['backupMind'] },
-    { id: 'apikey', title: 'Your own keys (Gemma, Claude)', keys: ['apiModel', 'gemmaFast', 'gemmaDeep'] }, // the Gemma boxes are drawn in the Google block
+    { id: 'apikey', title: 'Your own keys (Gemma, Claude)', keys: ['apiModel', 'gemmaFast', 'gemmaDeep', 'gemmaLast'] }, // the Gemma boxes are drawn in the Google block
     { id: 'village', title: 'Villagers', keys: ['villageAi'] },
   ],
   display: [
@@ -116,6 +116,7 @@ export const SETTING_ROWS = {
   // Fix round 4, item 5: drawn inside the Google AI Studio block (googleBlock), described here.
   gemmaFast: { kind: 'text', label: 'Fast model (everyday talk)', note: 'Gemma for everyday talk, greetings and quick choices. Empty: found from your key.' },
   gemmaDeep: { kind: 'text', label: 'Deep model (big moments)', note: 'Gemma for the stones, dreams, betrayal, juries and big decisions. Empty: found from your key.' },
+  gemmaLast: { kind: 'text', label: 'Last try (weakest model)', note: 'The last of the five tries, e.g. a Flash-Lite. Empty: found from your key.' },
   playerName: { kind: 'text', label: 'Your name', note: 'What the people of Hearthvale call you.', max: 20 },
   godName: { kind: 'text', label: "The god's name", note: 'The name you wake with under the shrine. Nobody in Hearthvale knows it yet.', max: 24 },
   companionName: { kind: 'text', label: "Lyra's name", note: 'The name Lyra answers to, if you would rather call her something else.', max: 20 },
@@ -656,7 +657,7 @@ export class SettingsPanel {
   rowFor(key) {
     if (key === 'brain') return this.brainRow();
     if (key === 'villageAi') return this.villageAiRow();
-    if (key === 'gemmaFast' || key === 'gemmaDeep') return document.createDocumentFragment(); // drawn in googleBlock
+    if (key === 'gemmaFast' || key === 'gemmaDeep' || key === 'gemmaLast') return document.createDocumentFragment(); // drawn in googleBlock
     if (key === 'apiModel') return h('div', { class: 'mind-keys' }, this.googleBlock(), this.apiKeyBlock()); // fix round 4: Google AI Studio first
     const def = SETTING_ROWS[key];
     if (!def) return h('div', { class: 'set-row', 'data-setting': key, text: key });
@@ -829,11 +830,26 @@ export class SettingsPanel {
     const field = (key, label, aria) => {
       const f = h('input', { type: 'text', class: `field mono gemma-${key}`, value: String(s[key] || ''), placeholder: 'Found from your key', spellcheck: 'false', autocomplete: 'off', 'aria-label': aria });
       f.addEventListener('keydown', (e) => e.stopPropagation());
-      f.addEventListener('change', () => this.set(key, f.value.trim()));
+      f.addEventListener('change', () => {
+        this.set(key, f.value.trim());
+        showPlan();
+      });
       return { f, row: h('label', { class: 'set-row gemma-model-row' }, h('span', { class: 'set-label', text: label }), f) };
     };
     const fast = field('gemmaFast', 'Fast model (everyday talk)', 'Fast model for everyday talk');
     const deep = field('gemmaDeep', 'Deep model (big moments)', 'Deep model for the big moments');
+    const last = field('gemmaLast', 'Last try (weakest model)', 'The weakest model, for the last try');
+    // After Version 31 (the author: "I want to see exactly what choice I have set"): the order of
+    // the five tries, as the game will make them, from the boxes (and the key's list once found).
+    const planEl = h('p', { class: 'set-note gemma-plan', text: '' });
+    const showPlan = () => {
+      const p = safe(() => g.brain?.providers?.gemma, null);
+      const m = p ? p.models() : { fast: fast.f.value.trim() || null, deep: deep.f.value.trim() || null, last: last.f.value.trim() || null };
+      const say = (seq) => (seq.length ? seq.map((x, i) => `${i + 1}. ${x}`).join('  ') : 'no model yet: press Find models, or type them');
+      const after = ' If all five fail: Claude (claude.ai, or your Claude key with credit), then the offline rules.';
+      setText(planEl, `What you wait for is tried up to five times. Your words at the stones, dreams and the raid chat: ${say(triesFrom({ primary: m.deep, other: m.fast, last: m.last }))}. Orders to your servant: ${say(triesFrom({ primary: m.fast, other: m.deep, last: m.last }))}. Thoughts nobody asked for get two tries, no waiting: ${say([...new Set(triesFrom({ primary: m.fast, other: m.deep, last: m.last }))].slice(0, 2))}.${after}`);
+    };
+    showPlan();
     const busy = (t) => setText(out, t);
     const find = button('Find models', {
       cls: 'btn-ghost btn-small gemma-find',
@@ -856,7 +872,13 @@ export class SettingsPanel {
             this.set('gemmaDeep', pk.deep);
             deep.f.value = pk.deep;
           }
-          busy(`Found ${n} Gemma model${n === 1 ? '' : 's'} for your key. Fast: ${fast.f.value || pk.fast}. Deep: ${deep.f.value || pk.deep}.`);
+          const lite = pickLite(list);
+          if (!String(s.gemmaLast || '').trim() && lite) {
+            this.set('gemmaLast', lite);
+            last.f.value = lite;
+          }
+          showPlan();
+          busy(`Found ${n} Gemma model${n === 1 ? '' : 's'} for your key. Fast: ${fast.f.value || pk.fast}. Deep: ${deep.f.value || pk.deep}. Last try: ${last.f.value || lite || 'none found (type one, e.g. a Flash-Lite)'}.`);
         } catch (e) {
           busy(`${offlineWords(e?.code) || 'Google AI Studio did not answer.'}${e?.reason ? ` Google said: "${e.reason}"` : ''}`);
         }
@@ -874,7 +896,8 @@ export class SettingsPanel {
         try {
           const r = await p.probe();
           const secs = (r.ms / 1000).toFixed(1);
-          busy(r.ok ? `Your key works: Gemma (${r.model}) answered in ${secs} s.` : `${offlineWords(r.code) || 'Gemma did not answer.'}${r.reason ? ` Google said: "${r.reason}"${r.status ? ` (${r.status})` : ''}.` : ''}`);
+          showPlan();
+          busy(r.ok ? `Your key works: ${r.model} answered in ${secs} s.` : `${offlineWords(r.code) || 'Gemma did not answer.'}${r.reason ? ` Google said: "${r.reason}"${r.status ? ` (${r.status})` : ''}.` : ''}`);
         } finally {
           this._gTesting = false;
         }
@@ -885,12 +908,14 @@ export class SettingsPanel {
       'details',
       { class: 'google-key-block', open: s.brain === 'gemma' || !!g.googleKey },
       h('summary', { text: 'Gemma, with your Google AI Studio key' }),
-      h('p', { class: 'set-note', text: 'Get a key at aistudio.google.com (sign in, then "Get API key", then "Create API key"), and paste it here. Gemma then answers first: the fast model for everyday talk, the deep model for the big moments. If it does not answer, Claude does, then the offline mind.' }),
+      h('p', { class: 'set-note', text: 'Get a key at aistudio.google.com (sign in, then "Get API key", then "Create API key"), and paste it here. Gemma then answers first: the fast model for everyday talk, the deep model for the big moments. What you wait for is tried five times, changing model after two tries and ending on the weakest. If none answers, Claude does, then the offline mind.' }),
       h('p', { class: 'warning', text: `Works when you play from your own computer (update.bat, then play.bat), not on the claude.ai link: a claude.ai page cannot reach Google. Kept only in this browser, for this address only (${where}); never in a save, and sent only to Google when someone thinks.${g.runtime?.hostPresent ? ' You are on claude.ai now: Gemma is off here.' : ''}` }),
       h('div', { class: 'key-row' }, keyField, saveKey, clearKey),
       keyStatus,
       fast.row,
       deep.row,
+      last.row,
+      planEl,
       h('div', { class: 'key-row' }, find, test),
       out,
     );

@@ -7551,3 +7551,41 @@ Claude key), then the offline rules.
   brain's and the god's call reasons; `saveReplacer` drops `googleKey` and scrubs either key's shape
   from any string in a save.
 - §41.7's order (claude.ai, then a key, then offline) still holds with no Google key.
+
+## 58. Google AI Studio: five tries, models in turn, the weakest last, and the tries in sight (after Version 31; the author, playing from their computer: "I want to see exactly what choice I have set in the settings, and then if I sent a message and it does not get accepted by the server immediately, you have to try it 1, 2, and 3 times, okay, or 5 times before you respond to me. It does not work, and worked once and then stopped. But after that, I retested the key, and it restarted working. You should also be rotating models. If the two first attempts did not work with the same model, change it to another model, and then go to the weakest, which is Gemini 3.5 Flash-Lite")
+
+Changes §57.6; everything there not named here holds.
+
+- **What the player waits for** (`persist`): the god game's words at the stones (`shrine`), dreams
+  (`dream`), orders to the servant (`servant`), the raid chat (`raid_chat`) (`PLAYER_KINDS` in
+  `src/god/ask.js`), and in the stranger's game Lyra's chat reply and villagers' `say`, `aloud` and
+  the tempter's talk. Google is tried up to **five times** (`GOOGLE_TRIES`): the tier's model twice,
+  the other tier's model twice, the weakest model once (`triesFrom`), filled to five with the last
+  model there is. Before a second try on the same model a short pause (a quota answer: Google's own
+  "retry in", from 2 to 8 s; else 1.5 s, then 3 s), within the call's budget (75 s quick, 150 s
+  deep; one try at most 30 s quick, 50 s deep). A model Google says is not open to the key is not
+  asked again in that call. Only after the five tries: Claude (claude.ai, or a Claude key), then the
+  offline rules.
+- **The weakest model**: a third box, "Last try (weakest model)" (`settings.gemmaLast`); empty, the
+  key's list is searched for a "flash-lite" model, the newest version, a stable one before a preview
+  (`pickLite`). No model id is written into the code. **Find models** fills it with the others.
+- **Thoughts nobody asked for** (every other call): two different models at most, no waiting, a model
+  resting after a quota answer (Google's "retry in", 5 to 60 s) skipped, and at most two at once
+  (`GOOGLE_BACKGROUND_AT_ONCE`); a third waits for nobody (`queue_overflow`: the offline mind
+  answers it, not Claude), so the player's words find the quota free.
+- **Never switched off by one refusal** (the "worked once, then stopped until Test key" bug): only
+  Google's "API key not valid" keeps the key off (`definitive`; Save key or Test key clears it). A
+  403, a 404, a quota or a server error is tried again on the next call.
+- **JSON mode remembered**: a model that refused JSON mode once is asked plainly from then on (one
+  request a try, not two, which also halves its share of the quota).
+- **The tries in sight**:
+  - Settings → Minds shows the order of the tries as the game will make them, numbered, for the big
+    moments, for the servant's orders and for thoughts nobody asked for, and what comes after
+    (`.gemma-plan`); Test key names the model that answered.
+  - At the stones, under the words, while the player waits: "Asking gemma-… · try 2 of 5 (the last
+    one: quota)…" (`.god-mind-try`, from the `mind_try` event and `god.mindTry`).
+  - From the second try on, for every call the player waits for, a notice: "Google did not take it
+    (quota). Try 2 of 5: <model>."
+  - The answer's mark names the model and the try: "Gemma answered (gemma-…, try 3 of 5)", "Gemini
+    answered (…flash-lite, try 5 of 5)"; failing all: "Offline rules · Gemma did not answer (…) …
+    Tried 5 times (the models); Google said: "…"".

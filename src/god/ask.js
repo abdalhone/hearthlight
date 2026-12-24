@@ -14,12 +14,16 @@
 //   whoAnswered(rec)                                     -> 'Claude' | 'Offline rules (…)'
 //   claudeCalls(god)                                     -> { day, calls, byKind }
 
-import { callLimitMs, offlineWords, viaOf, gemmaWhy } from '../ai/brain/providers.js';
+import { callLimitMs, offlineWords, viaOf, gemmaWhy, modelOf } from '../ai/brain/providers.js';
 import { extractJson } from '../ai/brain/claude_brain.js';
 import { godNoStranger, scrubText, lyraReplyOk } from './stranger_only.js';
 
 export const START_WAIT_MS = 4000; // how long a page waits for claude.ai to answer "may I"
 export const SLACK_MS = 5000;
+// After Version 31: the calls the player waits for (their words at the stones, a dream, an order
+// to the servant, the raid chat) are tried up to five times on Google, rotating models; each try
+// is shown (god.mindTry, the 'mind_try' event, and a notice from the second try on).
+export const PLAYER_KINDS = new Set(['shrine', 'dream', 'servant', 'raid_chat']);
 
 function ledger(god) {
   const day = god.game.clock?.day ?? 1;
@@ -68,11 +72,25 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
   L.calls++;
   L.byKind[kind] = (L.byKind[kind] || 0) + 1;
   const limit = (provider.id === 'gemma' ? callLimitMs('gemma', tier) + callLimitMs(provider.set?.claudeFallback?.()?.id || 'claude.ai', tier) : callLimitMs(provider.id, tier)) + SLACK_MS; // a chain may ask twice
+  const persist = PLAYER_KINDS.has(kind);
+  const mark = { kind, model: null, n: 0, of: 0, why: null, at: Date.now() };
+  const onTry = persist
+    ? (t) => {
+        Object.assign(mark, t, { at: Date.now() });
+        god.mindTry = mark;
+        try {
+          god.game.bus?.emit?.('mind_try', { ...mark });
+          if (t.n >= 2) god.game.ui?.toast?.(`Google did not take it (${gemmaWhy(t.why)}). Try ${t.n} of ${t.of}: ${t.model}.`, 'info');
+        } catch {
+          /* a display that failed never stops a try */
+        }
+      }
+    : null;
   let timer = null;
   try {
     let call;
     try {
-      call = Promise.resolve(provider.complete({ rules, task, schema, tier }));
+      call = Promise.resolve(provider.complete({ rules, task, schema, tier, persist, onTry }));
     } catch (err) {
       call = Promise.reject(err);
     }
@@ -88,17 +106,35 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
     }
     // Fix round 4, item 5: who answered (Gemma, or Claude after Gemma did not).
     const v = viaOf(raw);
-    return { ok: true, data, by: 'claude', why: null, via: v.via, fell: v.fell, ms: Date.now() - t0 };
+    const mo = modelOf(raw);
+    return { ok: true, data, by: 'claude', why: null, via: v.via, fell: v.fell, model: mo?.model || null, tries: mo?.tries || null, of: mo?.of || null, ms: Date.now() - t0 };
   } catch (e) {
     L.failed++;
     const why = e?.gemma ? `gemma:${e?.code || 'upstream_error'}` : e?.code || 'upstream';
     const said = String(e?.reason || '').replace(/sk-ant-[A-Za-z0-9_-]{6,}|AIza[0-9A-Za-z_-]{10,}/g, '[key]').trim();
     if (said) REASONS.set(why, said.slice(0, 160));
-    return { ok: false, data: null, by: 'offline', why, ms: Date.now() - t0 };
+    return { ok: false, data: null, by: 'offline', why, tries: e?.tries || null, models: e?.models || null, ms: Date.now() - t0 };
   } finally {
     clearTimeout(timer);
+    if (god.mindTry === mark) {
+      god.mindTry = null;
+      try {
+        god.game.bus?.emit?.('mind_try', { ...mark, done: true });
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
+
+// While the player waits: "Asking gemma-… · try 2 of 5 (the last one: quota)".
+export function tryWords(t) {
+  if (!t?.model) return '';
+  return `Asking ${t.model} · try ${t.n} of ${t.of}${t.why ? ` (the last one: ${gemmaWhy(t.why)})` : ''}…`;
+}
+
+// "Gemma" or "Gemini" from a model's name (the player sees which model answered).
+const family = (model) => (/gemma/i.test(model || '') ? 'Gemma' : /gemini/i.test(model || '') ? 'Gemini' : 'Google AI Studio');
 
 // The last reason Claude (or the API) gave in words, by code, this visit: shown after the offline
 // words when the code alone cannot say what went wrong ("didn't accept how the game asked").
@@ -109,12 +145,16 @@ const SAY_REASON = new Set(['invalid_request', 'upstream', 'upstream_error']);
 export function whoAnswered(rec) {
   if (!rec) return '';
   if (rec.by === 'claude') {
-    if (rec.via === 'gemma') return 'Gemma answered';
-    if (rec.fell) return `Gemma did not answer (${gemmaWhy(rec.fell)}), so Claude answered`;
+    if (rec.via === 'gemma') return rec.model ? `${family(rec.model)} answered (${rec.model}${rec.tries > 1 ? `, try ${rec.tries} of ${rec.of}` : ''})` : 'Gemma answered';
+    if (rec.fell) return `Gemma did not answer (${gemmaWhy(rec.fell)}${rec.tries > 1 ? `, after ${rec.tries} tries` : ''}), so Claude answered`;
     return 'Claude answered';
   }
   const own = { not_asked: 'a passing thought (Claude is asked only for the bigger moments)', busy: 'too many thoughts at once (the rest wait for Claude)' };
   const w = rec.why ? own[rec.why] || offlineWords(rec.why) : 'a passing thought (Claude is asked only for the bigger moments)';
+  if (String(rec.why || '').startsWith('gemma:') && rec.tries > 1) {
+    const said = REASONS.get(rec.why);
+    return `Offline rules · ${w} Tried ${rec.tries} times (${(rec.models || []).join(', ')})${said ? `; Google said: "${said}"` : ''}.`;
+  }
   const said = SAY_REASON.has(rec.why) ? REASONS.get(rec.why) : null;
   return w ? `Offline rules · ${w}${said ? ` (Claude said: ${said})` : ''}` : 'Offline rules';
 }

@@ -13,7 +13,7 @@
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
 import { midHeight, headHeight } from '../art/body_size.js';
-import { whoAnswered } from './ask.js';
+import { whoAnswered, tryWords } from './ask.js';
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { powerOf, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
@@ -222,6 +222,8 @@ export class GodView {
     });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
+    // After Version 31: which model is being asked, and which try, while the player waits.
+    g.bus.on('mind_try', (t) => this.showTry(t));
     for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read', 'god_answer', 'god_told']) g.bus.on(ev, () => {
       this.refresh();
       // Fix round 4: a card with its own live key (Signs) is not rebuilt for every faith change.
@@ -907,10 +909,20 @@ export class GodView {
       }
     });
     const sendBtn = button('Speak', { cls: 'god-btn god-speak', onClick: send });
-    box.append(lines, h('div', { class: 'god-talk-row' }, input, sendBtn));
+    const waiting = this._speakingTo?.has(e.id) && this.god.mindTry && !this.god.mindTry.done ? tryWords(this.god.mindTry) : '';
+    box.append(lines, h('p', { class: 'god-mind-try', 'aria-live': 'polite', text: waiting, hidden: !waiting }), h('div', { class: 'god-talk-row' }, input, sendBtn));
     // The newest words in sight (tester, step 2).
     requestAnimationFrame(() => (lines.scrollTop = lines.scrollHeight));
     return box;
+  }
+
+  // The try now being made (model, try n of 5) under the words, while the player waits.
+  showTry(t) {
+    const el = this.cardEl?.querySelector?.('.god-mind-try');
+    if (!el || (t?.kind && t.kind !== 'shrine')) return;
+    const words = t && !t.done ? tryWords(t) : '';
+    el.textContent = words;
+    el.hidden = !words;
   }
 
   // A dream (step 2): at night, to someone asleep.

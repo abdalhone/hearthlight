@@ -27,8 +27,17 @@ export const CALL_LIMIT_MS = 25000; // claude.ai, quick replies
 export const DEEP_CALL_LIMIT_MS = 90000; // claude.ai, deeper thought
 export const KEY_CALL_LIMIT_MS = 90000; // your own key (with the SDK's own retries inside it)
 export const KEY_MIN_TOKENS = 4096; // a key's calls never cap the answer below this
-export const GOOGLE_CALL_LIMIT_MS = 45000; // Google AI Studio, the fast model
-export const GOOGLE_DEEP_LIMIT_MS = 90000; // Google AI Studio, the deep model
+// Google AI Studio (the author, after Version 31: "if it does not get accepted by the server
+// immediately, try it 1, 2, 3 … or 5 times before you respond to me"): one try may take up to
+// GOOGLE_TRY_MS (fast) or GOOGLE_DEEP_TRY_MS (deep); all the tries of one call together at most
+// GOOGLE_CALL_LIMIT_MS / GOOGLE_DEEP_LIMIT_MS.
+export const GOOGLE_TRY_MS = 30000;
+export const GOOGLE_DEEP_TRY_MS = 50000;
+export const GOOGLE_CALL_LIMIT_MS = 75000;
+export const GOOGLE_DEEP_LIMIT_MS = 150000;
+export const GOOGLE_TRIES = 5; // what the player asked for: five tries before the game answers
+export const GOOGLE_BACKGROUND_TRIES = 2; // a thought nobody asked for: two models, no waiting
+export const GOOGLE_BACKGROUND_AT_ONCE = 2; // thoughts nobody asked for, at once (the quota is the player's)
 export function callLimitMs(providerId, tier = 'quick') {
   if (providerId === 'api') return KEY_CALL_LIMIT_MS;
   if (providerId === 'gemma') return tier === 'default' || tier === 'complex' ? GOOGLE_DEEP_LIMIT_MS : GOOGLE_CALL_LIMIT_MS;
@@ -765,7 +774,7 @@ export const OFFLINE_WORDS = {
 };
 
 // Why Gemma did not answer, in a few words ("quota", "timeout"…), for "who answered".
-export const GEMMA_WHY = { rate_limited: 'quota', timeout: 'too slow', connection: 'unreachable', auth: 'key not accepted', model_denied: 'model not open to the key', invalid_request: 'refused how the game asked', invalid_json: 'not in the form the game needs', empty_completion: 'an empty answer', refused: 'declined', upstream_error: 'its server faltered' };
+export const GEMMA_WHY = { rate_limited: 'quota', timeout: 'too slow', connection: 'unreachable', auth: 'key not accepted', model_denied: 'model not open to the key', invalid_request: 'refused how the game asked', invalid_json: 'not in the form the game needs', empty_completion: 'an empty answer', refused: 'declined', upstream_error: 'its server faltered', queue_overflow: 'kept free for your own words', cancelled: 'stopped' };
 export function gemmaWhy(code) {
   return GEMMA_WHY[code] || 'no answer';
 }
@@ -791,7 +800,17 @@ export function offlineWords(code) {
 // greetings, quick choices) goes to the fast model, 'default' and 'complex' (the big moments) to
 // the deep one. The player's model boxes win; empty, the models the key lists are searched for
 // the family's word (the author asked for it by name): the mixture-of-experts one ("a4b") for
-// fast, the largest for deep. No model id is written into the code.
+// fast, the largest for deep, and a "flash-lite" one as the last resort. No model id is written
+// into the code.
+//
+// After Version 31 (the author: "try it 1, 2, 3 … or 5 times before you respond to me … if the two
+// first attempts did not work with the same model, change it to another model, and then go to the
+// weakest … Flash-Lite"; "it worked once and then stopped; after I retested the key it worked"):
+// a call the player waits for is tried five times (the tier's model twice, the other model twice,
+// the weakest once), with short pauses and Google's own "retry in" respected; a model that refused
+// JSON mode is asked plainly from then on (one request a try, not two); only Google's "API key not
+// valid" keeps the key off (any other refusal is tried again next time); thoughts nobody asked
+// for get two models, no waiting, two at once, so the quota is there for the player's words.
 
 export const GOOGLE_API = 'https://generativelanguage.googleapis.com/v1beta';
 export const GEMMA_WORD = /gemma/i;
@@ -819,9 +838,33 @@ export function pickGemma(models) {
   return { fast, deep };
 }
 
+// The weakest Gemini the key lists, for the last try (the author: "then go to the weakest, which
+// is Gemini … Flash-Lite"): a "flash-lite" model, the newest version, a stable one before a preview.
+// No model id is written into the code; the name is read from the key's own list.
+export function pickLite(models) {
+  const list = (Array.isArray(models) ? models : [])
+    .filter((m) => m && /flash[-_ ]?lite/i.test(m.name || '') && (!Array.isArray(m.supportedGenerationMethods) || m.supportedGenerationMethods.includes('generateContent')))
+    .map((m) => {
+      const id = bare(m.name);
+      const v = id.match(/(\d+(?:\.\d+)?)/);
+      return { id, v: v ? Number(v[1]) : 0, pre: /preview|exp|latest/i.test(id) ? 1 : 0 };
+    });
+  if (!list.length) return null;
+  list.sort((a, b) => b.v - a.v || a.pre - b.pre || a.id.length - b.id.length);
+  return list[0].id;
+}
+
+// How long Google asked us to wait (RetryInfo "36s"), in ms, or 0.
+export function retryDelayMs(j) {
+  const d = (Array.isArray(j?.error?.details) ? j.error.details : []).find((x) => /RetryInfo/.test(x?.['@type'] || '') || x?.retryDelay);
+  const m = String(d?.retryDelay || '').match(/^(\d+(?:\.\d+)?)s$/);
+  return m ? Math.round(Number(m[1]) * 1000) : 0;
+}
+
 export function classifyGoogle(status, message = '', key = '') {
   const msg = scrub(String(message || ''), key).slice(0, 160);
-  if (status === 400 && /api key not valid|api_key_invalid|invalid api key/i.test(msg)) return new BrainError('auth', 'The Google AI Studio key was rejected.', { status, reason: msg });
+  // Only this answer means the key itself is wrong (it is then kept off until Save or Test key).
+  if (status === 400 && /api key not valid|api_key_invalid|invalid api key/i.test(msg)) return Object.assign(new BrainError('auth', 'The Google AI Studio key was rejected.', { status, reason: msg }), { definitive: true });
   if (status === 401 || status === 403) return new BrainError(/model|permission/i.test(msg) && !/key/i.test(msg) ? 'model_denied' : 'auth', msg || 'The Google AI Studio key was refused.', { status, reason: msg });
   if (status === 404) return new BrainError('model_denied', msg || 'That model was not found for this key.', { status, reason: msg });
   if (status === 429 || /resource_exhausted|quota/i.test(msg)) return new BrainError('rate_limited', msg || 'quota', { status, reason: msg || 'quota' });
@@ -830,14 +873,35 @@ export function classifyGoogle(status, message = '', key = '') {
   return new BrainError('upstream_error', msg, { status, reason: msg });
 }
 
+const isDeep = (tier) => tier === 'default' || tier === 'complex';
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// The tries of one call: the model for the tier twice, the other model twice, the weakest once
+// (the author: "If the two first attempts did not work with the same model, change it to another
+// model, and then go to the weakest"), filled to `n` with the last model there is.
+export function triesFrom({ primary, other, last }, n = GOOGLE_TRIES) {
+  const seq = [];
+  if (primary) seq.push(primary, primary);
+  if (other && other !== primary) seq.push(other, other);
+  if (last && last !== primary && last !== other) seq.push(last);
+  if (!seq.length) return [];
+  while (seq.length < n) seq.push(seq[seq.length - 1]);
+  return seq.slice(0, n);
+}
+
 export class GemmaProvider {
-  constructor(game, { fetch: f = null } = {}) {
+  constructor(game, { fetch: f = null, sleep = null } = {}) {
     this.game = game;
     this.id = 'gemma';
     this.label = PROVIDER_LABELS.gemma;
     this.fetchFn = f;
-    this.rejectedKey = null;
+    this.sleep = sleep || nap;
+    this.rejectedKey = null; // only a key Google called "not valid"; Save key or Test key clears it
     this._models = null; // { key, list }
+    this.plain = new Set(); // models that refused JSON mode: asked plainly from then on (one request, not two)
+    this.resting = new Map(); // model -> time (ms) Google asked us to wait until, after a quota answer
+    this.background = 0; // thoughts nobody asked for, in flight
+    this.last = null; // the last call: { model, tries, of, ok, code, at }
   }
 
   key() {
@@ -883,7 +947,7 @@ export class GemmaProvider {
     const j = await res.json().catch(() => null);
     if (!res.ok) {
       const err = classifyGoogle(res.status, j?.error?.message || '', key);
-      if (err.code === 'auth') this.rejectedKey = key;
+      if (err.definitive) this.rejectedKey = key;
       throw err;
     }
     const list = Array.isArray(j?.models) ? j.models : [];
@@ -891,42 +955,147 @@ export class GemmaProvider {
     return list;
   }
 
+  // The three models, from the player's boxes first, else from the key's list: { fast, deep, last }.
+  models(list = this._models?.key === this.key() ? this._models.list : []) {
+    const s = this.game?.settings || {};
+    const p = pickGemma(list);
+    const typed = (k) => bare(String(s[k] || '').trim());
+    const fast = typed('gemmaFast') || p.fast || p.deep || null;
+    const deep = typed('gemmaDeep') || p.deep || p.fast || null;
+    const last = typed('gemmaLast') || pickLite(list) || null;
+    return { fast: fast || deep, deep: deep || fast, last };
+  }
+
   // The model for a tier: the player's box, else the one found in the key's list.
   async modelFor(tier = 'quick') {
-    const deep = tier === 'default' || tier === 'complex';
-    const s = this.game?.settings || {};
-    const typed = String((deep ? s.gemmaDeep : s.gemmaFast) || '').trim();
-    if (typed) return bare(typed);
-    const list = await this.listModels().catch(() => []);
-    const p = pickGemma(list);
-    const id = deep ? p.deep || p.fast : p.fast || p.deep;
+    const m = await this.modelsNow();
+    const id = isDeep(tier) ? m.deep : m.fast;
     if (!id) throw new BrainError('model_denied', 'No Gemma model is open to this key. Type one in Settings.');
     return id;
   }
 
-  complete({ rules, task, schema = null, tier = 'quick', signal, maxTokens = 2048 } = {}) {
-    return withDeadline(signal, callLimitMs(this.id, tier), (sig) => this._complete({ rules, task, schema, tier, signal: sig, maxTokens }));
+  async modelsNow() {
+    const s = this.game?.settings || {};
+    const allTyped = ['gemmaFast', 'gemmaDeep', 'gemmaLast'].every((k) => String(s[k] || '').trim());
+    const list = allTyped ? [] : await this.listModels().catch(() => []);
+    return this.models(list);
   }
 
-  async _complete({ rules, task, schema, tier, signal, maxTokens }) {
+  // The order of tries for a tier (also shown in Settings, so the player sees what is set).
+  plan(tier = 'quick', m = this.models()) {
+    const deep = isDeep(tier);
+    return triesFrom({ primary: deep ? m.deep : m.fast, other: deep ? m.fast : m.deep, last: m.last });
+  }
+
+  // persist: the player is waiting for this answer (words at the stones, a dream, an order, the
+  // raid chat): up to five tries, rotating models, waiting a little between them. Otherwise a
+  // thought nobody asked for: two models at most, no waiting, never while a model rests after a
+  // quota answer, and only two at once, so the player's own words find the quota free.
+  async complete({ rules, task, schema = null, tier = 'quick', signal, maxTokens = 2048, persist = false, onTry = null } = {}) {
     const key = this.key();
     if (!key) throw new BrainError('auth', 'No Google AI Studio key is set.');
-    const model = await this.modelFor(tier);
+    if (!persist && this.background >= GOOGLE_BACKGROUND_AT_ONCE) throw new BrainError('queue_overflow', 'the player\'s words go first');
+    if (!persist) this.background++;
+    try {
+      return await this._tries({ rules, task, schema, tier, signal, maxTokens, persist, onTry });
+    } finally {
+      if (!persist) this.background--;
+    }
+  }
+
+  async _tries({ rules, task, schema, tier, signal, maxTokens, persist, onTry }) {
+    const t0 = Date.now();
+    const budget = callLimitMs(this.id, tier);
+    const tryMs = isDeep(tier) ? GOOGLE_DEEP_TRY_MS : GOOGLE_TRY_MS;
+    const m = await this.modelsNow();
+    let seq = this.plan(tier, m);
+    if (!seq.length) throw new BrainError('model_denied', 'No Gemma model is open to this key. Type one in Settings.');
+    if (!persist) {
+      seq = [...new Set(seq)].filter((x) => !this.isResting(x)).slice(0, GOOGLE_BACKGROUND_TRIES);
+      if (!seq.length) throw new BrainError('rate_limited', 'quota (resting)', { reason: 'quota' });
+    }
+    const of = seq.length;
+    const denied = new Set();
+    let err = null;
+    let made = 0;
+    for (let i = 0; i < seq.length; i++) {
+      if (signal?.aborted) throw new BrainError('cancelled', 'cancelled');
+      let model = seq[i];
+      if (denied.has(model)) {
+        const next = seq.slice(i).find((x) => !denied.has(x));
+        if (!next) break;
+        model = next;
+      }
+      // The player's tries keep the author's order (two on a model, then the next); the pause
+      // before a second try on the same model is below. Only thoughts nobody asked for skip a
+      // model that is resting after a quota answer (above).
+      const left = budget - (Date.now() - t0);
+      if (left < 2000) break;
+      const n = i + 1;
+      made = n;
+      try {
+        onTry?.({ n, of, model, why: err?.code || null });
+      } catch {
+        /* a display that failed never stops a try */
+      }
+      try {
+        const out = await withDeadline(signal, Math.min(tryMs, left), (sig) => this.once(model, { rules, task, schema, maxTokens }, sig));
+        this.resting.delete(model);
+        this.last = { model, tries: n, of, ok: true, code: null, at: Date.now() };
+        return tagModel(out, model, n, of);
+      } catch (e) {
+        const x = e instanceof BrainError ? e : toBrainError(e);
+        if (x.code === 'cancelled' || signal?.aborted) throw x;
+        err = x;
+        if (x.definitive) break; // the key itself is wrong: no try can help
+        if (x.code === 'model_denied') denied.add(model);
+        if (x.code === 'rate_limited') this.resting.set(model, Date.now() + Math.min(Math.max(x.retryMs || 0, 5000), 60000));
+        // Before trying the same model again: a short pause (longer each time), within the budget.
+        if (persist && i + 1 < seq.length && seq[i + 1] === model && x.code !== 'model_denied') {
+          const pause = Math.min(x.code === 'rate_limited' ? Math.min(Math.max(x.retryMs || 0, 2000), 8000) : 1500 * (i + 1), budget - (Date.now() - t0) - 3000);
+          if (pause > 0) await this.sleep(pause);
+        }
+      }
+    }
+    const final = err || new BrainError('timeout', 'no answer in time');
+    final.tries = made;
+    final.models = [...new Set(seq.slice(0, Math.max(1, made)))];
+    this.last = { model: seq[seq.length - 1], tries: final.tries, of, ok: false, code: final.code, at: Date.now() };
+    throw final;
+  }
+
+  isResting(model) {
+    const t = this.resting.get(model);
+    if (t == null) return false;
+    if (t <= Date.now()) {
+      this.resting.delete(model);
+      return false;
+    }
+    return true;
+  }
+
+  // One request to one model (two if it refuses JSON mode the first time; from then on, plainly).
+  async once(model, { rules, task, schema, maxTokens }, signal) {
+    const key = this.key();
     const shape = schemaLine(schema);
     const text = [rules, task, shape].filter(Boolean).join('\n\n');
     const contents = [{ role: 'user', parts: [{ text }] }];
-    const body = { contents, generationConfig: { temperature: 0.8, maxOutputTokens: Math.max(1024, maxTokens || 0), responseMimeType: 'application/json' } };
+    const plainBody = { contents, generationConfig: { maxOutputTokens: Math.max(1024, maxTokens || 0) } };
     let data;
-    try {
-      data = await this.post(model, body, signal);
-    } catch (e) {
-      // The model refused an option (JSON mode): ask once more, plainly.
-      if (e?.code !== 'invalid_request' || signal?.aborted) throw e;
-      data = await this.post(model, { contents, generationConfig: { maxOutputTokens: Math.max(1024, maxTokens || 0) } }, signal);
+    if (this.plain.has(model)) data = await this.post(model, plainBody, signal);
+    else {
+      try {
+        data = await this.post(model, { contents, generationConfig: { temperature: 0.8, maxOutputTokens: Math.max(1024, maxTokens || 0), responseMimeType: 'application/json' } }, signal);
+      } catch (e) {
+        // The model refused an option (JSON mode): ask once more, plainly, and remember it.
+        if (e?.code !== 'invalid_request' || signal?.aborted) throw e;
+        data = await this.post(model, plainBody, signal);
+        this.plain.add(model);
+      }
     }
     if (data?.promptFeedback?.blockReason) throw new BrainError('refused', 'declined');
     const parts = data?.candidates?.[0]?.content?.parts || [];
-    const out = parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('').trim();
+    const out = parts.filter((p) => !p?.thought).map((p) => (typeof p?.text === 'string' ? p.text : '')).join('').trim();
     if (!out) throw new BrainError('empty_completion', 'no text in reply');
     let j = null;
     try {
@@ -934,7 +1103,7 @@ export class GemmaProvider {
     } catch {
       j = extractJson(out);
     }
-    if (j == null) throw new BrainError('invalid_json', 'reply was not JSON', { text: scrub(out, key).slice(0, 400) });
+    if (j == null || typeof j !== 'object') throw new BrainError('invalid_json', 'reply was not JSON', { text: scrub(out, key).slice(0, 400) });
     return j;
   }
 
@@ -950,7 +1119,8 @@ export class GemmaProvider {
     const j = await res.json().catch(() => null);
     if (!res.ok) {
       const err = classifyGoogle(res.status, j?.error?.message || j?.error?.status || '', key);
-      if (err.code === 'auth') this.rejectedKey = key;
+      if (err.definitive) this.rejectedKey = key;
+      if (err.code === 'rate_limited') err.retryMs = retryDelayMs(j);
       throw err;
     }
     return j;
@@ -960,16 +1130,32 @@ export class GemmaProvider {
   async probe() {
     const t0 = Date.now();
     this.rejectedKey = null;
+    this.resting.clear();
     let model = null;
     try {
       model = await this.modelFor('quick');
-      const out = await this.complete({ rules: 'You are a connection test. Reply with JSON only.', task: 'Reply with {"say": "ready"}.', schema: { type: 'object', required: ['say'], properties: { say: { type: 'string' } } }, tier: 'quick', maxTokens: 64 });
-      return { ok: true, model, ms: Date.now() - t0, say: String(out?.say ?? '').slice(0, 80) };
+      const out = await withDeadline(null, GOOGLE_TRY_MS, (sig) => this.once(model, { rules: 'You are a connection test. Reply with JSON only.', task: 'Reply with {"say": "ready"}.', schema: { type: 'object', required: ['say'], properties: { say: { type: 'string' } } }, maxTokens: 64 }, sig));
+      return { ok: true, model, ms: Date.now() - t0, say: String(out?.say ?? '').slice(0, 80), plan: this.plan('default'), planQuick: this.plan('quick') };
     } catch (e) {
       const err = e instanceof BrainError ? e : toBrainError(e);
-      return { ok: false, model, ms: Date.now() - t0, code: err.code, status: err.status ?? null, reason: scrub(err.reason || err.message || '', this.key()).slice(0, 200) };
+      return { ok: false, model, ms: Date.now() - t0, code: err.code, status: err.status ?? null, reason: scrub(err.reason || err.message || '', this.key()).slice(0, 200), plan: this.plan('default'), planQuick: this.plan('quick') };
     }
   }
+}
+
+// Which Google model answered, and on which try: carried on the reply out of sight.
+export function tagModel(out, model, tries, of) {
+  if (out && typeof out === 'object') {
+    try {
+      Object.defineProperty(out, '__model', { value: { model, tries, of }, enumerable: false, configurable: true });
+    } catch {
+      /* a frozen reply keeps no tag */
+    }
+  }
+  return out;
+}
+export function modelOf(out) {
+  return (out && typeof out === 'object' && out.__model) || null;
 }
 
 // Who answered a reply, carried on it out of sight: { via: 'gemma'|'claude.ai'|'api', fell: code|null }.
@@ -1019,11 +1205,22 @@ export class ChainProvider {
         err.gemma = true;
         throw err;
       }
+      // A thought nobody asked for that waited for the player's words goes to the offline mind,
+      // not to Claude (only Google's own answers send a call on).
+      if (err.code === 'queue_overflow') {
+        err.gemma = true;
+        throw err;
+      }
+      const { persist, onTry, ...plain } = rest;
+      void persist;
+      void onTry;
       try {
-        return tagVia(await next.complete(rest), next.id, err.code);
+        return tagVia(await next.complete(plain), next.id, err.code);
       } catch (e2) {
         const err2 = e2 instanceof BrainError ? e2 : toBrainError(e2);
         err2.gemmaFell = err.code;
+        err2.tries = err.tries;
+        err2.models = err.models;
         throw err2;
       }
     }

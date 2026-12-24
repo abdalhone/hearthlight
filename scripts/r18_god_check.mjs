@@ -2984,6 +2984,7 @@ async function runGemma(w, h) {
     if (m.type() !== 'error') return;
     const t = m.text();
     if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    if (/status of 429/.test(t)) return; // the stand-in's own quota answers (the browser logs them)
     problems.push(`[${tag} gemma] console.error: ${t}`);
   });
   page.on('dialog', (d) => {
@@ -2991,13 +2992,20 @@ async function runGemma(w, h) {
     d.dismiss();
   });
   const seen = [];
+  let quotaLeft = 0;
   await page.route('https://generativelanguage.googleapis.com/**', async (route) => {
     const req = route.request();
     const url = req.url();
     seen.push({ url, key: req.headers()['x-goog-api-key'] ? 'set' : 'none' });
-    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemma-x-26b-a4b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemma-x-35b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/other-pro', supportedGenerationMethods: ['generateContent'] }] }) });
+    if (req.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemma-x-26b-a4b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemma-x-35b-it', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-x-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }, { name: 'models/other-pro', supportedGenerationMethods: ['generateContent'] }] }) });
     const body = JSON.parse(req.postData() || '{}');
     const text = body.contents?.[0]?.parts?.[0]?.text || '';
+    // After Version 31: the first two tries of the shrine talk get a quota answer (the deep model
+    // twice); the third (the fast model) answers.
+    if (!/connection test/.test(text) && quotaLeft > 0) {
+      quotaLeft--;
+      return route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED', details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '1s' }] } }) });
+    }
     const out = /connection test/.test(text) ? { say: 'ready' } : { say: 'A voice in the stones, and it speaks to me. I am listening.', thought: 'Gemma wrote this.', faith_change: 3, decision: 'none' };
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: `Here it is: ${JSON.stringify(out)}` }] } }] }) });
   });
@@ -3020,10 +3028,12 @@ async function runGemma(w, h) {
   await page.waitForFunction(() => /Found \d+ Gemma/.test(document.querySelector('.google-out')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   const boxes = await ev(() => ({ fast: document.querySelector('.gemma-gemmaFast')?.value, deep: document.querySelector('.gemma-gemmaDeep')?.value, out: document.querySelector('.google-out')?.textContent }));
   check(`[${tag}] Settings → Minds: Find models fills Fast with the 26B A4B and Deep with the larger one`, boxes.fast === 'gemma-x-26b-a4b-it' && boxes.deep === 'gemma-x-35b-it', JSON.stringify(boxes));
+  const plan = await ev(() => ({ last: document.querySelector('.gemma-gemmaLast')?.value, plan: document.querySelector('.gemma-plan')?.textContent || '' }));
+  check(`[${tag}] Find models fills Last try with the Flash-Lite, and Settings show the five tries in order`, plan.last === 'gemini-x-3.5-flash-lite' && /1\. gemma-x-35b-it  2\. gemma-x-35b-it  3\. gemma-x-26b-a4b-it  4\. gemma-x-26b-a4b-it  5\. gemini-x-3\.5-flash-lite/.test(plan.plan), JSON.stringify(plan));
   await page.click('.gemma-test');
   await page.waitForFunction(() => /Your key works/.test(document.querySelector('.google-out')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
   const tested = await ev(() => document.querySelector('.google-out')?.textContent || '');
-  check(`[${tag}] Test key: Gemma answered`, /Your key works: Gemma/.test(tested), tested);
+  check(`[${tag}] Test key: Gemma answered, naming the model`, /Your key works: gemma-x-26b-a4b-it answered/.test(tested), tested);
   const leak = await ev(() => document.body.innerText.includes('AIzaStandInKeyForTheCheck') || JSON.stringify(window.__game.settings).includes('AIza'));
   check(`[${tag}] the key is shown nowhere and is no setting`, !leak);
   await page.$eval('.google-out', (e) => e.scrollIntoView({ block: 'center' }));
@@ -3047,11 +3057,14 @@ async function runGemma(w, h) {
   await page.waitForSelector('.god-card:not([hidden]) .god-talk-input', { timeout: 5000 }).catch(() => {});
   await page.click('.god-card .god-talk-input');
   await page.keyboard.type('Who are you, Bram?');
+  quotaLeft = 2;
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => window.__game.god.talks.some((t) => t.id === 'bram' && t.from === 'them'), null, { timeout: 15000 }).catch(() => {});
+  const trying = await page.waitForFunction(() => { const el = document.querySelector('.god-card .god-mind-try'); return el && !el.hidden && /try 2 of 5/.test(el.textContent) ? el.textContent : null; }, null, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => null);
+  check(`[${tag}] while Google refuses, the card says which model is asked and which try`, /^Asking gemma-x-35b-it · try 2 of 5 \(the last one: quota\)/.test(trying || ''), String(trying));
+  await page.waitForFunction(() => window.__game.god.talks.some((t) => t.id === 'bram' && t.from === 'them'), null, { timeout: 20000 }).catch(() => {});
   const talk = await ev(() => { const t = window.__game.god.talks.filter((x) => x.id === 'bram' && x.from === 'them').pop(); return t ? { text: t.text, by: t.by, via: t.via } : null; });
   const mark = await ev(() => [...document.querySelectorAll('.god-card .god-talk-line small')].map((s) => s.textContent).join(' | '));
-  check(`[${tag}] a shrine talk answered by Gemma (the deep model), marked "Gemma answered"`, talk?.via === 'gemma' && /listening/.test(talk.text) && /Gemma answered/.test(mark) && seen.some((s) => /gemma-x-35b-it:generateContent/.test(s.url)), `${JSON.stringify(talk)} ${mark}`);
+  check(`[${tag}] a shrine talk answered by Gemma on the third try (the deep model twice, then the fast one), marked with the model and the try`, talk?.via === 'gemma' && /listening/.test(talk.text) && /Gemma answered \(gemma-x-26b-a4b-it, try 3 of 5\)/.test(mark) && seen.filter((s) => /gemma-x-35b-it:generateContent/.test(s.url)).length === 2, `${JSON.stringify(talk)} ${mark}`);
   check(`[${tag}] every Google request carried the key in its header, never the URL`, seen.every((s) => s.key === 'set' && !/AIza/.test(s.url)), String(seen.length));
   await shot('f4-8-gemma-shrine');
   await ctx.close();

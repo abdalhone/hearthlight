@@ -171,7 +171,7 @@ export class RaidChat {
       if (m.role === 'raider' && !['break', 'hold'].includes(mood)) mood = 'hold';
       if (m.role !== 'raider' && !['heart', 'fear', 'hold'].includes(mood)) mood = 'hold';
       const line = say || this.offlineLine(m, t, mood);
-      answers.push({ from: m.id, name: m.name, role: m.role, text: line, mood, by: say ? 'claude' : 'offline', why: say ? null : res.why, via: say ? res.via || null : null, fell: say ? res.fell || null : null, raid: this.raidKey });
+      answers.push({ from: m.id, name: m.name, role: m.role, text: line, mood, by: say ? 'claude' : 'offline', why: say ? null : res.why, via: say ? res.via || null : null, fell: say ? res.fell || null : null, model: say ? res.model || null : null, tries: res.tries || null, of: say ? res.of || null : null, models: say ? null : res.models || null, raid: this.raidKey });
     }
     this.pending.push(...answers);
     this.nextAt = Date.now() + 400;

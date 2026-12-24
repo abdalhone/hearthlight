@@ -599,7 +599,7 @@ export class Brain {
         toolMax = 0;
       }
       const tools = toolMax > 0 ? this._tools(call).slice(0, toolMax) : null;
-      const raw = await lyraComplete(g, provider, { rules, task: context, schema: RESPONSE_SCHEMA, tier: g.settings?.modelTier || 'quick', tools: tools && tools.length ? tools : null });
+      const raw = await lyraComplete(g, provider, { rules, task: context, schema: RESPONSE_SCHEMA, tier: g.settings?.modelTier || 'quick', tools: tools && tools.length ? tools : null, persist: true }); // the player's own words: Google tries up to five times
       const resp = coerceResponse(raw, { actionNames: g.actions?.names?.() || null, maxActions: MAX_ACTIONS });
       resp.memory_edits = memoryEditsOf(raw);
       result = this._applyClaude(resp, turn, provider.id, call);

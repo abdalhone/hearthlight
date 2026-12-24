@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Fix round 4, item 5 (§57.6): Google AI Studio's two models (empty: found in the key's list).
   gemmaFast: '', // everyday talk, greetings, quick choices ('quick' tier)
   gemmaDeep: '', // the big moments ('default' and 'complex' tiers)
+  gemmaLast: '', // after Version 31: the weakest model, the last try (a Flash-Lite; empty: found in the key's list)
   // Voices are heard only in the cutscenes (DESIGN.md §21, src/audio/voice.js); everyone
   // else's words, Lyra's replies included, are text.
   voices: true,

@@ -2173,7 +2173,7 @@ export class Village {
     };
     if (kind === 'ambient') this.claudeBusy = true;
     try {
-      const call = Promise.resolve().then(() => provider.complete({ rules, task, schema, tier: 'quick', signal: ctrl?.signal, maxTokens: 900 }));
+      const call = Promise.resolve().then(() => provider.complete({ rules, task, schema, tier: 'quick', signal: ctrl?.signal, maxTokens: 900, persist: kind === 'say' || kind === 'aloud' || kind === 'tempter' }));
       const r = await Promise.race([call, late]);
       if (r === LATE) return failed({ code: 'timeout' });
       safe(() => this.game?.brain?.noteSuccess?.());

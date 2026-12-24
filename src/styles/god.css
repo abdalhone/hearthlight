@@ -1061,6 +1061,8 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-who { opacity: 0.75; font-size: 0.82em; }
 .god-who-claude { color: #b9d8ff; }
 .god-who-offline { color: #d8c9a8; }
+.god-mind-try { margin: 4px 0 0; font-size: 0.85em; color: #b9d8ff; opacity: 0.9; }
+.god-mind-try[hidden] { display: none; }
 .god-level { margin: 6px 0; }
 .god-level-track { height: 6px; }
 .god-level-fill { height: 100%; background: linear-gradient(90deg, #8fd16a, #e6e28a); border-radius: 3px; }

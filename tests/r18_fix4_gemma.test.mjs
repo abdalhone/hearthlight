@@ -97,7 +97,7 @@ test('item 5: Gemma first when a Google key is set and not on claude.ai; a quota
   assert.equal(whoAnswered(res), 'Gemma did not answer (quota), so Claude answered');
   const okSet = new ProviderSet(world(), { fetch: standIn(() => reply('{"say":"g"}')).f });
   const res2 = await askClaude({ game: { clock: { day: 1 }, brain: { providers: okSet } } }, { rules: 'r', task: 't' });
-  assert.equal(whoAnswered(res2), 'Gemma answered');
+  assert.equal(whoAnswered(res2), 'Gemma answered (gemma-x-26b-a4b-it)');
   // No Claude to fall back to: the offline rules, and the words name Gemma.
   const lone = new ProviderSet(world(), { fetch: standIn(() => reply('quota', 429)).f });
   const res3 = await askClaude({ game: { clock: { day: 1 }, brain: { providers: lone } } }, { rules: 'r', task: 't' });
