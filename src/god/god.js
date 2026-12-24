@@ -24,6 +24,7 @@
 // follows the god's eye instead (focus.js).
 
 import { bringInSpouses } from './spouses.js';
+import { scrubLyra } from './stranger_only.js';
 import { powerOf, POOL_START, isShare, fits, bodyEffect, clearCustomPowers } from './powers.js';
 import { shortName } from './names.js';
 import { COMPANION_ID } from '../core/constants.js';
@@ -243,6 +244,7 @@ export class God {
     const au = L?.mind?.autonomy;
     if (au && au.companionship !== 'apart' && au.companionship !== 'gone') safe(() => au.setCompanionship('apart', 'She lives her own life in Hearthvale.', { apartReason: 'own_life', silent: true }));
     if (L?.behavior && ['explore', 'patrol', 'guard'].includes(L.behavior.directive?.type)) L.behavior.directive = { type: 'independent' }; // a villager's day
+    safe(() => scrubLyra(g)); // fix round 4 (§57.3): she keeps nothing of the stranger's story
     g.camera.follow(null);
     for (const [id] of this.gifts) this._apply(g.entities.get(id));
     safe(() => this.hunts.afterBegin());

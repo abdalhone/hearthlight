@@ -37,6 +37,7 @@ import { saidToday } from '../said_today.js';
 import { silenceAct, turnAway } from '../silence.js';
 import { parseActs } from '../social/acts.js';
 import { decideActs } from '../social/acts_effects.js';
+import { lyraStrangerWord, scrubText, lyraComplete } from '../../god/stranger_only.js';
 
 const REFLECT_WAIT = 20; // seconds the wake-up waits for Claude's diary before using her own
 const ICON_EVERY = 2.2;
@@ -598,7 +599,7 @@ export class Brain {
         toolMax = 0;
       }
       const tools = toolMax > 0 ? this._tools(call).slice(0, toolMax) : null;
-      const raw = await provider.complete({ rules, task: context, schema: RESPONSE_SCHEMA, tier: g.settings?.modelTier || 'quick', tools: tools && tools.length ? tools : null });
+      const raw = await lyraComplete(g, provider, { rules, task: context, schema: RESPONSE_SCHEMA, tier: g.settings?.modelTier || 'quick', tools: tools && tools.length ? tools : null });
       const resp = coerceResponse(raw, { actionNames: g.actions?.names?.() || null, maxActions: MAX_ACTIONS });
       resp.memory_edits = memoryEditsOf(raw);
       result = this._applyClaude(resp, turn, provider.id, call);
@@ -972,8 +973,7 @@ export class Brain {
     let summary = offline.summary;
     const provider = this.providers.current();
     if (provider) {
-      const call = provider
-        .complete({ rules: buildRules(g), task: buildReflectionTask(g, memories, { day }), schema: REFLECTION_SCHEMA, tier: 'default' })
+      const call = lyraComplete(g, provider, { rules: buildRules(g), task: buildReflectionTask(g, memories, { day }), schema: REFLECTION_SCHEMA, tier: 'default' })
         .then((raw) => coerceReflection(raw))
         .catch((e) => {
           this._reflectFailed(e, provider);
@@ -1003,7 +1003,8 @@ export class Brain {
     }
     try {
       if (!Array.isArray(mind.diary)) mind.diary = [];
-      mind.diary.push(entry);
+      if (lyraStrangerWord(g, entry.text)) entry.text = scrubText(g, entry.text).trim(); // fix round 4 (§57.3)
+      if (entry.text) mind.diary.push(entry);
       if (mind.diary.length > 60) mind.diary.splice(0, mind.diary.length - 60);
     } catch (err) {
       console.error('[brain] diary failed', err);
@@ -1072,7 +1073,7 @@ export class Brain {
     if (this._convBusy) return null;
     this._convBusy = true;
     try {
-      const raw = await provider.complete({ rules: buildRules(g), task: buildConversationTask(g, npc, topic), schema: CONVERSATION_SCHEMA, tier: 'quick' });
+      const raw = await lyraComplete(g, provider, { rules: buildRules(g), task: buildConversationTask(g, npc, topic), schema: CONVERSATION_SCHEMA, tier: 'quick' });
       return coerceConversation(raw, { npcName: npc.name, companionName: g.settings?.companionName || 'Lyra' });
     } catch (e) {
       this._reflectFailed(e, provider);

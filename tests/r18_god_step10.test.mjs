@@ -13,7 +13,7 @@ import { Rumors } from '../src/ai/social/rumors.js';
 import { God } from '../src/god/god.js';
 import { DAY_SECONDS } from '../src/core/constants.js';
 import { isMinor } from '../src/core/people.js';
-import { bondOf, setTag, adjust } from '../src/god/kin.js';
+import { bondOf, setTag, adjust, confidants } from '../src/god/kin.js';
 import { CONVERSE as D } from '../src/god/converse.js';
 import { GOD_RUMORS } from '../src/god/gossip.js';
 
@@ -369,21 +369,27 @@ test('a betrayer\'s whisper wins someone over, or is refused, or refused and rep
   assert.ok(['reported', 'refused'].includes(c2.outcome), c2.outcome);
 });
 
-test('a warning found in the world spreads by talk', () => {
+test('a warning found in the world spreads by talk (fix round 4: only from the finder, only to someone close)', () => {
   const g = world();
   const G = g.god;
   const W = G.warnings;
   W.find(E(g, 'hobb'), 'priest_notes', 'near');
   assert.ok(W.knows('hobb').priest_notes);
-  assert.ok(!W.knows('mira').priest_notes);
-  faith(g, 'mira', 20);
-  const c = G.convo.begin(E(g, 'hobb'), E(g, 'mira'), { topic: 'warning', force: true });
+  const close = confidants(G, 'hobb').find((id) => !W.knows(id).priest_notes && E(g, id));
+  const far = G.people().map((e) => e.id).find((id) => id !== 'hobb' && !confidants(G, 'hobb').includes(id) && !isMinor(g, E(g, id)) && G.faith.can(E(g, id)));
+  assert.ok(close && far, `${close} ${far}`);
+  assert.ok(!G.convo.reasons(E(g, 'hobb'), E(g, far)).some((r) => r.topic === 'warning'), `not to ${far}, who is not close to Hobb`);
+  faith(g, close, 20);
+  const c = G.convo.begin(E(g, 'hobb'), E(g, close), { topic: 'warning', force: true });
   assert.ok(c && ['warning', 'doubt', 'none'].includes(c.outcome));
-  if (c.outcome !== 'none') assert.ok(W.knows('mira').priest_notes, 'Mira knows it now');
-  const c2 = G.convo.hooks.outcome('hobb', 'tobias', 'warning', 'warning');
-  assert.ok(c2);
-  assert.ok(W.knows('tobias').priest_notes, 'Tobias knows it now');
-  assert.match(c2.summary, /Tobias learned of/);
+  if (c.outcome !== 'none') assert.ok(W.knows(close).priest_notes, `${close} knows it now`);
+  // Hearsay is not passed on again by the one who heard it.
+  if (W.knows(close).priest_notes === 'heard') assert.ok(!G.convo.reasons(E(g, close), E(g, far)).some((r) => r.topic === 'warning'));
+  const other = confidants(G, 'hobb').find((id) => id !== close && !W.knows(id).priest_notes && E(g, id) && !isMinor(g, E(g, id)));
+  const c2 = other && G.convo.hooks.outcome('hobb', other, 'warning', 'warning');
+  assert.ok(c2, `to ${other}`);
+  assert.ok(W.knows(other).priest_notes, `${other} knows it now`);
+  assert.match(c2.summary, /learned of/);
 });
 
 // ---------------------------------------------------------------- memory and secrets
@@ -724,7 +730,8 @@ test('tester 4 and 11: a warning travels only as a warning (and those who hear i
   const g = world();
   const G = g.god;
   G.warnings.find(E(g, 'hobb'), 'priest_notes', 'near');
-  const rs = G.convo.reasons(E(g, 'hobb'), E(g, 'mira'));
+  const close = confidants(G, 'hobb').find((id) => E(g, id) && !isMinor(g, E(g, id)));
+  const rs = G.convo.reasons(E(g, 'hobb'), E(g, close));
   assert.ok(!rs.some((r) => (r.topic === 'godnews' || r.topic === 'news') && String(r.facts.rumor?.kind).startsWith('god_warn')), rs.map((r) => r.topic).join());
   assert.ok(rs.some((r) => r.topic === 'warning'));
   // A warning rumor passed any other way teaches the warning too.

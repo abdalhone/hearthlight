@@ -19,6 +19,7 @@ import { LYRA, ChatTargetBar, moodWord, fearWord, earshotPeople, whyNotHeard, ca
 import { silenceAct } from '../ai/silence.js';
 import { chatOf, recordChat, knownName } from '../ai/social/player_talk.js';
 import { STORY } from '../lore/story.js';
+import { lyraStrangerWord } from '../god/stranger_only.js';
 
 const MAX_MESSAGES = 140;
 const SCAN_EVERY = 0.25; // seconds between earshot checks while open
@@ -300,6 +301,7 @@ export class Chat {
     if (!m || !m.text) return null;
     if (m.to && m.to !== LYRA) return this.pushVillager(m.to, m);
     const from = ['player', 'lyra', 'system', 'npc'].includes(m.from) ? m.from : 'system';
+    if (from === 'lyra' && lyraStrangerWord(this.game, m.text)) return null; // fix round 4 (§57.3)
     // (A mind's words never bring a phone's emoji: round 15, item 2.)
     const text = cleanLine(from === 'player' ? m.text : stripEmoji(m.text), 1200);
     if (!text) return null;

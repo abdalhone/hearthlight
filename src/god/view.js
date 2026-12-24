@@ -34,6 +34,7 @@ import { Fix1View } from './view9.js';
 import { Step9View } from './view10.js';
 import { Step10View } from './view11.js';
 import { Fix2View } from './view12.js';
+import { Fix4View } from './view13.js';
 import { allPowerIds } from './powers.js';
 
 const OPENING = [
@@ -149,6 +150,7 @@ export class GodView {
     this.mountStep7();
     this.mountStep8();
     this.mountStep9();
+    this.mountFix4(); // fix round 4: the seekers, the servant
     this.bind();
     this.refresh();
   }
@@ -601,6 +603,7 @@ export class GodView {
       this.refreshStep4();
       this.refreshStep5?.();
       this.refreshStep6?.();
+      this.refreshFix4?.();
     }
     this.sleepT = (this.sleepT ?? 0) - dt;
     if (this.sleepT <= 0) {
@@ -832,6 +835,7 @@ export class GodView {
     appendAll(el, [rows, faithEl, giftEl, thought, actions]);
     if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
     if (!this.choose) this.personFix2?.(el, e); // fix round 2: Call to the stones, and the answer
+    if (!this.choose) this.personSeeker?.(el, e); // fix round 4: a seeker looking into you
     if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep10?.(el, e); // step 10: lately talked with, and how it changed them
@@ -1007,4 +1011,6 @@ Object.assign(GodView.prototype, Step8View);
 Object.assign(GodView.prototype, Fix1View);
 Object.assign(GodView.prototype, Step9View);
 Object.assign(GodView.prototype, Step10View);
-Object.assign(GodView.prototype, Fix2View); // fix round 2: the call to the stones // step 10: the village talking (after the fix round's log, which it replaces)
+Object.assign(GodView.prototype, Fix2View);
+Object.assign(GodView.prototype, Fix4View); // fix round 4: seekers, the servant
+ // fix round 2: the call to the stones // step 10: the village talking (after the fix round's log, which it replaces)

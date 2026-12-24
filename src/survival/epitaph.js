@@ -1,4 +1,5 @@
 import { lyraTone } from './lines.js';
+import { godNoStranger } from '../god/stranger_only.js';
 
 // The memorial (DESIGN §27): when the stranger dies with no kept flame, the story ends with
 // Lyra's last diary entry about them and what the village says. Composed locally from the
@@ -72,6 +73,8 @@ export function strangerName(game) {
 
 // Lyra's last diary entry about the stranger.
 export function lyraLastEntry(game, rec) {
+  // Fix round 4 (§57.3): in a god game there is no stranger for her to write about.
+  if (godNoStranger(game)) return { text: '', tone: 'steady' };
   const lyra = game?.companion;
   const P = strangerName(game) || 'The stranger';
   const Pm = strangerName(game) || 'the stranger';

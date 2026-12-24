@@ -1,4 +1,5 @@
 import { TILE, PLAYER_ID } from '../../core/constants.js';
+import { lyraStrangerWord } from '../../god/stranger_only.js';
 import { bossForgives } from '../boss_forgive.js';
 import { itemDef, resolveItemId } from '../../entities/items.js';
 import { resolveEntity, resolveLocation, normalizeRef } from '../resolve.js';
@@ -652,6 +653,8 @@ export class Behavior {
   // each other; forced ones (deliveries, refusals mid-task) always show.
   say(text, opts = {}) {
     if (!text) return false;
+    // Fix round 4 (§57.3): in a god game Lyra never speaks of the stranger.
+    if (this.actor?.id === 'lyra' && lyraStrangerWord(this.game, text)) return false;
     const now = this.t;
     // The same words from her twice in a row (an order's answer echoed by two systems).
     if (text === this.lastSpeechText && now - this.lastSpeechAt < 3) return false;

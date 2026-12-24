@@ -94,16 +94,18 @@ export class Seekers {
   // Pick them, once: those whose nature it is, then (if none are here) the most curious doubter.
   choose() {
     if (this.chosen) return this.list();
-    this.chosen = true;
     for (const id of Object.keys(SEEKER_NATURE)) {
       if (Object.keys(this.all).length >= MAX_SEEKERS) break;
       const e = this.game.entities?.get?.(id);
       if (this.grown(e)) this.all[id] = { since: this.today, why: SEEKER_NATURE[id], tries: {}, verdict: null, verdictDay: null, lastSearch: null };
     }
-    if (!Object.keys(this.all).length) {
-      const best = (this.god.people?.() || []).filter((e) => this.grown(e) && e.id !== 'lyra').map((e) => ({ e, s: bentOf(e.id, 'curious') + (1 - bentOf(e.id, 'devout')) / 2 })).sort((a, b) => b.s - a.s)[0];
+    const grownNow = (this.god.people?.() || []).filter((e) => this.grown(e) && e.id !== 'lyra');
+    if (!Object.keys(this.all).length && grownNow.length >= 8) {
+      const best = grownNow.map((e) => ({ e, s: bentOf(e.id, 'curious') + (1 - bentOf(e.id, 'devout')) / 2 })).sort((a, b) => b.s - a.s)[0];
       if (best) this.all[best.e.id] = { since: this.today, why: 'Curious, and no believer: wants to know what is really under the stones.', tries: {}, verdict: null, verdictDay: null, lastSearch: null };
     }
+    // Chosen once somebody is (a village not yet peopled tries again later).
+    this.chosen = Object.keys(this.all).length > 0;
     return this.list();
   }
 

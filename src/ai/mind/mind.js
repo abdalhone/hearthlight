@@ -3,6 +3,7 @@ import { defaultSoul, normalizeSoul, seedMemories, SEED_KNOWLEDGE, SEED_GOALS, M
 import { Emotions, emotionName, EMOTIONS } from './emotions.js';
 import { Needs, FOOD_PREFERENCE } from './needs.js';
 import { Memory } from './memory.js';
+import { lyraStrangerWord, scrubText, godNoStranger } from '../../god/stranger_only.js';
 import { Relationships, bondOf } from './relationships.js';
 import { addGoal as addGoalTo, completeGoal as completeGoalIn, sanitizeGoals, topGoal, activeGoals } from './goals.js';
 import { Perception, jobLabel } from './perception.js';
@@ -60,6 +61,8 @@ export class Mind {
     this.needs = this.needsEngine.values;
     this.life = buildLife(this.lorebook);
     this.memory = new Memory({ now: () => this.now() });
+    // Fix round 4 (§57.3): in a god game Lyra's memory takes nothing of the stranger's story.
+    this.memory.filter = (en) => !(this.owner?.id === 'lyra' && (lyraStrangerWord(this.game, en.text) || lyraStrangerWord(this.game, en.gist || '')));
     this.knowledgeStore = new KnowledgeStore({ now: () => this.now() });
     this.knowledge = this.knowledgeStore.list;
     this.relationships = new Relationships(game, this.owner, this);
@@ -334,6 +337,7 @@ export class Mind {
   addThought(text, source = 'self', { show = false, minGap = 30 } = {}) {
     const clean = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 240);
     if (!clean) return null;
+    if (this.owner?.id === 'lyra' && lyraStrangerWord(this.game, clean)) return null; // fix round 4 (§57.3)
     const th = { text: clean, t: this.now(), source: String(source || 'self') };
     this.thoughts.push(th);
     if (this.thoughts.length > LIMITS.thoughts) this.thoughts.splice(0, this.thoughts.length - LIMITS.thoughts);
@@ -726,7 +730,9 @@ export class Mind {
   }
 
   addDiary(text, day = this.game?.clock?.day ?? 1) {
-    const clean = String(text ?? '').trim().slice(0, LIMITS.diaryText);
+    let clean = String(text ?? '').trim().slice(0, LIMITS.diaryText);
+    // Fix round 4 (§57.3): in a god game her diary keeps no sentence about the stranger.
+    if (this.owner?.id === 'lyra' && lyraStrangerWord(this.game, clean)) clean = scrubText(this.game, clean).trim();
     if (!clean) return null;
     if (this.diary.some((d) => d.text === clean)) return null;
     const entry = { day, text: clean, t: this.now() };
@@ -743,6 +749,7 @@ export class Mind {
     const P = playerRef(this.game);
     const bond = this.relationships.bond(PLAYER_ID);
     const parts = [];
+    const alone = godNoStranger(this.game); // fix round 4 (§57.3): in a god game nobody walks with her
     parts.push(mood.valence > 0.25 ? 'A good day, mostly.' : mood.valence < -0.15 ? 'A heavy day.' : 'A long day, and a strange one.');
     if (mems.length) {
       const gists = mems.map((m) => m.gist).filter(Boolean).slice(0, 3);
@@ -750,10 +757,10 @@ export class Mind {
       const big = mems.find((m) => m.importance >= 6) || (gists.length < 2 ? mems[0] : null);
       if (big) parts.push(firstSentence(big.text, 180));
     } else {
-      parts.push(`Quiet. We stayed ${placePhrase(this.place())}, and nothing tried to eat us, which counts as a triumph.`);
+      parts.push(`Quiet. ${alone ? 'I' : 'We'} stayed ${placePhrase(this.place())}, and nothing tried to eat ${alone ? 'me' : 'us'}, which counts as a triumph.`);
     }
     const lvl = bond.level;
-    parts.push(
+    if (!alone) parts.push(
       lvl >= 4
         ? `${cap(P)} was beside me the whole way. I don't know what I did before.`
         : lvl >= 2
@@ -761,7 +768,7 @@ export class Mind {
           : `${cap(P)} is still a riddle. A kind one, so far.`,
     );
     const stage = this.questStage();
-    parts.push(stage.index >= 6 ? 'Maren went north. So will we.' : stage.index >= 3 ? 'The ruins are waiting. So is she, I hope.' : 'Still no sign of Maren. Tomorrow.');
+    parts.push(stage.index >= 6 ? `Maren went north. So will ${alone ? 'I' : 'we'}.` : stage.index >= 3 ? 'The ruins are waiting. So is she, I hope.' : 'Still no sign of Maren. Tomorrow.');
     parts.push(pick(['Keep your own wick, little lamp. Sleep.', 'The stars are out. I named six before I gave up.', 'Bed. Now. Before I start rereading her star charts again.'], this.game?.rng));
     return parts.join(' ');
   }

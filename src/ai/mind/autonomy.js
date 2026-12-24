@@ -15,6 +15,7 @@ import { Parting } from './autonomy_parting.js';
 import { seesActor } from '../sight.js';
 import { isSilenced } from '../hearing.js';
 import { openAgenda, chooseNext, agendaText } from './autonomy_open.js';
+import { lyraStrangerWord } from '../../god/stranger_only.js';
 
 // Lyra's own will (DESIGN §16). She lives for herself: she keeps her own day, her own
 // coin and her own counsel; she watches what the player does (the ledger), decides
@@ -1844,7 +1845,7 @@ export class Autonomy {
     }
     this.remember(`I cut ${P} out of my life, for good. ${this.reason}`, { importance: 10, tags: ['farewell', 'companionship', 'gone'], about: [PLAYER_ID], type: 'event' });
     const diary = this.mind?.diary;
-    if (Array.isArray(diary)) diary.push({ day: this.day(), text, t: this.now() });
+    if (Array.isArray(diary) && !lyraStrangerWord(this.game, text)) diary.push({ day: this.day(), text, t: this.now() }); // fix round 4 (§57.3)
     try {
       this.mind?.addThought?.(`I’m done with ${P}. I’m going home.`, 'self');
     } catch {

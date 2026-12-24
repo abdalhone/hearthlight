@@ -63,6 +63,7 @@ export class Memory {
     const now = this.now();
     const text = String(entry.text ?? '').replace(/\s+/g, ' ').trim().slice(0, MEMORY_LIMITS.text);
     if (!text) return null;
+    if (this.filter && !this.filter({ ...entry, text })) return null; // fix round 4: Lyra keeps no stranger in a god game
     const t = Number.isFinite(entry.t) ? entry.t : now;
     const m = {
       id: entry.id && !this.get(entry.id) ? String(entry.id) : `m${this.nextId++}`,

@@ -16,6 +16,7 @@
 
 import { callLimitMs, offlineWords } from '../ai/brain/providers.js';
 import { extractJson } from '../ai/brain/claude_brain.js';
+import { godNoStranger, scrubText, lyraReplyOk } from './stranger_only.js';
 
 export const START_WAIT_MS = 4000; // how long a page waits for claude.ai to answer "may I"
 export const SLACK_MS = 5000;
@@ -52,6 +53,13 @@ async function providerFor(god) {
 
 export async function askClaude(god, { rules, task, schema, kind = 'talk', tier = 'quick' } = {}) {
   const t0 = Date.now();
+  // Fix round 4 (§57.3): a call that speaks for Lyra in a god game carries nothing of the stranger,
+  // and a reply that does is not used (her own offline words answer instead).
+  const forLyra = godNoStranger(god.game) && /\bLyra\b/.test(`${rules || ''} ${task || ''}`);
+  if (forLyra) {
+    rules = scrubText(god.game, rules);
+    task = scrubText(god.game, task);
+  }
   // With a provider there now, the call starts at once (no wait in between).
   const now = god.game.brain?.providers?.current?.() || null;
   const { provider, why } = now ? { provider: now, why: null } : await providerFor(god);
@@ -70,6 +78,10 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
     }
     const raw = await Promise.race([call, new Promise((_, no) => (timer = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), limit)))]);
     const data = typeof raw === 'string' ? extractJson(raw) : raw;
+    if (forLyra && !lyraReplyOk(god.game, data)) {
+      L.failed++;
+      return { ok: false, data: null, by: 'offline', why: 'bad_reply', ms: Date.now() - t0 };
+    }
     if (!data || typeof data !== 'object') {
       L.failed++;
       return { ok: false, data: null, by: 'offline', why: 'bad_reply', ms: Date.now() - t0 };

@@ -92,16 +92,20 @@ test('backstories: every grown person has one with good and bad, needs and wants
 
 // ---------------------------------------------------------------- the warnings, each by its own route
 
-test('warnings: seven of them, the things placed in the world (the vale keeps its tiles)', () => {
+test('warnings: seven of them in the lore; fix round 4: only three in the world (the vale keeps its tiles)', () => {
   const g = world();
   assert.equal(WARNING_IDS.length, 7);
   for (const id of WARNING_IDS) {
     const W = WARNINGS[id];
-    if (W.memory) continue;
+    if (W.old) {
+      assert.ok(!g.entities.get(`god_warn_${id}`), `${id} is an old tale now, not in the world`);
+      continue;
+    }
     const p = g.god.warnings.spotOf(id);
     assert.ok(p && Number.isFinite(p.x), `${id} has a place`);
-    if (!W.atShrine) assert.ok(g.entities.get(`god_warn_${id}`), `${id} is in the world`);
+    if (!W.nearBoss || g.god.warnings.spotOf(id)) assert.ok(g.entities.get(`god_warn_${id}`) || W.nearBoss, `${id} is in the world`);
   }
+  assert.equal(WARNING_IDS.filter((id) => !WARNINGS[id].old).length, 3);
   assert.ok(g.god.warnings.spotOf('marked_bones').y < 0, 'the bones lie in the wood north of the vale');
 });
 
@@ -115,102 +119,96 @@ test('warnings: the priest\'s notes found at work (Aveline in her chapel), by st
   assert.equal(g.god.warnings.knows('aveline').priest_notes, 'found');
 });
 
-test('warnings: the carving under the altar, found kneeling at the stones', () => {
+test('warnings: fix round 4: the carving under the altar is an old tale, never found kneeling at the stones', () => {
   const g = world();
   const hobb = person(g, 'hobb', { faith: 40, stance: 'follower' });
   g.god.warnings.rand = () => 0;
-  assert.ok(g.god.warnings.atStones(hobb));
-  assert.equal(g.god.warnings.found.shrine_carving.by, 'hobb');
+  assert.equal(g.god.warnings.atStones(hobb), false);
+  assert.ok(!g.god.warnings.found.shrine_carving);
 });
 
-test('warnings: the grave of the taken, found at a funeral; the waystone only on a hunt while the Bone Warden lives', () => {
+test('warnings: fix round 4: no funeral finds a grave; the waystone only on a hunt while the Bone Warden lives, by a seeker or rarely', () => {
   const g = world();
   const petra = person(g, 'petra', { faith: 10 });
   g.god.warnings.rand = () => 0;
   g.bus.emit('funeral', { about: 'x', mourners: ['petra'] });
-  assert.equal(g.god.warnings.found.taken_grave?.by, 'petra');
+  assert.ok(!g.god.warnings.found.taken_grave, 'the grave behind the chapel is an old tale now');
+  void petra;
   // The waystone: planDay never sends anyone while its guardian lives.
   const hess = person(g, 'hess', { share: 50, faith: 90, stance: 'follower' });
   g.clock.day = 4;
   for (let i = 0; i < 5; i++) g.god.warnings.planDay();
   assert.ok(!g.god.warnings.errands.some((x) => x.warn === 'waystone'), 'no errand to the guarded waystone');
-  // A hunt at its edge comes upon it.
+  // A hunt at its edge: a hunter, no seeker, reads it only rarely (HUNT_FIND).
+  g.god.warnings.rand = () => 0.5;
   g.god.hunts.list.push({ n: 99, boss: 'bone_warden', members: ['hess'], done: false, phase: 'edge', fled: [], dead: [], log: [] });
   g.bus.emit('god_hunt', { n: 99, boss: 'bone_warden', phase: 'edge' });
-  assert.equal(g.god.warnings.found.waystone?.by, 'hess');
+  assert.ok(!g.god.warnings.found.waystone, 'her mind is on the fight');
+  g.god.warnings.rand = () => 0;
+  g.bus.emit('god_hunt', { n: 99, boss: 'bone_warden', phase: 'edge' });
+  assert.equal(g.god.warnings.found.waystone?.by, 'hess', 'but now and then');
   void hess;
 });
 
-test('warnings: Wenna remembers the verse and sings it; those near hear it too', () => {
+test('warnings: fix round 4: Wenna\'s verse is an old tale; she does not sing it', () => {
   const g = world();
   const wenna = person(g, 'wenna', { faith: 30 });
-  const hobb = person(g, 'hobb', { faith: 30, x: wenna.x + 30 });
   g.god.warnings.rand = () => 0;
-  assert.ok(g.god.warnings.remember(wenna, 1));
-  assert.equal(g.god.warnings.knows('wenna').wenna_verse, 'found');
-  assert.equal(g.god.warnings.knows('hobb').wenna_verse, 'found', 'Hobb heard her sing it');
-  void hobb;
+  assert.equal(g.god.warnings.remember(wenna, 1), false);
+  assert.ok(!g.god.warnings.knows('wenna').wenna_verse);
 });
 
-test('warnings: the child\'s drawing and the bones found on errands of their own (a raid sends the watch into the wood)', () => {
+test('warnings: fix round 4: ordinary people never go looking (no errand after a raid, none for the curious); a seeker searches', () => {
   const g = world();
   const elda = person(g, 'elda', { faith: 20 });
   const wys = person(g, 'wys', { faith: 20, x: 90 * T });
   const pip = person(g, 'pip', { faith: 0, stance: 'unaware', x: 70 * T });
+  const av = person(g, 'aveline', { faith: 20, x: 84 * T });
   g.clock.day = 3;
   g.god.warnings.rand = () => 0;
-  g.god.warnings.heard('elda', 'priest_notes');
-  g.god.warnings.heard('elda', 'taken_grave');
+  g.god.seekers.rand = () => 0;
   g.bus.emit('god_raid', { species: 'wolf', n: 3 });
   const out = g.god.warnings.planDay();
-  const bones = out.find((x) => x.warn === 'marked_bones');
-  assert.ok(bones && ['wys', 'rowan'].includes(bones.id), 'the watch follows the pack');
-  const draw = g.god.warnings.errands.find((x) => x.warn === 'child_drawing');
-  assert.ok(draw, 'someone goes to Pip\'s hideout');
-  assert.notEqual(draw.id, 'pip');
+  assert.ok(!out.some((x) => x.warn === 'marked_bones' && ['wys', 'rowan'].includes(x.id)), 'the watch does not follow the pack to the bones');
+  for (const x of g.god.warnings.errands) assert.ok(g.god.seekers.is(x.id), `only seekers search (${x.id})`);
   assert.ok(!g.god.warnings.errands.some((x) => x.id === 'pip'), 'never a child on an errand');
-  // The day's errand takes them there; arriving, they find it.
-  const who = g.entities.get(draw.id);
-  g.clock.hour = draw.from;
-  const entry = g.god.warnings.entryFor(who, { activity: 'work' }, draw.from);
-  assert.ok(entry?.spot && entry.vl.startsWith('god-warn'), 'they walk there (a god- road always walks)');
-  at(who, entry.spot);
+  const mine = g.god.warnings.errands.find((x) => x.id === 'aveline');
+  assert.ok(mine && mine.search, 'the chapel keeper sets out to search');
+  // The day's errand takes her there; arriving, she searches (and with rand 0, finds it).
+  g.clock.hour = mine.from;
+  const entry = g.god.warnings.entryFor(av, { activity: 'work' }, mine.from);
+  assert.ok(entry?.spot && entry.vl.startsWith('god-warn'), 'she walks there (a god- road always walks)');
+  at(av, entry.spot);
   g.god.warnings.update(1.1);
-  assert.equal(g.god.warnings.found.child_drawing?.by, draw.id);
-  assert.equal(g.god.warnings.find(pip, 'child_drawing'), null, 'a child never finds one');
+  assert.equal(g.god.warnings.found[mine.warn]?.by, 'aveline');
+  assert.equal(g.god.warnings.find(pip, 'priest_notes'), null, 'a child never finds one');
   void elda;
   void wys;
 });
 
-test('warnings: a find moves fear and faith by nature (the devout less), is noticed, thought about, and told to the trusted by meeting', () => {
+test('warnings: a find moves fear and faith by nature (the devout less), is noticed, thought about, and told only to the trusted by meeting', () => {
   const g = world();
   const corran = person(g, 'corran', { faith: 50 });
   const bram = person(g, 'bram', { faith: 90, stance: 'follower', x: 60 * T });
   const wenna = person(g, 'wenna', { faith: 40, x: 120 * T });
+  g.god.regard.addWrong('crows', 'corran'); // fear sticks only for someone who knows a wrong (fix round 2)
+  g.god.regard.addWrong('crows', 'bram');
   g.god.warnings.find(corran, 'marked_bones', 'by chance');
   g.god.warnings.find(bram, 'marked_bones', 'by chance');
   const fc = g.god.faith.of('corran');
   const fb = g.god.faith.of('bram');
   assert.ok(fc.fear > fb.fear, `the afraid fear it more (${fc.fear} > ${fb.fear})`);
-  assert.ok(50 - fc.faith > 90 - fb.faith, 'the devout lose less faith');
   assert.ok(g.toasts.some((t) => /found bones with a mark/i.test(t)), 'the god sees a notice');
   assert.ok(g.god.thoughts.get('corran')?.thought, 'they think about it');
   assert.ok(g.god.log.some((l) => l.kind === 'warning'));
-  // Corran trusts Wenna: when they meet, he tells her; the gossip credits her fear and faith.
-  const r = g.village.rumors.list.find((x) => x.kind === 'god_warn_marked_bones' && x.victim === 'corran');
-  assert.ok(r, 'it is village news');
-  assert.ok(!r.heardBy.includes('wenna'));
+  // Fix round 4: not village news; Corran tells Wenna (whom he trusts) when they meet, and only then.
+  assert.ok(!g.village.rumors.list.some((x) => x.kind === 'god_warn_marked_bones'), 'not news for the whole village');
   g.god.warnings.update(1.1);
-  assert.ok(!r.heardBy.includes('wenna'), 'not told from across the village');
+  assert.ok(!g.god.warnings.knows('wenna').marked_bones, 'not told from across the village');
   wenna.x = corran.x + 40;
   wenna.y = corran.y;
   g.god.warnings.update(1.1);
-  assert.ok(r.heardBy.includes('wenna'), 'told when they meet');
-  const before = { fear: g.god.faith.of('wenna').fear, faith: g.god.faith.of('wenna').faith };
-  credit(g.god);
-  assert.ok(g.god.faith.of('wenna').fear > before.fear, 'hearing it frightens');
-  assert.ok(g.god.faith.of('wenna').faith < before.faith, 'hearing it costs faith');
-  assert.ok(g.god.warnings.knows('wenna').marked_bones);
+  assert.equal(g.god.warnings.knows('wenna').marked_bones, 'heard', 'told when they meet');
 });
 
 test('warnings: words, dreams, signs and gifts push back on the fear, or make it worse', () => {

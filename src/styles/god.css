@@ -1126,3 +1126,13 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-talk-now-line { padding-left: 8px; font-style: italic; }
 .god-talk-changed { opacity: 0.85; }
 .god-talk-reported { color: #ffb3a1; font-weight: 600; }
+
+/* Fix round 4 (DESIGN §57): the seekers, the servant. */
+.god-seekers { margin-top: 8px; }
+.god-seek-row.seek-bad b { color: #f0a59a; }
+.god-seek-row.seek-good b { color: #b9e3a0; }
+.god-seeker-card { border-top: 1px solid rgba(244, 234, 215, 0.12); margin-top: 6px; padding-top: 4px; }
+.god-seeker-card .god-label { color: #e9d49a; }
+.god-seeker-card.seek-bad .god-label { color: #f0a59a; }
+.god-seeker-card.seek-good .god-label { color: #b9e3a0; }
+.god-card.talking .god-seeker-card .god-card-note:not(.god-seeker-now) { display: none; }
