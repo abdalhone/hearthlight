@@ -66,6 +66,9 @@ export const ORDER_HOURS = 10; // an order not done in this long is given up
 export const TELL_REACH = 70; // px: one who knows tells whoever they pass
 export const ALARM = Object.freeze(['rowan', 'wys', 'hess']); // the watch (and Hess), as murder.js has them
 export const MAX_LINES = 40;
+export const RUN_MUL = 1.25; // the servant runs at the one they were sent to kill
+export const WINDED_AFTER = 6; // s of running from them before the victim tires
+export const WINDED = 0.6; // the victim's pace, winded
 
 const HOUR = DAY_SECONDS / 24;
 
@@ -202,8 +205,8 @@ export class Servant {
 
   canMake(e) {
     const G = this.god;
+    if (e && isMinor(this.game, e)) return { ok: false, reason: 'child' };
     if (!e || !this.person(e)) return { ok: false, reason: 'not_person' };
-    if (isMinor(this.game, e)) return { ok: false, reason: 'child' };
     if (e.id === COMPANION_ID) return { ok: false, reason: 'lyra' };
     if (e.dead || safe(() => this.game.murder?.isDead?.(e.id), false)) return { ok: false, reason: 'dead' };
     if (G.ended) return { ok: false, reason: 'ended' };
@@ -268,8 +271,8 @@ export class Servant {
     if (this.god.living) return { ok: false, reason: 'living' };
     if (kind === 'preach') return { ok: true };
     if (!target) return { ok: false, reason: 'who' };
-    if (!this.person(target)) return { ok: false, reason: 'not_person' };
     if (isMinor(this.game, target)) return { ok: false, reason: 'child' };
+    if (!this.person(target)) return { ok: false, reason: 'not_person' };
     if (target.id === e.id) return { ok: false, reason: 'self' };
     if (target.dead || safe(() => this.game.murder?.isDead?.(target.id), false)) return { ok: false, reason: 'dead_target' };
     if (kind === 'bring') {
@@ -304,6 +307,7 @@ export class Servant {
   finish(result, text, { quiet = false, good = null } = {}) {
     const o = this.order;
     if (!o) return;
+    this.unrun(o);
     o.result = result;
     o.phase = 'done';
     o.ended = this.now;
@@ -320,6 +324,20 @@ export class Servant {
       } else if (['failed', 'refused', 'lost'].includes(result)) this.think(SERVANT_THOUGHTS.failed, 'fear');
     }
     this.game.bus?.emit('god_servant', { id: this.id, kind: 'done', order: { n: o.n, kind: o.kind, target: o.target, result } });
+  }
+
+  // Their pace back (the servant's run, the victim's winded legs).
+  unrun(o) {
+    const e = this.ent();
+    if (e && Number.isFinite(e._servantRun)) {
+      e.speed = e._servantRun;
+      e._servantRun = undefined;
+    }
+    const t = o?.target && this.game.entities.get(o.target);
+    if (t && Number.isFinite(t._servantWinded)) {
+      t.speed = t._servantWinded;
+      t._servantWinded = undefined;
+    }
   }
 
   praise() {
@@ -565,6 +583,11 @@ export class Servant {
       const afraid = bentOf(t.id, 'afraid');
       o.fight.flee = vp * 1.25 < sp || afraid >= 0.5 || (t.hp || 1) < (t.maxHp || 1) * 0.5;
       o.saw = this.seers(t, [e.id, t.id]).map((s) => s.id);
+      // They run at it (eager to please); the victim tires if they run (WINDED_AFTER).
+      if (!Number.isFinite(e._servantRun)) {
+        e._servantRun = e.speed;
+        e.speed = (e.speed || 40) * RUN_MUL;
+      }
       this.step(o, `Found ${this.name(t)}: ${o.fight.flee ? 'they ran' : 'they fought back'}.`);
       safe(() => e.say?.(pick([`For the voice, ${shortName(t)}.`, 'Hold still.', `The stones want you, ${shortName(t)}.`], this.rand), { kind: 'shout' }));
       this.cry(o, e, t);
@@ -577,7 +600,14 @@ export class Servant {
     }
     if (o.phase !== 'fight') return;
     if (d > STRIKE_REACH * 1.8) {
-      // Out of reach: the chase goes on (their day walks them after the victim).
+      // Out of reach: the chase goes on (their day walks them after the victim), and a victim who
+      // runs tires.
+      o.fight.ran = (o.fight.ran || 0) + dt;
+      if (o.fight.ran > WINDED_AFTER && !Number.isFinite(t._servantWinded)) {
+        t._servantWinded = t.speed;
+        t.speed = (t.speed || 40) * WINDED;
+        o.fight.winded = t.id;
+      }
       if (o.fight.flee && t.mode !== 'flee') {
         const to = this.watchFor(t);
         safe(() => t.startFlee?.(e, 10, 'flee', to ? { to } : undefined));
@@ -799,6 +829,7 @@ export class Servant {
     const knows = [...new Set([...saw.map((s) => s.id), ...(o?.fight?.defenders || []), ...(o?.heard || [])])];
     const d = this.newDeed('kill', v, by, knows);
     d.saw = saw.map((s) => ({ id: s.id, clarity: s.clarity }));
+    d.heard = [...new Set([...(o?.heard || []), ...(o?.fight?.defenders || [])])].filter((id) => !saw.some((s) => s.id === id));
     let n = 0;
     for (const s of saw) {
       const w = this.game.entities.get(s.id);
@@ -826,7 +857,7 @@ export class Servant {
       d.foundBy = finder;
       const f = finder && this.game.entities.get(finder);
       if (f && !d.saw.length) safe(() => f.say?.(pick([`${this.name(rec.id)}! Someone has killed ${this.name(rec.id)}!`, `Help! ${this.name(rec.id)} is dead! Murdered!`], this.rand), { kind: 'shout' }));
-      if (!d.saw.length) {
+      if (!d.saw.length && !d.alarm) {
         this.note(`${this.name(rec.id)} has been found dead. Struck down. The watch will ask questions.`, 'warn');
         d.state = 'case';
         d.askAt = this.now + HOUR;
@@ -968,10 +999,10 @@ export class Servant {
 
   trial(d, by) {
     const clear = d.saw.filter((s) => s.clarity === 'clear').length;
-    const evidence = clear + 0.5 * (d.saw.length - clear) + 0.5 * (d.evidence || 0) + (d.kind === 'attack' ? 1 : 0);
     // A servant known to serve the god says whose word they did it on: they hide nothing from it, and
-    // are proud. Then the whole village knows the stones ordered it.
+    // are proud. Then the whole village knows the stones ordered it (and that is a confession).
     const known = this.knownAs.length > 0;
+    const evidence = clear + 0.5 * (d.saw.length - clear) + 0.5 * (d.evidence || 0) + 0.5 * Math.min(2, (d.heard || []).length) + (d.kind === 'attack' ? 1 : 0) + (known ? 1 : 0);
     if (known) {
       safe(() => by.say?.('I did what the voice in the stones asked of me. I would do it again.', { kind: 'shout' }));
       for (const p of this.god.people() || []) if (!p.dead && !isMinor(this.game, p) && p.id !== d.by) {
@@ -985,7 +1016,7 @@ export class Servant {
     this.held = null;
     d.state = 'done';
     if (!guilty) {
-      this.note(`The Moot could not find ${this.name(d.by)} guilty of ${this.name(d.victim)}'s death: freed.${known ? ' But they said whose word it was.' : ''}`, 'info');
+      this.note(`The Moot could not find ${this.name(d.by)} guilty of ${this.name(d.victim)}'s death: freed.`, 'info');
       return;
     }
     if (d.kind === 'kill') {

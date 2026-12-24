@@ -22,6 +22,7 @@ const ONLY9 = process.argv.includes('--step9');
 const ONLY10 = process.argv.includes('--step10');
 const ONLYF2 = process.argv.includes('--fix2');
 const ONLYF3 = process.argv.includes('--fix3');
+const ONLYF4 = process.argv.includes('--fix4');
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
 const problems = [];
@@ -2800,7 +2801,160 @@ async function runFix3(w, h) {
   await ctx.close();
 }
 
+// Fix round 4 (DESIGN §57): take back a gift from someone at the stones; see a seeker; make a
+// servant, type to them, order a kill and watch the village answer, bring someone to the stones.
+async function runFix4(w, h) {
+  const tag = `${w}x${h}`;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`[${tag} fix 4] pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/fonts\.(googleapis|gstatic)\.com|net::ERR/.test(t)) return;
+    problems.push(`[${tag} fix 4] console.error: ${t}`);
+  });
+  page.on('dialog', (d) => {
+    problems.push(`[${tag} fix 4] a dialog opened: ${d.message()}`);
+    d.dismiss();
+  });
+  const shot = (name) => page.screenshot({ path: `${OUT}/${tag}-${name}.png` });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  const visible = (sel) => ev((s) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); return e.offsetParent !== null && r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none'; }, sel);
+  const screenOf = (id) => ev((pid) => {
+    const g = window.__game;
+    const e = g.entities.get(pid);
+    const mid = e._body && e._body.stage !== 'grown' ? e._body.mid : 9;
+    const p = g.renderer.worldToCss(e.x, e.y - mid);
+    const r = g.canvas.getBoundingClientRect();
+    return { x: p.x + r.left, y: p.y + r.top };
+  }, id);
+  const centerOn = (id) => ev((pid) => { const g = window.__game; g.god.cam.follow = null; const e = g.entities.get(pid); g.god.cam.centerOn(e.x, e.y); }, id);
+  const openCard = async (id) => {
+    await centerOn(id);
+    await page.waitForTimeout(250);
+    const at = await screenOf(id);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction((pid) => window.__game.godView?.card?.e?.id === pid, id, { timeout: 4000 }).catch(() => {});
+    return ev(() => document.querySelector('.god-card:not([hidden])')?.textContent || '');
+  };
+  const runGame = (secs) => ev((s) => new Promise((res) => { const g = window.__game; g.god.setSpeed(4); g.god.paused = false; setTimeout(() => { g.god.paused = true; res(); }, s * 1000); }), secs);
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__game?.state === 'title', null, { timeout: 30000 });
+  await page.click('.title-newGame');
+  await page.waitForSelector('.god-opening', { timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  await ev(() => {
+    const g = window.__game;
+    g.god.levels.setLevel(5);
+    g.god.levels.might = 100;
+    g.god.recountPool();
+    g.clock.skipTo(9);
+    g.god.paused = true;
+    for (const id of ['rowan', 'bram', 'garrick']) Object.assign(g.god.faith.of(id), { faith: id === 'garrick' ? 50 : 90, stance: id === 'garrick' ? 'believer' : 'follower' });
+    const r = g.entities.get('rowan');
+    g.god.give(r, 'lightning', 50);
+    g.god.give(r, 'ward', 25, { add: true });
+    const s = g.god.shrine;
+    r.x = s.x + 18;
+    r.y = s.y + 14;
+  });
+  // 1. Take back a gift from someone standing at the stones.
+  let card = await openCard('rowan');
+  const atStones = await visible('.god-card:not([hidden]) .god-talk');
+  check(`[${tag}] Rowan at the stones: his card has the words box`, atStones, card.slice(0, 120));
+  const ctl = { take: await visible('.god-card .god-take'), takeAll: await visible('.god-card .god-take-all'), extra: await visible('.god-card .god-take-extra'), more: await visible('.god-card .god-give-more'), stronger: await visible('.god-card .god-grant-level') };
+  check(`[${tag}] at the stones every gift control is on the card (Take back, Add another gift, Make them stronger, the shares)`, Object.values(ctl).every(Boolean), JSON.stringify(ctl));
+  await page.$eval('.god-card .god-take-extra .god-share', (b) => b.scrollIntoView({ block: 'center' })).catch(() => {});
+  await shot('f4-1-take-at-stones');
+  await page.click('.god-card .god-take-extra .god-share');
+  await page.waitForTimeout(250);
+  await page.click('.god-card .god-take-part');
+  await page.waitForTimeout(300);
+  const after = await ev(() => window.__game.god.giftsOf('rowan').map((x) => `${x.power}:${x.share}`));
+  check(`[${tag}] took back the ward and part of the lightning from Rowan at the stones (mouse)`, after.length === 1 && /^lightning:(5|10|25)$/.test(after[0]), JSON.stringify(after));
+  await page.keyboard.press('Escape');
+  // 2. The seekers: the list under your people, a seeker's card.
+  const seekRows = await ev(() => [...document.querySelectorAll('.god-seek-row')].map((b) => b.textContent));
+  check(`[${tag}] "Looking into you" lists one to three seekers`, seekRows.length >= 1 && seekRows.length <= 3, JSON.stringify(seekRows));
+  await page.click('.god-seek-row');
+  await page.waitForTimeout(300);
+  card = await ev(() => document.querySelector('.god-card:not([hidden])')?.textContent || '');
+  check(`[${tag}] a seeker's card says "Trying to find out what the stones are"`, /Trying to find out what the stones are/.test(card), card.slice(0, 200));
+  await shot('f4-2-seeker');
+  await page.keyboard.press('Escape');
+  // 3. Make Bram a servant from his card.
+  card = await openCard('bram');
+  const make = await page.$('.god-card:not([hidden]) .god-servant-make');
+  check(`[${tag}] a follower who loves you has "Make them my servant"`, !!make && !(await make.isDisabled()));
+  if (make) await make.click();
+  await page.waitForTimeout(300);
+  check(`[${tag}] Bram is your servant: the card shows the orders and the chat`, (await ev(() => window.__game.god.servant.id)) === 'bram' && (await visible('.god-card .god-servant-input')) && (await visible('.god-card .god-servant-kill')));
+  // 4. Type "go and tell people about me".
+  await page.click('.god-card .god-servant-input');
+  await page.keyboard.type('go and tell people about me');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  const o1 = await ev(() => window.__game.god.servant.order?.kind || window.__game.god.servant.orders.slice(-1)[0]?.kind);
+  check(`[${tag}] typed "go and tell people about me": the order to spread your word`, o1 === 'preach', String(o1));
+  await shot('f4-3-servant-typed');
+  for (let i = 0; i < 12 && (await ev(() => window.__game.god.servant.order?.kind === 'preach')); i++) await runGame(4);
+  const pr = await ev(() => ({ last: window.__game.god.servant.orders.slice(-1)[0], convs: window.__game.god.convo.convs.filter((c) => c.topic === 'praise').length }));
+  check(`[${tag}] they spoke of you in real conversations (praise)`, pr.convs >= 1, JSON.stringify(pr));
+  // 5. Bring Garrick to the stones ("Bring…", then click him).
+  await ev(() => { const g = window.__game; const b = g.entities.get('bram'); const t = g.entities.get('garrick'); b.x = t.x + 30; b.y = t.y; g.god.calls.rand = () => 0.1; });
+  await openCard('bram');
+  await page.click('.god-card .god-servant-bring');
+  await page.waitForTimeout(200);
+  const at = await screenOf('garrick');
+  await centerOn('garrick');
+  await page.waitForTimeout(200);
+  const at2 = await screenOf('garrick');
+  await page.mouse.click(at2.x, at2.y);
+  void at;
+  await page.waitForTimeout(300);
+  const o2 = await ev(() => window.__game.god.servant.order);
+  check(`[${tag}] "Bring…" then a click on Garrick: the order to bring him`, o2?.kind === 'bring' && o2?.target === 'garrick', JSON.stringify(o2 && { kind: o2.kind, target: o2.target }));
+  for (let i = 0; i < 25 && (await ev(() => window.__game.god.servant.order?.kind === 'bring')); i++) await runGame(4);
+  const br = await ev(() => ({ last: window.__game.god.servant.orders.slice(-1)[0], call: window.__game.god.calls.of('garrick') }));
+  check(`[${tag}] Garrick came up to the stones with Bram and waits there`, br.last?.result === 'brought' && br.call?.answer === 'waiting', JSON.stringify({ r: br.last?.result, t: br.last?.text, a: br.call?.answer }));
+  await centerOn('garrick');
+  await page.waitForTimeout(300);
+  await shot('f4-4-brought');
+  // 6. Order a kill ("Kill…", then click Corran) and watch the village answer.
+  await ev(() => { const g = window.__game; const b = g.entities.get('bram'); const t = g.entities.get('corran'); b.x = t.x + 40; b.y = t.y; b.hp = b.maxHp; });
+  await openCard('bram');
+  await page.click('.god-card .god-servant-kill');
+  await page.waitForTimeout(200);
+  await centerOn('corran');
+  await page.waitForTimeout(200);
+  const ac = await screenOf('corran');
+  await page.mouse.click(ac.x, ac.y);
+  await page.waitForTimeout(300);
+  const o3 = await ev(() => window.__game.god.servant.order);
+  check(`[${tag}] "Kill…" then a click on Corran: the order`, o3?.kind === 'kill' && o3?.target === 'corran', JSON.stringify(o3 && { kind: o3.kind, target: o3.target }));
+  await ev(() => window.__game.god.cam.setFollow(window.__game.entities.get('bram')));
+  for (let i = 0; i < 20 && (await ev(() => !window.__game.entities.get('corran').dead)); i++) await runGame(2);
+  await shot('f4-5-kill');
+  const k = await ev(() => { const g = window.__game; const d = g.god.servant.deeds.slice(-1)[0]; return { dead: g.entities.get('corran').dead, rec: g.murder?.dead?.corran ? { cause: g.murder.dead.corran.cause, by: g.murder.dead.corran.by } : null, deed: d && { state: d.state, saw: d.saw.length, knows: d.knows.length }, wanted: !!g.player.crime }; });
+  check(`[${tag}] the servant killed Corran by the murder system; people know; the stranger is not wanted`, k.dead && k.rec?.cause === 'servant' && k.rec?.by === 'bram' && !k.wanted, JSON.stringify(k));
+  for (let i = 0; i < 20 && (await ev(() => { const d = window.__game.god.servant.deeds.slice(-1)[0]; return d && !['held', 'done', 'cold'].includes(d.state); })); i++) await runGame(3);
+  // The Moot sits at ten next morning: the check brings it to now.
+  await ev(() => { const V = window.__game.god.servant; if (V.held) V.held.trialAt = window.__game.clock.t; });
+  await runGame(2);
+  const log = await ev(() => window.__game.god.log.filter((l) => l.kind === 'servant').map((l) => l.text));
+  check(`[${tag}] the village answered (witnesses, the bell, the watch, the arrest or the trial)`, log.some((t) => /saw .* kill|bell|watch|Moot|found dead/i.test(t)), log.slice(-6).join(' | '));
+  await shot('f4-6-village');
+  await page.keyboard.press('Escape');
+  await ctx.close();
+}
+
 try {
+  if (ONLYF4) {
+    await runFix4(1920, 1080);
+    await runFix4(1280, 720);
+  }
   if (ONLYF3) {
     await runFix3(1920, 1080);
     await runFix3(1280, 720);
@@ -2821,17 +2975,17 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3) {
+  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);
@@ -2844,6 +2998,8 @@ try {
     await runFix2(1280, 720);
     await runFix3(1920, 1080);
     await runFix3(1280, 720);
+    await runFix4(1920, 1080);
+    await runFix4(1280, 720);
   }
 } catch (err) {
   problems.push(`run failed: ${err.stack || err}`);

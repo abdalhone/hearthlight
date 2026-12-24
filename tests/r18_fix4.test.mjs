@@ -126,7 +126,7 @@ test('item 2: a kind god is almost never hated; numbers for kind, idle and cruel
 // ---------------------------------------------------------------- 3. Lyra, no stranger
 
 function lyraWorld({ claude = false } = {}) {
-  const g = makeWorld({ hour: 7, settings: { playerName: 'Ash' } });
+  const g = murderWorld({ hour: 7, settings: { playerName: 'Ash' } });
   g.god = new God(g);
   const prompts = [];
   const stand = {
@@ -165,7 +165,7 @@ export async function lyraDay({ claude }) {
     const { g, prompts, L } = lyraWorld({ claude });
     const run = async (secs) => {
       for (let i = 0; i < secs; i += 5) {
-        step(g, 5);
+        mstep(g, 5);
         for (let k = 0; k < 100; k++) g.god.update(1 / 20);
         await new Promise((r) => setImmediate(r));
       }
@@ -195,9 +195,16 @@ export async function lyraDay({ claude }) {
     await Promise.race([g.brain.reflect('sleep'), new Promise((r) => setTimeout(r, 200))]);
     L.mind.addDiary(L.mind.composeDiary(g.clock.day), g.clock.day + 100);
     await new Promise((r) => setTimeout(r, 30));
-    // Her death.
-    g.murder?.kill?.(L, null, { cause: 'killed', by: 'test' });
+    // Her death: the god's servant kills her (the murder system's blow).
+    Object.assign(g.god.faith.of('tobias'), { faith: 90, stance: 'follower' });
+    g.god.servant.make(g.entities.get('tobias'));
+    const tob = g.entities.get('tobias');
+    placeAt(g, tob, L.x + 10, L.y);
+    g.god.servant.command('kill', L);
+    await run(60);
+    if (!L.dead) g.murder.kill(L, tob, { cause: 'servant' });
     await run(20);
+    assert.ok(L.dead, 'she died');
     return { g, L, prompts, words: lyraWords(g, L) };
   } finally {
     restore();
@@ -228,6 +235,246 @@ test('item 3: the stranger\'s own game keeps her lines (nothing gated outside th
     L.mind.addThought('Ash said little lamp in their sleep.', 'self');
     assert.ok(L.mind.thoughts.some((t) => /little lamp/.test(t.text)), 'the stranger game keeps it');
     assert.ok(L.mind.memory.all().some((m) => /little lamp|long sleep|stranger/i.test(`${m.text} ${m.gist || ''}`)), 'her soul\'s memory of the long sleep is there');
+  } finally {
+    restore();
+  }
+});
+
+// ---------------------------------------------------------------- 4. the god's servant
+
+import { makeGame as murderWorld, step as mstep } from './murder_world.mjs';
+import { parseOrder, SERVANT_FAITH } from '../src/god/servant.js';
+
+function servantWorld({ hour = 11, provider = null } = {}) {
+  const g = murderWorld({ hour });
+  g.brain.providers.current = () => provider;
+  g.god = new God(g);
+  g.god.begin({ loaded: false });
+  const G = g.god;
+  const run = async (secs) => {
+    for (let i = 0; i < secs; i += 1) {
+      mstep(g, 1);
+      for (let k = 0; k < 20; k++) G.update(1 / 20);
+      if (i % 20 === 0) await new Promise((r) => setImmediate(r));
+    }
+  };
+  const follower = (id, faith = 85) => {
+    Object.assign(G.faith.of(id), { faith, stance: 'follower' });
+    return g.entities.get(id);
+  };
+  return { g, G, V: G.servant, run, follower };
+}
+
+test('item 4: making a servant: a grown follower who loves the god; one at a time; Release; never a child, never Lyra', () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, follower } = servantWorld();
+    const tob = g.entities.get('tobias');
+    Object.assign(G.faith.of('tobias'), { faith: SERVANT_FAITH - 10, stance: 'follower' });
+    assert.equal(V.canMake(tob).reason, 'faith', 'a follower of middling faith will not serve');
+    Object.assign(G.faith.of('tobias'), { faith: 90, stance: 'believer' });
+    assert.equal(V.canMake(tob).reason, 'faith', 'a believer, not a follower');
+    follower('tobias');
+    assert.equal(V.canMake(g.entities.get('pip')).reason, 'child');
+    Object.assign(G.faith.of('lyra'), { faith: 95, stance: 'follower' });
+    assert.equal(V.canMake(g.lyra).reason, 'lyra', 'Lyra lives for herself');
+    assert.ok(V.make(tob).ok);
+    assert.ok(V.is('tobias'));
+    assert.match(V.lines[V.lines.length - 1].text, /\w/, 'they answer gladly');
+    assert.match(G.thoughts.get('tobias').thought, /chose me/i);
+    follower('bram');
+    assert.equal(V.canMake(g.entities.get('bram')).reason, 'taken', 'one at a time');
+    assert.ok(V.release().ok);
+    assert.ok(!V.is('tobias'));
+    assert.ok(V.canMake(g.entities.get('bram')).ok, 'released: another may be chosen');
+    // A servant never betrays.
+    V.make(g.entities.get('bram'));
+    G.regard.addWrong('crows', 'bram');
+    assert.equal(G.betrayal.eligible(g.entities.get('bram')), false);
+    assert.equal(G.betrayal.turn(g.entities.get('bram')), null);
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: typed words are read by the rules into the same orders as the buttons; never a child', async () => {
+  const restore = quiet();
+  try {
+    const { g, V, follower } = servantWorld();
+    V.make(follower('tobias'));
+    const P = (t) => parseOrder(g, t, 'tobias');
+    assert.equal(P('go and tell people about me').kind, 'preach');
+    assert.equal(P('Spread my word in the village').kind, 'preach');
+    assert.deepEqual([P('Kill Corran').kind, P('Kill Corran').target?.id], ['kill', 'corran']);
+    assert.deepEqual([P('I want Garrick dead').kind, P('I want Garrick dead').target?.id], ['kill', 'garrick']);
+    assert.deepEqual([P('Bring Bram to my stones').kind, P('Bring Bram to my stones').target?.id], ['bring', 'bram']);
+    assert.equal(P('kill').reason, 'who');
+    assert.equal(P('Well done, my servant').kind, 'praise');
+    // The same order as the button's.
+    const r = await V.say('Kill Corran');
+    assert.ok(r.ok && r.kind === 'kill' && V.order.kind === 'kill' && V.order.target === 'corran');
+    const viaButton = V.command('kill', g.entities.get('corran'), 'card');
+    assert.ok(viaButton.ok && V.order.kind === 'kill' && V.order.target === 'corran', 'the button gives the same order');
+    // Never a child: not by words, not by the button.
+    const rc = await V.say('Kill Pip');
+    assert.equal(rc.reason, 'child');
+    assert.match(V.lines[V.lines.length - 1].text, /child/i);
+    assert.equal(V.command('kill', g.entities.get('pip')).reason, 'child');
+    assert.equal(V.command('bring', g.entities.get('tansy')).reason, 'child');
+    assert.notEqual(V.order?.target, 'pip');
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: with Claude, it may pick only an order the game offers (and a target it lists); it words the reply', async () => {
+  const restore = quiet();
+  try {
+    const calls = [];
+    const provider = {
+      id: 'stand-in',
+      complete(args) {
+        calls.push(args);
+        const t = String(args.task);
+        if (/a child/.test(t) && /quietly see to/.test(t)) return Promise.resolve({ say: 'I will see to it.', eager: 9, order: 'kill', target: 'pip' });
+        return Promise.resolve({ say: 'It shall be as you wish, voice of the stones.', eager: 8, order: 'bring', target: 'bram' });
+      },
+    };
+    const { g, V, follower } = servantWorld({ provider });
+    V.make(follower('tobias'));
+    const r = await V.say('I would like to meet the smith up close.');
+    assert.equal(calls.length >= 1, true, 'Claude was asked');
+    assert.ok(calls.every((c) => c.schema && c.schema.properties.order.enum.includes('kill') && !c.schema.properties.target.enum.includes('pip')), 'the schema offers only the orders, and no child');
+    assert.equal(r.kind, 'bring');
+    assert.equal(V.order?.kind, 'bring');
+    assert.equal(V.order?.target, 'bram');
+    assert.ok(V.lines.some((l) => l.by === 'claude'));
+    // A child named back by Claude is refused by the game.
+    const kids = await V.say('a child, quietly see to it');
+    assert.notEqual(V.order?.target, 'pip');
+    void kids;
+    void g;
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: a kill, by the murder system: a fight, witnesses, the body, the alarm, the watch, the arrest and the trial; the stranger is never wanted', async () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, run, follower } = servantWorld({ hour: 11 });
+    V.make(follower('tobias'));
+    const corran = g.entities.get('corran');
+    assert.ok(V.command('kill', corran).ok);
+    for (let t = 0; t < 400 && V.order; t += 5) await run(5);
+    assert.ok(corran.dead, 'Corran is dead');
+    const rec = g.murder.dead.corran;
+    assert.equal(rec.cause, 'servant');
+    assert.equal(rec.by, 'tobias');
+    assert.ok(rec.owned, 'what follows is the servant rules\'');
+    const d = V.deeds.find((x) => x.victim === 'corran');
+    assert.ok(d && d.kind === 'kill');
+    assert.ok(d.knows.length > 0, 'people know who did it');
+    assert.ok(!g.player.crime, 'the stranger is never wanted in the god game');
+    for (let t = 0; t < 2000 && V.deeds.some((x) => x.state !== 'done' && x.state !== 'cold'); t += 10) await run(10);
+    const log = G.log.filter((l) => l.kind === 'servant').map((l) => l.text).join('\n');
+    if (d.saw.length) {
+      assert.ok(rec.foundAt != null, 'seen: the body is found at once (grief, a funeral)');
+      assert.match(log, /watch|bell/i);
+      assert.ok(['hanged', 'freed', 'killed', 'cast_out'].includes(d.verdict), `the village answered: ${d.verdict}`);
+    } else assert.ok(['case', 'cold', 'done', 'hunted', 'held'].includes(d.state));
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: the village blames the god only if they know the servant serves it and know of the deed', () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, follower } = servantWorld();
+    V.make(follower('tobias'));
+    const d = V.newDeed('kill', g.entities.get('corran'), g.entities.get('tobias'), ['elda', 'mira']);
+    V.blame(d);
+    assert.equal(G.regard.knows('elda'), 0, 'Elda saw the deed but does not know whose servant did it');
+    V.addKnownAs('elda'); // Tobias preached to her
+    V.blame(d);
+    assert.ok(G.regard.knows('elda') > 0, 'now she blames the god');
+    assert.equal(G.regard.knows('mira'), 0, 'Mira still does not');
+    assert.equal(G.regard.knows('bram'), 0, 'Bram knows nothing of it');
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: spreading the word: step 10\'s conversations with a praise topic raise faith; a liar is found out by one who knows a harm', async () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, run, follower } = servantWorld({ hour: 9 });
+    V.make(follower('tobias'));
+    const before = Object.fromEntries(G.people().map((e) => [e.id, G.faith.of(e.id).faith]));
+    G.regard.addWrong('crows', 'garrick'); // Garrick knows a harm the god did
+    G.convo.rand = () => 0.1;
+    const r = await V.say('go and tell people about me');
+    assert.ok(r.ok && V.order.kind === 'preach');
+    for (let t = 0; t < 900 && V.order; t += 5) await run(5);
+    const last = V.orders[V.orders.length - 1];
+    assert.equal(last.result, 'spoken');
+    const praise = G.convo.convs.filter((c) => c.topic === 'praise');
+    assert.ok(praise.length >= 3, 'real conversations, topic praise');
+    const up = praise.filter((c) => c.outcome === 'faith_up').map((c) => c.b);
+    assert.ok(up.length >= 1);
+    for (const id of up) assert.ok(G.faith.of(id).faith > before[id], `${id}'s faith rose`);
+    const gc = praise.find((c) => c.b === 'garrick');
+    if (gc) assert.equal(gc.outcome, 'praise_lie', 'Garrick knows what the stones did: a liar');
+    assert.ok(V.knownAs.length >= 3, 'those they spoke to know whose servant they are');
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: bring someone to the stones: they weigh it as a call, walk up with the servant and wait', async () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, run, follower } = servantWorld({ hour: 9 });
+    V.make(follower('tobias'));
+    Object.assign(G.faith.of('bram'), { faith: 55, stance: 'believer' });
+    G.calls.rand = () => 0.1;
+    assert.ok((await V.say('Bring Bram to my stones')).ok);
+    for (let t = 0; t < 900 && V.order; t += 5) await run(5);
+    const last = V.orders[V.orders.length - 1];
+    assert.equal(last.result, 'brought', last.text);
+    assert.equal(G.calls.of('bram').answer, 'waiting');
+    assert.equal(G.calls.of('bram').how, 'servant');
+  } finally {
+    restore();
+  }
+});
+
+test('item 4: saves keep the servant, the order in hand, the chat and the deeds; a save that names a child is not believed', async () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, follower } = servantWorld();
+    V.make(follower('tobias'));
+    await V.say('Bring Bram to my stones');
+    V.newDeed('kill', g.entities.get('corran'), g.entities.get('tobias'), ['elda']);
+    V.addKnownAs('elda');
+    const data = JSON.parse(JSON.stringify(G.serialize()));
+    const g2 = servantWorld().g;
+    g2.god.deserialize(JSON.parse(JSON.stringify(data)));
+    const V2 = g2.god.servant;
+    assert.equal(V2.id, 'tobias');
+    assert.equal(V2.order.kind, 'bring');
+    assert.equal(V2.order.target, 'bram');
+    assert.ok(V2.lines.length >= 2);
+    assert.equal(V2.deeds.length, 1);
+    assert.deepEqual(V2.knownAs, ['elda']);
+    const bad = JSON.parse(JSON.stringify(data));
+    bad.servant.id = 'pip';
+    const g3 = servantWorld().g;
+    g3.god.deserialize(bad);
+    assert.equal(g3.god.servant.id, null, 'never a child');
+    // Seekers are kept too.
+    assert.deepEqual(g2.god.seekers.list().sort(), G.seekers.list().sort());
   } finally {
     restore();
   }
