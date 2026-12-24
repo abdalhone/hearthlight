@@ -2950,6 +2950,22 @@ async function runFix4(w, h) {
   check(`[${tag}] the village answered (witnesses, the bell, the watch, the arrest or the trial)`, log.some((t) => /saw .* kill|bell|watch|Moot|found dead/i.test(t)), log.slice(-6).join(' | '));
   await shot('f4-6-village');
   await page.keyboard.press('Escape');
+  // The tester's findings: the Signs card keeps its buttons under the mouse; a sleeper is clickable.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('KeyX');
+  await page.waitForTimeout(300);
+  const same = await ev(() => new Promise((res) => { const b0 = document.querySelector('.god-card:not([hidden]) .god-sign-list button'); setTimeout(() => res(!!b0 && b0 === document.querySelector('.god-card:not([hidden]) .god-sign-list button') && b0.isConnected), 1500); }));
+  check(`[${tag}] the Signs card is not rebuilt under the mouse (the same button after 1.5 s)`, same);
+  await page.keyboard.press('Escape');
+  await ev(() => { const g = window.__game; g.clock.skipTo(2); });
+  await runGame(3);
+  const sleeper = await ev(() => { const g = window.__game; const e = g.god.people().find((p) => p.state === 'sleep' && !p.dead && p.profile && !p.hidden); return e?.id || null; });
+  if (sleeper) {
+    card = await openCard(sleeper);
+    const got = await ev(() => window.__game.godView?.card?.e?.id || window.__game.godView?.card?.kind);
+    check(`[${tag}] a sleeper in bed opens their own card when clicked (${sleeper})`, got === sleeper, String(got));
+    await page.keyboard.press('Escape');
+  }
   await ctx.close();
 }
 
