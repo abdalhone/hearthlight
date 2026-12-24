@@ -225,6 +225,7 @@ export class Betrayal {
   // Who may plan it: grown, strong enough, close to the god (they know what it gave them).
   eligible(e) {
     if (!this.can(e) || this.exposed[e.id] || this.plotOf(e) || this.allyOf(e)) return false;
+    if (this.god.servant?.is?.(e.id)) return false; // fix round 4: a servant never betrays
     // Fix round 2, item 5 (§55.5): a secret betrayer needs a real reason: a wrong they know of, a grudge
     // (someone of theirs dead on its errand, a gift taken), or a strong ambition with the power to try it.
     if (this.god.regard && !this.god.regard.hasReason(e.id) && !(bentOf(e.id, 'ambitious') >= 0.6 && this.strengthOf(e) >= 0.5)) return false;
@@ -390,7 +391,7 @@ export class Betrayal {
   // faithful), best first: [[entity, score]].
   rankAllies(e) {
     const W = this.god.warnings;
-    const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !this.chaseOf(o) && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
+    const cands = this.god.people().filter((o) => o !== e && this.can(o) && !this.god.servant?.is?.(o.id) && !this.plotOf(o) && !this.allyOf(o) && !this.exposed[o.id] && !this.chaseOf(o) && !(this.god.faith.peek(o.id)?.stance === 'follower' && (this.god.faith.peek(o.id)?.faith || 0) >= 60));
     // Step 7: who stands with them is their bonds': one they confide in, one who is fond of them;
     // never one who has fallen out with them.
     const close = confidants(this.god, e.id, 6);
@@ -406,6 +407,7 @@ export class Betrayal {
   // rouse the village with what they know ("rouse"; only if warnings are found).
   turn(e, { causes = [] } = {}) {
     if (!e || e.dead || !this.can(e)) return null;
+    if (this.god.servant?.is?.(e.id)) return null; // fix round 4: a servant never turns on the god
     const p = this.plotOf(e) || this.form(e, 'It tried to get inside me.', 'cast_out', 'It tried to climb inside me. It wanted to wear me.');
     if (!p) return null;
     p.castOut = true;

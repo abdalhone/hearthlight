@@ -65,6 +65,7 @@ import { Growth } from './growth.js';
 import { Calls } from './calls.js';
 import { Regard } from './regard.js';
 import { Seekers } from './seekers.js';
+import { Servant } from './servant.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -153,6 +154,8 @@ export class God {
     this.regard = new Regard(this);
     // Fix round 4 (DESIGN §57.2): the few who set out to find out what the stones are.
     this.seekers = new Seekers(this);
+    // Fix round 4 (DESIGN §57.4): the god's servant, its orders, and what the village does about them.
+    this.servant = new Servant(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -209,6 +212,7 @@ export class God {
     this.miracles.listen();
     this.hunts.listen();
     this.regard.listen();
+    this.servant.listen(); // fix round 4
     this.raids.listen?.();
     this.warnings.listen();
     this.betrayal.listen();
@@ -332,7 +336,7 @@ export class God {
 
   // Step 5: what takes a person somewhere for the god's story today (npc.currentEntry asks).
   entryFor5(npc, base, hour) {
-    return this.betrayal.entryFor(npc, base, hour) || this.betrayal.defendEntry(npc) || this.uprising.entryFor(npc, base, hour) || this.warnings.entryFor(npc, base, hour);
+    return safe(() => this.servant.entryFor(npc, base, hour), null) || this.betrayal.entryFor(npc, base, hour) || this.betrayal.defendEntry(npc) || this.uprising.entryFor(npc, base, hour) || this.warnings.entryFor(npc, base, hour);
   }
 
   // Where the god is worshipped now: the stones, a new altar, a claimed statue; null with none.
@@ -598,6 +602,7 @@ export class God {
       safe(() => this.births.update(dt)); // step 9: births, building, the village growing
       safe(() => this.building.update(dt));
       safe(() => this.growth.update(dt));
+      safe(() => this.servant.update(dt)); // fix round 4: the village still answers what the servant did
       this._t += dt;
       if (this._t >= 1) {
         this._t = 0;
@@ -634,6 +639,7 @@ export class God {
     this.hunts.update(dt);
     safe(() => this.warnings.update(dt));
     if (this._t + dt >= 1) safe(() => this.seekers.update()); // fix round 4: the seekers weigh what they know, daily
+    safe(() => this.servant.update(dt)); // fix round 4: the servant's orders, the village's answer
     safe(() => this.betrayal.update(dt));
     safe(() => this.uprising.update(dt));
     safe(() => this.households.update(dt));
@@ -726,6 +732,7 @@ export class God {
       calls: this.calls.serialize(),
       regard: this.regard.serialize(),
       seekers: this.seekers.serialize(),
+      servant: this.servant.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -775,6 +782,7 @@ export class God {
     this.calls.deserialize(d.calls);
     this.regard.deserialize(d.regard);
     this.seekers.deserialize(d.seekers); // fix round 4: an older save chooses them at begin
+    this.servant.deserialize(d.servant); // fix round 4: an older save has no servant
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));

@@ -716,7 +716,7 @@ export class GodView {
 
   // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
   cardState(e) {
-    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}${this.god.betrayal?.quarry?.().join('') || ''}${this.god.possession?.wardsOf?.(e).length || ''}`;
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}${this.god.betrayal?.quarry?.().join('') || ''}${this.god.possession?.wardsOf?.(e).length || ''}${this.servantKey?.(e) || ''}`;
   }
 
   placeName(e) {
@@ -836,6 +836,7 @@ export class GodView {
     if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
     if (!this.choose) this.personFix2?.(el, e); // fix round 2: Call to the stones, and the answer
     if (!this.choose) this.personSeeker?.(el, e); // fix round 4: a seeker looking into you
+    if (!this.choose) this.personServant?.(el, e); // fix round 4: the servant (or Make them my servant)
     if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
     if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
     if (!this.choose) this.personStep10?.(el, e); // step 10: lately talked with, and how it changed them

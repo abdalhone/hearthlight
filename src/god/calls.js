@@ -140,6 +140,7 @@ export class Calls {
     if (G.ended) return { ok: false, reason: 'ended' };
     if (!this.place()) return { ok: false, reason: 'shrine' };
     if (how === 'card' && !G.giftOf(e)) return { ok: false, reason: 'no_gift' };
+    if (how === 'servant' && G.servant?.is?.(e.id)) return { ok: false, reason: 'not_person' };
     if (e.downed || e.state === 'downed') return { ok: false, reason: 'hurt' };
     if (G.hunts?.huntOf?.(e)) return { ok: false, reason: 'hunt' };
     if (safe(() => G.possession?.living === e, false)) return { ok: false, reason: 'not_person' };
@@ -211,10 +212,17 @@ export class Calls {
     const boss = this.greatOnRoad(e);
     if (boss) holds.push(['great', HOLD.great]);
     if (this.beastsNear(e)) holds.push(['beasts', HOLD.beasts]);
-    if (how === 'card' && this.game.clock?.isNight) holds.push(['night', HOLD.night]);
+    // Fix round 4: the god's servant asks them face to face (how 'servant'): a word from someone they
+    // know counts for something, and more from someone they trust; the night and work hold as a card's.
+    if (how === 'servant') {
+      const sv = G.servant?.ent?.();
+      const tr = sv ? safe(() => this.god.convo?.bond?.(e, sv)?.trust, 50) ?? 50 : 50;
+      s += 0.12 + (tr - 50) / 250;
+    }
+    if ((how === 'card' || how === 'servant') && this.game.clock?.isNight) holds.push(['night', HOLD.night]);
     const child = this.childToMind(e);
     if (child) holds.push(['child', HOLD.child]);
-    if (how === 'card' && this.working(e)) holds.push(['work', HOLD.work]);
+    if ((how === 'card' || how === 'servant') && this.working(e)) holds.push(['work', HOLD.work]);
     if (e.maxHp > 0 && e.hp / e.maxHp < 0.5) holds.push(['hurt', HOLD.hurt]);
     for (const [, v] of holds) s -= v;
     holds.sort((a, b) => b[1] - a[1]);

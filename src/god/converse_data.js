@@ -38,6 +38,7 @@ export const OUTCOMES = {
   news: { kind: 'rumour', say: 'the news passes on' },
   share_why: { kind: 'rumour', say: 'the hearer learns why the work stopped' },
   lie_found: { kind: 'rumour', say: 'the hearer finds out they were told a lie' },
+  praise_lie: { kind: 'faith', say: 'the hearer knows the harm the god did, and takes the teller for a liar' },
   secret_told: { kind: 'secret', say: 'a secret is told on' },
   secret_kept: { kind: 'secret', say: 'a secret is kept' },
   confided: { kind: 'secret', say: 'a secret is shared in trust' },
@@ -64,7 +65,7 @@ export const OUTCOME_KINDS = Object.freeze(['bond', 'rumour', 'secret', 'faith',
 export const CHILD_OUTCOMES = new Set(['warm', 'cool', 'news', 'none']);
 
 export const TOPIC_LABEL = {
-  purse: 'money and the larder', work: 'work and prices', birth: 'a birth', building: 'building', grief: 'a death', danger: 'danger', god: 'the god', godnews: "the god's doings", warning: 'a warning', follower: 'a follower', love: 'love', quarrel: 'a quarrel', secret: 'a secret', gossip: 'a secret told', truth: 'the truth', news: 'news', whisper: 'a whisper', kids: 'children', play: 'play', chores: 'chores', stories: 'stories', godkid: 'the god (a child)', group: 'a gathering', small: 'small talk',
+  purse: 'money and the larder', work: 'work and prices', birth: 'a birth', building: 'building', grief: 'a death', danger: 'danger', god: 'the god', godnews: "the god's doings", warning: 'a warning', follower: 'a follower', love: 'love', quarrel: 'a quarrel', secret: 'a secret', gossip: 'a secret told', truth: 'the truth', news: 'news', whisper: 'a whisper', praise: "the god's servant's word", kids: 'children', play: 'play', chores: 'chores', stories: 'stories', godkid: 'the god (a child)', group: 'a gathering', small: 'small talk',
 };
 
 // The fixed list each topic offers (Claude picks only from it; the rules filter it to what is possible).
@@ -84,6 +85,7 @@ export const TOPIC_OUTCOMES = {
   secret: ['confided', 'cool'],
   gossip: ['secret_told', 'secret_kept'],
   truth: ['lie_found', 'none'],
+  praise: ['faith_up', 'praise_lie', 'none'], // fix round 4: the god's servant spreading its word
   news: ['news'],
   whisper: ['won_over', 'refused', 'reported'],
   kids: ['warm', 'none'],
@@ -287,6 +289,22 @@ T.godnews = {
     news: ['I\'ll tell the others.', 'Everyone will be talking.', 'Wait till the Kettle hears.'],
   },
   closeBy: { faith_up: 'b', faith_down: 'a', doubt: 'b', news: 'b' },
+};
+
+// Fix round 4 (§57.4): the god's servant tells people good things of the god (the "Spread my word" order).
+T.praise = {
+  ex: [
+    ['{b}, a word. The voice at the stones is with us.', 'Is it, now?', 'It watches over this village. {Gist}.', 'You sound very sure.'],
+    ['Have you been up to the old stones, {b}?', 'Not lately. Why?', 'You should. {Gist}.', 'And you speak for it now?'],
+    ['I have to tell you something good, {b}.', 'Go on.', '{Gist}. I know it in my bones.', 'Bones can be wrong, {a}.'],
+    ['{b}! Listen. The stones are kind to us.', 'Kind? How?', '{Gist}.', 'Hm. Maybe.'],
+  ],
+  close: {
+    faith_up: ['Then I\'ll go up and see for myself.', 'Maybe it is. I\'ll think on it.', 'I want to believe you, {a}.'],
+    praise_lie: ['Kind? I know what it did. Don\'t lie to me, {a}.', 'You speak for that thing? After what it did?', 'Save your breath. I saw what the stones are.'],
+    none: ['Words, {a}. Just words.', 'I\'ll believe it when it does something for me.', 'If you say so.'],
+  },
+  closeBy: { faith_up: 'b', praise_lie: 'b', none: 'b' },
 };
 
 T.warning = {
@@ -572,6 +590,7 @@ export const GIST = {
   follower: { faith_up: 'the power came from the stones', cool: 'power goes to people\'s heads', warm: 'you were proud of me' },
   work: { share_why: '{cause}', warm: 'it would turn', cool: 'I was making excuses' },
   truth: { lie_found: '{third} lied about it', none: 'stories grow' },
+  praise: { faith_up: 'the stones watch over us', praise_lie: 'the stones are kind, and it was a lie', none: 'the stones are kind' },
 };
 // "You told me…" and the answers (changed or not).
 export const CALLBACK = {

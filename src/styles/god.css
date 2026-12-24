@@ -1136,3 +1136,10 @@ body.god-econ-open .god-mode .toasts, body.god-econ-open .toasts { top: auto !im
 .god-seeker-card.seek-bad .god-label { color: #f0a59a; }
 .god-seeker-card.seek-good .god-label { color: #b9e3a0; }
 .god-card.talking .god-seeker-card .god-card-note:not(.god-seeker-now) { display: none; }
+.god-servant { border-top: 1px solid rgba(244, 234, 215, 0.18); margin-top: 6px; padding-top: 4px; }
+.god-servant > .god-label:first-child { color: #e9c46a; }
+.god-eager-fill { background: linear-gradient(90deg, #b8893a, #f0d27a); }
+.god-servant-order.phase-fight b, .god-servant-deed { color: #f0a59a; }
+.god-servant-orders .god-btn { padding: 2px 8px; }
+.god-servant-lines { max-height: 110px; }
+.god-card.talking .god-servant-lines { max-height: 70px; }

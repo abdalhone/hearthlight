@@ -107,6 +107,7 @@ export class Murder {
     this.view = null; // the UI (src/ui/murder_view.js), when a browser is up
     this._graveEnts = new Map();
     this.foundHandlers = []; // onFound: who owns the discovery of a body (round 14b, §37.3)
+    this.killHandlers = []; // onKill: who owns what follows a killing by someone else (fix round 4, §57.4)
     this.hunt = null; // a known killer hunted from where they were last seen (round 14b, hunt.js)
     const bus = game?.bus;
     if (bus?.on) {
@@ -309,6 +310,8 @@ export class Murder {
     // unless his soul is taken (src/bosses/soul_take.js): then he dies as a person dies.
     if (e.boss && e.bossId === 'varek' && e.soulTaken) return true;
     if (e === lyraOf(this.game)) return true;
+    // Fix round 4: in the god's game anyone who lives in the vale is a person (as die() has it).
+    if (this.game?.god?.active && !!e.profile && !e.species && !e.boss && !e.presence) return true;
     const h = safe(() => this.game?.party?.holder, null);
     return !!h && h === e && PEOPLE.includes(e.id);
   }
@@ -712,7 +715,17 @@ export class Murder {
     rec.y = Math.round(v.y);
     this.emit('villager_killed', { id: v.id, entity: v, killer, by, cause, provoked, silent, unmarked, witnesses: seen.map((s) => s.id), place, x: v.x, y: v.y });
     safe(() => g.particles?.emit?.('dust', v.x, v.y, { count: 6, speed: 14, life: 0.6 }));
-    if (seen.length) this.seenMurder(rec);
+    // Fix round 4 (§57.4): a killing by one of the village (the god's servant) is owned by its own
+    // rules (who saw it, the watch, the case, the trial: god/servant.js); the stranger's are not.
+    let owned = false;
+    for (const h of this.killHandlers) {
+      if (safe(() => h(rec, { seen, killer, opts }), false) === true) {
+        owned = true;
+        break;
+      }
+    }
+    if (owned) rec.owned = true;
+    else if (seen.length) this.seenMurder(rec);
     else this.watchUntil = t + HOUR;
     safe(() => {
       if (g.save) g.save.pending = g.save.pending || 'auto';
@@ -897,6 +910,7 @@ export class Murder {
   // body found, the case opened, the village turns, and Lyra hears the bell.
   raiseAlarm(rec, by, { saw = false } = {}) {
     if (!rec || rec.alarm?.raised) return false;
+    if (rec.owned) return false; // fix round 4: a killing owned elsewhere (the god's servant) has its own alarm
     const g = this.game;
     const P = g.player;
     const v = this.entity(rec.id);
@@ -1185,6 +1199,17 @@ export class Murder {
   // handler(rec, ctx) -> true to take it over. ctx: { finder, finderEntity, body, place,
   // witnessed, lake, cause, murder, defaults: { cry, note, openCase, lyra, toast, grief } }.
   // Returns a function that removes the handler. With no handler, found() is unchanged.
+  // Register who owns what follows a killing (fix round 4, §57.4): handler(rec, { seen, killer, opts })
+  // -> true to take it over (seenMurder, the wanted stranger and the posse do not run). Returns off().
+  onKill(handler) {
+    if (typeof handler !== 'function') return () => {};
+    this.killHandlers.push(handler);
+    return () => {
+      const i = this.killHandlers.indexOf(handler);
+      if (i >= 0) this.killHandlers.splice(i, 1);
+    };
+  }
+
   onFound(handler) {
     if (typeof handler !== 'function') return () => {};
     this.foundHandlers.push(handler);

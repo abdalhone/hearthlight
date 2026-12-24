@@ -198,6 +198,7 @@ export const Step3View = {
 
   // A click while choosing where a sign falls.
   targetClick(cssX, cssY) {
+    if (String(this.targeting).startsWith('servant:')) return this.servantTargetClick?.(cssX, cssY); // fix round 4
     const id = this.targeting;
     const s = SIGNS[id];
     const g = this.game;
@@ -427,7 +428,7 @@ export const Step3View = {
 
   // The reach ring while choosing where a sign falls (drawn over the world by the HUD).
   reachInfo() {
-    if (!this.targeting) return null;
+    if (!this.targeting || String(this.targeting).startsWith('servant:')) return null;
     return { r: reachPx(this.god.levels.level), level: levelInfo(this.god.levels.level) };
   },
 };

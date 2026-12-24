@@ -374,6 +374,9 @@ export class Converse {
       const [gist, gistYou, gist3] = this.pickOne(GOD_GISTS[side]);
       add('god', 1.1 + Math.abs((fs.faith || 0) - (fh.faith || 0)) / 60 + (fs.fear || 0) / 120, { gist, gistYou, gist3, pro, side });
     }
+    // Fix round 4 (§57.4): the god's servant, sent to spread its word, tells the one they came to.
+    const pr = safe(() => G.servant?.preachFacts?.(s, h), null);
+    if (pr) add('praise', 6, pr);
     // A warning found in the world (step 5) spreads by talk.
     const W = G.warnings;
     // Fix round 4 (§57.2): only the one who found it tells, and only to someone close (their trusted
@@ -597,6 +600,8 @@ export class Converse {
       }
       case 'warning':
         return grown && !!f.warn && !!G.faith?.can?.(h);
+      case 'praise_lie':
+        return grown && (safe(() => G.regard.knows(h.id), 0) || 0) > 0;
       case 'share_why':
         return !!f.causeId && !!safe(() => G.economy.tradeOf(h.id), null);
       case 'fond':
@@ -604,6 +609,7 @@ export class Converse {
       case 'news':
         return !!f.rumor && (!(this.minor(h) || this.minor(s)) || this.childSafe(f.rumor));
       case 'won_over':
+        return grown && !!f.plot && !f.plot.done && !G.servant?.is?.(h.id); // fix round 4: a servant is never won over
       case 'refused':
       case 'reported':
         return grown && !!f.plot && !f.plot.done;
@@ -688,6 +694,14 @@ export class Converse {
         }
         if ((fh.fear || 0) >= 45 && bentOf(h.id, 'afraid') >= 0.4) return first('doubt', 'news');
         return first('faith_up', 'news');
+      }
+      case 'praise': {
+        // Fix round 4: a hearer who knows a harm the god did takes the servant for a liar; others
+        // weigh it by their nature and by the good they have seen of it.
+        if (can('praise_lie')) return 'praise_lie';
+        const good = safe(() => this.god.regard.goodOf(h.id), 0) || 0;
+        const k = 0.35 + bentOf(h.id, 'devout') * 0.4 + bentOf(h.id, 'curious') * 0.2 + good * 0.15 + (fh.faith || 0) / 200 + this.bond(h, s).trust / 400 - bentOf(h.id, 'proud') * 0.25;
+        return r < k ? first('faith_up', 'none') : first('none');
       }
       case 'warning':
         if (bentOf(h.id, 'devout') >= 0.6 && (fh.faith || 0) >= 60) return first('none');
@@ -1013,6 +1027,12 @@ export class Converse {
         effect = `${B} learned why`;
         break;
       }
+      case 'praise_lie': {
+        adjust(G, h.id, s.id, { warmth: -8, trust: -15 }, 'lied about the stones');
+        G.remember?.(h.id, `${A} told me the stones are kind. I know what they did. ${A} speaks for it.`, 'talk');
+        effect = `${B} knows the harm the stones did, and took ${A} for a liar`;
+        break;
+      }
       case 'lie_found': {
         const r = f.rumor;
         adjust(G, s.id, f.thirdId, { warmth: -5, trust: -12 }, 'lied to me');
@@ -1119,6 +1139,7 @@ export class Converse {
       if (D.WEIGHTY.has(topic) && !this.minor(h)) G.remember?.(h.id, `${A} told me ${gist}.`, 'talk');
     }
     void giver;
+    if (topic === 'praise') safe(() => G.servant?.onPreached?.(c, ctx, o)); // fix round 4: the servant's order
     return this.summarize(c, ctx, o, effect);
   }
 
@@ -1144,6 +1165,7 @@ export class Converse {
       gossip: `${f.third}'s secret`,
       truth: `what ${f.third} said`,
       whisper: 'of breaking the stones',
+      praise: null,
       kids: `about ${f.k}`,
       play: null,
       chores: 'their chores',
@@ -1151,7 +1173,7 @@ export class Converse {
       godkid: f.gist,
     }[topic];
     const told = topic === 'god' || topic === 'godnews' || topic === 'news' || topic === 'godkid';
-    const verb = told ? 'told' : topic === 'follower' ? 'asked' : topic === 'quarrel' ? 'had it out with' : topic === 'whisper' ? 'whispered to' : topic === 'play' ? 'played with' : 'talked with';
+    const verb = told ? 'told' : topic === 'praise' ? 'spoke for the stones to' : topic === 'follower' ? 'asked' : topic === 'quarrel' ? 'had it out with' : topic === 'whisper' ? 'whispered to' : topic === 'play' ? 'played with' : 'talked with';
     const what = told ? (f.told || claim) : claim;
     const tail = !what ? '' : told ? ` that ${what}` : /^(of|about|why|how)\b/.test(what) ? ` ${what}` : ` about ${what}`;
     return clean(`${A} ${verb} ${B}${tail}: ${effect}.`);
