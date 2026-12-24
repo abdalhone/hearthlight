@@ -31,6 +31,16 @@
 //     onWords / onDream / onSign / onGift   push back, or make it worse
 //
 // Bus: god_warning { id, by, how, first }, god_warning_told { id, from, to }.
+//
+// Fix round 4, item 2 (DESIGN §57.2; the author: "remove the thing in the map that would make them
+// hate me and make them very rare, and it shouldn't be the job for everyone to find it; make it so
+// there are people who try to find out if you are bad or not"). Only three of the seven are still
+// in the world (HIDDEN: the priest's notes under the chapel floor, the marked bones in a hollow off
+// the Crown path, the waystone past the Bone Warden), well hidden. The other four are old tales now
+// (`old: true`): kept so a save that knows one still reads, never placed and never found again.
+// Ordinary people never go looking: no errand takes them to one, and they stumble on one almost
+// never (STUMBLE_RATE). The seekers (seekers.js) go looking, search (SEARCH_FIND), weigh what they
+// find against what they have seen the god do, and tell only those close to them.
 
 import { TILE, COMPANION_ID, DAY_SECONDS } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
@@ -48,6 +58,13 @@ export const LIFE_RATE = 0.07; // a day, for each warning, for each who might co
 export const ERRANDS_A_DAY = 2;
 export const TELL_REACH = 90; // px: close enough to tell someone you trust
 export const BELIEVE_FEAR = 25; // fear at which someone who knows a warning believes it
+// Fix round 4: the three still in the world; a passer-by's chance a second (x (0.5 + curious)) of
+// stumbling on one, standing right by it (about one day in a hundred spent beside it); a seeker's
+// chance that a search of the right place turns it up; a hunter's chance at the waystone.
+export const HIDDEN = Object.freeze(['priest_notes', 'marked_bones', 'waystone']);
+export const STUMBLE_RATE = 0.0001;
+export const SEARCH_FIND = 0.5;
+export const HUNT_FIND = 0.04;
 
 export const WARNINGS = Object.freeze({
   priest_notes: {
@@ -64,6 +81,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: "{v} found old Brother Anselm's notes under the chapel floor: the old stones want a door, not a worshipper, and whoever it fills, it keeps", you: '{v} found a dead priest\'s warning about the stones' },
   },
   shrine_carving: {
+    old: true, // fix round 4: an old tale now, no longer in the world
     found: 'a carving',
     name: 'A carving under the altar slab',
     where: 'at the old stones, under the altar slab',
@@ -76,6 +94,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: '{v} saw what is cut under the altar at the old stones: a faceless thing stepping into a person like a coat', you: '{v} saw a carving under the stones' },
   },
   taken_grave: {
+    old: true, // fix round 4: an old tale now, no longer in the world
     found: 'a grave of the taken',
     name: 'A grave of the taken',
     where: 'in the long grass behind the chapel',
@@ -88,6 +107,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: '{v} found an old grave behind the chapel: seven names struck through, "taken at the stones, not dead, taken"', you: '{v} found a grave of the taken' },
   },
   wenna_verse: {
+    old: true, // fix round 4: an old tale now, no longer in the world
     name: "Wenna's half-remembered verse",
     where: 'in old Wenna Ambrel\'s memory',
     memory: 'wenna',
@@ -99,6 +119,7 @@ export const WARNINGS = Object.freeze({
     rumor: { text: "{v} remembered an old song about the stones: give it your hands and it walks home in your shoes", you: '{v} sang an old song about the stones' },
   },
   child_drawing: {
+    old: true, // fix round 4: an old tale now, no longer in the world
     found: 'Pip\'s drawing of "the man in the stones"',
     name: 'A child\'s drawing of "the man in the stones"',
     where: 'in Pip\'s hideout behind the chapel woodpile',
@@ -257,6 +278,10 @@ export class Warnings {
     return this.game.clock?.day ?? 1;
   }
 
+  seeker(id) {
+    return !!this.god.seekers?.is?.(id);
+  }
+
   can(e) {
     return !!e && !e.presence && !e.species && this.god.faith.can(e) && !isMinor(this.game, e) && (e.id === COMPANION_ID || !!e.profile);
   }
@@ -268,18 +293,16 @@ export class Warnings {
     if (this._listening) return;
     this._listening = true;
     const bus = this.game.bus;
-    bus?.on('funeral', (p) => safe(() => {
-      for (const id of p?.mourners || []) {
-        const e = this.game.entities.get(id);
-        if (e && this.can(e) && awake(e) && this.rand() < 0.35) this.find(e, 'taken_grave', 'at a funeral behind the chapel');
-      }
-    }));
+    // Fix round 4: the grave behind the chapel is an old tale now (no funeral finds it), and a
+    // hunter at the Bone Warden's edge has their mind on the fight: a seeker reads the waystone,
+    // anyone else only rarely.
     bus?.on('god_hunt', (p) => safe(() => {
       if (p?.boss !== WARNINGS.waystone.nearBoss || (p.phase !== 'edge' && p.phase !== 'fight')) return;
       const h = this.god.hunts?.get?.(p.n);
       for (const id of h?.members || []) {
         const e = this.game.entities.get(id);
-        if (e && this.can(e) && !e.dead) this.find(e, 'waystone', 'on the hunt by the way below');
+        if (!e || !this.can(e) || e.dead || this.knows(e.id).waystone === 'found') continue;
+        if (this.seeker(e.id) || this.rand() < HUNT_FIND) this.find(e, 'waystone', 'on the hunt by the way below');
       }
     }));
     bus?.on('god_raid', (p) => {
@@ -329,8 +352,7 @@ export class Warnings {
 
   place() {
     const g = this.game;
-    for (const id of WARNING_IDS) {
-      if (WARNINGS[id].memory || WARNINGS[id].atShrine) continue;
+    for (const id of HIDDEN) {
       const p = this.spotOf(id);
       if (!p || g.entities?.get?.(`god_warn_${id}`)) continue;
       safe(() => (this.things[id] = g.entities.add(new WarningThing(g, id, p.x, p.y))));
@@ -407,11 +429,12 @@ export class Warnings {
     const text = id === 'wenna_verse' ? (e.id === 'wenna' ? 'Wenna remembered an old verse about the stones, and sang it aloud.' : `${shortName(e)} heard old Wenna sing a verse about the stones.`) : `${shortName(e)} found ${W.found} ${W.where}.`;
     // Those who only heard Wenna sing it are one notice with hers, not one each.
     if (!(id === 'wenna_verse' && e.id !== 'wenna' && how === 'hearing Wenna sing')) this.note(text, e.id);
-    // They tell the people they trust, as they meet them; the village's talk does the rest.
-    const r = safe(() => this.god.gossip?.(`god_warn_${id}`, e.id, { witnesses: [] }));
-    this.tellers.push({ from: e.id, warn: id, rumor: r?.id || null, told: [], until: this.now + 3 * DAY_SECONDS });
+    // They tell the people they trust, as they meet them, and only those (fix round 4: no word to
+    // the whole village; step 10's talk passes it on only between people close to each other).
+    this.tellers.push({ from: e.id, warn: id, rumor: null, told: [], until: this.now + 3 * DAY_SECONDS });
     if (this.tellers.length > 40) this.tellers.shift();
     this.game.bus?.emit('god_warning', { id, by: e.id, how, first });
+    safe(() => this.god.seekers?.onFind?.(e, id)); // a seeker weighs it against what they have seen
     // Wenna sings it aloud: whoever stands near hears it too.
     if (id === 'wenna_verse' && e.id === 'wenna') {
       const heard = [];
@@ -445,6 +468,7 @@ export class Warnings {
 
   // At the stones (a pilgrim, a burner, a betrayer): the carving under the altar slab.
   atStones(e, bonus = 0) {
+    if (WARNINGS.shrine_carving.old) return false; // fix round 4: an old tale, no longer under the slab
     if (!this.can(e) || this.knows(e.id).shrine_carving === 'found' || this.god.shrineless) return false;
     const p = 0.12 * (0.5 + bentOf(e.id, 'curious')) + bonus;
     if (this.rand() >= p) return false;
@@ -454,6 +478,7 @@ export class Warnings {
 
   // Wenna remembers: when she hears of the god, sees a sign, or stands at the stones.
   remember(e, p = 0.2) {
+    if (WARNINGS.wenna_verse.old) return false; // fix round 4: the verse is one of the old tales now
     if (!e || e.id !== 'wenna' || this.knows('wenna').wenna_verse || !awake(e)) return false;
     if (this.rand() >= p) return false;
     this.find(e, 'wenna_verse', 'remembering an old song');
@@ -466,51 +491,19 @@ export class Warnings {
   // a grave tended). The louder the god, the more people look. Never a child; the waystone only
   // once its guardian is beaten (else a hunt there finds it).
   planDay() {
+    // Fix round 4: ordinary people never go looking. Only the seekers plan a search (seekers.js);
+    // the curious, the watch after a raid and Lyra no longer set out for one.
     const day = this.today;
     if (day < 2) return [];
-    const anyKnow = this.god.people().some((e) => (this.god.faith.peek(e.id)?.faith || 0) > 0 || this.god.giftOf(e));
-    if (!anyKnow) return [];
-    const loud = 0.5 + 0.2 * (this.god.levels?.level || 1);
-    const out = [];
-    const busy = new Set(this.errands.filter((x) => x.day === day).map((x) => x.id));
-    // After a night raid, the watch follow the pack's tracks into the wood.
-    if (this.raidDay != null && day - this.raidDay <= 1) {
-      this.raidDay = null;
-      const w = ['wys', 'rowan'].map((id) => this.game.entities.get(id)).find((e) => e && this.can(e) && !e.dead && !this.knows(e.id).marked_bones && !this.god.hunts?.huntOf?.(e));
-      if (w && this.rand() < 0.5) {
-        out.push(this.errandAdd(w.id, 'marked_bones', { from: 8, to: 10, why: WARNINGS.marked_bones.why[w.id] }));
-        busy.add(w.id);
-      }
-    }
-    for (const id of WARNING_IDS) {
-      if (out.length >= ERRANDS_A_DAY) break;
-      const W = WARNINGS[id];
-      if (W.atShrine) continue;
-      if (W.nearBoss && this.game.bosses?.status?.(W.nearBoss) !== 'defeated') continue;
-      if (W.memory) {
-        const wen = this.game.entities.get(W.memory);
-        if (wen && this.can(wen) && !this.knows(wen.id)[id]) this.remember(wen, 0.15 * loud);
-        continue;
-      }
-      const cands = this.god.people().filter((e) => this.can(e) && !e.dead && !busy.has(e.id) && !this.knows(e.id)[id] && !this.god.hunts?.huntOf?.(e) && (W.finders.includes(e.id) || bentOf(e.id, 'curious') >= 0.6));
-      for (const e of cands) {
-        const p = LIFE_RATE * (0.5 + bentOf(e.id, 'curious')) * loud * (W.finders.includes(e.id) ? 1.6 : 1);
-        if (this.rand() >= p) continue;
-        const from = 9 + Math.floor(this.rand() * 7);
-        const x = { id: e.id, warn: id, day, from, to: from + 2, why: W.why[e.id] || W.why.any };
-        this.errands.push(x);
-        busy.add(e.id);
-        out.push(x);
-        break;
-      }
-    }
+    const out = safe(() => this.god.seekers?.plan?.(day), []) || [];
     if (this.errands.length > 30) this.errands = this.errands.slice(-30);
     return out;
   }
 
   // An errand that takes someone to a warning (or a betrayer's visit: betrayal.js adds them).
-  errandAdd(id, warn, { from, to, why, day = this.today } = {}) {
+  errandAdd(id, warn, { from, to, why, day = this.today, search = false } = {}) {
     const x = { id, warn, day, from, to, why: why || WARNINGS[warn]?.why?.any || '' };
+    if (search) x.search = true; // a seeker's search: it may turn up nothing (SEARCH_FIND)
     this.errands = this.errands.filter((o) => !(o.id === id && o.day === day));
     this.errands.push(x);
     return x;
@@ -559,20 +552,24 @@ export class Warnings {
       if (!this.can(e) || !awake(e)) continue;
       const mine = this.knows(e.id);
       const x = this.errandOf(e.id, hour);
-      for (const id of WARNING_IDS) {
+      const seeker = this.seeker(e.id);
+      for (const id of HIDDEN) {
         const W = WARNINGS[id];
-        if (W.memory || W.atShrine || mine[id] === 'found') continue;
+        if (mine[id] === 'found') continue;
         const p = this.spotOf(id);
         if (!p) continue;
         const d = Math.hypot(e.x - p.x, e.y - p.y);
         const lyra = e.id === COMPANION_ID;
         if (x && x.warn === id && d <= (lyra ? 260 : FIND_RADIUS + 14)) {
           x.done = true;
-          this.find(e, id, x.why || 'errand');
+          // A seeker's search may turn up nothing: it is well hidden (fix round 4).
+          if (x.search && this.rand() >= SEARCH_FIND) safe(() => this.god.seekers?.missed?.(e, id));
+          else this.find(e, id, x.why || 'errand');
           continue;
         }
-        if (d > (W.indoor ? 48 : FIND_RADIUS)) continue;
-        const rate = NEAR_RATE * (0.5 + bentOf(e.id, 'curious'));
+        // Passing by: a seeker keeps their eyes open; anyone else almost never sees it.
+        if (d > (W.indoor && seeker ? 48 : FIND_RADIUS)) continue;
+        const rate = (seeker ? NEAR_RATE : STUMBLE_RATE) * (0.5 + bentOf(e.id, 'curious'));
         if (this.rand() < rate) this.find(e, id, W.why[e.id] || W.why.any);
       }
     }

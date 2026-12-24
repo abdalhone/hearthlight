@@ -376,8 +376,10 @@ export class Converse {
     }
     // A warning found in the world (step 5) spreads by talk.
     const W = G.warnings;
-    const known = Object.keys(safe(() => W.knows(s.id), {}) || {}).filter((w) => WARNINGS[w] && !(W.knows(h.id) || {})[w]);
-    if (known.length && G.faith?.can?.(h)) {
+    // Fix round 4 (§57.2): only the one who found it tells, and only to someone close (their trusted
+    // few, kin and friends they trust); hearsay is not passed on again.
+    const known = Object.keys(safe(() => W.knows(s.id), {}) || {}).filter((w) => WARNINGS[w] && W.knows(s.id)[w] === 'found' && !(W.knows(h.id) || {})[w]);
+    if (known.length && G.faith?.can?.(h) && safe(() => confidants(G, s.id).includes(h.id), false)) {
       const w = known[0];
       const gist = lower(String(WARNINGS[w].rumor?.you || WARNINGS[w].name).replace(/\{v\}/g, 'I'));
       const nm = String(WARNINGS[w].name || 'an old warning');

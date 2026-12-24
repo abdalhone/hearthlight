@@ -522,9 +522,9 @@
   color: var(--parch-2);
 }
 
-/* Speaking at the shrine: the card keeps to the name, faith and the words. */
+/* Speaking at the shrine: the card keeps to the name, faith, the gift controls and the words
+   (fix round 4, item 1: the gift controls stay wherever the person is). */
 .god-card.talking .god-facts,
-.god-card.talking .god-take,
 .god-card.talking .god-thought {
   display: none;
 }

@@ -63,6 +63,7 @@ import { Building } from './building.js';
 import { Growth } from './growth.js';
 import { Calls } from './calls.js';
 import { Regard } from './regard.js';
+import { Seekers } from './seekers.js';
 
 export const SPEEDS = Object.freeze([1, 2, 4]);
 
@@ -149,6 +150,8 @@ export class God {
     this.calls = new Calls(this);
     // Fix round 2, item 5 (§55.5): wrongs and kindnesses, and who knows of them; asks from trouble.
     this.regard = new Regard(this);
+    // Fix round 4 (DESIGN §57.2): the few who set out to find out what the stones are.
+    this.seekers = new Seekers(this);
   }
 
   // Step 6: the body the god lives in now (the stranger's controls in their skin), or null.
@@ -253,6 +256,7 @@ export class God {
     safe(() => this.births.afterBegin()); // step 9: the babies and foundlings, at home
     safe(() => this.growth.afterBegin()); // step 9: the newcomers; the village's size
     safe(() => this.economy.afterBegin()); // step 8: the market seeded, today's work planned
+    safe(() => this.seekers.choose()); // fix round 4: who sets out to find out what the stones are
     this.cam.start(loaded ? null : this.shrine);
     // Step 6: a save made in a body goes on in it; an attempt saved mid-pour is decided as it was.
     if (this.possession.living) safe(() => this.possession.wear());
@@ -627,6 +631,7 @@ export class God {
     this.offerings.update(dt);
     this.hunts.update(dt);
     safe(() => this.warnings.update(dt));
+    if (this._t + dt >= 1) safe(() => this.seekers.update()); // fix round 4: the seekers weigh what they know, daily
     safe(() => this.betrayal.update(dt));
     safe(() => this.uprising.update(dt));
     safe(() => this.households.update(dt));
@@ -718,6 +723,7 @@ export class God {
       growth: this.growth.serialize(),
       calls: this.calls.serialize(),
       regard: this.regard.serialize(),
+      seekers: this.seekers.serialize(),
       memory: [...this.memory].map(([id, list]) => ({ id, list: list.slice(-10) })),
       statues: Object.fromEntries((this.statues || []).map((s) => [s.key, { face: s.face, ox: s.off.x, oy: s.off.y }])),
     };
@@ -766,6 +772,7 @@ export class God {
     this.growth.deserialize(d.growth);
     this.calls.deserialize(d.calls);
     this.regard.deserialize(d.regard);
+    this.seekers.deserialize(d.seekers); // fix round 4: an older save chooses them at begin
     this.prowess.deserialize(d.prowess);
     this.memory.clear();
     for (const m of Array.isArray(d.memory) ? d.memory : []) if (m?.id && Array.isArray(m.list)) this.memory.set(m.id, m.list.filter((x) => x && typeof x.text === 'string').slice(-10));
