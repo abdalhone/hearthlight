@@ -141,3 +141,96 @@ What it found, each fixed with a test in `tests/r18_fix4.test.mjs` ("tester N"):
 | 5 | "…killed Hobb, and nobody saw it" followed by "The watch knows" (a watchman heard the cry) | "Nobody saw it, but Wys heard Hobb cry out who it was." |
 | 6 | Clicking a sleeper in bed opened the house card | Someone asleep is picked low and wide along the bed |
 
+My own browser check then confirmed the fixes: the Signs card keeps the same button for 1.5 s with
+the mouse over it, and a sleeper in bed (Hess at 2:00) opens their own card when clicked, at both sizes.
+
+## Checks
+
+| Check | Result |
+|---|---|
+| `npm test` (alone on the machine) | **2245 passed, 0 failed** |
+| `node --test tests/r18_fix4.test.mjs` | 23 passed (item 1: 1, item 2: 5, item 3: 3, item 4: 8, the tester's findings: 6) |
+| `npm run build` | built `dist/index.html` and `dist/artifact.html` |
+| `node scripts/smoke.mjs` | SMOKE PASSED |
+| `node scripts/r18_god_check.mjs --fix4` (new; 1920x1080 and 1280x720, keys and mouse) | GOD CHECK PASSED (32 checks) |
+| `node scripts/r18_god_check.mjs` (the whole check) | 384 ok. Its first run went alongside the tester's browser: 2 of the failures were old expectations this round changes on purpose (a warning is no longer the village's news: the check now expects that), the rest were timing under load (a healed fight with Varek, a woodcutter's day). Re-run on a quiet machine by section: `--step5` (steps 1–5, 56 ok), `--fix2` (38 ok), `--fix3` (36 ok), `--fix4` (32 ok): all PASSED. The other sections passed in the full run. |
+| Old tests changed on purpose | `tests/r18_god_step5.test.mjs` (the four old tales; no errand for ordinary people; told only to the trusted), `tests/r18_god_step10.test.mjs` (warning talk only from the finder to someone close) |
+
+## Screenshots I looked at
+
+All at deviceScaleFactor 1, in `screenshots/r18/` (not committed: the folder is the check's output):
+- `1920x1080-f4-1-take-at-stones.png`: Rowan at the stones; the card has Take back Ward, Add another
+  gift, Make them stronger, the seeker block, and the take row and words box below.
+- `1920x1080-f4-2-seeker.png`, `1280x720-f4-2-seeker.png`: "Looking into you" (Aveline, Petra, Rowan),
+  Aveline's card "Trying to find out what the stones are".
+- `1280x720-f4-3-servant-typed.png`: Bram's servant block: eager bar, "Spread your word (0 of 5)", the
+  order buttons, the chat ("You: go and tell people about me" / "Bram: Gladly! They should know who
+  watches over them.").
+- `1920x1080-f4-4-brought.png`: Garrick at the stones with Bram, "Garrick has come to the stones and
+  waits for your words".
+- `1920x1080-f4-5-kill.png`: after the kill: the notices (who saw it, the bell, the guardhouse), the
+  villagers shouting, Bram's card "Held in the guardhouse; the Moot will try them".
+- `1280x720-f4-6-village.png`: the case of a body found unseen, Rowan asking around, the arrest and the
+  Moot's verdict.
+- The tester's, in the scratchpad: `t19_dont_kill.png` (finding 1), `t12_lyra.png` (finding 3),
+  `t18_lyra_night.png` (finding 6).
+
+## IMPACT axes
+
+1. **Player builds:** none for the player. A servant's fight reads prowess strength (level, gifts,
+   what they carry) on both sides and the helpers'.
+2. **Terrain and floors:** none new. The servant, a fleeing victim and the posse walk the village's
+   own roads (`god-` entries that follow their target). Only three warning things stand in the world.
+3. **Places:** the three warning places (chapel floor, the hollow off the Crown path, the waystone);
+   the guardhouse holds a servant; the Moot at ten on the square; a brought person waits at the
+   stones. Lyra takes no job inside a living great one's ground. The vale keeps its tiles.
+4. **Characters:** a new state, the servant (grown follower at faith 70+, never a child, never Lyra,
+   one at a time, never betrays or turns, released when the god takes their body); the seekers
+   (Aveline, Petra, Rowan, or the most curious doubter); Lyra never the stranger's in a god game. Any
+   grown person in the vale is a person to the murder system in the god game.
+5. **States:** a servant's order (going, fight, asking, leading, waiting, done); a victim fleeing and
+   winded; a servant hunted, held, tried, hanged, freed or killed resisting; held, down or on a hunt,
+   they take no order; a sleeper is clickable in bed.
+6. **Devices:** computer only. Kill… and Bring… then a click on a person, Esc cancels; the chat box
+   takes typed words. Checked at 1920x1080 and 1280x720 with keys and mouse.
+7. **Time, night, weather:** orders run on the god's pace; an order not done in 10 game hours is
+   given up; the trial at ten (at least three hours after the arrest); a failed posse tries again
+   after 6 hours; seekers search by day at most once; at night fewer see a killing (the murder
+   system's light).
+8. **Claude online or offline:** typed orders are read by the rules; Claude words the servant's
+   replies and eagerness and may only pick an offered order and a listed grown target when the rules
+   find none (schemas passed to `provider.complete`); offline, the servant's own lines. Every prompt
+   of Lyra's in a god game is scrubbed of the stranger and a reply naming one is not used (tested with
+   a stand-in that says the forbidden things).
+9. **Saves and permadeath:** `seekers` and `servant` in the god's save (an old save chooses seekers at
+   begin and has no servant); the murder system keeps the dead dead; a save naming a child as servant
+   or target is not believed. Tested in node and by the tester's save and reload mid-kill.
+10. **Story branches:** a servant's killing known to be the god's is a wrong (`servant_kill`) for those
+    who know, feeding refusals, plots and the burning by fix round 2's rules; someone who knows enough
+    harm believes the warnings unread, so a cruel god's stones still burn; a kind god is almost never
+    hated. The stranger's game keeps all of Lyra's lines and the murder system's own path.
+
+## Final head
+
+The last code commit is `3a379c3ee3eecb41869ecb4e757d6b7584fc13c3`. This report's final version is
+committed on top of it, and `reports/r18_fix4.done` names that final head.
+
+## Still weak
+
+- **The fight is the god layer's, not the combat engine's.** Like the betrayal chases, a servant's
+  fight is health worn down each second by strength, with no swings drawn: you see the victim run,
+  the helpers shout and the health fall, not blows.
+- **The trial is quick and simple.** The Moot weighs who saw, who heard and a confession. The
+  servant is never questioned the way the stranger is, and there is no screen for it, only notices
+  and the log.
+- **A servant who kills at night inside a house** walks in after the victim like anyone on a `god-`
+  road. Doors and beds are not part of the fight.
+- **Lyra's gating is at the outputs and the prompts.** Her mind still holds her soul's other
+  stranger-shaped habits (bond numbers toward "the player"), unused in the god game. A new line
+  source that bypasses `behavior.say`, `addThought`, `addDiary`, `memory.add` or `chat.addMessage`
+  would need the same gate. Other villagers' lines (not Lyra's) are not scrubbed, except the rescue
+  lines.
+- **The great ones' grounds and Lyra's job choice:** she skips jobs in a living great one's ground.
+  Other villagers' fixed work places are unchanged (the woodcutter's and others' were already kept to
+  safe stands).
+- **The seekers are fixed by name.** No new seeker rises when one dies or is won over.
