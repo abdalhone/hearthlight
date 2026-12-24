@@ -7381,3 +7381,123 @@ me, not just because. I should be something they could ask for help and want to 
   on a tile with nothing standing above it when the house has one; a baby awake with nobody home is
   "awake in the cradle"; a foundling takes the name of the flame they come under; old-save repair
   never makes two people of one sex birth parents (a foundling taken in by both).
+
+## 57. The god game, fix round 4: take back at the stones; warnings rare and only seekers look; Lyra never the stranger's; the god's servant (round 18; the author, playing Version 30: "I am unable to take people's power when they are near the shrine because the take options disappear. Still hating me is very easy: remove the thing in the map that would make them hate me and make them very rare … make it so there are people who try to find out if you are bad or not. Lyra still talks about me. I want someone I can give orders to: to kill, to do stuff, who does as I say and tells people stuff just so I would like him.")
+
+### 57.1 Every gift control at the stones
+
+The card of someone at the stones took the class `talking`, and `god.css` hid `.god-take` under it
+(fix round 2 kept the card to the name, faith and the words for 720 lines). The rule now hides only
+the facts and the thought: Take back (every share and All), Take back <other gift>, Add another gift,
+Make them stronger and the share buttons are on the card wherever the person is. A test reads the CSS
+(no `.talking` rule may hide a gift control) and the browser check takes back a gift from Rowan
+standing at the stones, at 1920x1080 and 1280x720.
+
+### 57.2 Warnings rare; only seekers look for them
+
+- **Three in the world** (`warnings.HIDDEN`): the priest's notes under the chapel floor, the marked
+  bones off the Crown path, the waystone past the Bone Warden. The other four (the carving, the grave
+  of the taken, Wenna's verse, Pip's drawing) are old tales (`old: true`): never placed, never found
+  (`atStones` and `remember` say no; no funeral finds a grave); kept so a save that knows one reads.
+- **Ordinary people never go looking**: `planDay` plans only the seekers' searches (no errand for the
+  curious, the watch after a raid, Lyra). A passer-by stumbles on one at `STUMBLE_RATE` (0.0001 a
+  second x (0.5 + curious): about one day in a hundred spent beside it); a hunter at the Bone
+  Warden's edge reads the waystone at `HUNT_FIND` (4%), a seeker always.
+- **Seekers** (`seekers.js`, `god.seekers`): one to three grown people, by nature: Aveline (the
+  chapel keeper), Petra (a doubter who has sat with the dying), Rowan (lost two men this spring); if
+  none is in the village, the most curious doubter. Chosen once (a save keeps them). On most days
+  (`SEARCH_A_DAY` 0.6) a seeker still looking searches the next of the three places (`SEARCH_WHY`);
+  a search finds it at `SEARCH_FIND` (0.5), else "found nothing" (`missed`), two empty searches of a
+  place and they try another. Their card: "Trying to find out what the stones are", why, and what
+  they did last; the HUD's "Looking into you" lists them (`view13.js`).
+- **Weighing** (`verdictFor`, daily and on a find): a wrong known (regard.js) and a warning found, or
+  wrongs of weight 3 alone: `bad` (fear +12, faith −10; they tell those close); two kindnesses known
+  and no wrong (or one, to someone who trusts it): `good` (faith +10, fear −10; they stop looking);
+  a warning alone: `wary` (they keep watching). A made-up mind stays made up, unless a god that won
+  them over does wrong.
+- **Told only to those close**: a find is no village news any more (no `god_warn_*` rumour); the
+  finder tells their confidants by meeting (as before); step 10's `warning` topic is raised only by
+  someone who found it, and only to a confidant (hearsay is not passed on again).
+- Fix round 2's rules stand: a warning alone never takes faith below 30 nor fear above 25.
+  `scripts/r18_fix4_regard_sim.mjs` measures it (the report's table).
+
+### 57.3 Lyra never speaks as the stranger's companion in the god game
+
+`stranger_only.js` (`godNoStranger`: a god game, the god not in a body) gates everything of Lyra's:
+`behavior.say` (her bubbles and barks), `mind.addThought`, `mind.addDiary` and the brain's and
+autonomy's diary pushes (a sentence about the stranger is cut), `memory.add` (her mind's `filter`),
+`chat.addMessage`, the epitaph (`lyraLastEntry` writes nothing), and every prompt of hers: her own
+brain's calls (`lyraComplete`: chat, reflection, conversations, the parting) and the god's calls that
+speak for her (`askClaude` when a prompt names Lyra) are scrubbed sentence by sentence
+(`scrubPrompt`/`scrubText`: the stranger words, the stranger's name, and in her own prompts "player")
+and carry a note on the world she lives in (`lyraGodNote`: nobody travels with her; she knows the god
+only as the voice at the stones, and only if she has met it); a reply that carries one is not used
+(her offline words answer). At the god's begin, her soul's stranger memories, diary lines and
+thoughts are let go (`scrubLyra`); her own composed diary says "I" where it said "we" and leaves the
+stranger out. The words: `STRANGER_CORE` (stranger, little lamp, long sleep, keeper of the song,
+the Wayhouse, carried down, off the Hollowcrown, in their sleep, the hearthwatch stipend, the
+traveler) and the player's name. The stranger's game keeps every line.
+
+### 57.4 The god's servant
+
+`servant.js`, `god.servant`; the card in `view13.js`.
+
+- **Choosing**: `canMake` — a grown person (never a child), not Lyra (she lives for herself), a
+  follower with faith `SERVANT_FAITH` (70) or more, not turned, not plotting, not while the god wears
+  a body, one at a time. `make`: they accept gladly (a line, a thought, faith at least 90; bound,
+  their faith never falls below 80); `release` frees them; a body taken releases them.
+- **Orders** (`command(kind, target, how)`, `ORDER_KINDS`): `kill` and `bring` need a grown person
+  (never a child, never the servant), `preach` none. Refused while held by the watch, down, on a hunt.
+  A new order replaces the one in hand. Each order's steps (`order.log`, `order.now`) are on the card
+  and in notices; done orders in `orders`.
+- **Words, anywhere** (`say`): the rules (`parseOrder`: kill words, bring words, preach words, praise
+  words; the person named by `findPerson`) read them into the same orders as the buttons; "who?" when
+  no one is named; a child named: refused. Only when the rules find nothing and Claude is reachable,
+  Claude picks from the orders offered (schema: `order` enum none|kill|preach|bring, `target` enum of
+  grown ids, `say`, `eager`); the game validates it. Claude words the reply to an order the rules
+  read (schema `{ say, eager }`); its eagerness moves `eager`.
+- **Wanting to please**: `eager` 0..100 on the card; praise (the button, or words like "well done")
+  +12; a deed done and a day without a word −10 ("The voice has said nothing since. Did I fail it?").
+- **Kill**: they walk to the target (`entryFor`, a `god-` road that follows them) and fall on them.
+  The victim flees for the watch if weaker (strength x1.25 below the servant's), afraid or hurt, else
+  fights back; they cry out (heard to `HEAR_REACH`); the watch, kin and the bold within 70 px join.
+  The servant runs (`RUN_MUL` 1.25); a victim who runs tires after `WINDED_AFTER` s (`WINDED` 0.6).
+  Harm each second by strength (prowess.strength). The killing blow is `murder.kill(victim, servant,
+  { cause: 'servant' })`; `murder.onKill` (new) lets the servant's rules own what follows (no
+  `seenMurder`, no wanted stranger, no posse after the player; `raiseAlarm` refuses an owned record).
+  Beaten off below 25% health: an attack, known to the victim and the helpers.
+- **The village answers** (`deeds`): witnesses (the murder system's sight rules) cry murder and run
+  for the watch; a seen killing is found at once (`murder.found(…, { witnessed })`, owned by
+  `onFound`: grief and the funeral are the murder system's). Those who know tell whoever they pass
+  (`TELL_REACH`). When one of the watch knows: the bell, and a posse (the watch, the victim's grown
+  kin, then the bold) hunts the servant. A body found with no witness: after an hour the watch asks
+  who was seen with them (those who saw the servant beside the victim at the first blow); none: the
+  case goes cold. Met by the posse, the servant yields to a posse too strong, else fights; beaten:
+  held in the guardhouse; would not be taken (health under 12%): killed (`cause: 'justice'`, owned).
+  The Moot tries them at ten (at least three hours on): clear witnesses 1, a glimpse, one seen with
+  them or one who heard the cry ½ (at most two), a confession 1; 1 or more: a killing hangs them
+  (`cause: 'hanged'`), an attack is let go with a warning; less: freed.
+- **Blame on the god** (`blame`): only those who know the deed and know whose servant did it
+  (`knownAs`: everyone they preached to and whoever stood near, everyone at a trial where the
+  servant, known to serve it, says so) learn a wrong `servant_kill` (weight 3; an attack 1.5).
+- **Spread my word**: `PREACH_TO` (5) grown people, nearest first; step 10's conversation with the
+  new topic `praise` (outcomes `faith_up`, `praise_lie`, `none`; `preachFacts` gives what they tell:
+  a kindness the servant knows of, or that it watches over them). The hearer weighs it by their
+  nature (devout, curious), the good they have seen, their faith and trust in the servant, less if
+  proud; one who knows a wrong takes the servant for a liar (`praise_lie`: trust −15). Faith up: the
+  talk's step and 2 + devout x 4 + kindnesses known (to 3).
+- **Bring**: they walk to the person and ask; the person weighs it as fix round 2's call
+  (`calls.call(e, 'servant')`: no gift needed; the night and work hold as a card's; +0.12 and their
+  trust in the servant); agreed, they walk up together (calls' road) and wait at the stones for the
+  god's words (`WAIT_HOURS`).
+- **Never**: a servant never betrays (`betrayal.eligible`, `rankAllies`, `turn`; never won over by a
+  whisper); never a child servant, target or sent; never Lyra.
+- **Saves**: `servant` in the god's save (the servant, eager, the order in hand, the last orders, the
+  chat, who knows them, the deeds, held); a fight in hand starts again where they meet; a save that
+  names a child is not believed.
+
+### 57.5 Smaller
+
+- "Asked of you" drops the ask of someone who has died (`offerings.open`).
+- `murder.isPerson`: in the god's game anyone who lives in the vale is a person (as `die` had it), so
+  the woodcutter, Nell and newcomers can be killed by the murder system's rules (never a child).

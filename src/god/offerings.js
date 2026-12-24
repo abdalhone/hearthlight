@@ -204,7 +204,8 @@ export class Offerings {
   }
 
   open() {
-    return this.asks.filter((a) => a.status === 'open');
+    // Fix round 4: the dead ask nothing any more (a servant's victim's prayer leaves the list).
+    return this.asks.filter((a) => a.status === 'open' && !this.game.entities?.get?.(a.id)?.dead);
   }
 
   waitingOf(id) {
