@@ -58,6 +58,7 @@ export function chooseJob(v, salt = 0) {
   let best = null;
   let bestScore = -Infinity;
   for (const j of COIN_JOBS) {
+    if (v.greatAt?.(j.at)) continue; // fix round 4: never into a living great one's ground
     let s = j.pref * (1 - 0.18 * dangerOf(j.at));
     if (j.id === v.lastJobId) s *= 0.55;
     if (j.job === 'fish' && (v.neuroticism ?? 0.4) > 0.55) s *= 0.6; // deep water

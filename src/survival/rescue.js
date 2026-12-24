@@ -20,6 +20,7 @@ import {
   MIRA_SALVE,
 } from './constants.js';
 import { LYRA_LINES, VILLAGER_LINES, TENDER_SHOUTS, lyraTone, pickLine, fillName } from './lines.js';
+import { godNoStranger } from '../god/stranger_only.js';
 
 // Rescue duty (DESIGN §27): one job per rescuer. A rescuer runs to the fallen from wherever
 // they are (their own feet: Lyra's steering, a villager's walker), fights or keeps clear
@@ -137,6 +138,11 @@ export function speak(sv, a, text, kind = 'say') {
 }
 
 function nameForSpeaker(sv, a) {
+  // Fix round 4 (§57.3): in a god game nobody calls out to the stranger: they call the one who is down.
+  if (godNoStranger(sv.game)) {
+    const down = sv.jobs?.get?.(a)?.rec?.actor;
+    return down?.name ? String(down.name).split(' ')[0] : 'friend';
+  }
   const P = sv.game.player;
   if (!P) return 'you';
   return P.name && P.name !== 'Traveler' ? P.name : isLyra(sv, a) ? 'Hey' : 'stranger';
@@ -144,7 +150,8 @@ function nameForSpeaker(sv, a) {
 
 export function lineFor(sv, a, kind) {
   if (isLyra(sv, a)) {
-    const tone = lyraTone(a);
+    // Fix round 4: in a god game her tone toward the stranger means nothing; her plain lines.
+    const tone = godNoStranger(sv.game) ? 'steady' : lyraTone(a);
     return pickLine(LYRA_LINES[tone]?.[kind] || LYRA_LINES.steady[kind], sv.game.rng);
   }
   const id = a.profile?.id || a.id;

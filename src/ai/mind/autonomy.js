@@ -2291,6 +2291,18 @@ export class Autonomy {
       valence: num(mood?.valence, 0.1),
       hpFrac: l?.maxHp ? l.hp / l.maxHp : 1,
       dangerOf: (id) => num(this.game?.locations?.get?.(id)?.danger, 0),
+      // Fix round 4 (tester): in the god's game a great one walks its ground; she takes no work there.
+      greatAt: (id) => {
+        const G = this.game?.god;
+        if (!G?.active) return false;
+        const c = this.game?.locations?.get?.(id)?.center;
+        if (!c) return false;
+        for (const [bid, z] of Object.entries(G.great?.zones || {})) {
+          if (this.game?.bosses?.isDefeated?.(bid) || this.game?.bosses?.status?.(bid) === 'defeated') continue;
+          if (Math.hypot(c.x - z.x, c.y - z.y) <= (z.r || 0) + 64) return true;
+        }
+        return false;
+      },
     };
   }
 

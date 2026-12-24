@@ -479,3 +479,90 @@ test('item 4: saves keep the servant, the order in hand, the chat and the deeds;
     restore();
   }
 });
+
+// ---------------------------------------------------------------- the tester's findings
+
+test('tester 1: words that forbid or ask about a killing start none; a child named anywhere refuses the whole order; a bare "dead" is no order', async () => {
+  const restore = quiet();
+  try {
+    const { g, V, follower } = servantWorld();
+    V.make(follower('bram'));
+    const P = (t) => parseOrder(g, t, 'bram');
+    for (const t of ["Don't kill Corran.", 'Never kill Wys', 'Do not kill anyone', 'Spare Corran', 'Leave him alone, do not kill him']) assert.equal(P(t).kind, null, t);
+    assert.equal(P('Is Corran dead?').kind, null, 'a question');
+    assert.equal(P('Corran is dead.').kind, null, 'a bare "dead" is no order');
+    assert.deepEqual([P('I want Elda dead').kind, P('I want Elda dead').target?.id], ['kill', 'elda'], 'but wanting them dead is');
+    const kid = P('kill Nell and Kit');
+    assert.equal(kid.reason, 'child');
+    const r = await V.say("Don't kill Corran.");
+    assert.equal(r.reason, 'forbid');
+    assert.ok(!V.order, 'no order');
+    assert.doesNotMatch(V.lines[V.lines.length - 1].text, /done|dawn/i);
+    const r2 = await V.say('kill Nell and Kit');
+    assert.equal(r2.reason, 'child');
+    assert.ok(!V.order, 'not even Nell: the order named a child');
+  } finally {
+    restore();
+  }
+});
+
+test('tester 2: in the god game a rescuer calls the one who is down by name, never the presence; Lyra uses her plain lines', async () => {
+  const { speak, lineFor } = await import('../src/survival/rescue.js');
+  const restore = quiet();
+  try {
+    const { g } = servantWorld();
+    const said = [];
+    const sv = { game: g, jobs: new Map([[g.lyra, { rec: { actor: g.entities.get('corran') } }]]) };
+    g.bubbles.say = (e, t) => said.push(t);
+    g.lyra.behavior.say = (t) => said.push(t);
+    for (let i = 0; i < 20; i++) speak(sv, g.lyra, lineFor(sv, g.lyra, 'see') || '{P}! Hold on!', 'shout');
+    assert.ok(said.length > 0);
+    for (const t of said) {
+      assert.doesNotMatch(t, /presence|stranger|mountain|you and me/i, t);
+    }
+    assert.ok(said.some((t) => /Corran/.test(t)) || said.every((t) => !/\{P\}/.test(t)), 'the one who is down');
+  } finally {
+    restore();
+  }
+});
+
+test('tester 3: in the god game Lyra takes no coin job in a living great one\'s ground (she died at the quarry on day 1)', async () => {
+  const { chooseJob } = await import('../src/ai/mind/autonomy_agenda.js');
+  const restore = quiet();
+  try {
+    const { g } = servantWorld({ hour: 7 });
+    const c = g.locations.get('stonecut_quarry').center;
+    g.god.great.zones = { mother_of_slimes: { x: c.x, y: c.y, r: 90 } };
+    const v = g.lyra.mind.autonomy._planView(7);
+    assert.equal(v.greatAt('stonecut_quarry'), true);
+    for (let d = 1; d < 60; d++) assert.notEqual(chooseJob({ ...v, day: d }, d)?.at, 'stonecut_quarry', `day ${d}`);
+  } finally {
+    restore();
+  }
+});
+
+test('tester 4: the Signs card has a live key (not rebuilt a few times a second under the mouse)', () => {
+  const v3 = readFileSync(new URL('../src/god/view3.js', import.meta.url), 'utf8');
+  assert.match(v3, /signsCard\(el, close\) \{[\s\S]{0,900}this\.cardLive = \{ key, keyAt: key\(\) \}/);
+  assert.doesNotMatch(v3.match(/const key = \(\) => `[^`]*`/)[0], /might\)/, 'might ticking up does not rebuild it');
+});
+
+test('tester 5: an unseen killing that someone heard says so (no "nobody saw it" before "the watch knows")', () => {
+  const restore = quiet();
+  try {
+    const { g, G, V, follower } = servantWorld();
+    V.make(follower('bram'));
+    V.command('kill', g.entities.get('corran'));
+    V.order.heard = ['wys'];
+    V.onKill({ id: 'corran', place: null }, { seen: [], killer: g.entities.get('bram'), opts: { cause: 'servant' } });
+    const last = G.log.filter((l) => l.kind === 'servant').pop().text;
+    assert.match(last, /Nobody saw it, but Wys heard/);
+  } finally {
+    restore();
+  }
+});
+
+test('tester 6: a sleeper in bed is clickable (the pick looks low and wide for someone asleep)', () => {
+  const v = readFileSync(new URL('../src/god/view.js', import.meta.url), 'utf8');
+  assert.match(v, /const lying = e\.state === 'sleep' && isPerson\(e\)/);
+});

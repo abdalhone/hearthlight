@@ -329,6 +329,7 @@ export const say = {
   // --- combat and support barks ---
   // apart: not at the player's side (apart, left, gone), so nothing said to them.
   combatStart(name, { apart = false } = {}) {
+    name = String(name || 'it').replace(/^(the\s+)+/i, 'the '); // fix round 4: never "The the mother of slimes"
     if (apart) return line('c.start.own', ['Here they come!', `${cap(name)}! I see it.`, 'Steady now.', 'Not today.']);
     return line('c.start', ['Stay behind me!', 'Here they come!', `${cap(name)}! I see it.`, 'Steady now.', `Watch out — ${name}!`]);
   },

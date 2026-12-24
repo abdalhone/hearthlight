@@ -110,27 +110,48 @@ export const SERVANT_THOUGHTS = Object.freeze({
 });
 
 // The game's rules read typed words into an order (never Claude).
-const KILL_RE = /\b(kill|murder|slay|stab|butcher|assassinate|end (his|her|their) li(fe|ves)|get rid of|finish (him|her|them)( off)?|strike (him|her|them)? ?down|cut (him|her|them) down|put (him|her|them) (down|to death)|make (him|her|them) (die|dead)|dead)\b/i;
+const KILL_RE = /\b(kill|murder|slay|stab|butcher|assassinate|end (his|her|their) li(fe|ves)|get rid of|finish (him|her|them)( off)?|strike (him|her|them)? ?down|cut (him|her|them) down|put (him|her|them) (down|to death)|make (him|her|them) (die|dead))\b|\b(want|wish|see|need)\b[^.?!]{0,30}\bdead\b/i;
 const BRING_RE = /\b(bring|fetch|lead|escort|take|get|send)\b[^.?!]{0,40}\b(to me|to my (stones|shrine|altar)|to the (old )?(stones|shrine|altar)|here|up)\b|\bbring\b|\bfetch\b/i;
 const PREACH_RE = /\b(tell|spread|preach|praise me|proclaim|speak (well )?of me|talk (to people )?about me|about me|my word|my name|people about me|my glory|my kindness|go and tell|convert)\b/i;
 const PRAISE_RE = /\b(well done|good (work|job|servant|girl|boy|man|woman)|thank you|thanks|i am pleased|i'm pleased|proud of you|you did well|you have done well|good)\b/i;
-const NO_RE = /\b(don'?t|do not|never|stop|leave (him|her|them) be)\b/i;
+// Words that forbid, or a question: no order (tester, fix round 4: "Don't kill Corran" was an order).
+const NO_RE = /\b(don'?t|do not|never|stop|no one|nobody|not|leave (him|her|them|it) (be|alone)|spare|mustn'?t|shouldn'?t|won'?t)\b/i;
+const ASK_RE = /\?\s*$|^\s*(is|are|was|were|did|does|do|has|have|who|what|why|how|where|when|can|could|would|should|will)\b/i;
 
 export function parseOrder(game, text, servantId = null) {
   const t = String(text || '').trim();
   if (!t) return { kind: null };
-  const G = game.god;
   const target = findPerson(game, t, servantId);
-  if (KILL_RE.test(t) && !(NO_RE.test(t) && !/\bkill\b/i.test(t.replace(NO_RE, '')))) {
+  const named = findPeople(game, t, servantId);
+  const kill = KILL_RE.test(t);
+  const bring = BRING_RE.test(t);
+  if ((kill || bring) && NO_RE.test(t)) return { kind: null, reason: 'forbid' };
+  if ((kill || bring) && ASK_RE.test(t)) return { kind: null, reason: 'question' };
+  // A child named anywhere in an order to kill or to bring: the whole order is refused.
+  const child = named.find((e) => isMinor(game, e));
+  if ((kill || bring) && child) return { kind: kill ? 'kill' : 'bring', target: child, reason: 'child' };
+  if (kill) {
     if (!target) return { kind: 'kill', target: null, reason: 'who' };
     return { kind: 'kill', target };
   }
-  if (BRING_RE.test(t) && target) return { kind: 'bring', target };
-  if (PREACH_RE.test(t)) return { kind: 'preach' };
-  if (BRING_RE.test(t) && !target) return { kind: 'bring', target: null, reason: 'who' };
+  if (bring && target) return { kind: 'bring', target };
+  if (PREACH_RE.test(t) && !NO_RE.test(t)) return { kind: 'preach' };
+  if (bring && !target) return { kind: 'bring', target: null, reason: 'who' };
   if (PRAISE_RE.test(t)) return { kind: 'praise' };
-  void G;
   return { kind: null };
+}
+
+// Everyone named in the words.
+export function findPeople(game, text, exceptId = null) {
+  const out = [];
+  let rest = String(text || '');
+  for (let i = 0; i < 6; i++) {
+    const e = findPerson(game, rest, exceptId);
+    if (!e || out.includes(e)) break;
+    out.push(e);
+    for (const n of [e.name, shortName(e), String(e.name || '').split(' ')[0], e.id].filter(Boolean)) rest = rest.replace(new RegExp(String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), ' ');
+  }
+  return out;
 }
 
 // A person named in the words: full name, first name or the name they go by (longest match wins).
@@ -364,6 +385,14 @@ export class Servant {
     this.waitingPraise = null; // the god spoke: not silence
     const p = parseOrder(this.game, t, e.id);
     if (p.kind === 'praise') return { ok: true, kind: 'praise', ...this.praise() };
+    if (p.reason === 'forbid') {
+      this.reply(pick(['As you say. I will not.', 'Then I will leave it be.'], this.rand), 'forbid');
+      return { ok: true, kind: null, reason: 'forbid' };
+    }
+    if (p.reason === 'question') {
+      this.reply(pick(['I do not know. Shall I find out?', 'I cannot say. Tell me what to do.'], this.rand), 'question');
+      return { ok: true, kind: null, reason: 'question' };
+    }
     if (p.kind && p.target && isMinor(this.game, p.target)) {
       this.reply(pick(SERVANT_LINES.child, this.rand), 'refuse');
       return { ok: false, reason: 'child', kind: p.kind };
@@ -843,7 +872,8 @@ export class Servant {
     }
     // Seen: the body is found at once (grief, the funeral: the murder system's).
     if (saw.length) safe(() => this.game.murder.found(rec.id, saw[0].id, rec.place, { witnessed: true }));
-    this.note(saw.length ? `${saw.slice(0, 3).map((s) => this.name(s.id)).join(', ')} saw ${shortName(by)} kill ${shortName(v)}.` : `${shortName(by)} killed ${shortName(v)}, and nobody saw it.`, saw.length ? 'warn' : 'info');
+    const heard = (d.heard || []).filter((id) => !saw.some((s) => s.id === id));
+    this.note(saw.length ? `${saw.slice(0, 3).map((s) => this.name(s.id)).join(', ')} saw ${shortName(by)} kill ${shortName(v)}.` : heard.length ? `${shortName(by)} killed ${shortName(v)}. Nobody saw it, but ${heard.slice(0, 3).map((id) => this.name(id)).join(', ')} heard ${shortName(v)} cry out who it was.` : `${shortName(by)} killed ${shortName(v)}, and nobody saw it.`, saw.length || heard.length ? 'warn' : 'info');
     return true;
   }
 

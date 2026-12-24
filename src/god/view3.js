@@ -151,7 +151,14 @@ export const Step3View = {
   },
 
   signsCard(el, close) {
-    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), h('p', { class: 'god-card-sub god-boss-sub', text: `Level ${this.god.levels.info.n} · ${Math.floor(this.god.levels.might)} might${this.god.shrineless ? ' · no shrine' : ''}` }));
+    // Fix round 4 (tester): rebuilt only when what it offers changes (it was rebuilt several times a
+    // second, and a click on a sign could land on a button that was gone).
+    const key = () => `${this.god.levels.info.n}|${SIGN_IDS.map((id) => (this.god.levels.canSpend(SIGNS[id].cost) ? 1 : 0)).join('')}|${this.god.shrineless}|${!!this.god.ended}|${!!this.game.clock?.isNight}|${!!this.god.signs.wellRuns}`;
+    this.cardLive = { key, keyAt: key() };
+    const subText = () => `Level ${this.god.levels.info.n} · ${Math.floor(this.god.levels.might)} might${this.god.shrineless ? ' · no shrine' : ''}`;
+    const sub = h('p', { class: 'god-card-sub god-boss-sub', text: subText() });
+    this.cardLive.live = () => (sub.textContent = subText());
+    el.append(close, h('h2', { class: 'god-card-title', text: 'Signs' }), sub);
     el.append(h('p', { class: 'god-card-text', text: 'Things you do in the world that people see and talk about. Choose one, then where it falls.' }));
     const list = h('div', { class: 'god-sign-list' });
     for (const id of SIGN_IDS) {

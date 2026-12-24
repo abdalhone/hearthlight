@@ -389,12 +389,14 @@ export class GodView {
       if (e.type !== 'actor' || e.removed || e.hidden || e.presence) continue;
       if (e.dead && !isPerson(e)) continue;
       const dx = e.x - w.x;
-      const dy = e.y - midHeight(e) - w.y; // a child's middle is lower (fix round 3)
+      // Fix round 4 (tester): someone asleep lies along their bed: low and wide, and clickable there.
+      const lying = e.state === 'sleep' && isPerson(e);
+      const dy = e.y - (lying ? 4 : midHeight(e)) - w.y; // a child's middle is lower (fix round 3)
       let d2 = dx * dx + dy * dy * 0.6;
       if (!isPerson(e)) d2 *= 1.6; // people first
       // The body drawn under the cursor wins (a child in front of a grown person, fix round 3).
-      const hh = headHeight(e);
-      const half = e._body && e._body.stage !== 'grown' ? 3 + 5 * e._body.height : 7;
+      const hh = lying ? 10 : headHeight(e);
+      const half = lying ? 11 : e._body && e._body.stage !== 'grown' ? 3 + 5 * e._body.height : 7;
       if (Math.abs(dx) <= half && w.y <= e.y + 1 && w.y >= e.y - hh) d2 *= 0.3;
       if (d2 < bd) {
         bd = d2;
@@ -695,6 +697,7 @@ export class GodView {
     if (soft && this.cardLive?.key) {
       // A great one's card (step 4): rebuilt only when what it offers changes.
       if (this.cardLive.key() !== this.cardLive.keyAt) return this.renderCard();
+      if (this.cardLive.live) return this.cardLive.live(); // fix round 4: a card's live line, nothing rebuilt
       const b = this.cardLive.boss;
       if (this.cardLive.hp) setText(this.cardLive.hp, b && !b.removed ? `${Math.max(0, Math.round(b.hp))} / ${b.maxHp}` : '—');
       return;
