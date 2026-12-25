@@ -1,0 +1,73 @@
+:root{color-scheme:dark;--ink:#f4ecda;--dim:#b9b3c4;--night:#0a0c18;--panel:#171a2eF2;--line:#3b3f60;--cold:#6fdcff;--gold:#f0b54a;--blood:#d5402f;--know:#7be39b;--s:clamp(.86,calc(100vh / 900px),1.3);font-size:clamp(14px,1.8vh,21px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--night);color:var(--ink);font:500 1rem/1.4 "Alegreya Sans","Segoe UI",sans-serif;user-select:none}
+[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#over,#hurt,#hud{pointer-events:none}
+#hurt{position:fixed;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 52%,#a3160fcc 120%)}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--night);font:500 2.2rem "Grenze Gotisch",serif;transition:opacity .6s}
+#load.gone{opacity:0;pointer-events:none}
+h1,h2{font-family:"Grenze Gotisch","Palatino Linotype",serif;font-weight:700;line-height:1}
+/* in the hall */
+#hud{position:fixed;inset:0;text-shadow:0 2px 4px #000c}
+#goal{position:absolute;top:1.1rem;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;gap:1.1rem;white-space:nowrap;background:#0d0f1ecc;border-radius:.5rem;padding:.4rem 1.3rem .5rem;font-size:1.15rem}
+#goal b{font:700 1.7rem "Grenze Gotisch",serif;color:var(--gold)}
+#left{color:var(--dim)}
+#call{position:absolute;top:18%;width:100%;text-align:center;font:700 2.6rem/1.05 "Grenze Gotisch",serif;opacity:0;transition:opacity .25s}
+#call.on{opacity:1}#call.gold{color:var(--gold)}#call.bad{color:#ff7a62}#call.know{color:var(--know)}
+#hint{position:absolute;top:27%;width:100%;text-align:center;font-size:1.45rem;font-weight:700;opacity:0;transition:opacity .3s}
+#hint.on{opacity:1}
+#hint kbd,.how kbd{font:800 .95em "Alegreya Sans",sans-serif;color:#14172a;background:var(--ink);border-radius:.3rem;padding:.06em .5em;text-shadow:none}
+#news{position:absolute;left:1.4rem;top:1.2rem;display:grid;gap:.4rem;width:22rem;font-size:1.05rem}
+#news p{background:#0d0f1ecc;border-radius:.4rem;padding:.4rem .8rem;animation:in .3s}
+#news p.bad{background:#58170fdd}#news p.good{background:#134033dd}
+#low{position:absolute;bottom:1.1rem;left:50%;transform:translateX(-50%);width:min(60rem,94vw)}
+#life{position:relative;height:1.7rem;background:#0b0d18e0;border:2px solid #050610;border-radius:.4rem;overflow:hidden}
+#life i,#life u{position:absolute;inset:0;transform-origin:left;display:block}
+#life u{background:#f7d9a0;transition:transform .7s .15s}#life i{background:linear-gradient(#ef5a42,#b02a20);z-index:1}
+#life span{position:absolute;inset:0;z-index:2;display:grid;place-items:center;font-weight:800}
+#arms{display:flex;gap:.6rem;margin-top:.6rem;justify-content:center}
+.arm{position:relative;flex:1;max-width:15rem;background:#0d0f1ee0;border-radius:.45rem;padding:.45rem .7rem .55rem;overflow:hidden}
+.arm.now{outline:2px solid var(--cold)}
+.arm.fresh{outline:2px solid var(--gold)}
+.arm header{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem}
+.arm header b{font-size:1.12rem;font-weight:800}.arm header span{color:var(--dim);font-size:.93rem;white-space:nowrap}
+.arm small{display:block;font-size:.93rem;line-height:1.15;color:var(--dim);min-height:2.3em;padding-top:.15rem}
+.arm .cd{position:absolute;inset:0;background:#05060ec0;transform-origin:left;transform:scaleX(0)}
+.bar{height:.5rem;border-radius:.25rem;background:#2b2f4a;overflow:hidden;margin-top:.25rem}
+.bar i{display:block;height:100%;background:var(--know);transform-origin:left;transition:transform .5s}
+.bar.hot i{background:#ff8b5e}
+/* screens */
+#screen{position:fixed;inset:0;display:none;overflow:hidden}
+#screen.on{display:grid}
+#screen.shade{background:#080a16c9;place-items:center}
+#screen.title{align-items:center;padding-left:7vw;background:linear-gradient(90deg,#080a16e8,#080a1699 38%,transparent 62%)}
+.title h1{font-size:6.6rem;line-height:.86;color:var(--ink);text-shadow:0 .3rem 0 #0009}
+.title p{font-size:1.45rem;max-width:27rem;margin:1.3rem 0 1.6rem;line-height:1.35}
+.title .rec{font-size:1.1rem;color:var(--gold);margin:1.2rem 0 0}
+button{font:800 1.2rem "Alegreya Sans",sans-serif;color:var(--ink);background:#2a2f52;border:0;border-radius:.45rem;padding:.7rem 1.4rem;cursor:pointer;min-height:44px}
+button:hover{background:#3a4172}button:focus-visible{outline:3px solid var(--cold);outline-offset:2px}
+button.go{background:var(--blood);font-size:1.5rem;padding:.8rem 2.2rem}button.go:hover{background:#ee5542}
+.row{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.panel{width:min(74rem,95vw);max-height:97vh;background:var(--panel);border-radius:.8rem;padding:1.5rem 2rem 1.6rem}
+.panel h2{font-size:3rem;color:var(--gold)}.panel h3{font-size:1.25rem;font-weight:800;margin:.1rem 0 .5rem}
+.lead{font-size:1.2rem;color:var(--ink);margin:.35rem 0 1rem}
+.two{display:grid;grid-template-columns:1.15fr 1fr;gap:2rem}
+.kn{display:grid;grid-template-columns:7rem 1fr 3.2rem;column-gap:.8rem;align-items:center;margin-bottom:.42rem}
+.kn b{font-weight:800}.kn .bar{height:.75rem;margin:0;position:relative}.kn .bar em{position:absolute;inset:0;background:#fff;opacity:.85;transform-origin:left}
+.kn span{text-align:right;font-weight:800}.kn small{grid-column:2/4;color:var(--dim);font-size:.98rem;line-height:1.15}
+.told{list-style:none;padding:0;display:grid;gap:.35rem;font-size:1.08rem}
+.told li{padding:.4rem .8rem;border-radius:.4rem;background:#24284a}.told li.bad{background:#57201b}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-top:.5rem}
+.card{text-align:left;padding:1rem 1.2rem 1.1rem;background:#262b4d;display:flex;flex-direction:column;gap:.3rem;font-weight:500;font-size:1.08rem;line-height:1.3}
+.card:hover{background:#343b6b;transform:translateY(-3px)}
+.card span{color:var(--cold);font-weight:700;font-size:1rem}.card b{font:700 1.95rem/1 "Grenze Gotisch",serif}
+.card em{font-style:normal;color:var(--know);font-weight:700;margin-top:auto;padding-top:.3rem}
+.deeds{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:.6rem 0 1.2rem}
+.deeds div{background:#1f2340;border-radius:.4rem;padding:.5rem .8rem;color:#8f8ba3;line-height:1.2;font-size:1rem}.deeds b{display:block;font-size:1.08rem}
+.deeds .got{background:#4b3a18;color:#f1dfb4}.deeds .got b{color:var(--gold)}
+.big{display:flex;gap:2.4rem;margin:.4rem 0 1.1rem}.big div{font-size:1.05rem;color:var(--dim)}.big b{display:block;font:700 3.2rem/1 "Grenze Gotisch",serif;color:var(--ink)}
+label{display:grid;grid-template-columns:11rem 1fr;align-items:center;margin:.75rem 0;font-size:1.12rem}
+input[type=range]{accent-color:var(--cold);width:100%;height:1.6rem}input[type=checkbox]{width:1.4rem;height:1.4rem;accent-color:var(--cold)}
+.how{display:grid;grid-template-columns:auto 1fr;gap:.45rem 1rem;font-size:1.08rem;align-items:baseline}.how kbd{white-space:nowrap}
+@keyframes in{from{opacity:0;transform:translateX(-1rem)}}

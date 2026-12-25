@@ -1,0 +1,815 @@
+// One night in the hall: the rules, with no picture and no sound (pure, seeded, 60 steps a second).
+//   const sim = createNight(run, { seed });
+//   sim.step(dt, input)    input: { mx, mz (where to walk, world), yaw (where you look), hold: {attack: bool} }
+//   sim.events             what happened, for the view, the sound and the words (the reader empties it)
+//   sim.over               null | 'won' | 'fell'
+//   sim.finish()           gives the run back with the night in it
+import { ATTACK_IDS, BOSS, CLASSES, DOORS, HALL, MAX_IN_HALL, PILLARS, TAP, ATTACKS } from './data.js';
+import { attackOf, makeParty } from './run.js';
+import { createHabits, fade, see, teach } from './knowledge.js';
+import { createRng } from './rng.js';
+
+const TAU = Math.PI * 2;
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const FRONT = -15.8; // the throne's steps
+
+const SAY_HABIT = {
+  open: { sweep: 'It opens with the sweep!', slam: 'It opens with the slam!', leap: 'It jumps first. Move!', breath: 'Fire first. Spread out!', hands: 'Watch the floor first!' },
+  after: { sweep: 'The sweep comes next!', slam: 'It always slams now!', leap: 'Now it leaps!', breath: 'Now the fire!', hands: 'Now the hands!' },
+};
+const SAY_LEARN = {
+  sweep: 'Duck when it draws back!', slam: 'It lifts the blade, then roll!', leap: 'Never stand still for the leap!', breath: 'Spread out for the fire!', hands: 'Leave the ground that glows!', fake: 'It is bluffing. Wait for it!', trap: 'Mind the plates in the floor!',
+};
+const SAY_FLEE = ['I will tell them everything!', 'They must hear of this!', 'Run! I know how it fights!', 'I am getting out!'];
+
+export function createNight(run, { seed = run.seed + run.night * 7919, party = null } = {}) {
+  const rng = createRng(seed);
+  const habits = createHabits(run.habits);
+  habits.startNight();
+  const town = { ...run.town };
+  const atk = Object.fromEntries(run.owned.map((a) => [a, attackOf(run, a)]));
+  const events = [];
+  const emit = (type, o = {}) => events.push({ type, ...o });
+  const all = (party || makeParty(run, rng)).map((h, i) => ({
+    ...h, id: i, c: CLASSES[h.kind], seen: { ...h.seen },
+    x: 0, z: 0, y: 0, yaw: Math.PI, vx: 0, vz: 0, vy: 0, state: 'wait', t: 0, alive: true, out: false,
+    next: rng.range(0.3, 1.4), plan: null, side: rng.chance(0.5) ? 1 : -1, slow: 0, healIn: rng.range(3, 6), fleeing: false, punish: false, stumble: 0,
+  }));
+  const waiting = [...all];
+  const boss = { x: 0, z: -12, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
+  const traps = [];
+  for (let i = 0; i < run.traps; i++) {
+    let p = null;
+    for (let k = 0; k < 40 && !p; k++) {
+      const q = { x: rng.range(-9, 9), z: rng.range(-11, 15) };
+      if (traps.every((t) => dist(t, q) > 3)) p = q;
+    }
+    if (p) traps.push({ ...p, arm: 0, fire: -1 });
+  }
+  const used = new Set();
+  const stats = { kills: 0, escaped: 0, fooled: 0, bestFool: 0, bestBlow: 0, taken: 0, doorKill: 0, wiseKill: 0, dodged: 0, size: all.length };
+  const fates = [];
+  const sim = { t: 0, boss, heroes: [], all, waiting, shots: [], zones: [], traps, events, over: null, killer: null, stats, fates, town, atk, step, finish, area, habits };
+  let enterIn = 0.9;
+  let endIn = -1;
+  let prevHold = {};
+  let sayAt = 0;
+  let firstHit = false;
+
+  const inHall = () => sim.heroes.filter((h) => h.alive && !h.out);
+  function say(h, text, urgent = false) {
+    if (!urgent && sim.t < sayAt) return;
+    sayAt = sim.t + 1.9;
+    emit('say', { h, text });
+  }
+
+  // ---- where an attack lands ----
+  function area(a, act = boss.act) {
+    const fx = Math.sin(boss.yaw);
+    const fz = Math.cos(boss.yaw);
+    if (a.shape === 'arc' || a.shape === 'cone') return { shape: a.shape, x: boss.x, z: boss.z, yaw: boss.yaw, r: a.r, half: a.half };
+    if (a.shape === 'disc') return { shape: 'disc', x: boss.x + fx * a.ahead, z: boss.z + fz * a.ahead, r: a.r };
+    return { shape: 'disc', x: act?.tx ?? boss.x, z: act?.tz ?? boss.z, r: a.r };
+  }
+  function inside(s, h, more = 0) {
+    const d = Math.hypot(h.x - s.x, h.z - s.z);
+    if (d > s.r + 0.35 + more) return false;
+    if (s.shape === 'disc' || d < 1.3) return true;
+    return Math.abs(wrap(Math.atan2(h.x - s.x, h.z - s.z) - s.yaw)) < s.half + more * 0.2;
+  }
+  // Leap and hands go where you look; somebody near that line pulls them a little.
+  function aimFar(act, yaw) {
+    const a = act.a;
+    const reach = a.shape === 'leap' ? a.reach : a.ahead + 3;
+    let bestH = null;
+    let bestS = 0.42;
+    for (const h of inHall()) {
+      const d = dist(h, boss);
+      const off = Math.abs(wrap(Math.atan2(h.x - boss.x, h.z - boss.z) - yaw));
+      if (d > reach + 1.5 || off > 0.42) continue;
+      const s = off + d * 0.012 - (h.fleeing ? 0.15 : 0);
+      if (s < bestS) {
+        bestS = s;
+        bestH = h;
+      }
+    }
+    const d = bestH ? Math.min(reach, dist(bestH, boss)) : Math.min(reach, 7);
+    const y = bestH ? Math.atan2(bestH.x - boss.x, bestH.z - boss.z) : yaw;
+    act.tx = clamp(boss.x + Math.sin(y) * d, -HALL.x + 1.2, HALL.x - 1.2);
+    act.tz = clamp(boss.z + Math.cos(y) * d, FRONT, HALL.z - 1.2);
+    act.face = y;
+  }
+
+  // ---- your attacks ----
+  function begin(id, yaw) {
+    const a = atk[id];
+    if (!a || boss.cds[id] > 0) {
+      if (a) emit('notyet', { id });
+      return false;
+    }
+    const wind = a.wind * (boss.quick > 0 ? 0.62 : 1);
+    boss.act = { id, a, phase: 'wind', t: 0, wind, let: false, struck: 0, face: yaw };
+    if (a.shape === 'leap' || a.shape === 'far') aimFar(boss.act, yaw);
+    emit('wind', { id, wind });
+    think(id, a, wind);
+    return true;
+  }
+  // Every hero sees the wind-up and makes up their mind, by what they know.
+  function think(id, a, wind) {
+    const exp = habits.expect();
+    const guess = exp ? (exp.what === id ? 0.22 : -0.28) * exp.sure : 0;
+    const impact = wind + (a.air || 0);
+    let caller = false;
+    for (const h of inHall()) {
+      h.plan = null;
+      if (h.state === 'fly' || h.state === 'down' || h.state === 'held' || h.state === 'enter' || h.stumble > 0) continue;
+      const k = clamp((h.know[id] || 0) + guess, 0, 1);
+      const pRoll = ramp(k, 0.38, 0.92) * 0.87 * (h.fleeing ? 0.6 : 1);
+      const pDuck = ramp(k, 0.16, 0.42) * 0.85;
+      let kind = null;
+      if (rng.chance(pRoll)) kind = h.c.shield && (id === 'sweep' || id === 'breath') ? 'block' : 'roll';
+      else if (rng.chance(pDuck)) kind = 'duck';
+      if (!kind) continue;
+      const patient = rng.chance((h.know.fake || 0) * 0.8);
+      h.plan = { id, kind, patient, at: patient ? impact - 0.08 : impact - rng.range(0.24, 0.36), habit: guess > 0.08, bait: k > 0.82 && rng.chance(0.65) && !h.c.shot && !h.fleeing, t: 0 };
+      if (guess > 0.1 && !caller && kind !== 'duck') {
+        caller = true;
+        say(h, (exp.after ? SAY_HABIT.after : SAY_HABIT.open)[id], true);
+      }
+    }
+    if (exp && exp.what !== id && exp.sure > 0.55 && inHall().length) emit('surprise', {});
+  }
+  function fake() {
+    const act = boss.act;
+    const early = act.t < act.wind * 0.38;
+    const s = area(act.a, act);
+    let n = 0;
+    for (const h of inHall()) {
+      const p = h.plan;
+      h.plan = null;
+      if (!early && p && !p.patient && p.kind !== 'block' && inside(s, h, 1.4) && (h.state === 'fight' || h.state === 'roll' || h.state === 'duck')) {
+        n++;
+        const away = Math.atan2(h.x - boss.x, h.z - boss.z);
+        h.state = 'fooled';
+        h.t = 1.15;
+        h.safe = false;
+        h.vx = Math.sin(away + h.side * 0.9) * 4;
+        h.vz = Math.cos(away + h.side * 0.9) * 4;
+        emit('fooled', { h });
+      }
+      if (dist(h, boss) < 15 && !early) learn(h, 'fake', n > 0 && h.state === 'fooled', 0.8);
+    }
+    used.add('fake');
+    stats.fooled += n;
+    stats.bestFool = Math.max(stats.bestFool, n);
+    emit('fake', { id: act.id, n, early });
+    if (!early) boss.quick = 1.3;
+    boss.act = { ...act, phase: 'back', t: 0, rest: 0.16 };
+  }
+  function learn(h, topic, felt, weight = 1) {
+    const before = h.know[topic] || 0;
+    // (weight: a second look at the same blow teaches less)
+    if (weight < 1 && !rng.chance(weight)) return;
+    see(h, topic, felt);
+    const now = h.know[topic];
+    if ((before < 0.3 && now >= 0.3) || (before < 0.6 && now >= 0.6)) {
+      emit('learned', { h, topic });
+      if (rng.chance(0.5)) say(h, SAY_LEARN[topic]);
+    }
+  }
+  function strike(act) {
+    const { a, id } = act;
+    const s = area(a, act);
+    const again = act.struck > 0;
+    act.struck++;
+    if (!again) {
+      habits.note(id);
+      used.add(id);
+      boss.cds[id] = a.cd;
+    }
+    let hits = 0;
+    let kills = 0;
+    const seen = inHall();
+    for (const h of seen) {
+      const near = inside(s, h);
+      let felt = false;
+      if (near) {
+        const r = hurt(h, a.dmg * (again ? 0.65 : 1) * rng.range(0.92, 1.08), id, a.push, s);
+        if (r !== 'missed') {
+          hits++;
+          felt = r !== 'blocked';
+          if (!h.alive) kills++;
+          else if (a.hold && h.state !== 'fly') {
+            h.state = 'held';
+            h.t = a.hold;
+            emit('held', { h });
+          }
+        }
+      }
+      if (h.alive && !again && dist(h, boss) < 16) learn(h, id, felt);
+      // the wisest wait for the end of it and strike in the gap
+      if (h.alive && h.plan?.bait && h.state !== 'fly' && h.state !== 'held') {
+        h.punish = true;
+        h.next = 0;
+      }
+      h.plan = null;
+    }
+    stats.bestBlow = Math.max(stats.bestBlow, kills);
+    emit('strike', { id, area: s, hits, kills, again });
+  }
+  function breathe(act, dt) {
+    act.tick = (act.tick || 0) - dt;
+    if (act.tick > 0) return;
+    act.tick = 0.13;
+    const s = area(act.a, act);
+    for (const h of inHall()) {
+      if (!inside(s, h)) continue;
+      const was = h.alive;
+      const r = hurt(h, act.a.dmg / 10, 'breath', 0, s, true);
+      if (r === 'missed') continue;
+      h.slow = 1.3;
+      if (was && !h.alive) act.kills = (act.kills || 0) + 1;
+      if (h.alive && !act[`f${h.id}`]) {
+        act[`f${h.id}`] = 1;
+        see(h, 'breath', true);
+      }
+    }
+    stats.bestBlow = Math.max(stats.bestBlow, act.kills || 0);
+  }
+
+  function hurt(h, dmg, by, push, from, soft = false) {
+    if (!h.alive || h.state === 'enter') return 'missed';
+    if (h.state === 'roll' && h.safe) {
+      if (!h.told) {
+        h.told = true;
+        stats.dodged++;
+        emit('dodged', { h, id: by, habit: h.knewHabit });
+        if (!h.knewHabit && rng.chance(0.35)) say(h, rng.pick(['Knew it!', 'Too slow!', 'They told me about that one!']));
+      }
+      return 'missed';
+    }
+    let blocked = false;
+    if (h.state === 'block' && by !== 'slam' && by !== 'leap') {
+      dmg *= 0.2;
+      push = 0;
+      blocked = true;
+      if (!h.told) {
+        h.told = true;
+        emit('blocked', { h, id: by });
+      }
+    } else if (h.state === 'duck') {
+      dmg *= 0.5;
+      push *= 0.3;
+      if (!h.told) {
+        h.told = true;
+        emit('ducked', { h });
+      }
+    } else if (h.state === 'fooled') dmg *= 1.5;
+    else if (h.state === 'held') dmg *= 1.35;
+    h.hp -= dmg;
+    if (!firstHit && ATTACKS[by]) {
+      firstHit = true;
+      habits.hitFirst(h.kind);
+    }
+    const away = Math.atan2(h.x - boss.x, h.z - boss.z);
+    emit('hit', { h, dmg, by, soft, blocked, dead: h.hp <= 0, crit: h.state === 'fooled' || h.state === 'held' });
+    if (h.hp <= 0) {
+      kill(h, by);
+      h.vx = Math.sin(away) * Math.max(push, 2) * 0.8;
+      h.vz = Math.cos(away) * Math.max(push, 2) * 0.8;
+      h.vy = push ? 6.2 : 1.5;
+      return 'hit';
+    }
+    if (!blocked && push && dmg > h.maxHp * 0.2) {
+      h.state = 'fly';
+      h.vx = Math.sin(away) * push * 0.75;
+      h.vz = Math.cos(away) * push * 0.75;
+      h.vy = 5.2;
+      h.punish = false;
+    }
+    return blocked ? 'blocked' : 'hit';
+  }
+  function kill(h, by) {
+    const door = Math.min(...DOORS.map((d) => dist(d, h)));
+    h.alive = false;
+    h.state = 'dead';
+    h.t = 0;
+    stats.kills++;
+    if (h.fleeing && door < 5) stats.doorKill++;
+    if (h.know[by] >= 0.85) stats.wiseKill++;
+    boss.hp = Math.min(boss.maxHp, boss.hp + BOSS.perKill + run.night * 0.7);
+    const taught = teach(town, h, false);
+    fates.push({ name: h.name, kind: h.kind, fate: 'dead', taught });
+    emit('died', { h, by });
+    const left = inHall();
+    // some lose heart when friends fall
+    if (all.length > 3 && !waiting.length)
+      for (const o of left) if (!o.fleeing && !o.brave && rng.chance(left.length <= 2 ? 0.4 : 0.1)) flee(o);
+  }
+  function flee(h) {
+    h.fleeing = true;
+    h.punish = false;
+    let bestD = DOORS[0];
+    let bs = 1e9;
+    for (const d of DOORS) {
+      const s = dist(d, h) - dist(d, boss) * 0.45;
+      if (s < bs) {
+        bs = s;
+        bestD = d;
+      }
+    }
+    h.door = bestD;
+    emit('flee', { h });
+    say(h, rng.pick(SAY_FLEE), true);
+  }
+  function escape(h) {
+    h.out = true;
+    stats.escaped++;
+    const taught = teach(town, h, true);
+    fates.push({ name: h.name, kind: h.kind, fate: 'escaped', taught });
+    emit('escaped', { h, taught });
+  }
+  function hurtBoss(dmg, h, how) {
+    if (sim.over || boss.hp <= 0) return;
+    if (boss.act?.phase === 'air') return;
+    boss.hp -= dmg;
+    stats.taken += dmg;
+    emit('bosshit', { dmg, h, how });
+    if (boss.hp <= 0) {
+      boss.hp = 0;
+      sim.killer = { name: h.name, kind: h.kind, know: { ...h.know } };
+      boss.act = null;
+      sim.over = 'fell';
+      emit('fell', { h });
+    }
+  }
+
+  // ---- one step ----
+  function step(dt, input) {
+    sim.t += dt;
+    if (sim.over === 'fell') {
+      for (const h of inHall()) h.state = h.state === 'fight' ? 'cheer' : h.state;
+      for (const h of sim.heroes) if (h.state === 'fly' || h.state === 'dead') fall(h, dt);
+      return;
+    }
+    stepBoss(dt, input);
+    // the door: they come in one after another, never more than ten at once
+    enterIn -= dt;
+    if (waiting.length && enterIn <= 0 && inHall().length < MAX_IN_HALL) {
+      const h = waiting.shift();
+      const d = run.night < 3 ? DOORS[0] : DOORS[sim.heroes.length % DOORS.length];
+      h.from = d;
+      h.x = d.x + (d.x ? Math.sign(d.x) * 2.6 : rng.range(-0.8, 0.8));
+      h.z = d.z + (d.x ? rng.range(-0.8, 0.8) : 2.6);
+      h.state = 'enter';
+      h.t = 0;
+      sim.heroes.push(h);
+      emit('enter', { h });
+      enterIn = sim.heroes.length < Math.min(all.length, MAX_IN_HALL) ? 0.38 : 1.6;
+    }
+    for (const h of sim.heroes) stepHero(h, dt);
+    stepShots(dt);
+    for (const t of traps) {
+      t.arm -= dt;
+      if (t.fire >= 0) {
+        t.fire -= dt;
+        if (t.fire < 0) {
+          t.arm = 5;
+          emit('spikes', { trap: t });
+          used.add('trap');
+          for (const h of inHall()) {
+            if (dist(h, t) < 1.35 && h.state !== 'fly') hurt(h, 26 * (1 + 0.05 * run.night), 'trap', 3, t);
+            if (h.alive && dist(h, t) < 9) learn(h, 'trap', dist(h, t) < 1.35);
+          }
+        }
+      } else if (t.arm <= 0 && inHall().some((h) => h.state !== 'fly' && dist(h, t) < 1.05)) t.fire = 0.22;
+    }
+    if (!waiting.length && !inHall().length) {
+      if (endIn < 0) {
+        endIn = 1.5;
+        emit('clear', {});
+      }
+      endIn -= dt;
+      if (endIn <= 0) sim.over = 'won';
+    }
+  }
+
+  function stepBoss(dt, input) {
+    const hold = input.hold || {};
+    for (const k in boss.cds) boss.cds[k] = Math.max(0, boss.cds[k] - dt);
+    boss.quick = Math.max(0, boss.quick - dt);
+    // a press while busy is kept for a moment
+    for (const id of run.owned) if (hold[id] && !prevHold[id]) boss.buffer = { id, t: 0.3 };
+    prevHold = { ...hold };
+    if (boss.buffer) {
+      boss.buffer.t -= dt;
+      if (!boss.act) {
+        const id = boss.buffer.id;
+        boss.buffer = null;
+        if (begin(id, input.yaw) && !hold[id]) boss.act.let = true;
+      } else if (boss.buffer.t <= 0) boss.buffer = null;
+    }
+    const act = boss.act;
+    let speed = BOSS.speed;
+    let face = null;
+    let turn = 8;
+    if (act) {
+      const { a } = act;
+      act.t += dt;
+      face = act.face;
+      if (act.phase === 'wind') {
+        speed *= 0.42;
+        turn = 11;
+        if (a.shape === 'leap' || a.shape === 'far') aimFar(act, input.yaw);
+        else act.face = input.yaw;
+        face = act.face;
+        if (!hold[act.id] && !act.let) {
+          if (act.t <= TAP) act.let = true;
+          else {
+            fake();
+            return;
+          }
+        }
+        if (act.t >= act.wind) {
+          act.t = 0;
+          if (a.shape === 'leap') {
+            act.phase = 'air';
+            act.x0 = boss.x;
+            act.z0 = boss.z;
+            emit('launch', { tx: act.tx, tz: act.tz });
+          } else if (a.shape === 'cone') {
+            act.phase = 'breathe';
+            habits.note('breath');
+            used.add('breath');
+            boss.cds.breath = a.cd;
+            for (const h of inHall()) if (dist(h, boss) < 16) learn(h, 'breath', false);
+            emit('breathe', {});
+          } else {
+            act.phase = 'strike';
+            strike(act);
+          }
+        }
+      } else if (act.phase === 'air') {
+        speed = 0;
+        const k = Math.min(1, act.t / a.air);
+        boss.x = act.x0 + (act.tx - act.x0) * k;
+        boss.z = act.z0 + (act.tz - act.z0) * k;
+        boss.y = Math.sin(Math.PI * k) * 3.4;
+        if (k >= 1) {
+          boss.y = 0;
+          act.phase = 'strike';
+          act.t = 0;
+          strike(act);
+        }
+      } else if (act.phase === 'breathe') {
+        speed *= 0.25;
+        turn = 1.9;
+        act.face = input.yaw;
+        face = act.face;
+        breathe(act, dt);
+        if (act.t >= a.lasts) {
+          act.phase = 'rest';
+          act.t = 0;
+          for (const h of inHall()) {
+            if (h.plan?.bait) {
+              h.punish = true;
+              h.next = 0;
+            }
+            h.plan = null;
+          }
+        }
+      } else if (act.phase === 'strike') {
+        speed *= 0.12;
+        turn = 2.5;
+        if (a.twice && act.struck < 2) {
+          act.face = input.yaw;
+          turn = 7;
+          if (act.t >= 0.42) {
+            act.t = 0;
+            strike(act);
+          }
+        } else if (act.t >= 0.12) {
+          act.phase = 'rest';
+          act.t = 0;
+          act.rest = a.rest;
+        }
+      } else {
+        speed *= act.phase === 'back' ? 0.8 : 0.3;
+        turn = 5;
+        if (act.t >= (act.rest ?? a.rest)) boss.act = null;
+      }
+    }
+    const m = Math.hypot(input.mx || 0, input.mz || 0);
+    boss.moving = 0;
+    if (m > 0.05 && speed > 0) {
+      boss.moving = speed;
+      boss.x += (input.mx / Math.max(1, m)) * speed * dt;
+      boss.z += (input.mz / Math.max(1, m)) * speed * dt;
+      if (face == null) face = Math.atan2(input.mx, input.mz);
+    }
+    if (face != null) {
+      const d = wrap(face - boss.yaw);
+      boss.yaw = wrap(boss.yaw + clamp(d, -turn * dt, turn * dt));
+    }
+    if (boss.act?.phase !== 'air') keepIn(boss, BOSS.r);
+  }
+
+  function keepIn(o, r) {
+    o.x = clamp(o.x, -HALL.x + r * 0.7, HALL.x - r * 0.7);
+    o.z = clamp(o.z, FRONT, HALL.z - r * 0.7);
+    for (const p of PILLARS) {
+      const d = Math.hypot(o.x - p.x, o.z - p.z);
+      const min = p.r + r * 0.7;
+      if (d < min && d > 0.001) {
+        o.x = p.x + ((o.x - p.x) / d) * min;
+        o.z = p.z + ((o.z - p.z) / d) * min;
+      }
+    }
+  }
+  function fall(h, dt) {
+    h.x += h.vx * dt;
+    h.z += h.vz * dt;
+    if (h.y > 0 || h.vy > 0) {
+      h.vy -= 19 * dt;
+      h.y = Math.max(0, h.y + h.vy * dt);
+    }
+    if (h.y <= 0) {
+      const f = Math.exp(-7 * dt);
+      h.vx *= f;
+      h.vz *= f;
+    }
+    keepIn(h, 0.4);
+  }
+
+  // ---- the heroes ----
+  function stepHero(h, dt) {
+    if (h.out) return;
+    h.t += h.state === 'dead' || h.state === 'enter' ? dt : -dt;
+    h.slow = Math.max(0, h.slow - dt);
+    h.stumble = Math.max(0, h.stumble - dt);
+    h.moveX = h.moveZ = 0;
+    if (h.state === 'dead') return fall(h, dt);
+    if (h.state === 'enter') {
+      const d = h.from;
+      const tx = d.x ? d.x - Math.sign(d.x) * 2.5 : h.x;
+      const tz = d.x ? h.z : d.z - 2.5;
+      go(h, tx, tz, h.c.speed, dt, false);
+      if (h.t > 1.3 || Math.hypot(tx - h.x, tz - h.z) < 0.3) h.state = 'fight';
+      return;
+    }
+    if (h.state === 'fly') {
+      const up = h.y;
+      fall(h, dt);
+      if (h.y <= 0 && up > 0) {
+        h.state = 'down';
+        h.t = 0.95;
+        emit('land', { h });
+      }
+      return;
+    }
+    if (h.state === 'down' || h.state === 'held' || h.state === 'fooled') {
+      if (h.state === 'fooled' && h.t > 0.75) fall(h, dt);
+      if (h.t <= 0) wake(h);
+      return;
+    }
+    if (h.state === 'roll') {
+      h.safeT -= dt;
+      if (h.safeT <= 0) h.safe = false;
+      h.x += h.vx * dt;
+      h.z += h.vz * dt;
+      keepIn(h, 0.4);
+      if (h.t <= 0) wake(h);
+      return;
+    }
+    if (h.state === 'block' || h.state === 'duck') {
+      h.yaw = Math.atan2(boss.x - h.x, boss.z - h.z);
+      if (h.t <= 0) wake(h);
+      return;
+    }
+    // their answer to your wind-up
+    if (h.plan) {
+      h.plan.t += dt;
+      if (h.plan.t >= h.plan.at) {
+        answer(h);
+        if (h.state !== 'fight') return;
+      }
+    }
+    if (!h.fleeing && !h.brave && h.hp < h.maxHp * h.c.flee) flee(h);
+    if (!h.fleeing && !waiting.length && all.length > 1 && h.hp < h.maxHp * 0.65 && inHall().length === 1) flee(h);
+    if (h.fleeing) {
+      const d = h.door;
+      const close = Math.hypot(d.x - h.x, d.z - h.z) < 2.2;
+      go(h, close ? d.x * 1.2 : d.x, close ? d.z + (d.x ? 0 : 3) : d.z, h.c.speed * 0.88, dt, !close);
+      if (Math.abs(h.x) > HALL.x + 0.5 || h.z > HALL.z + 0.5) escape(h);
+      return;
+    }
+    fight(h, dt);
+  }
+  function wake(h) {
+    h.state = 'fight';
+    h.safe = false;
+    h.told = false;
+    h.next = Math.max(h.next, 0.25);
+  }
+  function answer(h) {
+    const p = h.plan;
+    const act = boss.act;
+    if (!act || act.id !== p.id || act.phase === 'rest') {
+      h.plan = null;
+      return;
+    }
+    const s = area(act.a, act);
+    if (!inside(s, h, 0.7)) {
+      p.at += 0.05;
+      if (p.at > 3) h.plan = null;
+      return;
+    }
+    h.told = false;
+    h.knewHabit = p.habit;
+    if (p.kind === 'block') {
+      h.state = 'block';
+      h.t = act.id === 'breath' ? 1.7 : 0.6;
+      emit('guard', { h });
+      return;
+    }
+    if (p.kind === 'duck') {
+      h.state = 'duck';
+      h.t = 0.55;
+      return;
+    }
+    // roll: the short way out
+    let dir;
+    if (s.shape === 'cone') {
+      const side = Math.sign(wrap(Math.atan2(h.x - s.x, h.z - s.z) - s.yaw)) || h.side;
+      dir = s.yaw + (side * Math.PI) / 2;
+    } else dir = Math.atan2(h.x - s.x, h.z - s.z) + (s.shape === 'arc' ? h.side * 0.35 : 0);
+    // never into a wall
+    const nx = h.x + Math.sin(dir) * 3.4;
+    const nz = h.z + Math.cos(dir) * 3.4;
+    if (Math.abs(nx) > HALL.x - 0.5 || nz > HALL.z - 0.5 || nz < FRONT) dir += (h.side * Math.PI) / 2.2;
+    h.state = 'roll';
+    h.t = 0.44;
+    h.safe = p.patient ? rng.chance(0.5) : true;
+    h.safeT = 0.42;
+    h.vx = Math.sin(dir) * 7.8;
+    h.vz = Math.cos(dir) * 7.8;
+    h.yaw = dir;
+    emit('roll', { h });
+  }
+  function go(h, tx, tz, speed, dt, bounds = true) {
+    let dx = tx - h.x;
+    let dz = tz - h.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.08) return d;
+    dx /= d;
+    dz /= d;
+    // keep apart from the others; those who know the fire keep further apart
+    if (bounds) {
+      const room = 1.15 + (h.fleeing ? 0 : (h.know.breath || 0) * 1.9);
+      for (const o of sim.heroes) {
+        if (o === h || !o.alive || o.out) continue;
+        const ox = h.x - o.x;
+        const oz = h.z - o.z;
+        const q = Math.hypot(ox, oz);
+        if (q < room && q > 0.001) {
+          const w = ((room - q) / room) * 1.4;
+          dx += (ox / q) * w;
+          dz += (oz / q) * w;
+        }
+      }
+      if ((h.know.trap || 0) > 0.35)
+        for (const t of traps) {
+          const ox = h.x - t.x;
+          const oz = h.z - t.z;
+          const q = Math.hypot(ox, oz);
+          if (q < 2.4 && q > 0.001) {
+            dx += (ox / q) * (2.4 - q) * 1.6 * h.know.trap - (oz / q) * 0.5 * h.side;
+            dz += (oz / q) * (2.4 - q) * 1.6 * h.know.trap + (ox / q) * 0.5 * h.side;
+          }
+        }
+    }
+    const n = Math.hypot(dx, dz) || 1;
+    const v = Math.min(speed * (h.slow > 0 ? 0.45 : 1), d / dt);
+    h.moveX = (dx / n) * v;
+    h.moveZ = (dz / n) * v;
+    h.x += h.moveX * dt;
+    h.z += h.moveZ * dt;
+    if (bounds) {
+      if (!h.fleeing || (Math.abs(h.x) < HALL.x - 2 && h.z < HALL.z - 2)) keepIn(h, 0.4);
+      const q = dist(h, boss);
+      if (q < BOSS.r + 0.35 && q > 0.001 && boss.y < 1) {
+        h.x = boss.x + ((h.x - boss.x) / q) * (BOSS.r + 0.35);
+        h.z = boss.z + ((h.z - boss.z) / q) * (BOSS.r + 0.35);
+      }
+    }
+    const want = Math.atan2(h.moveX, h.moveZ);
+    h.yaw += wrap(want - h.yaw) * Math.min(1, dt * 12);
+    return d;
+  }
+  function fight(h, dt) {
+    const c = h.c;
+    const d = dist(h, boss);
+    const ang = Math.atan2(h.x - boss.x, h.z - boss.z);
+    const whom = habits.whom();
+    h.next -= dt;
+    const faceBoss = () => {
+      h.yaw += wrap(Math.atan2(boss.x - h.x, boss.z - h.z) - h.yaw) * Math.min(1, dt * 10);
+    };
+    // in the middle of a blow
+    if (h.swing > 0) {
+      h.swing -= dt;
+      faceBoss();
+      if (h.swing <= 0) {
+        if (c.shot) {
+          const v = c.shot === 'arrow' ? 17 : 11;
+          const lead = c.shot === 'arrow' ? 0.25 : 0;
+          const a = Math.atan2(boss.x + (boss.vx || 0) * lead - h.x, boss.z - h.z);
+          sim.shots.push({ kind: c.shot, x: h.x, z: h.z, y: 1.3, vx: Math.sin(a) * v, vz: Math.cos(a) * v, dmg: h.dmg, h, life: 2.2 });
+          emit('shoot', { h, kind: c.shot });
+        } else if (d < c.range + 1.0) {
+          const behind = c.behind && Math.abs(wrap(ang - boss.yaw)) > 1.9;
+          const gap = h.punish;
+          hurtBoss(h.dmg * (behind ? 1.7 : 1) * (gap ? 1.8 : 1), h, gap ? 'gap' : behind ? 'back' : 'melee');
+          if (gap) emit('gap', { h });
+        }
+        h.punish = false;
+        h.next = c.every * rng.range(0.85, 1.2) * (run.night === 1 ? 1.35 : 1);
+      }
+      return;
+    }
+    if (c.heals) {
+      h.healIn -= dt;
+      if (h.healIn <= 0) {
+        const who = inHall().filter((o) => o.hp < o.maxHp * 0.7 && !o.fleeing).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+        h.healIn = who ? 6.5 : 1;
+        if (who) {
+          who.hp = Math.min(who.maxHp, who.hp + who.maxHp * 0.28);
+          emit('heal', { h, who });
+          return;
+        }
+      }
+    }
+    if (c.shot) {
+      // far fighters keep their distance; those who know the leap never stand still
+      const keep = c.range + (whom?.what === h.kind ? 2 : 0);
+      const know = h.know.leap || 0;
+      const a = ang + (know > 0.3 ? h.side * 0.5 : 0);
+      const far = Math.abs(d - keep) > 1.6;
+      if (far || know > 0.3) {
+        go(h, clamp(boss.x + Math.sin(a) * keep, -HALL.x + 1.4, HALL.x - 1.4), clamp(boss.z + Math.cos(a) * keep, FRONT + 1, HALL.z - 1.4), c.speed * (far ? 0.9 : 0.55), dt);
+        if (know > 0.3 && rng.chance(dt * 0.25)) h.side *= -1;
+      } else faceBoss();
+      if (h.next <= 0 && d < c.range + 5) {
+        h.swing = 0.42;
+        emit('swing', { h, time: 0.42 });
+      }
+      return;
+    }
+    // close fighters. Those who know the sweep stay out of its reach between their own blows
+    const ready = h.next <= 0.35;
+    const wise = Math.max(h.know.sweep || 0, h.know.slam || 0);
+    const reach = atk.sweep.r + 0.9;
+    let want = c.range * 0.92;
+    if (!ready && wise > 0.45 && !h.punish) want = Math.max(want, c.range + (reach - c.range) * ramp(wise, 0.45, 0.75));
+    let a = ang;
+    if (c.behind) {
+      const back = wrap(boss.yaw + Math.PI - ang);
+      a = ang + clamp(back, -0.9, 0.9);
+    } else a = ang + h.side * 0.12;
+    const speed = c.speed * (h.punish ? 1.55 : d > 6 ? 1.05 : 0.85);
+    if (Math.abs(d - want) > 0.35 || (c.behind && Math.abs(wrap(boss.yaw + Math.PI - ang)) > 0.7)) go(h, boss.x + Math.sin(a) * want, boss.z + Math.cos(a) * want, speed, dt);
+    else faceBoss();
+    if (h.next <= 0 && d < c.range + 0.45) {
+      h.swing = h.punish ? 0.2 : 0.36;
+      emit('swing', { h, time: h.swing });
+    }
+  }
+  function stepShots(dt) {
+    for (const s of sim.shots) {
+      s.x += s.vx * dt;
+      s.z += s.vz * dt;
+      s.life -= dt;
+      if (Math.hypot(s.x - boss.x, s.z - boss.z) < 1.25 && boss.y < 1.5) {
+        s.life = 0;
+        hurtBoss(s.dmg, s.h, s.kind);
+      } else if (Math.abs(s.x) > HALL.x || Math.abs(s.z) > HALL.z) s.life = 0;
+    }
+    if (sim.shots.some((s) => s.life <= 0)) sim.shots = sim.shots.filter((s) => s.life > 0);
+  }
+
+  // The night goes into the run (won or lost).
+  function finish() {
+    const before = { ...run.town };
+    fade(town, used);
+    run.town = town;
+    if (stats.escaped) run.habits = habits.toJSON();
+    run.kills += stats.kills;
+    run.escaped += stats.escaped;
+    if (sim.over === 'won') run.night += 1;
+    return { before, after: { ...town }, fates, stats, killer: sim.killer };
+  }
+  return sim;
+}
