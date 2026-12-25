@@ -27,13 +27,39 @@ A place to keep ideas for other games. Nothing here is being built.
 **Still open:** do the others find a body after the 3 days, or does the person just vanish? What happens if you are caught:
 the end, or one last chance to jump?
 
-## 2. Other ideas (suggestions, for the author to choose from)
+## 2. You are the boss (the author: "I really like this idea")
 
-- **Bodies:** a power with no body jumps into people and fights as them. Eight bosses; kill one and you can take its
-  body. Runs of about 20 minutes; something carries over each time.
-- **You are the boss:** heroes come for you every night. Those who get away tell the next ones how you fight, so the
-  same trick stops working. Last ten nights.
-- **The last day:** the village burns at midnight and the day starts again. You keep only what you learned. Save everyone
-  in one perfect day.
-- **Wishes:** a demon must grant every wish exactly as it was said, and wins the soul if it can twist the words. Ten souls
-  before someone wishes you away.
+Heroes come for you every night. Those who get away tell the next ones how you fight, so the same trick stops working.
+Last ten nights.
+
+## 3. Wishes (the author likes it; how it could work)
+
+A demon must grant every wish exactly as it was said, and wins the soul if it can twist it. Ten souls before someone
+wishes you away.
+- No typing. You see the person's small world (their house, family, things) and have about eight powers: give, take,
+  move, break, change, bring back, make grow, make someone love or hate.
+- You use a power on a thing or a person. Each wish is one simple check ("they have 100 gold"), so the game itself
+  decides whether it is granted. An AI may write how they react, but is not needed.
+- Example, "I want to be rich": give gold (granted, no soul); kill the rich uncle so they inherit (granted, soul); turn
+  their daughter to gold (granted, a bigger soul).
+- The danger: people talk. The more they learn, the more carefully they word the next wish.
+
+## 4. New batch (suggestions, for the author to choose from)
+
+- **Your own ghosts:** each time you die, your ghost stays in the arena and fights the way you fought. Beat ten of
+  your own ghosts.
+- **Swallow:** a tiny slime that becomes what it eats (rat, wolf, knight, dragon), and can keep only three. Eat the king.
+- **The traitor:** you walk with four heroes on their way to kill your master. Make sure none arrive, and never be caught.
+- **The house:** you are a haunted house. Doors, lights and sounds are your hands; every guest fears something. Drive
+  them out before they find your heart.
+- **One-minute thief:** you can hold a body for sixty seconds. Hop from guard to guest to cook and steal eight crowns.
+- **Bodies:** a power with no body jumps into people and fights as them. Eight bosses; kill one and you can take its body.
+
+## Dropped by the author
+
+- The last day (the same day over and over).
+
+## The plan (the author's)
+
+Choose the ideas first. Then a new chat for each game, with the good parts of Hearthlight in folders it can read. Keep
+the games that are fun, stop the others.
