@@ -84,7 +84,7 @@ export function outfit(look, headData) {
     add(`foot${L}`, ball(0.12, x, 0.085, 0.055, 0.98, 0.72, 1.55), look.shoes);
     add(`foot${L}`, at(new THREE.CylinderGeometry(0.119, 0.122, 0.045, 16).scale(1, 1, 1.55), x, 0.024, 0.055), look.sole || '#f2efe8');
   }
-  if (skirt) add('hips', lathe([[0.29 * b, 0.6], [0.335 * b, 0.54], [0.36 * b, 0.42], [0.395 * b, 0.3], [0.41 * b, 0.235], [0.37 * b, 0.235], [0.3, 0.34]], 0.86), bottom);
+  if (skirt) add('hips', lathe([[0.3, 0.34], [0.37 * b, 0.235], [0.41 * b, 0.235], [0.395 * b, 0.3], [0.365 * b, 0.42], [0.35 * b, 0.5], [0.3 * b, 0.6]], 0.86), bottom);
   // the hem of the top, over the waist
   add('spine', at(new THREE.TorusGeometry(torsoR(0.49) * b * 0.99, 0.022, 6, 20).rotateX(Math.PI / 2).scale(1, 1, 0.82), 0, 0.485, 0), shade(top, 0.82));
 
@@ -129,6 +129,7 @@ export function outfit(look, headData) {
   const P = [];
   const N = [];
   const C = [];
+  const E = { P: [], N: [], C: [] }; // the eyes, apart: they close
   const hairC = new THREE.Color(look.hair);
   const skinC = new THREE.Color(skin);
   const ref = { 0: [246, 190, 154], 1: null };
@@ -139,8 +140,15 @@ export function outfit(look, headData) {
   for (let t = 0; t < h.i.length; t += 3) {
     const v = [h.i[t], h.i[t + 1], h.i[t + 2]];
     if (noBeard && v.every((i) => h.k[i] === 1 && h.p[i * 3 + 1] < 0.37)) continue;
+    const eye = v.every((i) => h.k[i] === 2);
     for (const i of v) {
-      P.push(h.p[i * 3] , h.p[i * 3 + 1], h.p[i * 3 + 2]);
+      if (eye) {
+        E.P.push(h.p[i * 3], h.p[i * 3 + 1], h.p[i * 3 + 2]);
+        E.N.push(h.n[i * 3], h.n[i * 3 + 1], h.n[i * 3 + 2]);
+        E.C.push(0.012, 0.01, 0.014);
+        continue;
+      }
+      P.push(h.p[i * 3], h.p[i * 3 + 1], h.p[i * 3 + 2]);
       N.push(h.n[i * 3], h.n[i * 3 + 1], h.n[i * 3 + 2]);
       const sum = h.c[i * 3] + h.c[i * 3 + 1] + h.c[i * 3 + 2];
       if (h.k[i] === 0) { const q = Math.min(1.12, sum / 575); C.push(skinC.r * q, skinC.g * q, skinC.b * q); }
@@ -173,8 +181,9 @@ export function outfit(look, headData) {
     for (const s of [1, -1]) addH(box(0.02, 0.02, 0.45, s * 0.33, 0.43, 0.29).rotateY(s * 0.22).translate(s * 0.0, 0, 0), look.glasses || '#2b2b33');
   }
   if (ex.includes('beanie')) {
-    addH(new THREE.SphereGeometry(0.53, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.46).scale(1.0, 0.86, 0.98).translate(0, 0.62, -0.02), look.hat || '#b8503c');
-    addH(new THREE.TorusGeometry(0.515, 0.055, 8, 22).rotateX(Math.PI / 2).scale(1, 1.5, 0.98).translate(0, 0.66, -0.02), shade(look.hat || '#b8503c', 0.8));
+    const k = look.head === 'clean' || look.head === 'bald' ? 1 : 1.11; // over the hair
+    addH(new THREE.SphereGeometry(0.53 * k, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.46).scale(1.0, 0.86 * k, 0.98).translate(0, 0.62, -0.02), look.hat || '#b8503c');
+    addH(new THREE.TorusGeometry(0.515 * k, 0.055, 8, 22).rotateX(Math.PI / 2).scale(1, 1.5, 0.98).translate(0, 0.66, -0.02), shade(look.hat || '#b8503c', 0.8));
   }
   if (ex.includes('ponytail')) {
     addH(ball(0.1, 0, 0.62, -0.5), look.hat || '#d8574b');
@@ -187,9 +196,18 @@ export function outfit(look, headData) {
     for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + front(p.getY(i), 0.012));
     add('spine', g, '#efe6d2');
   }
+  const eg = new THREE.BufferGeometry();
+  eg.setAttribute('position', new THREE.Float32BufferAttribute(E.P, 3));
+  eg.setAttribute('normal', new THREE.Float32BufferAttribute(E.N, 3));
+  eg.setAttribute('color', new THREE.Float32BufferAttribute(E.C, 3));
+  let ey = 0;
+  for (let i = 1; i < E.P.length; i += 3) ey += E.P[i] / (E.P.length / 3);
+  eg.translate(0, -ey, 0);
   const merged = {};
   for (const [bone, gs] of Object.entries(parts)) merged[bone] = mergeGeometries(gs);
   merged.head = mergeGeometries(head.map((g) => (g.index ? g.toNonIndexed() : g)));
+  merged.eyes = eg;
+  eg.userData.y = ey;
   return merged;
 }
 
@@ -203,16 +221,20 @@ export function buildPerson(look, rig, headData, { shadows = true } = {}) {
   const mat = personMaterial.clone();
   const geos = outfit(look, headData);
   const inv = new THREE.Matrix4();
+  let eyes = null;
+  let headMesh = null;
   for (const [name, g] of Object.entries(geos)) {
+    if (name === 'eyes') { eyes = new THREE.Mesh(g, mat); eyes.position.y = g.userData.y; eyes.frustumCulled = false; continue; }
     const bone = bones[name];
     if (!bone) throw new Error(`no bone ${name}`);
     if (name !== 'head') g.applyMatrix4(inv.copy(bone.matrixWorld).invert());
     const m = new THREE.Mesh(g, mat);
     m.castShadow = shadows;
     m.frustumCulled = false;
-    if (name === 'head') m.scale.setScalar(0.88);
+    if (name === 'head') { m.scale.setScalar(0.88); headMesh = m; }
     bone.add(m);
   }
+  headMesh.add(eyes);
   model.scale.setScalar(look.height || 1);
-  return { model, bones, material: mat, mixer: new THREE.AnimationMixer(model), dispose() { for (const g of Object.values(geos)) g.dispose(); mat.dispose(); } };
+  return { model, bones, eyes, headMesh, material: mat, mixer: new THREE.AnimationMixer(model), dispose() { for (const g of Object.values(geos)) g.dispose(); mat.dispose(); } };
 }

@@ -18,7 +18,7 @@ export const PET_KINDS = ['cat', 'dog', 'parrot', 'rabbit', 'tortoise'];
 
 export const SIB_NEWS = [
   { n: 'has broken a leg', yes: ['leg', 'broke bone', 'cast', 'crutches', 'limping'], msg: 'Still in plaster. Six weeks with this stupid leg!' },
-  { n: 'has just had a baby', yes: ['baby', 'birth', 'mother', 'father', 'newborn', 'uncle', 'aunt', 'parent'], msg: 'She sleeps two hours, then screams. The baby is perfect.' },
+  { n: 'has just had a baby', yes: ['baby', 'birth', 'mother', 'father', 'newborn', 'uncle', 'aunt', 'parent'], msg: 'The baby sleeps two hours, then screams. Perfect in every way.' },
   { n: 'is getting married in June', yes: ['married', 'marry', 'wedding', 'engaged', 'bride', 'groom', 'fiance'], msg: 'June 14th. You ARE coming to the wedding.' },
   { n: 'lost the job at the bank', yes: ['lost job', 'fired', 'unemployed', 'sacked', 'bank', 'out of work', 'looking for work', 'looking for job', 'new job'], msg: 'The bank let me go. Eleven years, and one email.' },
   { n: 'has moved to Canada', yes: ['canada', 'moved', 'abroad', 'overseas', 'emigrated', 'toronto'], msg: 'Canada is so cold that my eyelashes froze.' },
@@ -198,8 +198,11 @@ export function makePeople(seed) {
 export function itemText(p, kind, people) {
   const f = p.facts;
   const partner = people[p.partner].name;
-  if (kind === 'photo') return { title: 'A framed photo', lines: [`On the back, in ink: "${p.name} and ${p.sib.name}, brother${p.sib.rel === 'sister' && p.sex === 'f' ? '' : ''} and sister`.replace('brother and sister', p.sib.rel === 'sister' && p.sex === 'f' ? 'sisters' : p.sib.rel === 'brother' && p.sex === 'm' ? 'brothers' : 'brother and sister') + `. Home, ${TOWNS[f.town.i].n}."`] };
-  if (kind === 'phone') return { title: 'The phone', chat: [{ who: `${p.sib.name} (${p.sib.rel})`, text: SIB_NEWS[f.sibNews.i].msg.replace('She sleeps', 'It sleeps') }, { who: partner, text: RELATIONS[f.relation.i].msg(partner).replace(`${partner}: `, '') }, { who: 'Calendar', text: `${f.birthday.s} 9: MY BIRTHDAY. Buy own cake.` }] };
+  if (kind === 'photo') {
+    const bond = p.sib.rel === 'sister' && p.sex === 'f' ? 'sisters' : p.sib.rel === 'brother' && p.sex === 'm' ? 'brothers' : 'brother and sister';
+    return { title: 'A framed photo', lines: [`On the back, in ink: "${p.name} and ${p.sib.name}, ${bond}. Home, ${TOWNS[f.town.i].n}."`] };
+  }
+  if (kind === 'phone') return { title: 'The phone', chat: [{ who: `${p.sib.name} (${p.sib.rel})`, text: SIB_NEWS[f.sibNews.i].msg }, { who: partner, text: RELATIONS[f.relation.i].msg(partner).replace(`${partner}: `, '') }, { who: 'Calendar', text: `${f.birthday.s} 9: MY BIRTHDAY. Buy own cake.` }] };
   if (kind === 'diary') return { title: 'A diary', lines: [FEARS[f.fear.i].diary, EVENTS[f.event.i].diary] };
   if (kind === 'letter') return { title: 'A letter on the desk', lines: [`Dear ${p.name},`, `${JOBS[f.job.i].letter}. And we were so sorry to hear about ${f.pet.yes[0]}. What a ${p.petKind} that was!`] };
   return { title: 'The drawer', lines: [`At the front: ${DRINKS[f.drink.i].thing}.`, `Under it: ${HOBBIES[f.hobby.i].thing}.`, `At the back, a doctor's card: "ALLERGY: ${f.allergy.s.toUpperCase()}."`] };

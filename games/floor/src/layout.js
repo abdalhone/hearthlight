@@ -92,7 +92,7 @@ function bedroom(id, v) {
   put('book_set', X(e - 0.75), Z(0.75), { y: 1 });
   put('letter', X(e - 1.45), Z(1.6), { y: 1.01 });
   SPOTS.push({ room: id, kind: 'letter', x: X(e - 1.45), z: Z(1.6), y: 1.05, sx: X(e - 2.6), sz: Z(1.9) });
-  put('shelf_B_small_decorated', X(e - 1.2), Z(0.02), { y: 2.0 });
+  if (id !== 'r4') put('shelf_B_small_decorated', X(e - 1.2), Z(0.02), { y: 2.0 }); // (its back wall is cut low)
   // the armchair with the phone on a small table
   put(v.seat, X(-e + 1.3), Z(5.4), { r: f });
   SEATS.push({ room: id, x: X(-e + 1.45), z: Z(5.4), r: f, y: 0.12, sx: X(-e + 2.6), sz: Z(5.4) });
@@ -117,11 +117,11 @@ put('k_kitchencounter_sink', 3.2, -7.95);
 put('k_kitchencounter_straight_A', 5, -7.95, { s: 0.98 });
 put('k_dishrack_plates', 5, -7.9, { y: 1, s: 0.8 });
 put('shelf_B_large_decorated', 1.4, -8.95, { y: 2 });
-put('k_table_round_B', 0, -4.6, { s: 0.95 });
-put('k_plate', -0.7, -4.9, { y: 0.96, s: 0.8 });
-put('k_plate', 0.7, -4.3, { y: 0.96, s: 0.8 });
-put('k_bowl', 0.1, -4.7, { y: 0.96, s: 0.8 });
-export const TABLE = { x: 0, z: -4.6 };
+put('k_table_round_B', 0, -4.35, { s: 0.95 });
+put('k_plate', -0.7, -4.65, { y: 0.96, s: 0.8 });
+put('k_plate', 0.7, -4.05, { y: 0.96, s: 0.8 });
+put('k_bowl', 0.1, -4.45, { y: 0.96, s: 0.8 });
+export const TABLE = { x: 0, z: -4.35 };
 export const MEETING = [0, 1, 2, 3, 4].map((i) => {
   const a = Math.PI / 2 + (i * Math.PI * 2) / 5;
   const x = TABLE.x + Math.cos(a) * 2.15;
