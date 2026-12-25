@@ -253,7 +253,10 @@ test('the share scales the power: harm, size and how often', () => {
     }
     prev = k;
   }
-  assert.ok(scaleOf(100).dmg / scaleOf(10).dmg > 4, '100% is many times 10%');
+  // Fix round 5 (§59.5): each blow, times how often it comes. 100% is far above 10%, and half is not nothing.
+  const over = (s) => scaleOf(s).dmg / scaleOf(s).gap;
+  assert.ok(over(100) / over(10) > 3.5, `100% is many times 10% (${over(100) / over(10)})`);
+  assert.ok(over(50) / over(100) > 0.5, 'half a gift is more than half as strong');
   assert.ok(bodyEffect('strength', 100).damageMul > bodyEffect('strength', 10).damageMul);
   assert.ok(bodyEffect('healing', 50).regen > bodyEffect('healing', 5).regen);
   assert.equal(fits(30, 20, 10), true);

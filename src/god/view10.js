@@ -67,7 +67,7 @@ export const Step9View = {
     for (const k of ['wood', 'stone', 'thatch']) if (sum.need[k] > 0) mats.push(`${k} ${Math.round(sum.have[k])}/${Math.round(sum.need[k])}`);
     const who = sum.builders.map((id) => safe(() => shortName(this.game.entities.get(id)), id)).filter(Boolean);
     box.append(h('p', { class: 'god-build-mats', text: `${mats.length ? `Materials: ${mats.join(', ')}. ` : ''}${who.length ? `Building: ${who.join(', ')}.` : 'Nobody building yet.'}` }));
-    if (sum.thought) box.append(h('blockquote', { class: 'god-thought' }, h('span', { text: `“${sum.thought.text}”` }), h('small', { class: `god-who god-who-${sum.thought.by === 'claude' ? 'claude' : 'offline'}`, text: ` → ${OPTION_WORDS[sum.thought.choice] || sum.thought.choice} · ${sum.thought.by === 'claude' ? 'Claude answered' : 'offline rules'}` })));
+    if (sum.thought) box.append(h('blockquote', { class: 'god-thought' }, h('span', { text: `“${sum.thought.text}”` }), h('small', { text: ` → ${OPTION_WORDS[sum.thought.choice] || sum.thought.choice}` })));
     void B;
     return box;
   },

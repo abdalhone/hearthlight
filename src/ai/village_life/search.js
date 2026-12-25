@@ -26,7 +26,7 @@ export function searchPlaces(life, kase) {
   const seen = new Set(Object.keys(kase.searched || {}));
   const add = (id) => {
     if (!id || seen.has(id) || BEYOND_WARD.has(id) || PUBLIC.has(id)) return;
-    if (!life.game?.locations?.get?.(id)) return;
+    if (!life.game?.locations?.get?.(id) || life.heldGround?.(id)) return;
     seen.add(id);
     out.push(id);
   };

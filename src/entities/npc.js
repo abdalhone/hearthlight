@@ -1,3 +1,4 @@
+import { urgent } from '../god/urgent.js';
 import { focusOf, focusHalf } from '../god/focus.js';
 import { giftFightsThreat, giftHoldsRange, giftMeleeMul } from '../god/use.js';
 import { roleOf, supportTarget, supportStep } from '../god/roles.js';
@@ -35,6 +36,8 @@ const SAY_GAP = 6; // seconds between ambient lines from any two villagers
 const HUNT_RADIUS = 150; // Hess takes on hostile creatures this close (DESIGN §19.1)
 const BOW_RANGE = 140; // and looses arrows from this far
 const SHOT_GAP = 1.35;
+const ROAD_TALK = 2.5; // s: the longest a conversation holds someone on one walk (DESIGN §59.1)
+const RAID_ENGAGE = 230; // px: a defender turns on a raider this close (DESIGN §59.2)
 
 // Places another branch builds (DESIGN §19.2): where to go while one is missing, so a
 // schedule never points at nothing and the villagers still work on their own.
@@ -409,10 +412,15 @@ export class NPC extends Actor {
       if (key !== r.key) this.beginEntry(e, key);
     }
     r.t += dt;
+    // After someone (the servant's errand, a raider): straight at them, wherever they go (§59.1).
+    if (r.entry?.chase && !r.entry.chase.dead && !r.entry.chase.removed) return this.chaseStep(dt, tick, r.entry);
     if (r.phase === 'travel') {
       // God game, step 10 (DESIGN §53): in a conversation, they stop and talk a moment, then walk on.
-      const talk = this.game.god?.active ? this.game.god.convo?.partnerOf?.(this) : null;
+      // Fix round 5 (§59.1): only a moment on each walk, and never on an errand that matters; the
+      // rest is said on the way (people stood still for a third of every walk).
+      const talk = this.game.god?.active && (r.talkT || 0) < ROAD_TALK && !urgent(this.game, this) ? this.game.god.convo?.partnerOf?.(this) : null;
       if (talk) {
+        r.talkT = (r.talkT || 0) + dt;
         if (this.moveIntent) {
           this.moveIntent.x = 0;
           this.moveIntent.y = 0;
@@ -428,9 +436,35 @@ export class NPC extends Actor {
     this.perform(dt, tick);
   }
 
+  // Going after someone who moves (DESIGN §59.1): straight at them when the way is clear, by the
+  // path when it is not, planned again only when they have moved on. Stops within `reach`.
+  chaseStep(dt, tick, en) {
+    const t = en.chase;
+    const d = this.distTo(t);
+    this.speedMul = en.run ? 1.6 : 1.15;
+    if (d <= (en.reach || 16)) {
+      this.walker.stop();
+      this.moveIntent.x = 0;
+      this.moveIntent.y = 0;
+      this.faceToward(t.x, t.y);
+      return;
+    }
+    if (tick) this._chaseClear = d < 140 && walkLine(this.game, this, this.x, this.y, t.x, t.y) !== false;
+    if (this._chaseClear) {
+      if (this.walker.active) this.walker.stop();
+      this.moveIntent.x = (t.x - this.x) / d;
+      this.moveIntent.y = (t.y - this.y) / d;
+      return;
+    }
+    const w = this.walker;
+    if (!w.active || (tick && (!w.goal || Math.hypot(w.goal.x - t.x, w.goal.y - t.y) > Math.max(24, d * 0.15)))) w.goTo(t.x, t.y);
+    w.step(dt);
+  }
+
   beginEntry(e, key) {
     const r = this.r;
     r.key = key;
+    r.talkT = 0;
     r.entry = e;
     this.activity = e.activity;
     this.activityAt = e.at;
@@ -1115,6 +1149,24 @@ export class NPC extends Actor {
     // Someone on their shoulders, or abed in the sickroom: they do not stop for a fight.
     if (this.carrying || this.mode === 'patient') return;
     const list = g.entities?.list || g.entities?.all?.() || [];
+    // Standing against a raid (DESIGN §59.2): the nearest raider, then the next, until none is left.
+    const R = g.god?.active ? g.god.raids : null;
+    if (R?.stands?.(this) && this.state !== 'sleep' && !this.downed) {
+      const role = roleOf(this);
+      if (role !== 'healer' && role !== 'warden') {
+        if (this.mode === 'fight' && this.fightTarget && alive(this.fightTarget) && (this.fightTarget.raider || this.distTo(this.fightTarget) < 60)) return;
+        const t = R.targetFor(this);
+        if (t && this.distTo(t) < RAID_ENGAGE) {
+          this.post = { x: this.x, y: this.y };
+          this.startFight(t);
+          return;
+        }
+        if (t && this.mode === 'fight') this.endFight(this.fightTarget);
+        if (t) return; // on the way to them (raids.entryFor)
+      }
+    }
+    // A great one is fought by those who go to fight it (a hunt), never by a patrol that saw it.
+    const noGreat = !!g.god?.active && !g.god.hunts?.holds?.(this);
     let threat = null;
     let td = Infinity;
     let foe = null;
@@ -1127,6 +1179,7 @@ export class NPC extends Actor {
       const d2 = dx * dx + dy * dy;
       if (d2 > GUARD_RADIUS * GUARD_RADIUS) continue;
       if (!alive(e)) continue;
+      if (noGreat && e.boss && (this.isGuard || this.profile.hunter)) continue;
       if (this.isGuard) {
         // The stranger is struck only by a watchman who knows they are wanted (§29.4).
         if (d2 < fd && hostileTo(g, this, e) && (e !== p || this.knowsWanted(p) || !crimeActive(g, p)) && this.canSee(e)) {
@@ -1447,7 +1500,18 @@ export class NPC extends Actor {
     if (tick && t && t === g.player && (this.profile.hunter || (this.isCivilDefender() && this.provokedBy === t))) this.provoke(t, { known: true });
     // Terrified, or knocked out of their nerve (round 14b): a defender stops.
     if (tick && t === g.player && !this.isGuard && !this.profile.hunter && DEFENDER_COMBAT[this.profile.id] && !isDefender(g, this)) return this.endFight(t);
-    if (tick) {
+    // Standing against a raid: one down, on to the next; no leash while raiders are about (§59.2).
+    const standing = g.god?.active && g.god.raids?.stands?.(this);
+    if (tick && standing) {
+      if (g.god.raids.spent(this)) return this.endFight(t);
+      if (!t || !alive(t) || t.removed || t.leaving) {
+        const next = g.god.raids.targetFor(this);
+        if (!next) return this.endFight(t);
+        this.fightTarget = next;
+        return;
+      }
+    }
+    if (tick && !(standing && t?.raider)) {
       const valid = t && alive(t) && (hostileTo(g, this, t) || (this.profile.hunter && t.species && huntable(t)));
       // Running in from afar to answer a call, the usual leash waits until they arrive.
       const rushing = now(g) < (this.rushUntil ?? 0) && t && this.distTo(t) > 90;

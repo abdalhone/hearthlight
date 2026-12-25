@@ -34,7 +34,11 @@ import { atShrine } from './talk.js';
 import { kinIds } from './kin.js';
 import { BOSSES } from '../bosses/defs.js';
 
-export const WAIT_HOURS = 1.5; // game hours a called person waits at the stones for the god's words
+export const WAIT_HOURS = 1; // game hours a called person waits at the stones for the god's words
+export const LEAVE_AFTER = 30; // world s after the last word between them: they go (fix round 5, §59.4)
+export const FREE_HOURS = 4; // game hours after being let go in which they do not come back up to pray
+// Words that let them go at once.
+export const LEAVE_WORDS = /\b(you (may|can) (go|leave)|(you are|you're) (free|dismissed)|go (home|back|now|on|in peace)|leave (me|now|us)|dismissed|that('?s| is) all|goodbye|farewell)\b/i;
 export const ROAD_HOURS = 6; // a call they agreed to holds this long for them to arrive
 export const CALL_AGAIN_HOURS = 2; // the same person is not called again sooner after a refusal
 // What the god's words must say to be a call (the game's rules read them; never Claude).
@@ -322,6 +326,7 @@ export class Calls {
         if (atShrine(g, e)) {
           r.answer = 'waiting';
           r.waitUntil = this.now + this.hours(WAIT_HOURS);
+          r.came = this.now;
           this.log(e, `${shortName(e)} has come to the stones and waits for your words.`, 'good');
           if (e.r) e.r.key = null;
           safe(() => this.god.faith.add(e, 2, 'called'));
@@ -332,12 +337,27 @@ export class Calls {
         }
         continue;
       }
-      if (r.answer === 'waiting' && this.now > r.waitUntil) {
-        r.answer = 'done';
-        if (e.r) e.r.key = null; // back to their day
-        g.bus?.emit('god_call', { id, how: r.how, answer: 'done', why: null });
+      if (r.answer === 'waiting') {
+        const last = this.god.talks.filter((t) => t.id === id && t.t >= (r.came ?? 0)).slice(-1)[0];
+        const busy = !!g.godView?._speakingTo?.has?.(id) || (g.godView?.card?.e?.id === id && g.godView.typingInCard?.());
+        if (!busy && (last ? this.now - last.t > LEAVE_AFTER : this.now > r.waitUntil)) this.letGo(e);
       }
     }
+  }
+
+  // Back to their day: the talk is over, nobody spoke, or the god let them go. They do not turn
+  // round to pray at the same stones (that kept them there for hours).
+  letGo(e) {
+    const r = this.of(e.id);
+    if (r && (r.answer === 'waiting' || r.answer === 'coming')) r.answer = 'done';
+    const f = this.god.faith.peek(e.id);
+    if (f) {
+      f.stayUntil = 0;
+      f.freeUntil = this.now + this.hours(FREE_HOURS);
+    }
+    if (e.r) e.r.key = null;
+    this.game.bus?.emit('god_call', { id: e.id, how: r?.how || null, answer: 'done', why: null });
+    return true;
   }
 
   serialize() {

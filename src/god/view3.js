@@ -109,7 +109,8 @@ export const Step3View = {
     const pb = this.power.getBoundingClientRect?.();
     const root = this.el.getBoundingClientRect?.();
     if (pb && root && pb.bottom > 0) {
-      const top = Math.round(pb.bottom - root.top + 8);
+      const z = this.game.ui?._uiz || 1; // (the panel is zoomed: its own pixels are larger)
+      const top = Math.round((pb.bottom - root.top) / z + 8);
       this.people.style.top = `${top}px`;
       this.people.style.maxHeight = `calc(100% - ${top + 60}px)`;
     }
@@ -303,7 +304,8 @@ export const Step3View = {
 
   // ---------------------------------------------------------------- a person's card (step 3)
 
-  personStep3(el, e) {
+  // What they left on the stones for you, and what they ask of you (the first part of the card).
+  personOffer(el, e) {
     if (!this.god.faith.can(e) && !isPerson(e)) return;
     const off = this.god.offerings;
     const o = off.waitingOf(e.id);
@@ -313,6 +315,11 @@ export const Step3View = {
       el.append(box);
     }
     for (const a of off.open().filter((x) => x.id === e.id)) el.append(h('div', { class: 'god-ask-card' }, h('div', { class: 'god-label', text: 'They asked you' }), h('p', { class: 'god-card-text', text: `“${a.text}”` }), h('small', { class: 'god-ask-hint', text: `Answer: ${answerHint(a, this.game)}` })));
+  },
+
+  personStep3(el, e) {
+    if (!this.god.faith.can(e) && !isPerson(e)) return;
+    const off = this.god.offerings;
     const cost = off.costOf(e.id);
     if (cost) el.append(h('p', { class: 'god-card-note god-cost', text: cost.text }));
     // Signs laid on them, from here.

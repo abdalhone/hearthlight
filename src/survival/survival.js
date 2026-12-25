@@ -510,6 +510,10 @@ export class Survival {
   assignJob(actor, rec, role, { forced = false } = {}) {
     if (!canRespond(this, actor) || !this.falls.has(rec.actor)) return null;
     if (actor?._worn) return null; // step 6: the body you wear never comes to its own rescue
+    // God game (DESIGN §59.3): nobody runs into a living great one's ground after the fallen but those
+    // who are on the hunt with them (rescuer after rescuer died there).
+    const GG = this.game.god?.active ? this.game.god : null;
+    if (GG?.great?.groundAt?.(rec.actor.x, rec.actor.y) && !GG.hunts?.huntOf?.(actor)) return null;
     const g = this.game;
     const job = newJob(this, actor, rec, role);
     if (role === 'fetch') job.target = this.fetchTarget(actor, rec);

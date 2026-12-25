@@ -7589,3 +7589,59 @@ Changes §57.6; everything there not named here holds.
   - The answer's mark names the model and the try: "Gemma answered (gemma-…, try 3 of 5)", "Gemini
     answered (…flash-lite, try 5 of 5)"; failing all: "Offline rules · Gemma did not answer (…) …
     Tried 5 times (the models); Google said: "…"".
+
+## 59. The god game, fix round 5: a mind that knows what is going on, a village that finishes what it starts (after Version 32; the author: "stupid text with no knowledge of the character … I told someone to kill someone and he is just going on side quest … they do not try to kill all the raid … I have never seen any villager build a house")
+
+Measured in the built game at Version 32 before a line was changed; the numbers are in the commit.
+
+**§59.1 Errands, and days of their own.**
+- An urgent errand (`urgent.js`: a hunt, the god's word, a raid, a call, `god-spread`) is not held up:
+  nobody stops such a walker to talk, and `npc.chaseStep` follows the person, not where they were.
+- Any other walk is held by a conversation for at most `ROAD_TALK` 2.5 s.
+- The walk-planning allowance is per world step (`npc_walker.takePathBudget`), so x4 does not starve it.
+- In a god game nobody alive, in the vale and on their feet is "missing" (`village_life.awayOnPurpose`):
+  no search, no worry, no "asking after"; an errand to someone who is out is skipped. The dead, the
+  fallen and the taken away are missed as before.
+- The hunter against any beast (not a great one): `HUNTER_EDGE` deals x2, takes x0.4. Wolves used to
+  put Hess in the sickbed every morning.
+
+**§59.2 Raids are fought to the end.** The watch, the hunter and the village's defenders meet a raid
+beside the gifted (`isDefender`); a gift makes them brave (`standWill`). They hold the square together
+until the raid is within `MEET` 190 px of it (`met()`), then every one goes for the nearest raider,
+wherever it is, until none stands. The gifted hit raiders harder and are hurt less (`RAID_EDGE`). The
+notice of a night pack says what came (`PACK_WORDS`).
+
+**§59.3 The great ones' ground.** `great.groundAt / holds / avoidFor`: the path planner goes round it,
+no day's work, errand (`village_life.heldGround`) or search leads onto it. Only a hunt does.
+
+**§59.4 Calls.** Whoever comes waits `WAIT_HOURS` 1 for a word; after a talk they leave in
+`LEAVE_AFTER` 30 s, or at once on `LEAVE_WORDS` ("you may go"), and are not called back by habit for
+`FREE_HOURS` 4.
+
+**§59.5 What a gift is worth.** `shareWorth`: 10% 0.06, 25% 0.24, 50% 0.47, 75% 0.71, 100% 1.
+`COMPANY` (great.js) carries the god's power in the group into the fight for and against a great one;
+`takeMin` 0.09. A healer in the group counts as `MENDED` 1.3. The odds on the card come from the same
+numbers as the fight.
+
+**§59.6 The village builds.** Every `HOUSE_EVERY` 3 days, up to `HOUSE_MAX` 6, one at a time, the Moot
+raises a house (`building.villageBuilds`), first on the first working morning; or when the god asks at
+the stones (`asked`). Ordinary hands build it. While the quarry is held it is timber, with no stone.
+
+**§59.7 One brief for every mind** (`brief.js`): who they are, needs, wants, family (`whoIs`); where
+they stand and the hour (`whereIs`); what the voice is, what it gave them, how they stand to it
+(`theVoice`); what was said between them (`saidSoFar`). Every prompt in which a person speaks to or
+about the god starts from it. In a raid, also what was said in this fight and how many still stand.
+
+**§59.8 Orders at the stones** (`talk.orderIn`): "tell people about me" (`Spread`, `spread.js`: three
+people, then a report) and "build a house / statue / shrine". An order is told apart from a question
+or a "don't"; "can you …?" is an order politely put. They answer yes or no first, then go, then
+report. Someone who does not believe enough, a child, and Lyra for spreading, say no and why.
+
+**§59.9 The screen.** Nothing of the AI's plumbing shows in play (this replaces §58's "tries in
+sight": the tries stay in Settings, Minds only). Each try for the player's own words is two calls at
+once (`GOOGLE_AT_ONCE`), the first good answer wins. The card is about one person; long parts are
+folds. The Interface size setting scales the god's screens (`--uiz`). Everyday kindnesses and small
+debts (`SMALL_NEWS`) go to the house's record, not to the screen.
+
+**§59.10 The old sheet.** A seeker's search turns it up 12 times in 100 (`SEARCH_FIND`; at 50 both
+seekers had it by the third day). It is one sheet: whoever comes to it second "was shown" it.

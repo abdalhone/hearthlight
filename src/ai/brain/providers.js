@@ -36,6 +36,7 @@ export const GOOGLE_DEEP_TRY_MS = 50000;
 export const GOOGLE_CALL_LIMIT_MS = 75000;
 export const GOOGLE_DEEP_LIMIT_MS = 150000;
 export const GOOGLE_TRIES = 5; // what the player asked for: five tries before the game answers
+export const GOOGLE_AT_ONCE = 2; // the player's own words: every try is this many calls at once, the first good one answers
 export const GOOGLE_BACKGROUND_TRIES = 2; // a thought nobody asked for: two models, no waiting
 export const GOOGLE_BACKGROUND_AT_ONCE = 2; // thoughts nobody asked for, at once (the quota is the player's)
 export function callLimitMs(providerId, tier = 'quick') {
@@ -1039,7 +1040,7 @@ export class GemmaProvider {
         /* a display that failed never stops a try */
       }
       try {
-        const out = await withDeadline(signal, Math.min(tryMs, left), (sig) => this.once(model, { rules, task, schema, maxTokens }, sig));
+        const out = await withDeadline(signal, Math.min(tryMs, left), (sig) => (persist ? this.pair(model, { rules, task, schema, maxTokens }, sig) : this.once(model, { rules, task, schema, maxTokens }, sig)));
         this.resting.delete(model);
         this.last = { model, tries: n, of, ok: true, code: null, at: Date.now() };
         return tagModel(out, model, n, of);
@@ -1072,6 +1073,24 @@ export class GemmaProvider {
       return false;
     }
     return true;
+  }
+
+  // Fix round 5 (the author: "make every try sends 2 API calls"): the same question twice at once to
+  // the same model; the first good answer wins and the other is dropped. Both refused = one refusal.
+  async pair(model, q, signal) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const stop = () => ctrl?.abort?.();
+    if (signal?.aborted) stop();
+    else signal?.addEventListener?.('abort', stop, { once: true });
+    try {
+      return await Promise.any(Array.from({ length: GOOGLE_AT_ONCE }, () => this.once(model, q, ctrl?.signal || signal)));
+    } catch (e) {
+      const all = (e?.errors || [e]).map((x) => (x instanceof BrainError ? x : toBrainError(x)));
+      throw all.find((x) => x.definitive) || all.find((x) => x.code === 'rate_limited') || all.find((x) => x.code !== 'cancelled') || all[0];
+    } finally {
+      signal?.removeEventListener?.('abort', stop);
+      stop();
+    }
   }
 
   // One request to one model (two if it refuses JSON mode the first time; from then on, plainly).

@@ -16,7 +16,8 @@ let budgetLeft = PATH_BUDGET_PER_STEP;
 
 // A per-step allowance of pathfinder calls (shared by every walker).
 export function takePathBudget(game) {
-  const stamp = game?.time ?? 0;
+  // Each step of the world has its own allowance (at x4 four steps share one game.time).
+  const stamp = (game?.time ?? 0) + (game?.clock?.t ?? 0);
   if (stamp !== budgetStamp) {
     budgetStamp = stamp;
     budgetLeft = PATH_BUDGET_PER_STEP;

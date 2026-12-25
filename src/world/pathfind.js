@@ -16,6 +16,7 @@ import { SOLID, WATERY, COST } from './tiles.js';
 
 const SQRT2 = Math.SQRT2;
 const DOOR_COST = 4;
+const GROUND_COST = 12; // a tile of a great one's ground, to someone with no business there (§59.3)
 const CACHE_TTL = 1; // seconds
 const LONG = 90; // tiles: farther than this, out in the wilds, route along the roads (map.roadGraph)
 const VALE_PX_W = 160 * TILE; // the vale's own journeys keep their single search
@@ -311,6 +312,11 @@ export class Pathfinder {
     const seen = this.seen;
     const closed = this.closed;
     this.heapSize = 0;
+    // God game (DESIGN §59.3): round a great one's ground, not through it, unless the way starts or
+    // ends there.
+    const grounds = (actor && this.game.god?.active && this.game.god.great?.avoidFor?.(actor)) || null;
+    this._avoid = grounds ? grounds.filter((z) => Math.hypot(sx - z.x, sy - z.y) > z.r + 8 && Math.hypot(gx - z.x, gy - z.y) > z.r + 8).map((z) => ({ x: z.x / TILE - X0, y: z.y / TILE - Y0, r2: (z.r / TILE + 1) ** 2 })) : null;
+    if (this._avoid && !this._avoid.length) this._avoid = null;
     const hfun = (x, y) => {
       const dx = Math.abs(x - gtx);
       const dy = Math.abs(y - gty);
@@ -352,7 +358,8 @@ export class Pathfinder {
             continue;
           }
         }
-        const c = ni === goal ? Math.max(0.5, this._enter(ni, nx + X0, ny + Y0, actor, flying, allowDoors)) : this._enter(ni, nx + X0, ny + Y0, actor, flying, allowDoors);
+        let c = ni === goal ? Math.max(0.5, this._enter(ni, nx + X0, ny + Y0, actor, flying, allowDoors)) : this._enter(ni, nx + X0, ny + Y0, actor, flying, allowDoors);
+        if (c >= 0 && this._avoid && this._inAvoid(nx, ny)) c += GROUND_COST;
         pass[d] = c;
         if (c < 0 || closed[ni] === this.gen) continue;
         const ng = gc + c * (d >= 4 ? SQRT2 : 1);
@@ -389,6 +396,11 @@ export class Pathfinder {
       if (this.cache.size > 96) this.cache.clear();
     }
     this.cache.set(key, { t, path });
+  }
+
+  _inAvoid(lx, ly) {
+    for (const z of this._avoid) if ((lx + 0.5 - z.x) ** 2 + (ly + 0.5 - z.y) ** 2 <= z.r2) return true;
+    return false;
   }
 
   // Greedy line-of-walk smoothing. Doors are anchors: a waypoint always lands on them.
@@ -449,6 +461,7 @@ export class Pathfinder {
         const i = ly * W + lx;
         if (i === lastTile) continue;
         if (this._enter(i, tx, ty, actor, flying, allowDoors) < 0) return false;
+        if (this._avoid && i !== a && i !== b && this._inAvoid(lx, ly)) return false; // (nor across a great one's ground)
         // Never cut across a door tile that is not an endpoint.
         if (i !== a && i !== b) {
           const l = this.game.objects?.tileIndex?.[i];

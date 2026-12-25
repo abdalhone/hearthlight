@@ -557,6 +557,8 @@ export class Combat {
     }
     // Round 17: a foe's blow lands twice as hard (src/core/foe_power.js), whatever carries it.
     if (hitter) mul *= foeDamageMul(hitter);
+    // God game (DESIGN §59.5): the god's power in the people round a great one, for and against it.
+    if (g.god?.active && (hitter?.boss || target.boss || hitter?.raider || target.raider || hitter?.profile?.hunter || target.profile?.hunter)) mul *= g.god.great?.powerMul?.(hitter, target) ?? 1;
     const raw = Math.max(0, Number(amount) || 0) * variance * (crit ? critMul : 1) * mul;
     // Round 17, the cards: a sundered foe has no armour; the Warden's gravelight ignores it.
     const out = hitter && g.cardFx && this.isPlayer(hitter) ? g.cardFx.outgoing?.(hitter, target, opts) : null;

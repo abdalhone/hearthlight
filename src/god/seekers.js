@@ -210,7 +210,7 @@ export class Seekers {
     } else if (v === 'wary') {
       const t = `${what ? `${WARNINGS[Object.keys(W.knows(e.id)).find((w) => W.knows(e.id)[w] === 'found')]?.name || 'An old warning'}.` : 'An old warning.'} Old words. I will watch what the stones do before I believe them.`;
       this.god.remember?.(e.id, t, 'seeker');
-      this.note(`${nm} found an old warning about you, and is watching what you do before believing it.`, e.id);
+      this.note(`${nm} found an old warning about you, and is watching what you do before believing it.`, e.id, true); // the find itself was just told (warnings.js)
     }
     this.game.bus?.emit('god_seeker', { id: e.id, verdict: v });
     return v;
@@ -221,10 +221,10 @@ export class Seekers {
     return k.length ? k.join(', ') : 'kindness to people here';
   }
 
-  note(text, id = null) {
+  note(text, id = null, quiet = false) {
     this.god.log.push({ t: this.game.clock?.t ?? 0, day: this.today, id, text, kind: 'seeker' });
     if (this.god.log.length > 60) this.god.log.shift();
-    safe(() => this.game.ui?.toast?.(text, 'info', { god: true }));
+    if (!quiet) safe(() => this.game.ui?.toast?.(text, 'info', { god: true }));
   }
 
   // Each second: the day's weighing (the warnings plan the searches each morning).

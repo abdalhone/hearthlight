@@ -5,7 +5,7 @@
 // no soul to take (DESIGN §51.16, §51.22). Mixed into GodView (view.js). Every panel has its ✕; nothing uses alert or
 // confirm; text goes in through textContent only.
 
-import { h, button, setText, clear } from '../ui/dom.js';
+import { h, button, clear } from '../ui/dom.js';
 import { BOSSES } from '../bosses/defs.js';
 import { RAID_LANDS } from './raids.js';
 import { shortName } from './names.js';
@@ -138,7 +138,7 @@ export const Step4View = {
     if (v.kills || this.god.giftOf(e)) {
       const fill = h('div', { class: 'god-vessel-fill' });
       fill.style.width = `${v.vessel}%`;
-            el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(midName).join(', ')}` : 'No great one yet.' })));
+      el.append(h('div', { class: 'god-vessel', title: 'How much of you they could hold. Each great one they help kill makes them a stronger vessel.' }, h('div', { class: 'god-label', text: `Vessel · ${v.vessel}%` }), h('div', { class: 'god-faith-track god-vessel-track' }, fill), h('small', { class: 'god-faith-num', text: v.kills ? `${v.kills} of 8 great ones: ${v.list.map(midName).join(', ')}` : 'No great one yet.' })));
     }
     if (e.dead) return;
     const hu = H.huntOf(e);
@@ -154,10 +154,9 @@ export const Step4View = {
       const r = H.canSend(e, id);
       // Fix round 2 (§55.4): the level on the same scale as a person's, and the odds they feel alone.
       const lv = H.shownLevel(id);
-      const lvGift = shownLevelOf(id).gift === 'fire' ? 'fire' : 'lightning';
       const o = H.soloOdds(e, id);
       const word = oddsWord(o.odds);
-      const b = button(`${bossName(id)} · level ${lv} · ${word}`, { cls: `god-share god-send god-odds-${word.replace(/ /g, '-')}`, disabled: !r.ok, title: r.ok ? `Urge them against ${midName(id)} (level ${lv}: even for one person of level ${lv} with 100% ${lvGift}, its weak point, and your healing). Alone, ${shortName(e)} feels it is ${word}${o.heal.counts ? ', counting on your healing' : o.heal.why === 'trust' ? ' (they do not trust your healing yet)' : ''}${o.wound < 0.99 ? `; it is wounded (${Math.round(o.wound * 100)}%)` : ''}. They choose whether to go, and ask friends if they will not go alone.` : WHY_NOT[r.reason] || r.reason, onClick: () => {
+      const b = button(`${bossName(id)} · level ${lv} · ${word}`, { cls: `god-share god-send god-odds-${word.replace(/ /g, '-')}`, disabled: !r.ok, title: r.ok ? `Urge them against ${midName(id)}. Alone, ${shortName(e)} feels it is ${word}; with friends who carry your power, better. They choose whether to go, and ask friends if they will not go alone.` : WHY_NOT[r.reason] || r.reason, onClick: () => {
         const s = H.send(e, id, 'card');
         if (!s.ok) this.game.ui?.toast?.(WHY_NOT[s.reason] || 'They cannot go.', 'warn');
         this.renderCard();
@@ -165,7 +164,7 @@ export const Step4View = {
       b.dataset.boss = id;
       row.append(b);
     }
-    el.append(h('div', { class: 'god-label', text: 'Send against…' }), row);
+    el.append(row);
   },
 
   // A great one's card: what it is, the hunt on it, and speaking to it.
@@ -177,7 +176,7 @@ export const Step4View = {
     const st = B?.status?.(id) || 'hidden';
     const b = B?.get?.(id);
     const lv = H.shownLevel(id);
-    el.append(close, h('h2', { class: 'god-card-title', text: def.name }), h('p', { class: 'god-card-sub god-boss-sub', text: `${def.title} · a great one of level ${lv}` }), h('p', { class: 'god-card-note god-boss-level', text: `Level ${lv}: an even fight for one of your people of level ${lv} with 100% ${shownLevelOf(id).gift === 'fire' ? 'fire' : 'lightning'} (what its hide takes worst) and your healing touch. Other gifts may do far less against it; wounded, it is less.` }));
+    el.append(close, h('h2', { class: 'god-card-title', text: def.name }), h('p', { class: 'god-card-sub god-boss-sub', text: `${def.title} · a great one of level ${lv}` }), h('p', { class: 'god-card-note god-boss-level', text: `${shownLevelOf(id).gift === 'fire' ? 'Fire' : 'Lightning'} marks it best. Your power tells most when several of your people carry it together, with a healer or a ward among them.` }));
     const facts = h('dl', { class: 'god-facts' });
     const beaten = st === 'defeated';
     // Varek is a person: beaten, he yielded and walked off.

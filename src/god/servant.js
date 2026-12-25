@@ -51,7 +51,9 @@ import { isMinor } from '../core/people.js';
 import { DAY_SECONDS, COMPANION_ID } from '../core/constants.js';
 import { shortName } from './names.js';
 import { askClaude } from './ask.js';
-import { atShrine } from './talk.js';
+import { atStones as atShrine } from './stones.js';
+import { whoIs, whereIs, theVoice } from './brief.js';
+import { BUILD_WORDS } from './building.js';
 import { kinIds, adjust } from './kin.js';
 import { bentOf } from './backstories.js';
 import { witnessesOf } from '../murder/witness.js';
@@ -89,9 +91,14 @@ const awake = (e) => !!e && !e.dead && !e.removed && !e.downed && e.state !== 'd
 export const SERVANT_LINES = Object.freeze({
   made: ['I am yours. I always was. Tell me what to do.', 'You chose me? Me? I will not fail you.', 'Yes. Yes. Whatever you ask of me.'],
   released: ['Then… I am my own again. I will still kneel at your stones.', 'As you wish. I hope I served you well.'],
-  kill: ['It will be done. {T} will not see another dawn.', 'I go now. For you, {T}.', 'As you say. I will find {T}.'],
-  preach: ['I will tell them. Every one of them will hear of you.', 'Gladly! They should know who watches over them.', 'I go. By nightfall they will know your kindness.'],
-  bring: ['I will bring {T} to your stones.', 'I will go to {T} and ask. I will not take no lightly.', '{T} will come. I will see to it.'],
+  kill: ['Yes.', 'It will be done.', 'I go now.'],
+  preach: ['Yes. I go now.', 'Gladly. I go.', 'They will all hear of you.'],
+  bring: ['Yes. I will fetch {T}.', 'I go to {T} now.', '{T} will come.'],
+  // Back from the errand (fix round 5, §59.1: he does it, then he reports, then he may ask).
+  killed: ['It is done. {T} is dead.', '{T} is dead, as you asked. Did I do well?'],
+  brought: ['{T} is here, at your stones. Speak.', 'I have brought {T} to you.'],
+  spoken: ['I have told them of you. {R}', 'It is done. {R} Did I do well?'],
+  failed: ['I failed you. {R}', '{R} Forgive me. Let me try again.'],
   praise: ['You are pleased with me? Then I am whole.', 'Thank you. Thank you. Ask me anything.', 'I did well? I did well.'],
   child: ['A child? No. Not that. Anything but that.', 'Not a child. You would not ask it of me.'],
   who: ['Who? Name them, and I will go.', 'I hear you. But who do you mean?'],
@@ -102,7 +109,7 @@ export const SERVANT_LINES = Object.freeze({
 
 export const SERVANT_THOUGHTS = Object.freeze({
   made: 'The voice chose me. I will do anything it asks.',
-  done: 'Did I do well? I did as the voice asked. I hope it is pleased.',
+  done: 'I did what the voice asked. I hope it is pleased.',
   failed: 'I failed it. I failed the voice. It will not want me now.',
   silence: 'The voice has said nothing since. Did I fail it?',
   praised: 'The voice is pleased with me. I would walk into fire for it.',
@@ -343,6 +350,9 @@ export class Servant {
         this.think(SERVANT_THOUGHTS.done, 'hope');
         this.waitingPraise = this.now;
       } else if (['failed', 'refused', 'lost'].includes(result)) this.think(SERVANT_THOUGHTS.failed, 'fear');
+      // The report, in their own words, once it is over.
+      const lines = SERVANT_LINES[result] || (['failed', 'refused', 'lost', 'gone'].includes(result) ? SERVANT_LINES.failed : null);
+      if (lines && !e.dead) this.reply(pick(lines, this.rand).replace(/\{T\}/g, o.target ? this.name(o.target) : '').replace(/\{R\}/g, text), 'report');
     }
     this.game.bus?.emit('god_servant', { id: this.id, kind: 'done', order: { n: o.n, kind: o.kind, target: o.target, result } });
   }
@@ -384,6 +394,12 @@ export class Servant {
     this.trim();
     this.waitingPraise = null; // the god spoke: not silence
     const p = parseOrder(this.game, t, e.id);
+    // "Build a house" (§59.6): the village builds; the servant sees to it.
+    if (BUILD_WORDS.test(t) && !NO_RE.test(t) && (!ASK_RE.test(t) || /^\W*(can|could|will|would) you\b/i.test(t)) && p.kind !== 'kill') {
+      const c = safe(() => this.god.building.asked(e, t), { ok: false });
+      this.reply(c.ok ? pick(['Yes. I will see it built.', 'It will stand. I go now.'], this.rand) : c.reason === 'building' ? 'We are building already. One at a time.' : 'There is no land for it that I can find.', c.ok ? 'build' : 'cannot');
+      return { ok: !!c.ok, kind: 'build', reason: c.reason || null };
+    }
     if (p.kind === 'praise') return { ok: true, kind: 'praise', ...this.praise() };
     if (p.reason === 'forbid') {
       this.reply(pick(['As you say. I will not.', 'Then I will leave it be.'], this.rand), 'forbid');
@@ -447,7 +463,16 @@ export class Servant {
 
   brief(e) {
     const o = this.order;
-    return `You are ${e.name}, of the village of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}. You are the bound servant of the voice at the old stones in Whisperwood: you love it, you hear it wherever you are, you always obey, and you long to please it. Your eagerness to please now: ${Math.round(this.eager)}/100.${o ? ` You are about this errand: ${o.now || o.kind}.` : ''}`;
+    return [
+      whoIs(this.god, e),
+      `You are the bound servant of the voice at the old stones. You love it, you hear it wherever you are, and you always obey.`,
+      theVoice(this.god, e),
+      `Where you are now: ${whereIs(this.god, e)}`,
+      o ? `Your errand now: ${o.now || o.kind}` : 'You have no errand now.',
+      this.orders.length ? `Errands you have done for it: ${this.orders.slice(-4).map((x) => x.text).join(' ')}` : '',
+      `What was said between you and the voice, oldest first:\n${this.lines.slice(-14, -1).map((l) => `${l.from === 'god' ? 'Voice' : 'You'}: ${l.text}`).join('\n') || '(nothing yet)'}`,
+      'Answer what it says, plainly, as someone who knows all this. Short spoken words. Never ask whether it is pleased, and never say a thing is done before it is done.',
+    ].filter(Boolean).join('\n');
   }
 
   // Claude words the answer to an order the rules read (the order stands whatever it says).
@@ -456,7 +481,7 @@ export class Servant {
     if (!e || !safe(() => this.game.brain?.providers?.current?.(), null)) return;
     const schema = { type: 'object', properties: { say: { type: 'string' }, eager: { type: 'integer', minimum: 0, maximum: 10 } }, required: ['say', 'eager'], additionalProperties: false };
     const T = target ? target.name : '';
-    const task = `The voice says to you: "${text}". You will do it: ${kind === 'kill' ? `kill ${T}` : kind === 'bring' ? `bring ${T} to the stones` : 'go round the village and tell people good things of the voice'}. Answer it aloud in one or two short sentences, in your own voice. eager: how eager you are now, 0 to 10.`;
+    const task = `The voice says to you: "${text}". You will do it: ${kind === 'kill' ? `kill ${T}` : kind === 'bring' ? `bring ${T} to the stones` : 'go round the village and tell people good things of the voice'}. You are leaving this moment to do it. Say yes aloud in eight words or fewer: no question, no praise asked, nothing about having done it. eager: how eager you are now, 0 to 10.`;
     const l = this.lines[this.lines.length - 1];
     this.pending++;
     askClaude(this.god, { rules: this.brief(e), task, schema, kind: 'servant' })
@@ -507,7 +532,7 @@ export class Servant {
     const d = this.deeds.find((x) => x.state === 'hunted' && (x.posse || []).includes(npc.id));
     if (d) {
       const s = this.game.entities.get(d.by);
-      if (s && !s.dead) return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x + 12, y: s.y + 6 }, face: { x: s.x, y: s.y }, vl: `god-servant-posse-${d.n}-${Math.round(s.x / 32)}-${Math.round(s.y / 32)}`, doing: `after ${this.name(d.by)}, for ${this.name(d.victim)}` };
+      if (s && !s.dead) return { activity: 'hunt', at: npc.profile?.home, spot: { x: s.x, y: s.y }, chase: s, run: true, reach: 22, vl: `god-servant-posse-${d.n}`, doing: `after ${this.name(d.by)}, for ${this.name(d.victim)}` };
     }
     if (!this.is(npc.id) || !this.order) return null;
     const o = this.order;
@@ -527,7 +552,8 @@ export class Servant {
       doing = to ? `going to ${this.name(to)}, to speak of you` : 'speaking of you in the village';
     }
     if (!to || to.dead) return null;
-    return { activity: 'hunt', at: npc.profile?.home, spot: { x: to.x + 12, y: to.y + 4 }, face: { x: to.x, y: to.y }, vl: `god-servant-${o.n}-${Math.round(to.x / 32)}-${Math.round(to.y / 32)}`, doing };
+    // Straight after them, wherever they go (npc.chaseStep, §59.1).
+    return { activity: 'hunt', at: npc.profile?.home, spot: { x: to.x, y: to.y }, chase: to, run: o.kind === 'kill', reach: o.kind === 'kill' ? 14 : 24, vl: `god-servant-${o.n}-${to.id}`, doing };
   }
 
   // ---------------------------------------------------------------- each step
@@ -749,6 +775,8 @@ export class Servant {
 
   // Step 10's praise topic: what the servant tells someone, while sent to.
   preachFacts(s, h) {
+    const word = safe(() => this.god.spread?.facts?.(s, h), null); // anyone sent to tell of it (spread.js)
+    if (word) return word;
     if (!this.is(s?.id) || this.order?.kind !== 'preach' || !h || isMinor(this.game, h) || h === s) return null;
     if (this.order.results.some((r) => r.id === h.id) || (this.order.told.includes(h.id) && this.order.cur !== h.id)) return null;
     const R = this.god.regard;
@@ -766,6 +794,7 @@ export class Servant {
   }
 
   onPreached(c, ctx, outcome) {
+    if (safe(() => this.god.spread?.told?.(ctx?.s, ctx?.h, outcome), false)) return;
     const o = this.order;
     const h = ctx?.h;
     if (!o || o.kind !== 'preach' || !h) return;

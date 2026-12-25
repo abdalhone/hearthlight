@@ -36,10 +36,22 @@ import { isMinor } from '../core/people.js';
 import { hostileTo, alive } from '../entities/creature_util.js';
 import { steerTo, stop, arenaPoint, clearMarkers } from '../bosses/kit.js';
 import { clearHazards } from '../bosses/hazards.js';
+import { powerOf } from './powers.js';
+import { shareWorth } from './prowess.js';
 
 export const CALM_SECONDS = 6; // no foe within reach this long: the fight is over
 export const MEND_PER_HOUR = 0.01; // share of its health mended each game hour out of a fight
 export const DOWN_GRACE = 6; // s a fallen person lies in its ground before it ends them
+// What the god's power is worth against a great one (§59.5; measured: scripts/r18_fix1_fights.mjs).
+// `perLevel`: a greater one shrugs off more of it (its own level over Varek's 5).
+export const COMPANY = { deal: 3, fade: 0.45, dealMax: 4, take: 4, takeMin: 0.09, perLevel: 0.11 };
+export function companyWorth(bossId, all, fights) {
+  const k = Math.max(0.4, 1 - COMPANY.perLevel * ((BOSSES[bossId]?.level || 5) - 5));
+  const deals = fights > 0 ? Math.max(1, Math.min(COMPANY.dealMax, COMPANY.deal * fights ** -COMPANY.fade) * k) : 1;
+  return { deals, takes: Math.max(COMPANY.takeMin, 1 / (1 + COMPANY.take * k * k * all)) };
+}
+export const HUNTER_EDGE = Object.freeze({ deal: 2, take: 0.4 }); // the hunter against any beast (not a great one)
+export const RAID_EDGE = { deal: 0.8, take: 2 }; // by the shares one of them carries
 export const ROAM_PACE = 0.4; // of its speed, walking its ground
 export const REACH = 72; // px past the zone it still chases a foe (kit.pickFoe)
 // How much wider than the stranger's arena each one's ground is (its lair and the land about it).
@@ -131,8 +143,82 @@ export class GreatOnes {
   foeOk(b, e) {
     if (!e || e.presence) return false;
     if (isPersonish(e) && isMinor(this.game, e)) return false;
-    if (isPersonish(e)) return true;
+    if (isPersonish(e)) return !this.stray(b, e);
     return e.fightTarget === b; // a beast set on it (nothing else draws a great one out)
+  }
+
+  // Fix round 5 (§59.3): someone who only wandered in (no gift, not sent, not fighting it) is no foe:
+  // they get out. Lyra, then everyone who ran to help her, died in the quarry on most first days.
+  stray(b, e) {
+    if (e.fightTarget === b || (b.struckAt?.[e.id] ?? -99) > this.now - 20) return false;
+    return !this.god.giftOf?.(e) && !this.god.hunts?.huntOf?.(e);
+  }
+
+  // The god's power against a great one (DESIGN §59.5). Bodies alone are nothing to it: what tells is
+  // how much of the god stands round it. The gifted of a company strike it harder, and its blows fall
+  // softer on all of them, by the shares they carry together (more of it, less gained by each more).
+  companyOf(b) {
+    const now = this.now;
+    const c = b._godCompany;
+    if (c && now - c.at < 0.5 && now >= c.at) return c;
+    let all = 0;
+    let fights = 0;
+    const reach = (this.zones[b.bossId]?.r || 160) + 160;
+    for (const e of this.god.people()) {
+      if (e.dead || e.downed || Math.hypot(e.x - b.x, e.y - b.y) > reach) continue;
+      for (const x of this.god.giftsOf?.(e) || []) {
+        all += x.share / 100;
+        if (powerOf(x.power)?.fights) fights += x.share / 100;
+      }
+    }
+    return (b._godCompany = { at: now, all, fights, ...companyWorth(b.bossId, all, fights) });
+  }
+
+  powerMul(src, tgt) {
+    const b = src?.boss ? src : tgt?.boss ? tgt : null;
+    if (!b) {
+      // Against a raider, the great part of a gift someone carries hits harder and hurts less (§59.2).
+      const r = src?.raider ? src : tgt?.raider ? tgt : null;
+      // The village's hunter knows the beasts of the wood (§59.1): the wolves of the deep wood had
+      // her in the sickbed by nine every morning.
+      if (src?.profile?.hunter && tgt?.species) return HUNTER_EDGE.deal;
+      if (tgt?.profile?.hunter && src?.species) return HUNTER_EDGE.take;
+      const q = r === src ? tgt : src;
+      if (!r || !isPersonish(q)) return 1;
+      const s = Math.min(1, (this.god.giftsOf?.(q) || []).reduce((n, x) => n + shareWorth(x.share), 0));
+      return q === src ? 1 + RAID_EDGE.deal * s : 1 / (1 + RAID_EDGE.take * s);
+    }
+    const p = b === src ? tgt : src;
+    if (!isPersonish(p)) return 1;
+    const c = this.companyOf(b);
+    if (!(c.all > 0)) return 1;
+    if (p === src) return this.god.giftOf?.(p) ? c.deals : 1;
+    return c.takes;
+  }
+
+  // The living great one whose ground holds this point, or null (Greyjaw's too, by day).
+  groundAt(x, y, pad = 0) {
+    for (const [id, z] of Object.entries(this.zones)) {
+      if (this.game.bosses?.isDefeated?.(id)) continue;
+      if (Math.hypot(x - z.x, y - z.y) <= z.r + pad) return id;
+    }
+    return null;
+  }
+
+  // A place whose heart is a great one's ground: nobody's day takes them there (the quarry).
+  holds(loc) {
+    const c = loc?.center;
+    return c ? this.groundAt(c.x, c.y) : null;
+  }
+
+  // Grounds a walker keeps out of (world/pathfind.js), as circles: none for a hunter bound for one,
+  // a beast, or a great one itself.
+  avoidFor(a) {
+    if (!isPersonish(a)) return null;
+    const h = this.god.hunts?.huntOf?.(a);
+    const out = [];
+    for (const [id, z] of Object.entries(this.zones)) if (h?.boss !== id && !this.game.bosses?.isDefeated?.(id)) out.push(z);
+    return out.length ? out : null;
   }
 
   onDamage(ev) {

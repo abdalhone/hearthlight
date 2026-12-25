@@ -11,7 +11,7 @@
 // 'offline') and, offline, why (the same words Settings use). Calls are counted per in-game day.
 //
 //   askClaude(god, { rules, task, schema, kind, tier }) -> { ok, data, by, why, ms }
-//   whoAnswered(rec)                                     -> 'Claude' | 'Offline rules (…)'
+//   whoAnswered(rec)   who gave an answer, in words (for checks and Settings; never on a game screen)
 //   claudeCalls(god)                                     -> { day, calls, byKind }
 
 import { callLimitMs, offlineWords, viaOf, gemmaWhy, modelOf } from '../ai/brain/providers.js';
@@ -21,8 +21,8 @@ import { godNoStranger, scrubText, lyraReplyOk } from './stranger_only.js';
 export const START_WAIT_MS = 4000; // how long a page waits for claude.ai to answer "may I"
 export const SLACK_MS = 5000;
 // After Version 31: the calls the player waits for (their words at the stones, a dream, an order
-// to the servant, the raid chat) are tried up to five times on Google, rotating models; each try
-// is shown (god.mindTry, the 'mind_try' event, and a notice from the second try on).
+// to the servant, the raid chat) are tried up to five times on Google, rotating models. Nothing of
+// it is shown in the game (fix round 5): Settings → Minds keeps the last try for whoever wants it.
 export const PLAYER_KINDS = new Set(['shrine', 'dream', 'servant', 'raid_chat']);
 
 function ledger(god) {
@@ -80,7 +80,6 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
         god.mindTry = mark;
         try {
           god.game.bus?.emit?.('mind_try', { ...mark });
-          if (t.n >= 2) god.game.ui?.toast?.(`Google did not take it (${gemmaWhy(t.why)}). Try ${t.n} of ${t.of}: ${t.model}.`, 'info');
         } catch {
           /* a display that failed never stops a try */
         }
@@ -125,12 +124,6 @@ export async function askClaude(god, { rules, task, schema, kind = 'talk', tier 
       }
     }
   }
-}
-
-// While the player waits: "Asking gemma-… · try 2 of 5 (the last one: quota)".
-export function tryWords(t) {
-  if (!t?.model) return '';
-  return `Asking ${t.model} · try ${t.n} of ${t.of}${t.why ? ` (the last one: ${gemmaWhy(t.why)})` : ''}…`;
 }
 
 // "Gemma" or "Gemini" from a model's name (the player sees which model answered).

@@ -103,7 +103,7 @@ export const Step7View = {
     const lately = H.momentsOf(x.id, 2);
     if (lately.length) {
       box.append(h('div', { class: 'god-label', text: 'Lately' }));
-      for (const m of lately.reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }, m.thought ? h('small', { text: ` “${m.thought}”${m.by === 'claude' ? ' (Claude)' : ''}` }) : null));
+      for (const m of lately.reverse()) box.append(h('p', { class: 'god-moment', text: `Day ${m.day}: ${m.text}` }, m.thought ? h('small', { text: ` “${m.thought}”` }) : null));
     }
     // Who lives here.
     box.append(h('div', { class: 'god-label', text: 'Who lives here' }));

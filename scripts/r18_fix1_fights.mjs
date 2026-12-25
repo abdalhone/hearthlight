@@ -85,6 +85,8 @@ export function fight(id, group, { seed = 0, onGame = null, heal = false, might 
   for (; t < MAX; t += DT) {
     step(g, DT);
     G.update(DT);
+    // Fix round 5: as a hunt does (hunts.fightTick), whoever a wolf or a blow drew off goes back in.
+    if ((t % 0.5) < DT) for (const e of people) if (!e.dead && !e.downed && e.state !== 'downed' && e.mode !== 'support' && e.fightTarget !== b && b.mode === 'fight') e.startFight?.(b);
     if (heal) {
       for (const e of people) {
         if (e.dead || e.removed) continue;

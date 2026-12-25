@@ -107,7 +107,7 @@ export const Step8View = {
       W.tkey = tkey;
       clear(W.thought);
       if (job?.pending) W.thought.append(h('span', { text: '…' }), h('small', { text: 'thinking it over' }));
-      else if (th) W.thought.append(h('span', { text: `“${th.text}”` }), h('small', { class: 'god-work-choice', text: `→ ${th.choice}${th.by === 'claude' ? ' · their own thought (Claude)' : ' · their own thought'}` }));
+      else if (th) W.thought.append(h('span', { text: `“${th.text}”` }), h('small', { class: 'god-work-choice', text: `→ ${th.choice}` }));
       W.thought.hidden = !th && !job?.pending;
     }
     const held = Object.entries(sum.held || {}).filter(([, n]) => n > 0).map(([g, n]) => `${Math.round(n)} ${GOODS[g]?.word || g}`);
@@ -207,7 +207,7 @@ export const Step8View = {
     const th = E.thoughts.slice(-3).reverse();
     if (th.length) {
       const tq = h('section', { class: 'god-econ-thoughts' }, h('div', { class: 'god-label', text: 'What they thought' }));
-      for (const t of th) tq.append(h('p', { class: 'god-econ-thought' }, h('b', { text: `${E.name(t.id)}: ` }), h('span', { text: `“${t.text}” ` }), h('small', { text: `→ ${t.choice}${t.by === 'claude' ? ' (Claude)' : ''}` })));
+      for (const t of th) tq.append(h('p', { class: 'god-econ-thought' }, h('b', { text: `${E.name(t.id)}: ` }), h('span', { text: `“${t.text}” ` }), h('small', { text: `→ ${t.choice}` })));
       work.append(tq);
     }
     this.econBody.append(h('div', { class: 'god-econ-col' }, prices, poor), h('div', { class: 'god-econ-col' }, work));

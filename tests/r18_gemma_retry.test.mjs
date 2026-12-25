@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ProviderSet, GemmaProvider, pickLite, retryDelayMs, triesFrom, modelOf, GOOGLE_TRIES } from '../src/ai/brain/providers.js';
-import { askClaude, whoAnswered, tryWords, PLAYER_KINDS } from '../src/god/ask.js';
+import { askClaude, whoAnswered, PLAYER_KINDS } from '../src/god/ask.js';
 
 const FAKE_KEY = 'AIza' + 'StandInKeyForTests0123456789abcd';
 const MODELS = [
@@ -53,25 +53,35 @@ test('the last try goes to the weakest Gemini the key lists: a Flash-Lite, the n
 });
 
 test('what the player waits for: five tries, the tier\'s model twice, the other twice, the weakest last; each try shown', async () => {
-  const { f, calls } = standIn((c, n) => (n < 5 ? bad(429, 'Resource has been exhausted (e.g. check quota).') : ok('{"say":"at last"}')));
+  const { f, calls } = standIn((c, n) => (n < 9 ? bad(429, 'Resource has been exhausted (e.g. check quota).') : ok('{"say":"at last"}')));
   const { waits, sleep } = noSleep();
   const P = new GemmaProvider(world(), { fetch: f, sleep });
   const seen = [];
   const out = await P.complete({ rules: 'r', task: 't', schema: SAY, tier: 'default', persist: true, onTry: (t) => seen.push(t) });
   assert.equal(out.say, 'at last');
-  assert.deepEqual(calls.map((c) => c.model), ['gemma-x-35b-it', 'gemma-x-35b-it', 'gemma-x-26b-a4b-it', 'gemma-x-26b-a4b-it', 'gemini-x-3.5-flash-lite']);
-  assert.deepEqual(seen.map((t) => [t.n, t.of, t.model]), calls.map((c, i) => [i + 1, 5, c.model]));
+  const order = ['gemma-x-35b-it', 'gemma-x-35b-it', 'gemma-x-26b-a4b-it', 'gemma-x-26b-a4b-it', 'gemini-x-3.5-flash-lite'];
+  assert.deepEqual(seen.map((t) => [t.n, t.of, t.model]), order.map((m, i) => [i + 1, 5, m]));
+  // Fix round 5 (the author: "make every try sends 2 API calls"): each try is two at once.
+  assert.deepEqual(calls.map((c) => c.model), order.flatMap((m) => [m, m]));
   assert.equal(seen[1].why, 'rate_limited', 'the second try says why the first failed');
   assert.deepEqual(modelOf(out), { model: 'gemini-x-3.5-flash-lite', tries: 5, of: 5 });
   assert.ok(waits.length >= 2 && waits.every((w) => w > 0 && w <= 10000), 'short pauses before the same model again');
-  assert.match(tryWords(seen[1]), /^Asking gemma-x-35b-it · try 2 of 5 \(the last one: quota\)…$/);
+});
+
+test('two calls a try: the first good answer wins, a slow or refused twin does not hold it up', async () => {
+  const { f, calls } = standIn(async (c, n) => (n === 1 ? bad(503, 'overloaded') : ok('{"say":"second"}')));
+  const P = new GemmaProvider(world(), { fetch: f, sleep: noSleep().sleep });
+  const out = await P.complete({ rules: 'r', task: 't', schema: SAY, persist: true });
+  assert.equal(out.say, 'second');
+  assert.equal(calls.length, 2, 'both went at once, and no second try was needed');
+  assert.equal(modelOf(out).tries, 1);
 });
 
 test('every try fails: the error says how many tries and which models', async () => {
   const { f, calls } = standIn(() => bad(503, 'The model is overloaded.'));
   const P = new GemmaProvider(world(), { fetch: f, sleep: noSleep().sleep });
   await assert.rejects(P.complete({ rules: 'r', task: 't', tier: 'default', persist: true }), (e) => e.code === 'upstream_error' && e.tries === 5 && e.models.length === 3);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 10, 'five tries of two calls');
 });
 
 test('a refusal other than "API key not valid" never switches Google off (it worked once, then stopped until Test key)', async () => {
@@ -124,7 +134,7 @@ test('thoughts nobody asked for: two models at most, no waiting, a resting model
 
 test('askClaude: words at the stones, dreams, orders and the raid chat persist; who answered names the model and the try', async () => {
   assert.deepEqual([...PLAYER_KINDS].sort(), ['dream', 'raid_chat', 'servant', 'shrine']);
-  const { f } = standIn((c, n) => (n < 3 ? bad(429, 'quota') : ok('{"say":"heard"}')));
+  const { f } = standIn((c, n) => (n < 5 ? bad(429, 'quota') : ok('{"say":"heard"}')));
   const set = new ProviderSet(world(), { fetch: f });
   set.gemma.sleep = async () => {};
   const toasts = [];
@@ -135,12 +145,11 @@ test('askClaude: words at the stones, dreams, orders and the raid chat persist; 
   assert.ok(res.ok);
   assert.equal(res.model, 'gemma-x-26b-a4b-it');
   assert.equal(whoAnswered(res), 'Gemma answered (gemma-x-26b-a4b-it, try 3 of 5)');
-  assert.equal(toasts.length, 2, 'a notice from the second try on');
-  assert.match(toasts[0], /Try 2 of 5: gemma-x-35b-it/);
+  assert.equal(toasts.length, 0, 'fix round 5: nothing of the tries is shown in the game');
   assert.ok(events.some(([n, d]) => n === 'mind_try' && d.done), 'the try line is cleared at the end');
   assert.equal(god.mindTry, null);
   // A thought nobody asked for is not shown and does not wait.
   const quiet = await askClaude(god, { rules: 'r', task: 't', schema: SAY, kind: 'chatter' });
   assert.ok(quiet.ok);
-  assert.equal(toasts.length, 2);
+  assert.equal(toasts.length, 0);
 });

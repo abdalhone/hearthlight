@@ -469,6 +469,15 @@ export class OwnLife {
     if (c.mode === 'sleep') place = null;
     const day = { key, entry, mode: c.mode, job: c.job, buyer: c.buyer, person: null, place, spot: null, phase: 'travel', t: 0, blockedT: 0, jobRuns: 0, jobOn: false, skipped: false, sitDone: false, ate: false, actT: 0, label: '' };
     if (c.person) day.person = this.resolveWho(c.person);
+    // God game (DESIGN §59.3): the quarry is a great one's ground while it lives: her day goes on in
+    // the village instead of standing about.
+    if (place && g.god?.active && g.god.great?.holds?.(place) && isTooRisky(g, a, place)) {
+      place = asLocation(g, DEFAULT_PLACE.wander);
+      day.job = null;
+      day.buyer = null;
+      day.mode = 'wander';
+      day.place = place;
+    }
     if (place) {
       day.spot = this.pickSpotIn(place) || (place.center ? { x: place.center.x, y: place.center.y } : null);
       // Not on her own, not there: she lives somewhere else today.

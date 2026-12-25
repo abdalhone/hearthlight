@@ -29,8 +29,8 @@ import { scaleOf } from './powers.js';
 
 // Fix round 2 (DESIGN §55.2): what a fighting weave at a share does over a fight, as a part of the
 // whole power: its blow (scaleOf.dmg) over its wait between casts (scaleOf.gap), against 100%.
-// 100%: 1; 75%: 0.37; 50%: 0.13; 25% and less: next to nothing (the great one's hide takes the first part of every blow, HIDE). (Measured: one at 50% lightning dealt about 0.13 of what one
-// at 100% dealt, and never killed a great one at full health in any fight of the table.)
+// 100%: 1; 75%: 0.71; 50%: 0.47; 25%: 0.24; 10%: 0.06 (DESIGN §59.5: near in line with the share; at
+// the old numbers, 0.13 at half a power, three gifted people could not beat Varek).
 export const HIDE = 1; // a great one's hide takes about this much of every gift's blow (scaleOf.dmg units)
 export function shareWorth(share) {
   const a = scaleOf(share);
@@ -167,7 +167,7 @@ export class Prowess {
 
   // How strong they are, for weighing a danger: their level and what the god put in them.
   // Fix round 2 (DESIGN §55.2): every gift counts; a fighting weave by what it really does at its
-  // share (`shareWorth`: 50% lightning strikes about a fifth as hard as 100% over a fight, measured:
+  // share (`shareWorth`: 50% lightning strikes about half as hard as 100% over a fight:
   // softer blows and a longer wait between them); against a named great one, each gift by that great
   // one's hide (`resistOf`: lightning hardly marks the Thundercrown), and what they have learned of
   // it before (fight experience) a little.

@@ -4,7 +4,7 @@
 // turned. Mixed into GodView (view.js). Every panel has its ✕; nothing uses alert or confirm;
 // text goes in through textContent only. The person's faith number is never shown here.
 
-import { h, button, clear } from '../ui/dom.js';
+import { h, button } from '../ui/dom.js';
 import { shortName } from './names.js';
 import { FULL_VESSEL, POUR_SECONDS, causeWords } from './possession.js';
 import { pronoun } from '../ai/village_life/errands_data.js';
@@ -201,7 +201,6 @@ export const Step6View = {
     const lines = [...(T.ending || [])];
     if (T.closing?.length) lines.push(...T.closing);
     const acts = h('div', { class: 'god-actions' }, button(`Live as ${shortName({ name: T.name, id: T.id })}`, { cls: 'god-btn god-give god-live', title: 'Wake in their body and live their life', onClick: live }));
-    if (T.closing?.length) acts.append(h('small', { class: 'god-faith-num', text: 'the last lines by Claude' }));
     this.takenEl = this.scene('god-taken', 'Dawn', lines, acts, live);
   },
 

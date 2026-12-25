@@ -6150,6 +6150,11 @@ input[type='range']::-moz-range-thumb {
 .ui-zoomed > .layer-modal {
   zoom: var(--uiz, 1);
 }
+/* The god's screens (fix round 5): every panel, not the rings drawn on the map (.god-sel, .god-hov),
+   which are placed at world positions. vh and vw do not shrink with zoom, so god.css divides them. */
+.ui-zoomed > .god-ui > :not(.god-sel):not(.god-hov):not(.god-scene) {
+  zoom: var(--uiz, 1);
+}
 
 /* ---------- the desktop hotbar ---------- */
 

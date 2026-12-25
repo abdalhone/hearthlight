@@ -39,6 +39,7 @@
 import { isMinor } from '../core/people.js';
 import { DAY_SECONDS } from '../core/constants.js';
 import { shortName } from './names.js';
+import { urgent } from './urgent.js';
 import { askClaude } from './ask.js';
 import { bondOf, adjust, setTag, confidants, kinIds, mourners } from './kin.js';
 import { bentOf } from './backstories.js';
@@ -536,6 +537,7 @@ export class Converse {
   begin(a, b, { meet = null, topic = null, force = false } = {}) {
     if (!a || !b || a === b || a.dead || b.dead || a.removed || b.removed) return null;
     if (!force && (this.inTalk(a) || this.inTalk(b))) return null;
+    if (!force && (urgent(this.game, a) || urgent(this.game, b))) return null; // §59.1: an errand is not stopped for a chat
     if (this.avoids(a, b) && !force) return null;
     const list = this.reasons(a, b).filter((r) => !topic || r.topic === topic);
     if (!list.length) return null;
@@ -1265,7 +1267,7 @@ export class Converse {
         if (!P || P.state === 'done' || P.state === 'abandoned' || !safe(() => G.building.canBuild(a), false)) return (p.state = 'dropped'), false;
         if (!P.builders.includes(a.id)) P.builders.push(a.id);
         P.helpers[a.id] = 'bond';
-        safe(() => G.building.note(P, `${this.name(a)} came to help, as they said they would.`));
+        safe(() => G.building.note(P, `${this.name(a)} came to help, as they said they would.`, 'quiet'));
         break;
       }
       case 'stones': {
@@ -1349,6 +1351,7 @@ export class Converse {
 
   // A group conversation: three to five, turns, the same kinds of outcome, one Claude call at most.
   group(gp, here) {
+    here = here.filter((e) => !urgent(this.game, e));
     const grown = here.filter((e) => !this.minor(e));
     const kids = here.filter((e) => this.minor(e));
     const G = this.god;

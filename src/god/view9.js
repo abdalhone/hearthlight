@@ -5,7 +5,6 @@
 
 import { h, button, clear } from '../ui/dom.js';
 import { need, GRANT_COST } from './prowess.js';
-import { whoAnswered } from './ask.js';
 import { MAX_PER_RAID, MAX_WORDS } from './raid_chat.js';
 import { powerOf } from './powers.js';
 import { shortName } from './names.js';
@@ -101,7 +100,6 @@ export const Fix1View = {
       row.append(a ? button(shortName(a), { cls: 'god-link', onClick: () => this.openPerson(a) }) : h('b', { text: String(l.a) }));
       if (b) row.append(h('span', { text: ' to ' }), button(shortName(b), { cls: 'god-link', onClick: () => this.openPerson(b) }));
       row.append(h('span', { text: `: “${l.text}”` }));
-      if (l.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: l.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
       this.talkBody.append(row);
     }
     requestAnimationFrame(() => (this.talkBody.scrollTop = this.talkBody.scrollHeight));
@@ -131,7 +129,7 @@ export const Fix1View = {
     const lines = h('div', { class: 'god-talk-lines god-raid-lines' });
     for (const l of C.lines.slice(-14)) {
       if (l.from === 'god') lines.append(h('p', { class: 'god-talk-line from-god', text: `You: ${l.text}` }));
-      else lines.append(h('p', { class: `god-talk-line from-them role-${l.role}`, text: `${l.name}: ${l.text}` }, h('small', { class: `god-who god-who-${l.by === 'claude' ? 'claude' : 'offline'}`, text: ` · ${whoAnswered(l)}` })));
+      else lines.append(h('p', { class: `god-talk-line from-them role-${l.role}`, text: `${l.name}: ${l.text}` }));
     }
     if (C.pending.length) lines.append(h('p', { class: 'god-talk-line god-waiting', text: `${C.pending.length} more to answer…` }));
     el.append(lines);

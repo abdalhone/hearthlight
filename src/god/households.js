@@ -89,6 +89,8 @@ export function flameWords(h) {
 }
 const NEED_WORDS = Object.freeze({ food: 'food running out', firewood: 'no firewood', repair: 'a leaking roof', sick: 'someone sick', coin: 'no coin' });
 
+export const SMALL_NEWS = new Set(['help', 'debt', 'standing', 'sold', 'trade', 'gift', 'apprentice', 'well', 'child_wish', 'blessed', 'mended']);
+
 export class Households {
   constructor(god) {
     this.god = god;
@@ -516,7 +518,10 @@ export class Households {
     if (this.moments.length > 60) this.moments.splice(0, this.moments.length - 60);
     this.god.log.push({ t: m.t, day: m.day, id: who, text, kind: 'family' });
     if (this.god.log.length > 60) this.god.log.shift();
-    if (!this.god.living) {
+    // Fix round 5: a death is never lost behind other news, and it says what did it.
+    if (!this.god.living && kind === 'death') safe(() => this.game.ui?.toast?.(text, 'warn', { key: `god_death_${who}`, ttl: 9 }));
+    // Everyday kindnesses and small debts are for the house's card and the Talk panel, not the screen.
+    else if (!this.god.living && !SMALL_NEWS.has(kind)) {
       clearTimeout(this._toastTimer);
       const say = () => safe(() => this.game.ui?.toast?.(text, kind === 'death' || kind === 'flare' || kind === 'out' ? 'warn' : 'info'));
       if (Date.now() - (this._toastAt || 0) > 1500) {
@@ -542,7 +547,7 @@ export class Households {
     bus.on('god_gift', (p) => safe(() => this.onGift(p)));
     bus.on('god_take', (p) => safe(() => this.onTake(p)));
     bus.on('god_faith', (p) => safe(() => this.onFaith(p)));
-    for (const ev of ['death', 'villager_killed', 'villager_died']) bus.on(ev, (p) => safe(() => this.onDeath(p?.entity || this.entity(p?.id), p?.cause || ev)));
+    for (const ev of ['death', 'villager_killed', 'villager_died']) bus.on(ev, (p) => safe(() => this.onDeath(p?.entity || this.entity(p?.id), p?.cause || ev, { killer: p?.killer || null })));
     bus.on('god_warning_told', (p) => safe(() => adjust(this.god, p.to, p.from, { trust: 3, warmth: 2 }, 'shared a warning')));
     bus.on('god_hunt_won', (p) => safe(() => this.onFoughtTogether(p?.members || [], p?.boss)));
     bus.on('god_hunt_fled', (p) => safe(() => this.onFled(p)));
@@ -625,7 +630,7 @@ export class Households {
   }
 
   // A death grieves the house and everyone who held them dear; the flame passes on.
-  onDeath(e, cause = '', { silent = false } = {}) {
+  onDeath(e, cause = '', { silent = false, killer = null } = {}) {
     if (!e?.id || !this.of(e.id)) return;
     if (!e.dead && !safe(() => this.game.murder?.isDead?.(e.id), false) && cause !== 'test') return;
     const h = this.of(e.id);
@@ -651,9 +656,12 @@ export class Households {
     const widow = who.find((k) => bondOf(this.god, k.id, e.id)?.label === 'spouse' || bondOf(this.god, k.id, e.id)?.label === 'partner');
     const pass = wasHead && h.head ? `${flameWords(h)} passes to ${shortName(this.entity(h.head))}` : '';
     const names = [...who.slice(0, 3).map(shortName), ...(h.kin.length ? [h.headKin ? `${h.headKin} and the family` : 'the family'] : [])];
+    // What did it, when the village can tell: a great one, a beast, a raider (a person is the Moot's to find).
+    const by = killer || e.lastAttacker || null;
+    const how = by && by !== e && !by.profile && by.id !== 'lyra' && by.name ? `, killed by ${/^(the|old)\b/i.test(by.name) || by.boss ? by.name : `a ${String(by.name).toLowerCase()}`}` : '';
     const text = widow
-      ? `${name} is dead. ${shortName(widow)} is widowed${pass ? `, and ${pass}` : ''}.`
-      : `${name} is dead. ${names.length ? `${cap(names.join(', '))} grieve${names.length === 1 && !h.kin.length ? 's' : ''}.` : 'The house is quiet.'}${pass ? ` ${pass[0].toUpperCase()}${pass.slice(1)}.` : ''}`;
+      ? `${name} is dead${how}. ${shortName(widow)} is widowed${pass ? `, and ${pass}` : ''}.`
+      : `${name} is dead${how}. ${names.length ? `${cap(names.join(', '))} grieve${names.length === 1 && !h.kin.length ? 's' : ''}.` : 'The house is quiet.'}${pass ? ` ${pass[0].toUpperCase()}${pass.slice(1)}.` : ''}`;
     this.moment(h, null, 'death', text, e.id);
     // Children left with no grown kin under the flame are taken under someone's.
     if (!this.grown(h).length) for (const c of this.children(h)) this.takeIn(c, h);

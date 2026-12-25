@@ -188,7 +188,6 @@ export const Step10View = {
         if (b) head.append(h('span', { text: ' and ' }), link(b));
       }
       head.append(h('span', { class: 'god-talk-topic', text: ` · ${TOPIC_LABEL[gr.topic] || gr.topic}` }));
-      if (c?.by === 'claude') head.append(h('small', { class: 'god-who god-who-claude', text: c.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
       box.append(head);
       for (const l of gr.lines) {
         const e = this.game.entities.get(l.a);
@@ -204,8 +203,7 @@ export const Step10View = {
     });
   },
 
-  // A person's card: the conversation they are in now, who they lately talked with and how it
-  // changed them, what they remember, the secrets they keep; a plot someone told the god about.
+  // A person's card: the secrets they keep; a plot someone told the god about.
   personStep10(el, e) {
     const V = this.god.convo;
     if (!V || e.presence) return;
@@ -234,44 +232,10 @@ export const Step10View = {
     const V = this.god.convo;
     const box = L.box;
     clear(box);
-    const link = (id) => {
-      const x = id && this.game.entities.get(id);
-      return x ? button(shortName(x), { cls: 'god-link', onClick: () => this.openPerson(x) }) : h('b', { text: String(id || '?') });
-    };
     // A plot someone refused and told of (step 5's whisper, refused and reported).
     const plot = this.god.betrayal?.plots?.find?.((x) => x.id === e.id && x.reportedBy && !x.done);
     if (plot) box.append(h('p', { class: 'god-card-note god-talk-reported', text: `${shortName(this.game.entities.get(plot.reportedBy) || { name: plot.reportedBy })} told you on day ${plot.reportedDay}: ${shortName(e)} means to break your stones.` }));
-    // Now: the conversation they are in, line by line as it is said.
-    const now = V.convs.slice().reverse().find((c) => (c.a === e.id || c.b === e.id || c.members?.includes(e.id)) && (this.god.chatter?.queue || []).some((q) => q.conv === c.id));
-    const list = V.of(e.id, 3).slice().reverse();
-    if (!now && !list.length) return;
-    box.append(h('div', { class: 'god-label', text: 'Lately talked with' }));
-    if (now) {
-      const said = (this.god.chatter?.log || []).filter((l) => l.conv === now.id);
-      const other = now.members ? null : now.a === e.id ? now.b : now.a;
-      const row = h('div', { class: 'god-talk-now' }, h('small', { text: 'Talking now with ' }), other ? link(other) : h('small', { text: now.place || 'a gathering' }), h('small', { text: ` · ${TOPIC_LABEL[now.topic] || now.topic}` }));
-      box.append(row);
-      for (const l of said.slice(-4)) {
-        const x = this.game.entities.get(l.a);
-        box.append(h('p', { class: 'god-card-note god-talk-now-line', text: `${x ? shortName(x) : l.a}: “${l.text}”` }));
-      }
-    }
-    for (const c of list) {
-      if (c === now) continue;
-      const row = h('p', { class: 'god-card-note god-talk-recent' });
-      if (c.members) row.append(h('span', { text: `${c.place || 'A gathering'} · ` }));
-      else row.append(link(c.a === e.id ? c.b : c.a), h('span', { text: ' · ' }));
-      row.append(h('span', { text: `${TOPIC_LABEL[c.topic] || c.topic}, day ${c.day} ${hhmm(c.hour)}` }));
-      if (c.summary) row.append(h('span', { class: 'god-talk-changed', text: ` → ${c.summary.split(': ').slice(1).join(': ') || c.summary}` }));
-      if (c.by === 'claude') row.append(h('small', { class: 'god-who god-who-claude', text: c.via === 'gemma' ? ' · Gemma' : ' · Claude' }));
-      box.append(row);
-    }
-    // What they keep in mind from talk, and the secrets they hold.
-    const m = V.memOf(e.id).filter((x) => x.gist && !x.said).slice(-1)[0];
-    if (m) {
-      const who = this.game.entities.get(m.with);
-      box.append(h('p', { class: 'god-card-note god-talk-mem', text: m.lie ? `Remembers ${who ? shortName(who) : 'someone'} lied: “${m.gist}”.` : `Remembers what ${who ? shortName(who) : 'someone'} told them: “${m.gist}”.` }));
-    }
+    // (What others say to each other is in Talk, not on a person's card.)
     const sec = V.secretsOf(e.id);
     if (sec.length) box.append(h('p', { class: 'god-card-note god-talk-secret', text: `Keeps ${sec.length === 1 ? 'a secret' : `${sec.length} secrets`}: ${sec.slice(-2).map((x) => `“${x.retell || x.text}”`).join('; ')}` }));
   },

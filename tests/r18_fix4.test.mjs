@@ -28,9 +28,9 @@ test('item 1: no rule hides a gift control while the card is talking (someone at
       assert.ok(!new RegExp(`\\.${cls}(?![\\w-])`).test(sel), `"${sel.trim()}" hides .${cls} at the stones`);
     }
   }
-  // The card builds the take row whatever the person is doing (view.js), and the talk box beside it.
   const view = readFileSync(new URL('../src/god/view.js', import.meta.url), 'utf8');
-  assert.match(view, /if \(gift\) el\.append\(this\.takeRow\(e, gift\)\);\n\s*if \(!this\.choose\) \{\n\s*const talk = this\.talkBox\(e\);/);
+  // The card builds the take row whatever the person is doing, outside every fold (view.js).
+  assert.match(view, /\n    if \(gift\) el\.append\(this\.takeRow\(e, gift\)\);/);
 });
 
 // ---------------------------------------------------------------- 2. warnings rare; seekers

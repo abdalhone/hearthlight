@@ -63,7 +63,7 @@ export const BELIEVE_FEAR = 25; // fear at which someone who knows a warning bel
 // chance that a search of the right place turns it up; a hunter's chance at the waystone.
 export const HIDDEN = Object.freeze(['priest_notes', 'marked_bones', 'waystone']);
 export const STUMBLE_RATE = 0.0001;
-export const SEARCH_FIND = 0.5;
+export const SEARCH_FIND = 0.12; // fix round 5: at 0.5 both seekers had the sheet by the third day
 export const HUNT_FIND = 0.04;
 export const SEEN_ENOUGH = 3; // wrongs known (weight) that make the warnings' truth plain without them
 
@@ -431,7 +431,7 @@ export class Warnings {
       prompt: `You just came upon something ${how === 'errand' || how === 'near' ? 'by chance' : how}: ${W.name.toLowerCase()} ${W.where}. It says (or shows): ${W.text} You know an old power under the stones in Whisperwood has been giving people gifts.${bs ? ` About you: ${bs.line} You need: ${bs.need} You want: ${bs.want}` : ''} What do you think, and what do you say aloud?`,
     }));
     // The god sees it found (a notice), and cannot stop it.
-    const text = id === 'wenna_verse' ? (e.id === 'wenna' ? 'Wenna remembered an old verse about the stones, and sang it aloud.' : `${shortName(e)} heard old Wenna sing a verse about the stones.`) : `${shortName(e)} found ${W.found} ${W.where}.`;
+    const text = id === 'wenna_verse' ? (e.id === 'wenna' ? 'Wenna remembered an old verse about the stones, and sang it aloud.' : `${shortName(e)} heard old Wenna sing a verse about the stones.`) : `${shortName(e)} ${first ? 'found' : 'was shown'} ${W.found}${first ? ` ${W.where}` : `, which ${shortName(this.game.entities?.get?.(rec.by) || { id: rec.by })} found`}.`;
     // Those who only heard Wenna sing it are one notice with hers, not one each.
     if (!(id === 'wenna_verse' && e.id !== 'wenna' && how === 'hearing Wenna sing')) this.note(text, e.id);
     // They tell the people they trust, as they meet them, and only those (fix round 4: no word to

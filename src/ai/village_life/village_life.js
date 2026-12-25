@@ -287,9 +287,28 @@ export class VillageLife {
     return dist(p, npc) < 150 && this.visible(npc);
   }
 
+  // In a god game people have days of their own (their trade, the wood, a house being built, a call to
+  // the stones): alive, in the vale and on their feet, nobody raises the village for them (DESIGN
+  // §59.1; the watch went searching for the hunter and the smith every single day). The dead, the
+  // fallen and the taken away are missed as before.
+  awayOnPurpose(id) {
+    const g = this.game;
+    if (!g?.god?.active) return false;
+    const e = typeof id === 'string' ? this.entity(id) : id;
+    return !!e && this.isHere(e) && !e.dead && !e.downed && e.state !== 'downed';
+  }
+
+  // A place that lies on a living great one's ground, in a god game.
+  heldGround(placeId) {
+    const g = this.game;
+    if (!g?.god?.active || !placeId) return false;
+    return !!safe(() => g.god.great?.holds?.(g.locations?.get?.(placeId)), null);
+  }
+
   // On an errand, in a conversation, helping someone up, or with the player: accounted for.
   busyElsewhere(e) {
     if (!e || !this.isHere(e)) return false;
+    if (this.awayOnPurpose(e)) return true;
     if (this.steps.has(e.id)) return true;
     if (e.mode && e.mode !== 'routine') return true;
     if (safe(() => this.village?.isTalking?.(e), false)) return true;
@@ -468,6 +487,10 @@ export class VillageLife {
       }
       if (!this.free(e)) continue;
       const prob = this.openProblem(e.id);
+      if (prob && prob.kind !== 'item' && prob.about && this.awayOnPurpose(prob.about)) {
+        this.closeProblem(prob, 'resolved', 'they are only about their own day');
+        continue;
+      }
       if (prob) {
         if (!prob.awaiting && t >= prob.due && !this.thinkQueue.includes(prob)) {
           if (prob.steps >= MAX_STEPS) this.giveUp(prob, e);
@@ -480,6 +503,13 @@ export class VillageLife {
       }
       const due = this.book.due(e.id, hour);
       if (due) {
+        // Nobody is sent onto a living great one's ground (DESIGN §59.3): Tilly went to the slime
+        // quarry for ore and was struck down.
+        if (this.heldGround(due.at)) {
+          due.state = 'skipped';
+          due.result = 'too dangerous there';
+          continue;
+        }
         safe(() => this.startErrand(e, due, t));
         continue;
       }
@@ -710,6 +740,12 @@ export class VillageLife {
 
   errandProblem(e, inst, step, t) {
     this.endStep(e);
+    // A god game: they are only out at something of their own (or in the sickbed). Another day, then.
+    if (this.awayOnPurpose(inst.to)) {
+      inst.state = 'skipped';
+      inst.result = 'not in today';
+      return;
+    }
     const shopkeeper = SHOPKEEPERS[inst.at] === inst.to && !this.sameWork(e.id, inst.to);
     this.newProblemFor(e, {
       kind: shopkeeper ? 'shut' : 'absent',
@@ -1337,6 +1373,7 @@ export class VillageLife {
   // The asked may act in turn: those who love the missing person worry, and look too.
   maybeJoin(tgt, about, askerId) {
     if (!about || !this.isHere(tgt) || this.openProblem(tgt.id) || this.steps.has(tgt.id)) return;
+    if (this.awayOnPurpose(about)) return;
     if (this.problems.some((p) => p.owner === tgt.id && p.about === about && p.day === this.dayN() && p.status === 'given_up')) return;
     const c = this.cases.get(about);
     const care = this.care(tgt.id, about);
@@ -1601,6 +1638,7 @@ export class VillageLife {
 
   // People asking after someone becomes village talk once it is more than a passing absence.
   maybeRumor(c, heardBy) {
+    if (this.awayOnPurpose(c.about)) return;
     if (c.rumor || this.now() - c.openedAt < 1.2 * HOUR || (c.noticers.length < 2 && this.now() - c.openedAt < 2.5 * HOUR)) return;
     if (this.steps.get(c.about)?.party) return; // out with a search party: half the village has seen them
     const last = this.cases.lastKnown(c);
@@ -1611,6 +1649,7 @@ export class VillageLife {
   }
 
   startSearch(about, leaderId, { by = null } = {}) {
+    if (this.awayOnPurpose(about)) return null;
     const t = this.now();
     const c = this.cases.open(about, { by, t, day: this.dayN(), place: null });
     if (c.status === 'found' || c.status === 'dead') return c;

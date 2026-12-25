@@ -7,7 +7,7 @@ import { NPC } from '../src/entities/npc.js';
 import { NPC_PROFILES } from '../src/entities/npc_data.js';
 import { God } from '../src/god/god.js';
 import { strangerOnly } from '../src/god/stranger_only.js';
-import { DANGER, ODDS_AT } from '../src/god/hunts.js';
+import { ODDS_AT, ALONE_AT, KILL_T } from '../src/god/hunts.js';
 import { WOODCUTTER_ID } from '../src/god/woodcutter.js';
 
 const T = 16;
@@ -183,11 +183,19 @@ test('tester 5: a child in a great one\'s ground runs out of it', () => {
   assert.equal(pip.fleeFrom, g.bosses.get('mother_of_slimes'));
 });
 
-test('tester 6: danger sense matches the fights: six of level 7 with half a fire gift do not go; a strong group with a healer does', () => {
+test('danger sense matches the fights (§59.5): the author\'s three go against Varek; the unready do not; the seasoned do', () => {
+  // Half lightning, half fire, and a healer with a little ward (the author's own team, level 1).
   const g = world();
-  const ids = ['rowan', 'hess', 'wys', 'bram', 'tobias', 'garrick'];
-  const six = ids.map((id, i) => person(g, id, { gifts: [['fire', 50]], level: 7, x: (78 + i) * T }));
-  assert.ok(g.god.hunts.teamStrength(six) / DANGER.mother_of_slimes < ODDS_AT, 'too weak for the Mother of Slimes');
+  const trio = [person(g, 'bram', { gifts: [['lightning', 50]], level: 1 }), person(g, 'tobias', { gifts: [['fire', 50]], level: 1, x: 81 * T }), person(g, 'mira', { gifts: [['healing', 25], ['ward', 10]], level: 1, x: 82 * T })];
+  assert.ok(g.god.hunts.groupOdds(trio, 'varek', { counts: false, touches: 0 }).odds >= ODDS_AT, 'they beat him 3 times of 3 in the real fight');
+  assert.ok(g.god.hunts.groupOdds(trio, 'iron_shepherd', { counts: false, touches: 0 }).odds < ODDS_AT, 'and lost to the Iron Shepherd 3 of 3');
+  // Alone, without the god's hand: nobody of level 1 goes, whatever they carry.
+  for (const id of Object.keys(KILL_T)) assert.ok(g.god.hunts.soloOdds(trio[0], id, { counts: false, touches: 0 }).odds < ALONE_AT, `alone against ${id}`);
+  // Those without a gift never count themselves able.
+  const g1 = world();
+  const plain = ['rowan', 'hess', 'wys'].map((id, i) => person(g1, id, { gifts: [], level: 3, x: (80 + i) * T }));
+  assert.equal(g1.god.hunts.groupOdds(plain, 'varek').odds, 0);
+  // Four with whole gifts at level 8 may go against Varek, the Mother and Greyjaw.
   const g2 = world();
   const four = [
     person(g2, 'rowan', { gifts: [['lightning', 100], ['ward', 100]], level: 8 }),
@@ -195,19 +203,11 @@ test('tester 6: danger sense matches the fights: six of level 7 with half a fire
     person(g2, 'bram', { gifts: [['strength', 100], ['lightning', 100]], level: 8, x: 82 * T }),
     person(g2, 'mira', { gifts: [['healing', 100], ['ward', 100]], level: 8, x: 83 * T }),
   ];
-  for (const id of Object.keys(DANGER)) assert.ok(g2.god.hunts.teamStrength(four) / DANGER[id] >= ODDS_AT, `the group that won every fight may go against ${id}`);
-  // A seasoned fighter (level 45, three gifts) may go alone against the Mother: she wins that.
+  for (const id of ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden']) assert.ok(g2.god.hunts.groupOdds(four, id).odds >= ODDS_AT, `the strong four may go against ${id}`);
+  // A seasoned fighter (level 45, three gifts) may go alone against the Mother.
   const g3 = world();
   const vet = person(g3, 'rowan', { gifts: [['lightning', 100], ['strength', 100], ['healing', 100]], level: 45 });
-  assert.ok(g3.god.hunts.teamStrength([vet]) / DANGER.mother_of_slimes >= ODDS_AT);
-  // Three at level 15 with lightning and strength, nobody to heal: not against the Bone Warden.
-  const g4 = world();
-  const trio = ['hess', 'wys', 'bram'].map((id, i) => person(g4, id, { gifts: [['lightning', 100], ['strength', 100]], level: 15, x: (80 + i) * T }));
-  assert.ok(g4.god.hunts.teamStrength(trio) / DANGER.bone_warden < ODDS_AT, 'the tester saw all three die');
-  // Three with no one to heal or shield count for less than their sum.
-  const three = four.slice(0, 3).map((e) => e);
-  const sum = three.reduce((n, e) => n + g2.god.prowess.strength(e), 0);
-  assert.ok(g2.god.hunts.teamStrength(three) >= sum * 0.99, 'Rowan carries a ward: held');
+  assert.ok(g3.god.hunts.soloOdds(vet, 'mother_of_slimes').odds >= ALONE_AT);
 });
 
 test('tester 7: someone striking a great one from just outside its ground is not "shut out" of the fight', () => {

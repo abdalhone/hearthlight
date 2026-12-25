@@ -49,6 +49,11 @@ const AVOID_KINDS = new Set(['square', 'lake', 'ruins', 'camp', 'road', 'buildin
 const AVOID_IDS = new Set(['reed_farm', 'stonecut_quarry', 'moonpetal_glade', 'wenna_hives', 'mirror_lake']);
 // Where to look, in order: the village grounds inside the vale, the rest of the vale near the
 // village, then the near wilds just outside the vale's edge.
+// Words that ask the village to build (§59.6; talk.js, servant.js).
+export const BUILD_WORDS = /\b(?:(?:build|raise|put up|construct|erect|rebuild)\b(?:\s+(?:me|us|them|him|her))?|(?:make|grow)(?:\s+(?:me|us|them|him|her))?\s+(?:a|an|another|some|more|new|two|three)\b)[^.?!]{0,40}\b(?:house|houses|home|homes|cottage|cottages|hut|huts|shelter|statue|temple|shrine|stones|altar|monument)\b/i;
+export const HOUSE_EVERY = 3; // days between the houses the village raises of its own accord
+export const HOUSE_MAX = 6; // the houses it raises so
+const NOT_BUILDERS = /guard|captain|healer|herbalist|chapel|sister|brother|innkeeper|hunter|reeve/i; // (the watch keeps its watch)
 export const SHRINE_FAITH = 50; // fix round 2, item 6: a follower who loves the god may start raising the stones alone
 export const TIERS = Object.freeze([
   { name: 'inside the village', x0: 44, y0: 34, x1: 118, y1: 86, max: 45 },
@@ -709,7 +714,7 @@ export class Building {
     }
     if (P.builders.length < want && (neighbours || P.payer === 'moot' || !P.builders.length)) {
       const head = P.for ? this.H.get(P.for)?.head : null;
-      const cands = (safe(() => this.god.people(), []) || []).filter((e) => this.canBuild(e) && !P.builders.includes(e.id));
+      const cands = (safe(() => this.god.people(), []) || []).filter((e) => this.canBuild(e) && !P.builders.includes(e.id) && (P.for && P.payer !== 'moot' ? true : !NOT_BUILDERS.test(e.profile?.role || '') && e.id !== 'lyra'));
       const score = (e) => (head ? (bondOf(this.god, e.id, head)?.warmth || 0) + (kinIds(this.god, head).has(e.id) ? 40 : 0) + (this.H.neighbours(e.id, head) ? 15 : 0) : 20);
       cands.sort((a, b) => score(b) - score(a));
       for (const e of cands) {
@@ -1452,6 +1457,68 @@ export class Building {
     return best ? this.burn(best, 'raiders') : null;
   }
 
+  // ---------------------------------------------------------------- the village builds (§59.6)
+
+  // The next house: for the fullest house (they move, and the old one stands empty), else one ready for
+  // whoever comes. The Moot pays; its own seasoned timber is most of the wood.
+  raiseHouse({ by = 'alder', why = null } = {}) {
+    const H = this.H;
+    if (!H) return null;
+    let best = null;
+    let over = 0;
+    for (const h of H.all()) {
+      if (H.isEmpty(h) || h.bg || this.projectFor(h.id) || this.burned[h.house]) continue;
+      const n = safe(() => this.god.births?.room?.(h.id)?.over, 0) || 0;
+      if (n > over) {
+        over = n;
+        best = h;
+      }
+    }
+    const P = best ? this.propose('house', { for: best.id, by, payer: 'moot', why: why || `there are too many of them under one roof` }) : this.propose('house', { by, moot: true, why: why || 'a roof ready for whoever comes to the village' });
+    if (!P) return null;
+    P.payer = 'moot';
+    P.have.wood = Math.round(P.need.wood * 0.7);
+    if (this.quarryUnsafe()) {
+      // A great one lies in the quarry: this one is timber on a timber sill.
+      P.need.stone = 0;
+    }
+    this.lastHouse = this.today;
+    return P;
+  }
+
+  // The village's own building, from the first working day on: one house at a time.
+  villageBuilds() {
+    if (!this.H || this.god.living || this.raidOn()) return null;
+    if (this.active().some((P) => P.kind === 'house' || P.kind === 'rebuild' || P.kind === 'shrine')) return null;
+    if (this.lastHouse != null && this.today - this.lastHouse < HOUSE_EVERY) return null;
+    if (Object.values(this.houses).filter((x) => x.kind === 'house').length >= HOUSE_MAX) return null;
+    return this.raiseHouse();
+  }
+
+  // Asked by the god, through one who will do it: -> { ok, reason, what, kind }
+  canAsk(e, words = '') {
+    const kind = /\b(shrine|stones|temple|altar)\b/i.test(words) ? 'shrine' : /\b(statue|monument)\b/i.test(words) ? 'statue' : 'house';
+    const what = kind === 'shrine' ? 'raise the old stones again' : kind === 'statue' ? 'raise a statue of it in the village' : 'have a house built in the village';
+    const f = e && this.god.faith.peek(e.id);
+    if (!e || isMinor(this.game, e)) return { ok: false, reason: 'cannot', what, kind };
+    if (!this.god.servant?.is?.(e.id) && (!f || (f.stance !== 'follower' && f.faith < 45))) return { ok: false, reason: 'faith', what, kind };
+    if (kind === 'shrine' && !this.god.shrineless) return { ok: false, reason: 'stands', what, kind };
+    if (this.active().some((P) => P.kind === kind || (kind === 'house' && P.kind === 'rebuild'))) return { ok: false, reason: 'building', what, kind };
+    if (kind === 'house' && !this.findPlot(KINDS.house.w, KINDS.house.h, 0)) return { ok: false, reason: 'land', what, kind };
+    return { ok: true, what, kind };
+  }
+
+  asked(e, words = '') {
+    const c = this.canAsk(e, words);
+    if (!c.ok) return c;
+    const why = 'the voice at the stones asked for it';
+    const P = c.kind === 'house' ? this.raiseHouse({ by: e.id, why }) : this.propose(c.kind, { by: e.id, why });
+    if (!P) return { ok: false, reason: 'cannot', kind: c.kind };
+    // The one who was asked works on it themselves.
+    if (this.canBuild(e)) P.builders.push(e.id);
+    return { ok: true, kind: c.kind, P };
+  }
+
   morning() {
     const H = this.H;
     if (!H) return;
@@ -1656,6 +1723,7 @@ export class Building {
     if (hr === this._hour) return;
     this._hour = hr;
     if (!this.working()) return;
+    safe(() => this.villageBuilds());
     for (const P of this.active()) {
       if (P.waitHour && this.hour < P.waitHour && P.waitHourDay === day) continue;
       if (P.waitHour) {
@@ -1673,6 +1741,7 @@ export class Building {
     return {
       v: 1,
       day: this._day,
+      lastHouse: this.lastHouse ?? null,
       seq: this.seq,
       projects: this.projects.slice(-40).map((P) => ({ ...P, pending: P.pending ? { cause: P.pending.cause, offline: P.pending.offline, words: P.pending.words } : null, plot: P.plot ? { ...P.plot } : null, need: { ...P.need, work: [...P.need.work] }, have: { ...P.have }, builders: [...P.builders], helpers: { ...P.helpers }, history: P.history.slice(-8), offerPlot: null })),
       houses: JSON.parse(JSON.stringify(this.houses)),
@@ -1702,6 +1771,7 @@ export class Building {
     this.thoughts = Array.isArray(d.thoughts) ? d.thoughts.slice(-20) : [];
     this.builderSent = Number.isFinite(d.builderSent) ? d.builderSent : null;
     this.lastStatue = Number.isFinite(d.lastStatue) ? d.lastStatue : null;
+    this.lastHouse = Number.isFinite(d.lastHouse) ? d.lastHouse : null;
   }
 
   // After begin: every house this game built stands again where it stood (by position), the

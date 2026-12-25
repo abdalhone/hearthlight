@@ -51,10 +51,12 @@ import { shortName } from './names.js';
 import { reachPx } from './levels.js';
 import { kinIds, mourners, warmth } from './kin.js';
 import { XP } from './prowess.js';
+import { companyWorth } from './great.js';
 import { roleOf } from './roles.js';
+import { personBrief } from './brief.js';
 import { SIGNS } from './signs.js';
 import { resistOf } from './prowess.js';
-import { POWERS } from './powers.js';
+import { POWERS, powerOf } from './powers.js';
 import { Inventory } from '../entities/items.js';
 
 const XP_GREAT = XP.great;
@@ -73,31 +75,30 @@ export const KILL_SHARE = 12.5; // vessel per great one
 // Fix round 1 (DESIGN §51.6): no champion's numbers. A follower on a hunt is as strong as their
 // level (prowess.js) and the gifts the god gave them, no more; their gear from home is what they
 // carry, shown, with no hidden strength in it.
-// Danger sense (§51.4): a great one's danger against the group's strength (prowess.strength).
-export const DANGER = { mother_of_slimes: 46, varek: 48, lakes_hum: 50, greyjaw: 44, hollow_stag: 52, bone_warden: 50, iron_shepherd: 56, storm_echo: 58 }; // measured: scripts/r18_fix1_fights.mjs
 export const ODDS_AT = 0.9; // a group under this share of the danger does not set out
-export const UNSUPPORTED = 0.75; // a group with nobody to heal or shield counts for less
 export const GROUP_MAX = 8; // the most who will go together
 export const GATHER_SECONDS = 40; // world seconds the friends they asked have to come over before they decide
-// Fix round 2 (DESIGN §55.2–55.4; the author: "I give someone 50% lightning … they still did not accept
-// to go to a boss that is level 4 while they are level 5, and I will be healing them"; "they should
-// refuse every raid if they are alone", a complaint). A LONE fighter is measured by the lone fights
-// (scripts/r18_fix1_fights.mjs, fix round 2 table): how long the great one takes to fall to what they
-// strike (KILL_T seconds for one whole fighting gift, from full health, × its wounds ÷ their punch),
-// against how long they last in front of it (ALIVE seconds for each point of their hold, × the god's
-// healing touches, `healMul`). They go alone when the second beats the first by ALONE_AT; else they ask
-// friends, who come over (GATHER_SECONDS), and the group is weighed by fix round 1's measured rule
-// (DANGER, ODDS_AT), with the god's healing added. A fight that would outlast FIGHT_LIMIT is lost.
+// Fix round 5 (DESIGN §59.5; the author: "Give someone 50% lightning, other one 50% fire, and a girl
+// 25% healing and 10% ward. And they are afraid to kill Varek, who I killed solo"). One measure for one
+// person or a company, fitted to real fights (scripts/r18_fix1_fights.mjs): how long the great one takes
+// to fall to what they strike (KILL_T seconds for one whole fighting gift, × its wounds ÷ their punch and
+// what the god's power deals together, great.js companyWorth), against how long they last before it
+// (ALIVE seconds for each point of their hold, over what its blows lose on them, × the god's healing).
+// They go when the second is GO_RATIO times the first (a blow lands on more than one of a company, so
+// each more of them adds less: CROWD). With no ward and no healing from the stones they last UNWARDED.
 export const KILL_T = { varek: 120, greyjaw: 230, mother_of_slimes: 190, lakes_hum: 163, bone_warden: 170, hollow_stag: 160, iron_shepherd: 228, storm_echo: 158 };
-export const ALIVE = { varek: 5.2, greyjaw: 8.3, mother_of_slimes: 3.7, lakes_hum: 11.7, bone_warden: 7.4, hollow_stag: 11.2, iron_shepherd: 12.1, storm_echo: 14.7 };
-export const ALONE_AT = 1.5; // a lone fighter's odds (time they last ÷ time it takes) to go alone (1.2 was too thin: in the game a level-5 with 50% lightning, sure at 1.38, needed 21 touches with 20 to pay; a weak striker's long fight wears on)
+export const ALIVE = { varek: 5.2, greyjaw: 8.3, mother_of_slimes: 3.7, lakes_hum: 9, bone_warden: 10, hollow_stag: 7.5, iron_shepherd: 9, storm_echo: 14.7 };
+export const GO_RATIO = 2.2;
+export const CROWD = 0.6;
+export const MENDED = 1.3; // a healer among them
+export const UNWARDED = 0.62;
+export const ALONE_AT = 1.5; // the scale a lone fighter's odds are shown on (ODDS_WORDS): from here they go alone
 export const FIGHT_LIMIT = 255; // seconds: a fight longer than this wears out before the great one falls
 // The god's healing touch (signs.js `mend`, 5 might, full health): counted when the god can cast it
 // at the lair (its level, its reach) and pay at least HEAL_MIN touches, and the person trusts it.
 export const HEAL_MIN = 3;
 export const HEAL_PER = 0.3; // each touch lets a lone fighter last 0.3 of their own time again (measured: 8 touches about ×3.4, 20 about ×7)
 export const TRUST_FAITH = 50; // faith at which they count on the stones' healing without having felt it
-export const STD_TOUCHES = 20; // the god's healing a great one's shown level is measured with
 export const ODDS_WORDS = [[ALONE_AT, 'in their favour'], [1, 'even'], [0.6, 'hard'], [0, 'hopeless']];
 export function oddsWord(odds) {
   for (const [at, w] of ODDS_WORDS) if (odds >= at) return w;
@@ -105,27 +106,11 @@ export function oddsWord(odds) {
 }
 // The fighting gifts that strike (bolts of the Weave), for a great one's shown level.
 const STRIKERS = ['lightning', 'fire'];
-// The level a great one shows (§55.4): the level at which one person with one whole fighting gift
-// (the best against its hide) and the god's healing (STD_TOUCHES touches) has even odds against it
-// at full health, by the lone fighters' measure (KILL_T, ALIVE). -> { level, gift }
+// The level a great one shows: its own (bosses/defs.js, 4 to 11: the higher, the more of the god's power
+// it shrugs off), and the bolt that marks it best. -> { level, gift }
 export function shownLevelOf(id) {
-  if (!KILL_T[id]) return { level: BOSSES[id]?.level || 1, gift: 'lightning' };
-  let gift = STRIKERS[0];
-  let res = 0;
-  for (const g of STRIKERS) {
-    const r = resistOf(id, POWERS[g]);
-    if (r > res) {
-      res = r;
-      gift = g;
-    }
-  }
-  for (let n = 1; n <= 300; n++) {
-    const hold = 1 + 0.5 * n + 0.01 * n * n;
-    const tAlive = ALIVE[id] * hold * healMul(STD_TOUCHES, 1);
-    const tKill = KILL_T[id] / (res + 0.01 * n);
-    if (tKill <= FIGHT_LIMIT && tAlive >= tKill) return { level: n, gift };
-  }
-  return { level: 300, gift };
+  const gift = STRIKERS.reduce((a, b) => (resistOf(id, POWERS[b]) > resistOf(id, POWERS[a]) ? b : a));
+  return { level: BOSSES[id]?.level || 1, gift };
 }
 // The god's healing as a multiplier on how long they last (shared among the group).
 export function healMul(touches, n = 1) {
@@ -215,11 +200,10 @@ export async function askChoice(god, e, { task, choices, tier = 'default' }) {
   if (M && M.budgetLeft() <= 0) return null;
   M?.started.push(M.now());
   if (M) M.calls++;
-  const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life and trusts slowly' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}${e.profile?.traits ? `, who is ${e.profile.traits.slice(0, 4).join(', ')}` : ''}`;
   const rules = 'You decide for one person in the world of Halcyre (a village game), in their own nature. Answer only with JSON. Plain words, no stage directions: one short sentence of thought, at most one short sentence said aloud. You never know for sure what the old power in the stones is.';
   const schema = { type: 'object', properties: { choice: { type: 'string', enum: choices }, say: { type: 'string' }, thought: { type: 'string' } }, required: ['choice', 'say', 'thought'], additionalProperties: false };
   try {
-    const call = provider.complete({ rules, task: `You are ${who}. ${task}`, schema, tier });
+    const call = provider.complete({ rules, task: `${personBrief(god, e)}\n${task}`, schema, tier });
     const raw = await Promise.race([call, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), tier === 'quick' ? REACT_LIMIT_MS : DEEP_LIMIT_MS))]);
     const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!choices.includes(j?.choice)) return null;
@@ -390,26 +374,46 @@ export class Hunts {
     return out;
   }
 
-  // A lone fighter's odds: how long they last ÷ how long the great one takes to fall to them.
-  soloOdds(e, id, heal = this.godHeal([e], id)) {
+  // One measure (§59.5), 1 and up when they should win. -> { ratio, tAlive, tKill, ... }
+  measure(list, id, heal = this.godHeal(list, id)) {
     const P = this.god.prowess;
-    const punch = P?.punch?.(e, id) ?? 0;
+    const n = Math.max(1, list.length);
     const w = this.wound(id);
-    const supported = heal.counts || (this.god.giftsOf?.(e) || []).some((x) => x.power === 'healing' || x.power === 'ward');
-    const hold = (P?.hold?.(e) ?? 1) * (supported ? 1 : UNSUPPORTED) * (1 + (P?.knows?.(e, id) ?? 0));
-    const tAlive = (ALIVE[id] || 6) * hold * (heal.counts ? healMul(heal.touches, 1) : 1);
-    const tKill = punch > 0 ? ((KILL_T[id] || 200) * w) / punch : Infinity;
-    const odds = tKill > FIGHT_LIMIT ? Math.min(tAlive / tKill, FIGHT_LIMIT / tKill) : tAlive / tKill;
-    return { odds: Math.round((Number.isFinite(odds) ? odds : 0) * 100) / 100, tAlive: Math.round(tAlive), tKill: Number.isFinite(tKill) ? Math.round(tKill) : Infinity, punch, hold, heal, wound: w, alone: true, at: ALONE_AT };
+    let punch = 0;
+    let hold = 0;
+    let all = 0;
+    let fights = 0;
+    let warded = heal.counts;
+    let mended = false;
+    for (const e of list) {
+      punch += P?.punch?.(e, id) ?? 0;
+      hold += (P?.hold?.(e) ?? 1) * (1 + (P?.knows?.(e, id) ?? 0));
+      for (const x of this.god.giftsOf?.(e) || []) {
+        all += x.share / 100;
+        if (powerOf(x.power)?.fights) fights += x.share / 100;
+        if (x.power === 'ward') warded = true;
+        if (x.power === 'healing' && n > 1) mended = true; // one of them closes the others' wounds
+      }
+    }
+    const { deals, takes } = companyWorth(id, all, fights);
+    const tKill = fights > 0 ? ((KILL_T[id] || 200) * w) / (punch * deals) : Infinity; // a great one is not brought down by bare hands
+    const tAlive = ((((ALIVE[id] || 6) * hold) / n ** CROWD) * (warded ? 1 : UNWARDED) * (mended ? MENDED : 1) * (heal.counts ? healMul(heal.touches, n) : 1)) / takes;
+    let ratio = tAlive / tKill / GO_RATIO;
+    if (tKill > FIGHT_LIMIT) ratio = Math.min(ratio, (0.9 * FIGHT_LIMIT) / tKill);
+    if (!Number.isFinite(ratio)) ratio = 0;
+    return { ratio, tAlive: Math.round(tAlive), tKill: Number.isFinite(tKill) ? Math.round(tKill) : Infinity, punch, hold, heal, wound: w };
   }
 
-  // A group's odds (fix round 1's measured rule): strength (with the god's healing) ÷ the danger
-  // (less as it is wounded).
+  // A lone fighter's odds, on ALONE_AT's scale (the words on the card).
+  soloOdds(e, id, heal = this.godHeal([e], id)) {
+    const m = this.measure([e], id, heal);
+    return { ...m, odds: Math.round(m.ratio * ALONE_AT * 100) / 100, alone: true, at: ALONE_AT };
+  }
+
+  // A company's odds, on ODDS_AT's scale.
   groupOdds(team, id, heal = this.godHeal(team, id)) {
-    const st = this.teamStrength(team, id, heal);
-    const w = this.wound(id);
-    const danger = (DANGER[id] || 10) * (0.15 + 0.85 * w);
-    return { odds: Math.round((st / danger) * 100) / 100, strength: Math.round(st * 10) / 10, danger: Math.round(danger * 10) / 10, heal, wound: w, alone: false, at: ODDS_AT };
+    const m = this.measure(team, id, heal);
+    return { ...m, odds: Math.round(m.ratio * ODDS_AT * 100) / 100, alone: false, at: ODDS_AT };
   }
 
   // A party: the one who asked, on their own odds, and what the friends who came add (fix round 2,
@@ -420,9 +424,7 @@ export class Hunts {
     const g = this.groupOdds(list, id);
     if (!lead || !rest.length) return g;
     const solo = this.soloOdds(lead, id);
-    const danger = (DANGER[id] || 10) * (0.15 + 0.85 * this.wound(id));
-    const add = this.teamStrength(rest, id, this.godHeal(rest, id)) / danger;
-    const best = Math.max(g.odds, (solo.odds / ALONE_AT) * ODDS_AT + add);
+    const best = Math.max(g.odds, (solo.odds / ALONE_AT) * ODDS_AT + 0.05 * rest.length);
     return { ...g, odds: Math.round(best * 100) / 100 };
   }
 
@@ -432,9 +434,7 @@ export class Hunts {
     return this.groupOdds(list, id);
   }
 
-  // The level a great one shows (§55.4): the level at which ONE person with one whole fighting gift
-  // (the best against its hide) and the god's healing (STD_TOUCHES) has even odds against it at
-  // full health, by the lone fighters' measure. -> 1 and up
+  // The level a great one shows. -> 4 to 11
   shownLevel(id) {
     return shownLevelOf(id).level;
   }
@@ -573,24 +573,9 @@ export class Hunts {
   // the group is strong enough or nobody else will come (up to GROUP_MAX). Each asked decides by
   // faith, nerve and bond, and by how strong the group already is. A group still far too weak for
   // it does not set out at all: nobody goes against a great one only because they were given power.
-  groupStrength(h) {
-    return this.teamStrength(this.members(h, standing));
-  }
-
   // Who is in it and who is on the way to them (fix round 2: friends asked come over first).
   party(h) {
     return [...this.members(h, standing), ...(h.coming || []).map((id) => this.game.entities.get(id)).filter((e) => e && standing(e))];
-  }
-
-  teamStrength(list, id = null, heal = null) {
-    const P = this.god.prowess;
-    // Fix round 1's DANGER was measured without each great one's hide: a group is weighed the same way
-    // (what they have learned of it still counts).
-    const sum = list.reduce((n, o) => n + (P?.strength?.(o, id, { hide: false }) ?? 1), 0);
-    const held = list.some((o) => (this.god.giftsOf?.(o) || []).some((x) => x.power === 'healing' || x.power === 'ward'));
-    // Fix round 2: the god's healing, when it can be counted on, stands in for a healer and adds.
-    if (heal?.counts) return sum * healMul(heal.touches, list.length);
-    return held ? sum : sum * UNSUPPORTED;
   }
 
   findCompanion(hunt, e) {
@@ -639,7 +624,7 @@ export class Hunts {
 
   // Too weak a group for it: they do not go (danger sense, §51.4).
   tooWeak(hunt) {
-    return (hunt.odds ?? this.groupStrength(hunt) / (DANGER[hunt.boss] || 10)) < ODDS_AT;
+    return (hunt.odds ?? this.groupOdds(this.members(hunt, standing), hunt.boss).odds) < ODDS_AT;
   }
 
   // ---------------------------------------------------------------- the god's hand

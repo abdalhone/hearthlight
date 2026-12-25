@@ -13,7 +13,7 @@ import { God } from '../src/god/god.js';
 import { GOD_RUMORS } from '../src/god/gossip.js';
 import { isCall, WAIT_HOURS } from '../src/god/calls.js';
 import { callLine } from '../src/god/view12.js';
-import { ALONE_AT, ODDS_AT, GATHER_SECONDS, STD_TOUCHES, shownLevelOf, oddsWord, KILL_T } from '../src/god/hunts.js';
+import { ALONE_AT, ODDS_AT, GATHER_SECONDS, shownLevelOf, oddsWord, KILL_T } from '../src/god/hunts.js';
 import { shareWorth } from '../src/god/prowess.js';
 import { kinIds } from '../src/god/kin.js';
 import { isMinor } from '../src/core/people.js';
@@ -290,7 +290,7 @@ test('call: saves keep who is coming and who waits; a child in an old save is dr
 
 // ---------------------------------------------------------------- 2. sizing up a fight
 
-test('odds: a level-5 follower with 50% lightning, the god able to heal, goes against a great one they can beat (Varek, at a tenth of his health) and refuses one that would kill them (the Mother)', () => {
+test('odds: a level-5 follower with 50% lightning, the god able to heal, goes against a great one they can beat (Varek, at a tenth of his health) and refuses one that would kill them (the Iron Shepherd)', () => {
   const g = world();
   noFriends(g);
   const H = g.god.hunts;
@@ -306,16 +306,15 @@ test('odds: a level-5 follower with 50% lightning, the god able to heal, goes ag
   assert.equal(r.hunt.alone, true);
   assert.equal(r.hunt.members.length, 1);
   assert.match(g.god.thoughts.get('rowan').thought, /Alone, but the stones are with me|close my wounds/);
-  // The Mother at full health: 50% lightning never kills her (measured), healed or not.
+  // The Iron Shepherd at full health: one person with half a gift does not bring it down (measured).
   const g2 = world();
   noFriends(g2);
   const r2p = person(g2, 'rowan', { gifts: [['lightning', 50]], level: 5, faith: 90 });
-  const o2 = g2.god.hunts.soloOdds(r2p, 'mother_of_slimes');
-  assert.ok(o2.odds < 0.6, `hopeless: ${o2.odds}`);
-  assert.equal(oddsWord(o2.odds), 'hopeless');
-  const r2 = g2.god.hunts.send(r2p, 'mother_of_slimes', 'card');
+  const o2 = g2.god.hunts.soloOdds(r2p, 'iron_shepherd');
+  assert.ok(o2.odds < ALONE_AT * 0.7, `not alone: ${o2.odds}`);
+  const r2 = g2.god.hunts.send(r2p, 'iron_shepherd', 'card');
   assert.equal(r2.hunt.outcome, 'refused');
-  assert.match(g2.god.thoughts.get('rowan').thought, /Not alone against the Mother of Slimes, and nobody would come/);
+  assert.match(g2.god.thoughts.get('rowan').thought, /Not alone against the Iron Shepherd, and nobody would come/);
 });
 
 test('odds: every gift counts (all shares, not only the first); a fighting share by what it really does', () => {
@@ -328,8 +327,8 @@ test('odds: every gift counts (all shares, not only the first); a fighting share
   assert.ok(P.hold(two) > P.hold(one), 'a ward holds them up');
   assert.ok(P.punch(three, 'varek') > P.punch(one, 'varek'), 'the second fighting gift strikes too');
   assert.ok(g.god.hunts.will(three, 'mother_of_slimes') > g.god.hunts.will(one, 'mother_of_slimes'), 'all shares in their will');
-  // 50% lightning is about an eighth of 100% over a fight (measured), not a half.
-  assert.ok(shareWorth(50) > 0.1 && shareWorth(50) < 0.2, String(shareWorth(50)));
+  // Fix round 5 (§59.5): half a gift is worth about half a whole one over a fight.
+  assert.ok(shareWorth(50) > 0.4 && shareWorth(50) < 0.55, String(shareWorth(50)));
   assert.equal(shareWorth(100), 1);
   // Against a great one's hide: lightning hardly marks the Thundercrown.
   assert.ok(P.punch(one, 'storm_echo') < P.punch(one, 'varek') / 2);
@@ -408,6 +407,7 @@ test('alone: a weak lone follower asks friends, who come over in the gathering t
   H.rand = () => 0;
   const rowan = person(g, 'rowan', { level: 3, faith: 95 });
   const friends = ['hess', 'wys', 'bram', 'mira'].map((id, i) => person(g, id, { level: 8, gifts: id === 'mira' ? [['healing', 100], ['ward', 100]] : [['fire', 100], ['strength', 100]], faith: 95, x: (86 + i * 2) * T, y: 66 * T }));
+  g.god.levels.might = 0; // (giving the gifts above earned some)
   const r = H.send(rowan, 'varek', 'card');
   assert.ok(r.ok);
   assert.equal(r.hunt.phase, 'prepare');
@@ -444,30 +444,17 @@ test('alone: a weak group stays home when the friends have come', () => {
 
 // ---------------------------------------------------------------- 4. levels mean the same thing
 
-test('levels: each great one shows the level at which one person with one whole fighting gift and the god\'s healing has even odds (the measured table)', () => {
-  const expect = { varek: 5, greyjaw: 4, mother_of_slimes: 8, lakes_hum: 2, bone_warden: 4, hollow_stag: 1, iron_shepherd: 2, storm_echo: 2 };
-  for (const [id, lv] of Object.entries(expect)) assert.equal(shownLevelOf(id).level, lv, id);
-  assert.equal(shownLevelOf('storm_echo').gift, 'fire', 'lightning hardly marks the Thundercrown');
-  // In the game: a person of that level with that gift and 20 touches feels it even (or better);
-  // one level less, worse.
-  const g = world({ might: STD_TOUCHES * 5 });
-  const H = g.god.hunts;
-  for (const id of Object.keys(KILL_T)) {
-    const { level, gift } = shownLevelOf(id);
-    unveil(g, id).hp = g.bosses.get(id).maxHp;
-    const e = person(g, 'rowan', { level, gifts: [[gift, 100]], faith: 90 });
-    const o = H.soloOdds(e, id);
-    assert.ok(o.odds >= 1 && o.odds < 1.6, `${id} at its level: ${o.odds}`);
-    assert.equal(oddsWord(o.odds), o.odds >= ALONE_AT ? 'in their favour' : 'even');
-    g.god.take(e, 0);
-  }
+test('levels: each great one shows its own level (§59.5), the same scale as a person\'s, hardest last', () => {
+  const lv = Object.fromEntries(Object.keys(KILL_T).map((id) => [id, shownLevelOf(id).level]));
+  for (const [id, n] of Object.entries(lv)) assert.ok(n >= 4 && n <= 11, `${id}: ${n}`);
+  assert.ok(lv.varek < lv.hollow_stag && lv.hollow_stag < lv.iron_shepherd, JSON.stringify(lv));
+  assert.equal(oddsWord(ALONE_AT), 'in their favour');
   assert.equal(oddsWord(1.1), 'even');
   assert.equal(oddsWord(0.8), 'hard');
   assert.equal(oddsWord(0.3), 'hopeless');
-  assert.equal(oddsWord(2), 'in their favour');
 });
 
-test('levels: the group rule stays fix round 1\'s measured one (ODDS_AT), with the god\'s healing added', () => {
+test('levels: a company\'s odds grow with the god\'s healing', () => {
   const g = world({ might: 0 });
   const H = g.god.hunts;
   const four = [
@@ -476,7 +463,7 @@ test('levels: the group rule stays fix round 1\'s measured one (ODDS_AT), with t
     person(g, 'bram', { gifts: [['strength', 100], ['lightning', 100]], level: 8, x: 82 * T }),
     person(g, 'mira', { gifts: [['healing', 100], ['ward', 100]], level: 8, x: 83 * T }),
   ];
-  for (const id of Object.keys(KILL_T)) assert.ok(H.groupOdds(four, id).odds >= ODDS_AT, `the group that won every fight may go against ${id}`);
+  for (const id of ['varek', 'greyjaw', 'mother_of_slimes']) assert.ok(H.groupOdds(four, id).odds >= ODDS_AT, `a strong company may go against ${id}`);
   const weak = [person(g, 'hess', { gifts: [['lightning', 50]], level: 3, x: 84 * T }), person(g, 'tobias', { gifts: [['fire', 50]], level: 3, x: 85 * T })];
   const without = H.groupOdds(weak, 'varek').odds;
   g.god.levels.might = 100;
@@ -487,13 +474,17 @@ test('levels: the group rule stays fix round 1\'s measured one (ODDS_AT), with t
 // ---------------------------------------------------------------- the measured fights
 
 test('fights: the god\'s healing really happens in the fight when cast; without it the same fighter loses', () => {
-  const healed = fight('lakes_hum', [{ id: 'rowan', level: 8, gifts: [['lightning', 100]] }], { heal: true, might: 100 });
-  assert.ok(healed.touches >= 1, 'the healing touch was cast in the fight');
-  assert.equal(healed.won, true, `won (left ${healed.left}%)`);
-  const alone = fight('lakes_hum', [{ id: 'rowan', level: 8, gifts: [['lightning', 100]] }]);
-  assert.equal(alone.won, false, 'without the god\'s healing he falls');
-  // 50% lightning at level 5 never kills a great one at full health, even healed (measured).
-  const weak = fight('mother_of_slimes', [{ id: 'rowan', level: 5, gifts: [['lightning', 50]] }], { heal: true, might: 100 });
+  // A fight has luck in it, so three of each, against the one where the healing decides it (measured:
+  // 13 of 13 healed, 0 of 10 not; Varek is nearer even, 6 of 10 healed).
+  const team = [{ id: 'rowan', level: 5, gifts: [['lightning', 50]] }];
+  const healed = Array.from({ length: 3 }, () => fight('greyjaw', team, { heal: true, might: 100 }));
+  const alone = Array.from({ length: 3 }, () => fight('greyjaw', team));
+  const won = (rs) => rs.filter((r) => r.won).length;
+  assert.ok(healed.every((r) => r.touches >= 1), 'the healing touch was cast in the fight');
+  assert.ok(won(healed) >= 2, `healed: ${won(healed)} of 3`);
+  assert.equal(won(alone), 0, 'without the god\'s healing he falls');
+  // The Iron Shepherd is not for one beginner with half a gift, healed or not (measured).
+  const weak = fight('iron_shepherd', [{ id: 'rowan', level: 1, gifts: [['lightning', 50]] }], { heal: true, might: 20 });
   assert.equal(weak.won, false);
 });
 
@@ -662,13 +653,12 @@ test('tester 3: "in their favour" means they go alone; a party counts the leader
   assert.ok(party >= (solo / ALONE_AT) * ODDS_AT, `friends never make it look worse (${party} vs ${solo})`);
 });
 
-test('tester 5: the shown level says the gift it is measured with (fire against the Thundercrown)', () => {
+test('tester 5: against the Thundercrown lightning is a poor weapon, and the card knows it', () => {
   assert.equal(shownLevelOf('storm_echo').gift, 'fire');
   const g = world({ might: 100 });
-  const e = person(g, 'rowan', { level: 2, gifts: [['fire', 100]], faith: 90 });
-  assert.ok(g.god.hunts.soloOdds(e, 'storm_echo').odds >= 1, 'with fire, even at its level');
-  const l = person(g, 'bram', { level: 2, gifts: [['lightning', 100]], faith: 90, x: 82 * T });
-  assert.ok(g.god.hunts.soloOdds(l, 'storm_echo').odds < 0.6, 'with lightning, hopeless');
+  const e = person(g, 'rowan', { level: 8, gifts: [['fire', 100]], faith: 90 });
+  const l = person(g, 'bram', { level: 8, gifts: [['lightning', 100]], faith: 90, x: 82 * T });
+  assert.ok(g.god.hunts.soloOdds(e, 'storm_echo').odds > g.god.hunts.soloOdds(l, 'storm_echo').odds, 'fire is better there');
 });
 
 test('tester 6: someone who would not come anyway names their doubt, not the smallest thing in the way', () => {

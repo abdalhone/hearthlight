@@ -9,6 +9,9 @@
 //   Raids.raid(opts)   start one now (tests, the browser check): -> { ok, pack, target }
 
 import { shortName } from './names.js';
+import { powerOf } from './powers.js';
+import { roleOf } from './roles.js';
+import { isDefender } from '../entities/defenders.js';
 import { TILE } from '../core/constants.js';
 import { spawnCreature } from '../entities/monsters.js';
 import { setAI } from '../entities/creature_ai.js';
@@ -23,6 +26,8 @@ const RAID_HOURS = [21, 1.5]; // when a night's raids come (game hours)
 // before it turns to its prize; and the god can send anyone grown to the raid (they choose).
 export const ALARM_REACH = 70 * TILE; // the alarm carries this far from the square
 export const STAND_AT = 0.55; // the will to stand at which a gifted person stands
+export const MEET = 190; // px from the square where the raid is met
+export const SPENT_AT = 0.2; // health share at which someone standing falls back (fix round 5, §59.2)
 export const CENTER_SECONDS = 25; // a great raid holds the centre this long before its prize
 
 // Step 4 (DESIGN §46.5): the great raids. A few times a week, more with the god's level and the
@@ -50,6 +55,7 @@ const PACKS = [
   { species: 'slime', n: 3, w: 2 },
   { species: 'skeleton', n: 2, w: 1 },
 ];
+const PACK_WORDS = { wolf: 'Wolves in the village!', slime: 'Slimes in the village!', skeleton: 'The dead are walking in the village!' };
 
 function safe(fn, fallback = null) {
   try {
@@ -108,7 +114,7 @@ export class Raids {
   }
 
   // The alarm: the grown wake (children stay abed or are kept in); those with the god's power choose.
-  alarm(text = null) {
+  alarm(text = null, what = null) {
     const g = this.game;
     const sq = safe(() => g.locations?.get?.('town_square')?.center, null) || { x: 80 * TILE, y: 60 * TILE };
     let woke = 0;
@@ -126,7 +132,9 @@ export class Raids {
       if (this.god.betrayal?.plotOf?.(e) || this.god.betrayal?.allyOf?.(e) || this.god.hunts?.huntOf?.(e)) continue;
       // Fix round 1 (tester): everyone wakes and stays up. Those with power choose; the rest (and
       // every child) keep indoors, awake, until it is over.
-      if (this.god.faith.can(e) && this.god.giftOf(e)) fresh.push([e, this.choose(e)]);
+      // Fix round 5 (§59.2): the watch, Hess and the village's own defenders meet it too, not only
+      // those who carry the god's power (the watch used to be sent indoors).
+      if (this.god.faith.can(e) && (this.god.giftOf(e) || isDefender(g, e))) fresh.push([e, this.choose(e)]);
       else this.sides[e.id] = { side: 'hide', w: 0, sent: false, t: g.clock?.t ?? 0 };
     }
     if (text) this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text, kind: 'raid' });
@@ -135,7 +143,8 @@ export class Raids {
       const nm = (e) => shortName(e);
       const stand = fresh.filter(([, s]) => s === 'stand').map(([e]) => nm(e));
       const flee = fresh.filter(([, s]) => s !== 'stand').map(([e]) => nm(e));
-      const line = `${stand.length ? `${stand.join(', ')} ${stand.length === 1 ? 'stands' : 'stand'} to meet the raid.` : 'Nobody with your power stands to meet the raid.'}${flee.length ? ` ${flee.join(', ')} ${flee.length === 1 ? 'keeps' : 'keep'} clear.` : ''}`;
+      // What has come is said first (a night pack has no warning of its own: DESIGN §59.2).
+      const line = `${what ? `${what} ` : ''}${stand.length ? `${stand.join(', ')} ${stand.length === 1 ? 'stands' : 'stand'} to meet the raid.` : 'Nobody stands to meet the raid.'}${flee.length ? ` ${flee.join(', ')} ${flee.length === 1 ? 'keeps' : 'keep'} clear.` : ''}`;
       this.god.log.push({ t: g.clock?.t ?? 0, day: g.clock?.day ?? 1, id: null, text: line, kind: 'raid' });
       safe(() => g.ui?.toast?.(line, stand.length ? 'good' : 'warn', { key: 'god_raid_sides', title: 'The village wakes' }));
     }
@@ -146,12 +155,17 @@ export class Raids {
   // Their own will to stand against it: faith, nerve, what they carry, how strong it is.
   standWill(e, sent = false) {
     const fr = this.god.faith.peek(e.id) || { faith: 0, fear: 0 };
-    let s = fr.faith / 100 + (this.god.prowess?.strength?.(e) ?? 1) * 0.06;
+    // Fix round 5 (§59.2): the power in their hands is what makes them brave. It used to count for
+    // almost nothing (0.07 of the 0.55 they need, at 50% lightning), so most of them ran.
+    const gifts = this.god.giftsOf?.(e) || [];
+    const fights = gifts.reduce((n, x) => n + (powerOf(x.power)?.fights ? x.share : x.share * 0.5), 0) / 100;
+    const defender = isDefender(this.game, e);
+    let s = (gifts.length ? 0.35 : defender ? 0.4 : 0) + Math.min(0.6, fights * 0.6) + fr.faith / 200 + (this.god.prowess?.levelOf?.(e) ?? 1) * 0.03;
     const traits = (e.profile?.traits || []).join(' ');
     if (/brave|stubborn|proud|bold|fierce|protective|dutiful/i.test(traits)) s += 0.15;
     if (/timid|cautious|gentle|worrier|nervous|fearful/i.test(traits)) s -= 0.2;
-    if (e.isGuard || e.profile?.hunter) s += 0.25;
-    s -= (fr.fear || 0) / 200;
+    if (e.isGuard || e.profile?.hunter) s += 0.35;
+    s -= (fr.fear || 0) / 250;
     if (e.maxHp > 0 && e.hp / e.maxHp < 0.5) s -= 0.3;
     if (sent) s += 0.15;
     // Their family close by makes some stand and some run with them.
@@ -165,7 +179,7 @@ export class Raids {
     const side = w >= STAND_AT ? 'stand' : 'flee';
     const name = shortName(e);
     const off = side === 'stand'
-      ? { thought: sent ? 'The stones want me there. I will go.' : 'They are coming into our village. Not while I have this in my hands.', say: sent ? "I'm going. Hold them!" : 'To me! We stand here!' }
+      ? { thought: sent ? 'The stones want me there. I will go.' : this.god.giftOf(e) ? 'They are coming into our village. Not while I have this in my hands.' : 'They are coming into our village. Not while I can stand.', say: sent ? "I'm going. Hold them!" : ['To me! We stand here!', 'Not our village!', 'With me! Every one of them!'][Math.floor(this.rand() * 3)] }
       : { thought: 'I am not dying in the lane for a sack of meal. I am getting clear.', say: 'Get inside! Get away from it!' };
     this.sides[e.id] = { side, w, sent, t: this.game.clock?.t ?? 0 };
     this.god.thoughts.set(e.id, { id: e.id, feeling: side === 'stand' ? 'awe' : 'fear', thought: off.thought, say: off.say, by: 'offline', kind: 'raid', t: this.game.clock?.t ?? 0 });
@@ -201,6 +215,49 @@ export class Raids {
     return this.on() && this.sides[e?.id]?.side === 'stand';
   }
 
+  // The raiders still to be fought.
+  foes() {
+    const list = this.great?.phase === 'on' ? [...this.great.raiders, ...this.raiders] : [...this.raiders];
+    return [...new Set(list)].filter((c) => c && !c.removed && !c.dead && !c.leaving && alive(c));
+  }
+
+  // The raider this defender goes for: the nearest, a little further if others are on it already.
+  targetFor(e) {
+    const on = {};
+    for (const p of this.god.people()) if (p !== e && p.mode === 'fight' && p.fightTarget?.raider) on[p.fightTarget.id] = (on[p.fightTarget.id] || 0) + 1;
+    let best = null;
+    let bd = Infinity;
+    for (const c of this.foes()) {
+      const d = Math.hypot(c.x - e.x, c.y - e.y) + 45 * (on[c.id] || 0);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  // Has the raid reached them? Until a raider is at the square, or at anyone, the defenders hold the
+  // square together; one by one up the lane they were cut down one by one. Then all of them go in.
+  met() {
+    const G = this.great;
+    if (!G || G.phase !== 'on') return true; // (a night pack: straight at it)
+    if (G.met) return true;
+    const near = (c, p, r) => Math.hypot(c.x - p.x, c.y - p.y) <= r;
+    const people = this.god.people().filter((e) => alive(e) && !e.downed && e.state !== 'downed');
+    G.met = this.foes().some((c) => (G.center && near(c, G.center, MEET)) || people.some((e) => near(c, e, 90))) || this.t - G.startT > 40;
+    return G.met;
+  }
+
+  // Too hurt to go on: they fall back (once), and the others hold.
+  spent(e) {
+    if (!(e.maxHp > 0) || e.hp / e.maxHp >= SPENT_AT || !this.sides[e.id]) return false;
+    this.sides[e.id].side = 'flee';
+    safe(() => e.say?.("I'm hurt! Hold them!", { kind: 'shout' }));
+    if (e.r) e.r.key = null;
+    return true;
+  }
+
   // The raid in their day (npc.currentEntry asks): to the raid, or home and in.
   entryFor(npc, base, hour) {
     void base;
@@ -210,9 +267,14 @@ export class Raids {
     // Out on a hunt, or bound for the stones: their own errand comes first (a later hunt too).
     if (s.side !== 'stand' && (this.god.hunts?.huntOf?.(npc) || this.god.betrayal?.plotOf?.(npc))) return null;
     if (s.side === 'flee' || s.side === 'hide') return { activity: 'rest', at: npc.profile?.home, vl: `god-raid-hide-${npc.id}`, doing: s.side === 'hide' ? 'awake indoors, waiting out the raid' : 'keeping clear of the raid' };
-    const p = this.point();
-    if (!p) return null;
-    return { activity: 'hunt', at: npc.profile?.home, spot: { x: p.x + ((npc.id.length * 7) % 30) - 15, y: p.y + ((npc.id.length * 13) % 30) - 15 }, face: p, vl: `god-raid-${Math.round(p.x / 64)}-${Math.round(p.y / 64)}`, doing: 'standing against the raid' };
+    // Straight at a raider (§59.2), a healer or a warden a little behind.
+    const t = this.met() ? this.targetFor(npc) : null;
+    const role = roleOf(npc);
+    if (t) return { activity: 'hunt', at: npc.profile?.home, spot: { x: t.x, y: t.y }, chase: t, run: true, reach: role === 'healer' || role === 'warden' ? 110 : 20, vl: `god-raid-on-${t.id}`, doing: 'going to meet the raid' };
+    // Warned, and nobody in sight yet: they gather in the square, where it will come.
+    const c = this.great?.center || safe(() => this.game.locations?.get?.('town_square')?.center, null) || this.point();
+    if (!c) return null;
+    return { activity: 'hunt', at: 'town_square', spot: { x: c.x + ((npc.id.charCodeAt(0) * 7) % 50) - 25, y: c.y + ((npc.id.charCodeAt(1) * 13) % 30) - 15 }, vl: 'god-raid-muster', doing: 'gathering in the square to meet the raid' };
   }
 
   // The raid is over: everyone goes back to their day.
@@ -654,7 +716,7 @@ export class Raids {
     }
     this.count++;
     g.bus?.emit('god_raid', { species: kind.species, n: pack.length, target: t.id, x: spot.x, y: spot.y });
-    if (g.clock?.isNight) this.alarm(); // item 5: a shout in the night wakes the village
+    if (g.clock?.isNight) this.alarm(null, PACK_WORDS[kind.species]); // item 5: a shout in the night wakes the village
     return { ok: pack.length > 0, pack, target: t, species: kind.species };
   }
 
@@ -683,7 +745,7 @@ export class Raids {
     }
     this.count++;
     g.bus?.emit('god_raid', { species: kind.species, n: pack.length, target: null, prowl: true, x: spot.x, y: spot.y });
-    this.alarm(); // item 5: the dogs and the watch wake the village
+    this.alarm(null, PACK_WORDS[kind.species]); // item 5: the dogs and the watch wake the village
     return { ok: pack.length > 0, pack, target: null, species: kind.species, prowl: true };
   }
 

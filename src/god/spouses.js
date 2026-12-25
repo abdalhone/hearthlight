@@ -31,7 +31,7 @@ function safe(fn, fallback = null) {
 export const NELL = Object.freeze({
   id: 'nell',
   name: 'Nell Tolley',
-  role: 'spinner, of the volunteer watch',
+  role: 'spinner',
   faction: 'villager',
   age: 24,
   sex: 'f',

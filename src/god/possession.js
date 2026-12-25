@@ -41,7 +41,7 @@ import { backstoryOf, bentOf } from './backstories.js';
 import { confidants, bondOf } from './kin.js';
 import { powerOf, scaleOf, bodyEffect, weaveFor } from './powers.js';
 import { pronoun, PLACE_PHRASE } from '../ai/village_life/errands_data.js';
-import { REACT_LIMIT_MS, DEEP_LIMIT_MS } from './reactions.js';
+import { DEEP_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
 import { gearFor } from './hunts.js';
 import { makePresence } from './presence.js';

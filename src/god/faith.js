@@ -272,6 +272,7 @@ export class Faith {
     if (base?.activity === 'sleep' || base?.activity === 'lamps') return null;
     const r = this.people.get(npc.id);
     if (!r) return null;
+    if ((r.freeUntil ?? 0) > (this.game.clock?.t ?? 0)) return null; // let go from the stones a while ago (§59.4)
     const day = this.game.clock?.day ?? 1;
     // A dream may send someone to look in the morning (dreams.js sets `seekDay`).
     const seeking = r.seekDay === day && hour >= 8 && hour < 11;

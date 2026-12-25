@@ -144,7 +144,7 @@ export function placeCandidates(life, prob, { max = 7 } = {}) {
   const add = (id, why) => {
     if (!id || seen.has(id) || BEYOND_WARD.has(id) || id === 'hearthvale') return;
     seen.add(id);
-    if (!life.game?.locations?.get?.(id)) return;
+    if (!life.game?.locations?.get?.(id) || life.heldGround?.(id)) return; // nor onto a great one's ground
     out.push({ id, name: life.placeName(id), why, checked: checked.has(id) || id in searched || taken.has(id), public: PUBLIC.has(id) });
   };
   // Where they were meant to be, when it has been a while: they may be back.

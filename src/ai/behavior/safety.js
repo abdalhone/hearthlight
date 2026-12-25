@@ -116,6 +116,9 @@ export function riskThreshold(game, actor, loc) {
 }
 
 export function isTooRisky(game, actor, loc) {
+  // God game (DESIGN §59.3): a living great one's ground, unless she is on the hunt for it.
+  const held = game?.god?.active ? game.god.great?.holds?.(loc) : null;
+  if (held && game.god.hunts?.huntOf?.(actor)?.boss !== held) return true;
   if (!loc || (loc.danger || 0) < 1) return false;
   return riskOf(game, actor, loc) > riskThreshold(game, actor, loc);
 }
@@ -123,6 +126,9 @@ export function isTooRisky(game, actor, loc) {
 // May she step onto (x, y)? False when that lies in a place too risky to enter
 // (being inside it already does not count: she can always walk on, or out).
 export function allowedAt(game, actor, x, y) {
+  const G = game?.god?.active ? game.god.great : null;
+  const held = G?.groundAt?.(x, y);
+  if (held && !G.groundAt(actor.x, actor.y) && game.god.hunts?.huntOf?.(actor)?.boss !== held) return false;
   const loc = dangerousPlaceAt(game, x, y);
   if (!loc || inBounds(loc, actor.x, actor.y)) return true;
   return !isTooRisky(game, actor, loc);

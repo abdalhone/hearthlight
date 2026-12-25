@@ -13,11 +13,10 @@
 // Every panel has its ✕ and closes with Esc. Text goes in through textContent only.
 
 import { midHeight, headHeight } from '../art/body_size.js';
-import { whoAnswered, tryWords } from './ask.js';
 import { h, button, setText, clear, appendAll } from '../ui/dom.js';
 import { powerOf, SHARES, fits } from './powers.js';
 import { isPerson } from './god.js';
-import { ageOf, isMinor } from '../core/people.js';
+import { ageOf } from '../core/people.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { STANCE_WORDS } from './faith.js';
 import { shortName } from './names.js';
@@ -137,7 +136,7 @@ export class GodView {
 
     const shrineBtn = button('The shrine', { cls: 'god-btn god-home', title: 'Back to the shrine (Home)', onClick: () => this.goHome() });
     this.top = h('div', { class: 'god-top' }, this.power, this.clock, shrineBtn);
-    this.hint = h('div', { class: 'god-hint', text: 'W A S D or drag: look around · Wheel: zoom · Click a person or a house · B: bonds · E: work and trade · L: the village talking (filter by person or topic) · X: signs · M: miracle · F: follow · Space: pause · 1 2 3: speed · Home: the shrine · H: notices' });
+    this.hint = h('div', { class: 'god-hint', text: 'Drag: look around · Wheel: zoom · Click a person or a house · B: bonds · E: work · L: talk · Space: pause · 1 2 3: speed · Home: the shrine' });
     this.cardEl = h('aside', { class: 'god-card', hidden: true, role: 'dialog', 'aria-label': 'Card' });
     this.sel = h('div', { class: 'god-sel', hidden: true, 'aria-hidden': 'true' });
     this.hov = h('div', { class: 'god-hov', hidden: true, 'aria-hidden': 'true' });
@@ -222,8 +221,6 @@ export class GodView {
     });
     g.bus.on('god_time', () => this.refresh());
     g.bus.on('god_reaction', () => this.refreshCard());
-    // After Version 31: which model is being asked, and which try, while the player waits.
-    g.bus.on('mind_try', (t) => this.showTry(t));
     for (const ev of ['god_faith', 'god_pool', 'god_prayer', 'god_dream_read', 'god_answer', 'god_told']) g.bus.on(ev, () => {
       this.refresh();
       // Fix round 4: a card with its own live key (Signs) is not rebuilt for every faith change.
@@ -797,9 +794,7 @@ export class GodView {
       'dl',
       { class: 'god-facts' },
       h('dt', { text: 'Doing' }), h('dd', {}, doing),
-      h('dt', { text: 'Mood' }), h('dd', {}, mood),
       h('dt', { text: 'Where' }), h('dd', {}, place),
-      h('dt', { text: 'Health' }), h('dd', {}, hp),
     );
     // Step 5: a ward carried at the neck is something the god can see (a tell; never the plan).
     // Step 6: a sharp follower's own charm and Mother Aveline's blessing ward them too.
@@ -819,7 +814,7 @@ export class GodView {
       }
     } else if (can.ok) giftEl.append(h('div', { class: 'god-label', text: 'Your gift' }), h('div', { class: 'god-gift-none', text: 'None yet.' }));
     const th = this.god.thoughts.get(e.id);
-    const thought = th ? h('blockquote', { class: 'god-thought' }, h('span', { text: th.pending ? '…' : `“${th.thought}”` }), h('small', { class: `god-who god-who-${th.by === 'claude' ? 'claude' : 'offline'}`, text: `what they think · ${whoAnswered(th)}` })) : null;
+    const thought = th?.thought && !th.pending ? h('blockquote', { class: 'god-thought' }, h('span', { text: `“${th.thought}”` })) : null;
     const follow = button(this.god.cam.follow === e ? 'Following' : 'Follow', { cls: `god-btn${this.god.cam.follow === e ? ' on' : ''}`, key: 'F', onClick: () => {
       this.god.cam.setFollow(this.god.cam.follow === e ? null : e);
       this.renderCard();
@@ -827,7 +822,7 @@ export class GodView {
     const actions = h('div', { class: 'god-actions' }, follow);
     if (can.ok) actions.append(button(gift ? 'Change the gift' : 'Give a power', { cls: 'god-btn god-give', key: 'G', onClick: () => this.openChooser() }));
     if (can.ok && gift) actions.append(button('Add another gift', { cls: 'god-btn god-give-more', title: 'Lay another power on them beside what they hold', onClick: () => this.openChooser({ add: true }) }));
-    el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub', text: `${age != null ? `${age} · ` : ''}${role}` }));
+    el.append(close, h('h2', { class: 'god-card-title', text: e.name }), h('p', { class: 'god-card-sub' }, h('span', { text: `${age != null ? `${age} · ` : ''}${role} · health ` }), hp, h('span', { text: ' · ' }), mood));
     if (can.reason === 'child') el.append(h('p', { class: 'god-card-note', text: 'A child. You will not lay power on a child.' }));
     // Faith (step 2): how much they believe, and where they stand.
     let faithEl = null;
@@ -838,29 +833,50 @@ export class GodView {
       fill.style.width = `${fr.faith}%`;
       faithEl = h('div', { class: 'god-faith' }, h('div', { class: 'god-label', text: `Faith · ${STANCE_WORDS[fr.stance] || fr.stance}` }), h('div', { class: 'god-faith-track' }, fill), h('small', { class: 'god-faith-num', text: `${Math.round(fr.faith)} / 100${fr.fear >= 1 ? ` · fear of you ${Math.round(fr.fear)}` : ''}` }));
     }
-    appendAll(el, [rows, faithEl, giftEl, thought, actions]);
-    if (!this.choose) this.personFix1(el, e); // fix round 1: their level, Send to the raid
-    if (!this.choose) this.personFix2?.(el, e); // fix round 2: Call to the stones, and the answer
-    if (!this.choose) this.personSeeker?.(el, e); // fix round 4: a seeker looking into you
-    if (!this.choose) this.personServant?.(el, e); // fix round 4: the servant (or Make them my servant)
-    if (!this.choose) this.personStep9(el, e); // step 9: with child, a baby, the building they work on
-    if (!this.choose) this.personStep8(el, e); // step 8: their work, high on the card so it shows at 720 lines
-    if (!this.choose) this.personStep10?.(el, e); // step 10: lately talked with, and how it changed them
-    if (!this.choose) this.personStep3(el, e);
-    if (!this.choose) this.personStep4(el, e);
-    if (!this.choose) this.personStep5(el, e);
-    if (!this.choose) this.personStep6(el, e);
-    if (!this.choose) this.personStep7(el, e);
-    this.cardLive.state = this.cardState(e);
-    if (gift) el.append(this.takeRow(e, gift));
+    appendAll(el, [faithEl, giftEl, rows, thought]);
+    // Fix round 5 (the author: "messages for every other villager"): the card is this one person.
+    // First what you do with them (speak, give, call, send); all the rest (their house, work, bonds,
+    // story, signs) is folded under "More about them", closed until it is asked for.
     if (!this.choose) {
       const talk = this.talkBox(e);
       if (talk) el.append(talk);
-      // Speaking: the card keeps to the name, faith and the words, so it fits 720 lines.
       el.classList.toggle('talking', !!talk);
       const dream = this.dreamBox(e);
       if (dream) el.append(dream);
+      this.personOffer?.(el, e);
+      if (this.god.servant?.is?.(e.id)) this.personServant?.(el, e); // fix round 4: the servant's orders
+      this.personSeeker?.(el, e); // fix round 4: a seeker looking into you
     }
+    el.append(actions);
+    if (!this.choose) {
+      this.personFix2?.(el, e); // fix round 2: Call to the stones, and the answer
+      if (!this.god.servant?.is?.(e.id)) this.personServant?.(el, e); // Make them my servant
+      this.personFix1(el, e); // fix round 1: their level, Send to the raid
+      const fold = (key, words, fill) => {
+        const d = h('details', { class: `god-more god-more-${key}` }, h('summary', { class: 'god-label', text: words }));
+        this._open = this._open || {};
+        d.open = !!this._open[key];
+        d.addEventListener('toggle', () => (this._open[key] = d.open));
+        fill(d);
+        if (d.childNodes.length > 1) el.append(d);
+        return d;
+      };
+      // A hunt they are on now, or the one who turned on you: in sight; the rest is folded.
+      if (this.god.hunts.huntOf?.(e)) this.personStep4(el, e);
+      else fold('hunt', 'Send against a great one', (d) => this.personStep4(d, e));
+      if (this.god.betrayal?.quarry?.().includes(e.id)) this.personStep6(el, e);
+      else fold('body', 'Take their body', (d) => this.personStep6(d, e));
+      const more = fold('more', `More about ${shortName(e)}`, () => {});
+      this.personStep9(more, e); // step 9: with child, a baby, the building they work on
+      this.personStep8(more, e);
+      this.personStep10?.(more, e); // what they keep to themselves; a plot told to you
+      this.personStep3(more, e);
+      this.personStep5(more, e);
+      this.personStep7(more, e);
+      if (more.childNodes.length > 1) el.append(more);
+    }
+    this.cardLive.state = this.cardState(e);
+    if (gift) el.append(this.takeRow(e, gift));
     // Choosing: the card shows only the person and the chooser, so it fits a 720-line screen.
     el.classList.toggle('choosing', !!(this.choose && can.ok));
     if (this.choose && can.ok) el.append(this.chooser(e, gift));
@@ -871,8 +887,8 @@ export class GodView {
     if (!this.god.faith.can(e) || !atShrine(this.game, e) || e.dead || e.downed || e.state === 'downed' || e.state === 'sleep') return null;
     const box = h('div', { class: 'god-talk' }, h('div', { class: 'god-label', text: 'Speak to them, from the stones' }));
     const lines = h('div', { class: 'god-talk-lines' });
-    for (const t of this.god.talks.filter((x) => x.id === e.id).slice(-4)) {
-      lines.append(h('p', { class: `god-talk-line from-${t.from}`, text: t.from === 'god' ? `You: ${t.text}` : `${shortName(e)}: ${t.text}` }, t.from === 'god' ? null : h('small', { class: `god-who god-who-${t.by === 'claude' ? 'claude' : 'offline'}`, text: ` · ${whoAnswered(t)}` })));
+    for (const t of this.god.talks.filter((x) => x.id === e.id).slice(-8)) {
+      lines.append(h('p', { class: `god-talk-line from-${t.from}`, text: t.from === 'god' ? `You: ${t.text}` : `${shortName(e)}: ${t.text}` }));
     }
     const input = h('input', { type: 'text', class: 'god-input god-talk-input', maxlength: String(MAX_WORDS), placeholder: 'Say something…', 'aria-label': 'What you say' });
     input.value = this.drafts?.[`talk:${e.id}`] || '';
@@ -891,7 +907,9 @@ export class GodView {
       input.value = '';
       (this.drafts = this.drafts || {})[`talk:${e.id}`] = '';
       sendBtn.disabled = true;
-      setText(sendBtn.querySelector('.btn-label') || sendBtn, 'Listening…');
+      // What you said shows at once; their answer follows it.
+      lines.append(h('p', { class: 'god-talk-line from-god', text: `You: ${text}` }));
+      lines.scrollTop = lines.scrollHeight;
       try {
         const r = await speak(this.game, e, text);
         if (!r.ok) this.game.ui?.toast?.(r.reason === 'not_here' || r.reason === 'left' ? 'They are no longer at the stones to answer.' : 'They cannot hear you.', 'warn');
@@ -909,20 +927,10 @@ export class GodView {
       }
     });
     const sendBtn = button('Speak', { cls: 'god-btn god-speak', onClick: send });
-    const waiting = this._speakingTo?.has(e.id) && this.god.mindTry && !this.god.mindTry.done ? tryWords(this.god.mindTry) : '';
-    box.append(lines, h('p', { class: 'god-mind-try', 'aria-live': 'polite', text: waiting, hidden: !waiting }), h('div', { class: 'god-talk-row' }, input, sendBtn));
+    box.append(lines, h('div', { class: 'god-talk-row' }, input, sendBtn));
     // The newest words in sight (tester, step 2).
     requestAnimationFrame(() => (lines.scrollTop = lines.scrollHeight));
     return box;
-  }
-
-  // The try now being made (model, try n of 5) under the words, while the player waits.
-  showTry(t) {
-    const el = this.cardEl?.querySelector?.('.god-mind-try');
-    if (!el || (t?.kind && t.kind !== 'shrine')) return;
-    const words = t && !t.done ? tryWords(t) : '';
-    el.textContent = words;
-    el.hidden = !words;
   }
 
   // A dream (step 2): at night, to someone asleep.

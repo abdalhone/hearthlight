@@ -10,6 +10,7 @@
 //   react(game, e, { kind, power, share, was })  bubbles, a telling, the thought (async Claude)
 
 import { shortName } from './names.js';
+import { personBrief } from './brief.js';
 import { powerOf } from './powers.js';
 import { COMPANION_ID } from '../core/constants.js';
 import { isMinor } from '../core/people.js';
@@ -112,9 +113,8 @@ export async function claudeThought(game, e, o) {
     : o.kind === 'take_part' || o.kind === 'shrink' ? `part of the ${p?.name || 'power'} it gave you has just been taken back (from ${o.was}% to ${o.share}%)`
     : o.kind === 'grow' ? `the ${p?.name || 'power'} in you has just grown (from ${o.was}% to ${o.share}%)`
     : `you have just been given a power you did not ask for: ${p?.name || 'a power'} (${p?.blurb || ''}), a ${o.share}% share of it`;
-  const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}`;
   const rules = 'You write the inner voice of a person in the world of Halcyre (a pixel-art village game). Answer only with JSON. Plain words, no stage directions, never more than two short sentences each.';
-  const task = `You are ${who}. Something unseen and old (you do not know what; you have never met it) has touched you: ${what}. Feeling by your nature: ${feelingOf(game, e, o.kind)}. Write what you think to yourself, and the few words you say aloud.`;
+  const task = `${personBrief(game.god, e)}\nJust now: ${what}. Feeling by your nature: ${feelingOf(game, e, o.kind)}. Write what you think to yourself, and the few words you say aloud.`;
   const schema = { type: 'object', properties: { thought: { type: 'string' }, say: { type: 'string' } }, required: ['thought', 'say'], additionalProperties: false };
   try {
     const call = provider.complete({ rules, task, schema, tier: 'quick' });

@@ -2375,7 +2375,7 @@ async function runFix2(w, h) {
       b.mode = 'idle';
       b.setVeiled(false);
     }
-    b.hp = Math.round(b.maxHp * 0.1);
+    b.hp = Math.round(b.maxHp * 0.45); // fix round 5: at a tenth he falls before a healing touch is needed
     g.god.calls.list.delete('rowan');
     const e = g.entities.get('rowan');
     e.hp = e.maxHp;
@@ -2385,8 +2385,9 @@ async function runFix2(w, h) {
   const sends = await ev(() => [...document.querySelectorAll('.god-card:not([hidden]) .god-send')].map((b) => ({ boss: b.dataset.boss, text: b.textContent, title: b.title })));
   const vb = sends.find((x) => x.boss === 'varek');
   const mb = sends.find((x) => x.boss === 'mother_of_slimes');
-  check(`[${tag}] "Send against…" shows the levels on a person's scale and the odds he feels`, !!vb && /level 5/.test(vb.text) && /in their favour|even/.test(vb.text) && !!mb && /hopeless/.test(mb.text), JSON.stringify(sends.map((x) => x.text)));
+  check(`[${tag}] "Send against…" shows the levels on a person's scale and the odds he feels`, !!vb && /level 5/.test(vb.text) && /in their favour|even/.test(vb.text) && !!mb && /in their favour|even|hard|hopeless/.test(mb.text), JSON.stringify(sends.map((x) => x.text)));
   await shot('102-send-odds');
+  await page.evaluate(() => { const b = document.querySelector('.god-card:not([hidden]) .god-send[data-boss="varek"]'); const d = b?.closest('details'); if (d) d.open = true; });
   await page.click('.god-card:not([hidden]) .god-send[data-boss="varek"]');
   await page.waitForTimeout(500);
   const hu = await ev(() => {
@@ -2920,8 +2921,8 @@ async function runFix4(w, h) {
   const o2 = await ev(() => window.__game.god.servant.order);
   check(`[${tag}] "Bring…" then a click on Garrick: the order to bring him`, o2?.kind === 'bring' && o2?.target === 'garrick', JSON.stringify(o2 && { kind: o2.kind, target: o2.target }));
   for (let i = 0; i < 25 && (await ev(() => window.__game.god.servant.order?.kind === 'bring')); i++) await runGame(4);
-  const br = await ev(() => ({ last: window.__game.god.servant.orders.slice(-1)[0], call: window.__game.god.calls.of('garrick') }));
-  check(`[${tag}] Garrick came up to the stones with Bram and waits there`, br.last?.result === 'brought' && br.call?.answer === 'waiting', JSON.stringify({ r: br.last?.result, t: br.last?.text, a: br.call?.answer }));
+  const br = await ev(() => ({ last: window.__game.god.servant.orders.slice(-1)[0], call: window.__game.god.calls.of('garrick'), at: (() => { const g = window.__game; const e = g.entities.get('garrick'); return `day ${g.clock.day} ${g.clock.hour.toFixed(1)} ${Math.round(e.x / 16)},${Math.round(e.y / 16)} ${e.mode} ${e.state} ${e.r?.entry?.vl} ${Math.round(e.hp)}hp`; })() }));
+  check(`[${tag}] Garrick came up to the stones with Bram and waits there`, br.last?.result === 'brought' && br.call?.answer === 'waiting', JSON.stringify({ r: br.last?.result, t: br.last?.text, a: br.call?.answer, at: br.at }));
   await centerOn('garrick');
   await page.waitForTimeout(300);
   await shot('f4-4-brought');
@@ -3059,12 +3060,15 @@ async function runGemma(w, h) {
   await page.keyboard.type('Who are you, Bram?');
   quotaLeft = 2;
   await page.keyboard.press('Enter');
-  const trying = await page.waitForFunction(() => { const el = document.querySelector('.god-card .god-mind-try'); return el && !el.hidden && /try 2 of 5/.test(el.textContent) ? el.textContent : null; }, null, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => null);
-  check(`[${tag}] while Google refuses, the card says which model is asked and which try`, /^Asking gemma-x-35b-it · try 2 of 5 \(the last one: quota\)/.test(trying || ''), String(trying));
+  // Fix round 5 (DESIGN §59.9): nothing of the tries, the models or the waiting shows on the screen.
+  await page.waitForTimeout(400);
+  const plumbing = () => ev(() => (document.querySelector('.god-ui')?.innerText || '').match(/listening…|try \d of \d|asking gemma|gemma|gemini|claude|quota|offline/i)?.[0] || null);
+  const during = await plumbing();
+  check(`[${tag}] while Google refuses, the screen says nothing of it`, !during, String(during));
   await page.waitForFunction(() => window.__game.god.talks.some((t) => t.id === 'bram' && t.from === 'them'), null, { timeout: 20000 }).catch(() => {});
   const talk = await ev(() => { const t = window.__game.god.talks.filter((x) => x.id === 'bram' && x.from === 'them').pop(); return t ? { text: t.text, by: t.by, via: t.via } : null; });
-  const mark = await ev(() => [...document.querySelectorAll('.god-card .god-talk-line small')].map((s) => s.textContent).join(' | '));
-  check(`[${tag}] a shrine talk answered by Gemma on the third try (the deep model twice, then the fast one), marked with the model and the try`, talk?.via === 'gemma' && /listening/.test(talk.text) && /Gemma answered \(gemma-x-26b-a4b-it, try 3 of 5\)/.test(mark) && seen.filter((s) => /gemma-x-35b-it:generateContent/.test(s.url)).length === 2, `${JSON.stringify(talk)} ${mark}`);
+  const after = await plumbing();
+  check(`[${tag}] a shrine talk answered by Gemma after two refusals, and nothing on the screen says so`, talk?.via === 'gemma' && /listening/.test(talk.text) && !after, JSON.stringify({ talk, after }));
   check(`[${tag}] every Google request carried the key in its header, never the URL`, seen.every((s) => s.key === 'set' && !/AIza/.test(s.url)), String(seen.length));
   await shot('f4-8-gemma-shrine');
   await ctx.close();

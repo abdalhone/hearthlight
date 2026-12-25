@@ -183,7 +183,7 @@ test('words at the shrine with a stand-in Claude: one call, its answer, its deci
   } });
   const r = await speak(g, wenna, 'Do you remember the songs?');
   assert.equal(calls.length, 1);
-  assert.ok(/Wenna/.test(calls[0].task) && /remember the songs/.test(calls[0].task));
+  assert.ok(/Wenna/.test(calls[0].rules) && /remember the songs/.test(calls[0].task));
   assert.equal(r.by, 'claude');
   assert.equal(god.faith.of('wenna').stance, 'follower');
   assert.ok(god.pool > POOL_START);

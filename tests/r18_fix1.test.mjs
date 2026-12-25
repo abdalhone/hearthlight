@@ -401,7 +401,7 @@ test('item 5: a raid at night wakes the grown village (never the children); the 
   const sq = g.locations.get('town_square').center;
   const rowan = person(g, 'rowan', { share: 100, faith: 95, level: 5, x: sq.x + 20, y: sq.y });
   const corran = person(g, 'corran', { share: 25, faith: 30, x: sq.x - 20, y: sq.y });
-  g.god.faith.of('corran').fear = 60;
+  g.god.faith.of('corran').fear = 95; // (fix round 5: with a gift, only great fear keeps someone back)
   const pip = person(g, 'pip', { share: 0, faith: 0, stance: 'unaware', x: sq.x, y: sq.y + 20 });
   for (const e of [rowan, corran, pip]) e.state = 'sleep';
   const r = g.god.raids.warnGreat('varek', { n: 3 });
@@ -723,7 +723,7 @@ test('item 14: a betrayer\'s reasons are in their plan, their mind, their though
   hess.y = g.god.shrine.y + 12;
   const r = await speak(g, hess, 'Do you still trust me?');
   if (r.ok) {
-    const brief = seen.find((t) => /old mossy stones/.test(t)) || '';
+    const brief = seen.find((t) => /Now the voice says/.test(t)) || '';
     assert.match(brief, /Why you turned against it: .*afraid/);
     assert.match(brief, /Oswin/);
   }

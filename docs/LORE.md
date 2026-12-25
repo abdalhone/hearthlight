@@ -1754,7 +1754,20 @@ This is what the seven struck-through names behind the chapel were: people the l
 
 **Who goes looking.** A few people cannot leave a question alone. Sister Aveline keeps the Hearth, and whatever answers at the old stones is not the Hearth; she means to know what it is, and she will go through her own chapel's floor to find out. Petra has sat with nearly every dying soul in Hearthvale and takes no voice on trust, least of all one in a stone. Captain Rowan lost Davin and Edric this spring on a road he chose, and wants to know whether the stones could have saved them, or would have taken them. They search when their day allows, and mostly find nothing. What they do find, they weigh against what they have seen with their own eyes: an old sheet against a healed child, bones in a hollow against a blessed field. A power that has helped them and theirs can win a seeker over; one that has done harm they know of loses them for good. They tell only the people close to them.
 
+**One sheet.** There is only the one sheet of Brother Anselm's. Whoever lifts the flag first has found it; anyone who comes to it afterwards has been shown it.
+
 **Lyra.** In this telling there is no stranger and there never was: Lyra was never anyone's companion, never sat watch over a long sleep, and nobody ever said her old name for her in their sleep. She lives her own life in Hearthvale, Maren's apprentice still looking for Maren. If she has met it at all, the thing under the stones is to her only the voice at the stones.
 
 **The servant.** Once in a long while the listeners took a servant: not a body to wear, but a willing pair of hands. Someone who already loves the voice is bound to it and hears it wherever they are, as if it stood at their shoulder; they obey because they want to, and they want, more than anything, to be told they did well. A servant may speak for the stones in the lanes, and some will believe more for it, though those who have seen the stones do harm will call them a liar. A servant may go to someone and bring them up to the stones, if that person can be persuaded. And a servant may be sent to kill. Hearthvale answers a killing as it always has: whoever saw it cries murder, the body is mourned, the watch rings the bell and goes after the one who did it, and the Moot tries them; a killer found guilty hangs at the square. The village does not blame the stones unless it knows whose servant it was, and a proud servant, at the end, often says so. Children are never servants, never sent, never the ones a servant is sent against.
 
+### The village stands together (round 18, fix round 5)
+
+**A raid.** When the horn goes, the watch, Hess and those who can swing a hammer or a fork stand beside the ones the stones have touched. They hold the square until the raid is on them, and then they do not stop until the last raider is down or gone.
+
+**Hess in the wood.** Hess has walked the wood for twenty years and the wolves know it. She comes home tired, not carried.
+
+**Ground nobody walks.** While a great one lives, nobody in Hearthvale goes onto its ground for ore, stone or a lost friend. New houses stand on timber sills until the quarry is safe again.
+
+**New roofs.** The Moot raises a house now and then before anyone needs it: a roof ready for whoever comes up the road.
+
+**Sent to speak.** Someone who believes, and is asked at the stones to tell the others, goes down and tells them, and comes back to say how it went.

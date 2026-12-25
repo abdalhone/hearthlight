@@ -36,7 +36,7 @@ import { confidants, warmth, kinIds } from './kin.js';
 import { AWE } from './reactions.js';
 import { shortName } from './names.js';
 import { askChoice } from './hunts.js';
-import { REACT_LIMIT_MS, DEEP_LIMIT_MS } from './reactions.js';
+import { DEEP_LIMIT_MS } from './reactions.js';
 import { WARNINGS } from './warnings.js';
 import { pronoun } from '../ai/village_life/errands_data.js';
 

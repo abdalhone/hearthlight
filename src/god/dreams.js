@@ -13,9 +13,10 @@
 
 import { COMPANION_ID } from '../core/constants.js';
 import { askClaude } from './ask.js';
-import { AWE, FEAR, REACT_LIMIT_MS } from './reactions.js';
+import { AWE, FEAR } from './reactions.js';
 import { tone } from './talk.js';
 import { shortName } from './names.js';
+import { personBrief, saidSoFar } from './brief.js';
 
 export const DREAMS_A_NIGHT = 3;
 export const MAX_DREAM = 240;
@@ -105,10 +106,8 @@ export class Dreams {
 
   // Fix round 1 (item 10): through askClaude (the provider's own deadline; who answered is kept).
   async claudeWake(e, text) {
-    const rec = this.god.faith.of(e.id);
-    const who = e.id === COMPANION_ID ? 'Lyra, a young Weave-woman of Hearthvale who lives her own life' : `${e.name}, a villager of Hearthvale${e.profile?.role ? ` (${e.profile.role})` : ''}`;
     const rules = 'You play one person in the world of Halcyre. Answer only with JSON. Plain words; at most two short sentences each.';
-    const task = `You are ${who}. Last night you dreamed, and in the dream a voice you do not know said: "${text}". Your belief in an old power in the woods: ${rec.faith}/100. You have just woken. What do you say to yourself aloud (wake), what do you think (thought), how does it move your belief (faith_change, -15 to 15), and will you go to look at the old stones in Whisperwood this morning (seek)?`;
+    const task = `${personBrief(this.god, e)}\nWhat was said between you and the voice before: ${saidSoFar(this.god, e.id, 6) || 'nothing yet'}\nLast night you dreamed, and in the dream the voice from the old stones said to you: "${text}". You have just woken. What do you say to yourself aloud (wake), what do you think (thought), how does it move your belief (faith_change, -15 to 15), and will you go to look at the old stones in Whisperwood this morning (seek)?`;
     const schema = { type: 'object', properties: { wake: { type: 'string' }, thought: { type: 'string' }, faith_change: { type: 'integer' }, seek: { type: 'boolean' } }, required: ['wake', 'thought', 'faith_change', 'seek'], additionalProperties: false };
     const res = await askClaude(this.god, { rules, task, schema, kind: 'dream', tier: 'default' });
     this._why = res.why;
