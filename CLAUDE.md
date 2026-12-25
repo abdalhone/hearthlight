@@ -1,5 +1,9 @@
 # Working on Hearthlight
 
+First read the skill `.claude/skills/working-on-hearthlight/SKILL.md`: how to work here (spend
+little of the author's usage, think as the player, what every AI prompt must contain, what the
+screen may show, and when work is done).
+
 Before you call any change done, walk **docs/IMPACT.md** (what a change can ripple across:
 player builds, terrain and floors, places, characters, states, devices, day/night and
 weather, Claude online or offline, saves and permadeath, story branches). In your commit
