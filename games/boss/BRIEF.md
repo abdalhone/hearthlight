@@ -53,3 +53,14 @@ No AI calls at all.
   Measure both, and give the numbers.
 - Night 1 is easy, about night 5 is tense, and night 30 still runs smoothly.
 - It is good to look at at 1920×1080 and 1280×720 (look at the screenshots yourself).
+
+## As built (December 2026)
+
+Files: `src/data.js` numbers, `src/knowledge.js` what the town learns, `src/run.js` nights and cards, `src/sim.js` the rules
+(no picture), `src/view.js` + `actor.js` + `hall.js` + `fx.js` the picture, `src/audio.js`, `src/ui.js`, `src/main.js`.
+Build `node games/boss/build.mjs`; tests `node --test games/boss/tests/*.test.mjs`; robots `node games/boss/tools/measure.mjs`;
+real clicks `tools/play.mjs`; pictures `tools/look.mjs`.
+
+Changed from the plan, because it plays better: **a quick click is a full attack**; only a button held longer than 0.2 s and let
+go before the blow is a fake (else every new player would fake by accident). After a fake the next wind-up is shorter. What
+nobody saw tonight fades a little. An attack that changes often is forgotten less each time.
