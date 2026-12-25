@@ -76,6 +76,7 @@ const SPREAD = [
 const ASKED_KINDLY = /^\W*(?:please\s+)?(?:can|could|will|would) you\b/i;
 const NOT_ORDER = /\b(don'?t|do not|never|stop|should ?n'?t|must ?n'?t)\b/i;
 const QUESTION = /^\W*(?:what|who|why|how|when|where|which|do|does|did|is|are|was|were|have|has|should|if)\b|\?\s*$/i;
+const BARE_WORDS = /\b(?:take off|take (?:it|that|them) off|remove|throw (?:away|out)|get rid of|put (?:down|aside)|drop|burn|wash off|wipe off|leave)\b[^.?!]{0,30}\b(?:charm|twig|nail|ward|blessing|chalk|mark|hem|it|that)\b|\btake (?:it|that|them) off\b/i;
 export function orderIn(god, e, words, rec = null) {
   const t = String(words || '').replace(/[’`]/g, "'");
   if (NOT_ORDER.test(t) || (QUESTION.test(t) && !ASKED_KINDLY.test(t))) return null;
@@ -85,6 +86,12 @@ export function orderIn(god, e, words, rec = null) {
     const B = god.building;
     const c = B?.canAsk?.(e, t) || { ok: false, reason: 'cannot' };
     return { kind: 'build', ok: c.ok, what: c.what || 'have the village build', why: why(c.reason), go: () => B.asked(e, t) };
+  }
+  // "Take off your charm": what wards them against the god (DESIGN §60).
+  if (BARE_WORDS.test(t)) {
+    const P = god.possession;
+    const c = P?.canBare?.(e) || { ok: false, reason: 'none' };
+    if (c.reason !== 'none') return { kind: 'bare', ok: c.ok, what: 'take off what you carry against it (a charm, a blessing) and throw it away', why: 'you are too afraid of it to stand before it with nothing on you', go: () => P.bare(e) };
   }
   if (SPREAD.some((re) => re.test(t))) {
     const S = god.spread;
@@ -97,7 +104,7 @@ export function orderIn(god, e, words, rec = null) {
 }
 
 const ORDER_ANSWERS = {
-  yes: { spread: ['Yes. I will tell them.', 'I will go down now and tell them.'], build: ['Yes. We will build it.', 'I will get the timber and the hands for it.'] },
+  yes: { spread: ['Yes. I will tell them.', 'I will go down now and tell them.'], build: ['Yes. We will build it.', 'I will get the timber and the hands for it.'], bare: ['There. It is off.', 'I do not need it. Not against you.'] },
   no: ['No. I will not do that for you.', 'You ask too much of me.'],
 };
 

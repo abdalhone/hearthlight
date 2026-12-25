@@ -30,6 +30,16 @@ const WHY_NOT_SEND = Object.freeze({
   child: 'A child is never sent',
 });
 
+// What stands in the way of a body, and what mends it (DESIGN §60). Words only, never a number.
+const MEND = Object.freeze({
+  stance: 'Win {him} first: help {him}, speak to {him}, visit {his} dreams.',
+  faith: 'Answer {his} prayers, heal {him}, speak well to {him}.',
+  fear: 'No dark signs and no harsh words. It fades a little every morning.',
+  doubt: 'It goes once {his} fear is gone: speak kindly to {him}, and it fades every morning.',
+  plot: 'Only full belief, without fear, ends it.',
+  ward: 'Call {him} to the stones and say: "Take off your charm."',
+});
+
 function heldWords(n) {
   const k = Math.max(0, Math.min(8, Number(n) || 0));
   if (k >= 8) return 'a body that has held all eight great ones';
@@ -66,11 +76,11 @@ export const Step6View = {
     const H = this.god.hunts;
     const P = this.god.possession;
     const full = P.taken || P.attempting ? [] : [...this.god.gifts.keys(), ...this.god.faith.followers()].filter((id, i, a) => a.indexOf(id) === i).map((id) => this.game.entities.get(id)).filter((e) => e && !e.dead && H.vesselOf(e.id).vessel >= FULL_VESSEL && !P.turned(e));
-    const key = full.map((e) => e.id).join(',');
+    const key = full.map((e) => e.id + P.judge(e).ok).join(',');
     if (!force && key === this._s6Key) return;
     this._s6Key = key;
     this.vesselLine.hidden = !full.length;
-    this.vesselLine.textContent = full.length ? `Full vessel: ${full.map(shortName).join(', ')} (could hold you)` : '';
+    this.vesselLine.textContent = full.length ? `Full vessel: ${full.map((e) => `${shortName(e)} (${P.judge(e).ok ? 'ready for you' : 'not ready: see their card'})`).join(', ')}` : '';
   },
 
   // A person's card: what a full vessel means, "Take this body", and sending against a person.
@@ -79,18 +89,39 @@ export const Step6View = {
     const P = G.possession;
     const v = G.hunts.vesselOf(e.id);
     if (!e.dead && G.faith.can(e) && (v.kills || G.giftOf(e))) {
-      if (P.canTake(e).reason !== 'turned' && (G.faith.peek(e.id)?.stance === 'follower' || v.vessel >= FULL_VESSEL)) {
-        const can = P.canTake(e);
+      const can = P.canTake(e);
+      if (can.reason === 'turned') el.append(h('p', { class: 'god-card-note god-take-no', text: `${WHY_NOT_TAKE.turned}` }));
+      else if (G.faith.peek(e.id)?.stance === 'follower' || v.vessel >= FULL_VESSEL) {
         const R = P.riskOf(e);
         const chance = Math.round(R.risk * 100);
-        if (v.vessel >= FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-full-vessel', text: 'A full vessel: their body could hold all of you. You can enter only if they believe in you wholly and nothing they carry wards them. If not, you will be thrown out, and they will know what you are.' }));
-        // Fix round 1 (item 18): any follower, with the risk shown.
-        el.append(h('p', { class: `god-card-note god-take-risk${chance ? ' risky' : ''}`, text: `${chance ? `Risk of failing: ${chance}% (their vessel is ${v.vessel}%): you may be thrown out, or their body may break under you and they die.` : 'Their vessel is full: no risk from the body.'}${R.causes.length ? ` And something in them resists: ${R.causes.map((c) => causeWords(c, e.id)).join('; ')}.` : ''}` }));
-        const b = button('Take this body', { cls: 'god-btn god-give god-take-body', disabled: !can.ok, title: can.ok ? `Pour yourself into ${shortName(e)} and live as them` : WHY_NOT_TAKE[can.reason] || 'Not now', onClick: () => {
+        const he = pronoun(e.id, 'He');
+        const blocks = R.causes;
+        // The answer first: a full vessel is only the body; the person must let you in too.
+        el.append(h('p', { class: `god-take-verdict${blocks.length ? ' no' : ' yes'}`, text: blocks.length ? `${he} would throw you out.` : chance ? `${he} would let you in, but ${pronoun(e.id, 'his')} body may not hold you: ${chance}% risk that you are thrown out or ${pronoun(e.id, 'he')} die${pronoun(e.id, 'he') === 'they' ? '' : 's'}.` : `${he} will let you in.` }));
+        if (blocks.length) {
+          if (v.vessel >= FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-full-vessel', text: 'The body is ready. What stands in the way:' }));
+          else el.append(h('p', { class: 'god-card-note', text: `What stands in the way, besides a vessel at ${v.vessel}%:` }));
+          for (const c of blocks) {
+            const what = c === 'ward' ? `${he} carr${pronoun(e.id, 'he') === 'they' ? 'y' : 'ies'} ${P.wardsOf(e).join(' and ')}` : causeWords(c, e.id).replace(/^./, (x) => x.toUpperCase());
+            const mend = c === 'ward' && !P.sharp(e.id) && !P.isBlessed(e.id) ? MEND.plot : MEND[c] || '';
+            el.append(h('p', { class: 'god-card-note god-take-block' }, h('b', { text: `${what}.` }), h('span', { text: ` ${mend.replace(/\{(\w+)\}/g, (_, w) => pronoun(e.id, w))}` })));
+          }
+        }
+        const go = () => {
           const r = P.attempt(e);
           if (!r.ok) this.game.ui?.toast?.(WHY_NOT_TAKE[r.reason] || 'Not now.', 'warn');
+        };
+        // A try that is sure to fail costs the person for good: it asks twice.
+        const b = button(blocks.length ? 'Try anyway' : 'Take this body', { cls: `god-btn ${blocks.length ? 'btn-ghost' : 'god-give'} god-take-body`, disabled: !can.ok, title: can.ok ? `Pour yourself into ${shortName(e)} and live as them` : WHY_NOT_TAKE[can.reason] || 'Not now', onClick: () => {
+          if (blocks.length && !b.dataset.sure) {
+            b.dataset.sure = '1';
+            b.textContent = `Yes, try. ${shortName(e)} will turn on you for good.`;
+            return;
+          }
+          go();
         } });
         el.append(h('div', { class: 'god-actions' }, b));
+        if (!can.ok) el.append(h('p', { class: 'god-card-note god-take-no', text: WHY_NOT_TAKE[can.reason] || 'Not now.' }));
       } else if (v.kills && v.vessel < FULL_VESSEL) el.append(h('p', { class: 'god-card-note god-vessel-note', text: `At ${FULL_VESSEL}% they could hold you safely. ${8 - v.kills} great one${8 - v.kills === 1 ? '' : 's'} more.` }));
     }
     if (e.dead) return;

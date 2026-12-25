@@ -23,6 +23,7 @@ const ONLY10 = process.argv.includes('--step10');
 const ONLYF2 = process.argv.includes('--fix2');
 const ONLYF3 = process.argv.includes('--fix3');
 const ONLYF4 = process.argv.includes('--fix4');
+const ONLY6 = process.argv.includes('--step6'); // taking a body only, at both sizes
 const ONLY5 = process.argv.includes('--step5'); // steps 1-5 at 1920x1080 only (a quick look)
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch();
@@ -940,7 +941,7 @@ async function run6(w, h) {
   await page.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
   const cardT = await page.$eval('.god-card', (e) => e.textContent).catch(() => '');
   const hud = await page.$eval('.god-vessel-line', (e) => (e.hidden ? '' : e.textContent)).catch(() => '');
-  check(`[${tag}] a full vessel: the card says what it means, Take this body, the HUD line; no faith number in the step 6 lines`, setup.vessel === 100 && /Vessel · 100%/.test(cardT) && /A full vessel: their body could hold all of you/.test(cardT) && /Full vessel: Rowan/.test(hud), `${hud} | ${cardT.slice(0, 120)}`);
+  check(`[${tag}] a full vessel: the card says what it means, Take this body, the HUD line; no faith number in the step 6 lines`, setup.vessel === 100 && /Vessel · 100%/.test(cardT) && /He will let you in/.test(cardT) && /Full vessel: Rowan \(ready for you\)/.test(hud), `${hud} | ${cardT.slice(0, 120)}`);
   await shot('40-full-vessel');
   await page.click('.god-card .god-take-body');
   await page.waitForSelector('.god-pour', { timeout: 3000 }).catch(() => {});
@@ -1085,6 +1086,7 @@ async function run6(w, h) {
     g.godView.openPerson(t);
   });
   await pg.waitForSelector('.god-card:not([hidden]) .god-take-body', { timeout: 5000 }).catch(() => {});
+  await pg.click('.god-card .god-take-body'); // sure to fail: it asks twice (§60)
   await pg.click('.god-card .god-take-body');
   await pg.waitForSelector('.god-cast', { timeout: 9000 }).catch(() => {});
   const cast = await ev2(() => {
@@ -3076,6 +3078,7 @@ async function runGemma(w, h) {
 
 try {
   if (ONLY5) await run(1920, 1080);
+  if (ONLY6) await Promise.all([run6(1920, 1080), run6(1280, 720)]);
   if (ONLYF4) {
     await runFix4(1920, 1080);
     await runFix4(1280, 720);
@@ -3102,17 +3105,17 @@ try {
     await runFix1(1920, 1080);
     await runFix1(1280, 720);
   }
-  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
+  if (!ONLY7 && !ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5 && !ONLY6) {
     await run(1920, 1080);
     await run(1280, 720);
     await run6(1920, 1080);
     await run6(1280, 720);
   }
-  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
+  if (!ONLY8 && !ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5 && !ONLY6) {
     await run7(1920, 1080);
     await run7(1280, 720);
   }
-  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5) {
+  if (!ONLYF && !ONLY9 && !ONLY10 && !ONLYF2 && !ONLYF3 && !ONLYF4 && !ONLY5 && !ONLY6) {
     await run8(1920, 1080);
     await run8(1280, 720);
     await runFix1(1920, 1080);

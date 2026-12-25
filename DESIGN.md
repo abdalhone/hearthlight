@@ -7645,3 +7645,22 @@ debts (`SMALL_NEWS`) go to the house's record, not to the screen.
 
 **§59.10 The old sheet.** A seeker's search turns it up 12 times in 100 (`SEARCH_FIND`; at 50 both
 seekers had it by the third day). It is one sheet: whoever comes to it second "was shown" it.
+
+## 60. A full vessel you can really enter (after Version 33; the author: "I got someone to 100% of the vessel capacity, and when I tried to get inside of him, I couldn't")
+
+A vessel at 100% says the *body* can hold the god. The *person* must still let it in (§48: full belief,
+no fear, no doubt from a warning, no plan against the god, nothing that wards them). That rule stays.
+What was wrong: the card said "no risk" and hid the reason; two of the blocks could never be mended.
+
+- **The card answers first** (`view6.personStep6`): "He will let you in." or "He would throw you out.",
+  then each thing in the way with what mends it (`MEND`), in words, never a number. At a full vessel it
+  is open and stands above the buttons. The line under your power says "ready for you" or "not ready: see
+  their card". A try that is sure to fail asks twice. A button that cannot be used says why in sight.
+- **Full belief plans nothing** (`possession.wholly`: follower, faith 90 or more, fear under 10, never
+  cast the god out): such a person never plots (`betrayal.eligible`) and drops a plan already made.
+- **Staying counts**: someone who chose "stay" is not asked to betray again for `STAY_DAYS` 5, unless their
+  reason grew. Asked every morning, a strong and ambitious follower said yes sooner or later.
+- **A charm comes off**: "Take off your charm" at the stones (`talk.orderIn` kind `bare`, `possession.bare`):
+  a follower who is not afraid takes off a sewn-in charm for good, or Aveline's blessing for `BLESS_DAYS` 3.
+  A betrayer's iron and salt stays on.
+- Saves keep `possession.bared`; an older save starts with none.

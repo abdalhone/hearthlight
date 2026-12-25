@@ -719,7 +719,7 @@ export class GodView {
 
   // What the card offers now (Speak at the shrine, a dream at night): rebuilt when it changes.
   cardState(e) {
-    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}${this.god.betrayal?.quarry?.().join('') || ''}${this.god.possession?.wardsOf?.(e).length || ''}${this.servantKey?.(e) || ''}`;
+    return `${atShrine(this.game, e) ? 'S' : ''}${this.god.dreams.canDream(e).ok ? 'D' : ''}${this.god.faith.peek(e.id)?.stance || ''}${e.dead ? 'X' : ''}${e.downed ? 'd' : ''}${this.god.offerings?.waitingOf(e.id)?.n || ''}${this.god.hunts?.huntOf(e)?.phase || ''}${this.god.hunts?.vesselOf(e.id).kills || ''}${this.god.betrayal?.quarry?.().join('') || ''}${this.god.possession?.wardsOf?.(e).length || ''}${this.god.hunts?.vesselOf(e.id).kills ? this.god.possession.judge(e).causes.join('') + (this.god.possession.canTake(e).reason || '') : ''}${this.servantKey?.(e) || ''}`;
   }
 
   placeName(e) {
@@ -865,7 +865,12 @@ export class GodView {
       if (this.god.hunts.huntOf?.(e)) this.personStep4(el, e);
       else fold('hunt', 'Send against a great one', (d) => this.personStep4(d, e));
       if (this.god.betrayal?.quarry?.().includes(e.id)) this.personStep6(el, e);
-      else fold('body', 'Take their body', (d) => this.personStep6(d, e));
+      else {
+        const full = (this.god.hunts.vesselOf(e.id)?.vessel || 0) >= 100; // a full vessel: open, in sight
+        if (full && this._open?.vessel === undefined) (this._open ||= {}).vessel = true;
+        const body = fold(full ? 'vessel' : 'body', 'Take their body', (d) => this.personStep6(d, e));
+        if (full && body.parentNode === el) el.insertBefore(body, actions); // the thing all eight were killed for: above the buttons
+      }
       const more = fold('more', `More about ${shortName(e)}`, () => {});
       this.personStep9(more, e); // step 9: with child, a baby, the building they work on
       this.personStep8(more, e);

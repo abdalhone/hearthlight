@@ -797,7 +797,7 @@ test('item 18: the god may try any follower\'s body; below a full vessel the ris
   assert.equal(P.resolve(), 'body_broke');
   assert.ok(tobias.dead, 'the body broke');
   const v6 = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
-  assert.match(v6, /Risk of failing: \$\{chance\}%/, 'the risk is shown on the card');
+  assert.match(v6, /\$\{chance\}% risk that you are thrown out/, 'the risk is shown on the card (§60: in its first line)');
 });
 
 // ---------------------------------------------------------------- item 20

@@ -105,8 +105,9 @@ test('take this body: any follower (fix round 1: a risk below a full vessel), ne
 
 test('the card shows what a full vessel means and the HUD line names them; never the faith number in the step 6 view', () => {
   const src = readFileSync(new URL('../src/god/view6.js', import.meta.url), 'utf8');
-  assert.match(src, /A full vessel: their body could hold all of you/);
-  assert.match(src, /Full vessel: \$\{full\.map\(shortName\)\.join\(', '\)\} \(could hold you\)/);
+  assert.match(src, /The body is ready\. What stands in the way:/);
+  assert.match(src, /ready for you/);
+  assert.match(src, /not ready: see their card/);
   assert.doesNotMatch(src, /faith\.of\(|\.faith\b\s*\)/, 'the view never prints a faith number');
 });
 

@@ -242,3 +242,67 @@ test('§59.1, §59.3: nobody alive is "missing", and no errand or search leads o
   g.god.active = false;
   assert.equal(life.heldGround('stonecut_quarry'), false, 'the stranger\'s game is as it was');
 });
+
+// ---------------------------------------------------------------- §60: a full vessel you can really enter
+
+const EIGHT = ['varek', 'greyjaw', 'mother_of_slimes', 'lakes_hum', 'bone_warden', 'hollow_stag', 'storm_echo', 'iron_shepherd'];
+function champion(g, id, f = {}) {
+  strong(g);
+  const e = atStones(g, id, { faith: 96 });
+  Object.assign(g.god.faith.of(id), { fear: 0, ...f });
+  g.god.hunts.vessels.set(id, { kills: EIGHT.slice(), souls: [] });
+  return e;
+}
+
+test('§60: someone of full belief never plots against the god, and drops a plan already made', () => {
+  const g = village();
+  const e = champion(g, 'hess');
+  assert.ok(g.god.give(e, 'lightning', 50).ok);
+  const B = g.god.betrayal;
+  Object.assign(g.god.faith.of('hess'), { faith: 70 });
+  assert.equal(B.eligible(e), true, 'strong and ambitious, not wholly the god\'s');
+  B.form(e, 'I want more.', 'offline');
+  assert.ok(g.god.possession.judge(e).causes.includes('plot'));
+  Object.assign(g.god.faith.of('hess'), { faith: 96, fear: 0, stance: 'follower' });
+  assert.equal(B.eligible(e), false);
+  g.clock.day++;
+  B.morning();
+  assert.deepEqual(g.god.possession.judge(e), { ok: true, causes: [] });
+});
+
+test('§60: someone who chose to stay is not asked again every morning until they betray', async () => {
+  let asked = 0;
+  const g = village();
+  const e = champion(g, 'hess', { faith: 80 });
+  g.god.give(e, 'lightning', 50); // which adds faith of its own
+  Object.assign(g.god.faith.of('hess'), { faith: 75, fear: 0 });
+  assert.equal(g.god.betrayal.eligible(e), true);
+  g.brain.providers.current = () => ({ id: 'api', complete: async (a) => (/betray|share of itself/.test(String(a.task)) && asked++, { choice: 'stay', thought: 'No.' }) });
+  for (let d = 0; d < 4; d++) {
+    g.clock.day++;
+    g.god.betrayal.morning();
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.equal(asked, 1);
+});
+
+test('§60: a charm can be taken off at the stones, and stays off; a frightened one keeps it; a save remembers', async () => {
+  const g = village();
+  const P = g.god.possession;
+  const id = g.god.people().map((e) => e.id).find((x) => x !== 'lyra' && (g.god.warnings.people[x] = { priest_notes: 'found' }) && P.sharp(x));
+  assert.ok(id, 'a curious one who knows a warning');
+  const e = champion(g, id);
+  assert.deepEqual(P.judge(e).causes, ['ward']);
+  g.god.faith.of(id).fear = 40;
+  assert.equal(orderIn(g.god, e, 'Take off your charm').ok, false);
+  g.god.faith.of(id).fear = 0;
+  mind(g);
+  const r = await speak(g, e, 'Take off your charm.');
+  assert.deepEqual(r.order, { kind: 'bare', ok: true });
+  assert.deepEqual(P.judge(e), { ok: true, causes: [] });
+  const kept = JSON.parse(JSON.stringify(P.serialize()));
+  P.bared = {};
+  P.deserialize(kept);
+  assert.equal(P.sharp(id), false);
+  assert.equal(orderIn(g.god, e, 'Take off your charm'), null, 'nothing left to take off');
+});

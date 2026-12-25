@@ -947,6 +947,13 @@ canvas.god-targeting {
 .god-vessel-line { color: #f2cf7a; }
 .god-full-vessel { color: #f2cf7a; }
 .god-take-body { margin-top: 4px; }
+.god-take-verdict { margin: 4px 0; font-weight: 700; }
+.god-take-verdict.yes { color: #9fe0a8; }
+.god-take-verdict.no { color: #f0a08c; }
+.god-take-block { margin: 3px 0; }
+.god-take-block b { color: #f1e6cf; }
+.god-card .god-take-block, .god-card .god-take-block b, .god-card .god-take-block span { font-style: normal; }
+.god-card .god-take-block span { color: #c8c2dc; }
 
 /* Step 6: in a body, nobody walks with you. */
 .god-living .companion-card { display: none !important; }

@@ -41,6 +41,7 @@ import { WARNINGS } from './warnings.js';
 import { pronoun } from '../ai/village_life/errands_data.js';
 
 export const PLOT_AT = 0.6; // the offline motive at which a plan forms
+export const STAY_DAYS = 5; // days before someone who chose to stay is asked again (sooner if the reason grew)
 export const ABANDON_AT = 0.3; // a plan whose motive falls under this is dropped
 export const CLAUDE_BAND = Object.freeze([0.45, 0.8]); // Claude decides between these
 export const STRENGTH_MIN = 0.25; // only someone strong enough plans to kill a god
@@ -226,6 +227,7 @@ export class Betrayal {
   eligible(e) {
     if (!this.can(e) || this.exposed[e.id] || this.plotOf(e) || this.allyOf(e)) return false;
     if (this.god.servant?.is?.(e.id)) return false; // fix round 4: a servant never betrays
+    if (this.god.possession?.wholly?.(e)) return false; // §60: full belief plans nothing against the god
     // Fix round 2, item 5 (§55.5): a secret betrayer needs a real reason: a wrong they know of, a grudge
     // (someone of theirs dead on its errand, a gift taken), or a strong ambition with the power to try it.
     if (this.god.regard && !this.god.regard.hasReason(e.id) && !(bentOf(e.id, 'ambitious') >= 0.6 && this.strengthOf(e) >= 0.5)) return false;
@@ -248,7 +250,7 @@ export class Betrayal {
       }
       if (p.stage === 'moving' || p.stage === 'fight' || p.stage === 'rousing' || p.castOut) continue;
       const m = this.motiveOf(e).motive;
-      if (m < ABANDON_AT) {
+      if (m < ABANDON_AT || this.god.possession?.wholly?.(e)) {
         this.end(p, 'abandoned');
         this.god.minds?.think?.(e, { kind: 'plot', feeling: 'awe', offline: { thought: 'Maybe I was wrong about the stones. Maybe.', say: '' }, quiet: true });
         continue;
@@ -261,6 +263,9 @@ export class Betrayal {
     const cands = this.god.people().filter((e) => this.eligible(e)).map((e) => ({ e, ...this.motiveOf(e) })).sort((a, b) => b.motive - a.motive);
     for (const c of cands) {
       if (c.motive < CLAUDE_BAND[0]) break;
+      // §60: someone who chose to stay is not asked again every morning until they say yes.
+      const s = this._stayed?.[c.e.id];
+      if (s && this.today - s.day < STAY_DAYS && c.motive < s.motive + 0.05) continue;
       const decided = this.decide(c.e, c);
       out.push({ id: c.e.id, motive: c.motive, decided });
       break;
@@ -283,6 +288,7 @@ export class Betrayal {
     askChoice(this.god, e, { task, choices: ['betray', 'stay'] }).then((r) => {
       this._deciding = null;
       const go = r ? r.choice === 'betray' : offline;
+      if (!go) (this._stayed ||= {})[e.id] = { day: this.today, motive: c.motive };
       if (go && this.eligible(e)) this.form(e, why, r ? 'claude' : 'offline', r?.thought);
     }, () => {
       this._deciding = null;

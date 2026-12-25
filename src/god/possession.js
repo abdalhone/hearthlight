@@ -155,6 +155,7 @@ export class Possession {
     this.castOuts = []; // { id, day, causes }
     this.notice = {}; // id -> { n, stage, day, met }
     this.blessed = {}; // id -> day given
+    this.bared = {}; // id -> day they took off what warded them, because the god asked (DESIGN §60)
     this.body = null; // { x, y, hp } kept for saves
     this.rand = () => Math.random();
     this._t = 0;
@@ -219,7 +220,29 @@ export class Possession {
 
   // A sharp follower's own ward: the curious who know what the stones are sew a charm in.
   sharp(id) {
-    return bentOf(id, 'curious') >= 0.6 && (this.god.warnings?.knownCount?.(id) || 0) > 0 && !isMinor(this.game, this.game.entities?.get?.(id));
+    return this.bared[id] == null && bentOf(id, 'curious') >= 0.6 && (this.god.warnings?.knownCount?.(id) || 0) > 0 && !isMinor(this.game, this.game.entities?.get?.(id));
+  }
+
+  // Full belief: wholly the god's. They hide nothing from it and plan nothing against it.
+  wholly(e) {
+    const f = this.god.faith.peek(e?.id);
+    return !!f && f.stance === 'follower' && (f.faith || 0) >= FULL_FAITH && (f.fear || 0) < DOUBT_FEAR && !f.betrayed;
+  }
+
+  // Asked at the stones to take off a charm or a blessing (DESIGN §60: a charm nobody could ever
+  // take off made a full vessel useless for good). A betrayer's iron and salt stays on.
+  canBare(e) {
+    if (!this.sharp(e?.id) && !this.isBlessed(e?.id)) return { ok: false, reason: 'none' };
+    const f = this.god.faith.peek(e.id) || {};
+    return f.stance === 'follower' && (f.fear || 0) < FEAR_MAX ? { ok: true } : { ok: false, reason: 'ward' };
+  }
+
+  bare(e) {
+    if (!this.canBare(e).ok) return false;
+    this.bared[e.id] = this.today;
+    delete this.blessed[e.id];
+    this.god.log.push({ t: this.now, day: this.today, id: e.id, text: `${shortName(e)} took off what warded them, because you asked.`, kind: 'possess' });
+    return true;
   }
 
   isBlessed(id) {
@@ -618,6 +641,8 @@ export class Possession {
     if (av && !av.dead && !av._worn && (this.god.warnings?.knownCount?.('aveline') || 0) > 0 && !(this.god.faith.peek('aveline')?.stance === 'follower' && (this.god.faith.peek('aveline')?.faith || 0) >= 60)) {
       for (const id of ['aveline', ...(backstoryOf('aveline')?.trusts || [])]) {
         const o = this.game.entities.get(id);
+        // One who took her mark off for the god does not take another for a while.
+        if (this.bared[id] != null && this.today - this.bared[id] < BLESS_DAYS) continue;
         if (o && !o.dead && !isMinor(this.game, o) && id !== this.taken?.id) this.blessed[id] = this.today;
       }
     }
@@ -753,6 +778,7 @@ export class Possession {
       castOuts: this.castOuts.slice(-10),
       lost: this.lost || [],
       notice: this.notice,
+      bared: { ...this.bared },
       blessed: this.blessed,
       body: this.body,
       day: this.day,
@@ -773,6 +799,8 @@ export class Possession {
     this.lost = (Array.isArray(d.lost) ? d.lost : []).filter((x) => x && typeof x.id === 'string').slice(-6);
     this.notice = {};
     for (const [id, k] of Object.entries(d.notice && typeof d.notice === 'object' ? d.notice : {})) if (ok(id)) this.notice[id] = { n: Math.max(0, Math.min(100, Number(k?.n) || 0)), stage: stageOf(Number(k?.n) || 0), day: Number(k?.day) || 0, met: 0 };
+    this.bared = {};
+    for (const [id, day] of Object.entries(d.bared && typeof d.bared === 'object' ? d.bared : {})) if (ok(id)) this.bared[id] = Number(day) || 0;
     this.blessed = {};
     for (const [id, day] of Object.entries(d.blessed && typeof d.blessed === 'object' ? d.blessed : {})) if (ok(id)) this.blessed[id] = Number(day) || 0;
     const B = d.body;
