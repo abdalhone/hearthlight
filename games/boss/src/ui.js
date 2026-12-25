@@ -21,8 +21,12 @@ export function createUi(on) {
   function show(cls, html) {
     scr.className = `on ${cls}`;
     scr.innerHTML = html;
-    scr.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => on(b.dataset.do, b.dataset.arg)));
-    scr.querySelector('[data-first]')?.focus({ preventScroll: true });
+    // (a screen that comes up in the middle of a fight must not take the click or key of the fight)
+    const at = performance.now();
+    const calm = cls === 'title' || scr.querySelector('[data-do=back]') ? 0 : 700;
+    scr.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => performance.now() - at >= calm && on(b.dataset.do, b.dataset.arg)));
+    const first = scr.querySelector('[data-first]');
+    setTimeout(() => first?.isConnected && first.focus({ preventScroll: true }), calm);
   }
   const ui = {
     get open() {
@@ -113,7 +117,7 @@ export function createUi(on) {
       <div class="two"><section><h3>What they know about you</h3>${topics.map((t) => `<div class="kn"><b>${NAME[t]}</b><div class="bar ${after[t] >= 0.6 ? 'hot' : ''}">${after[t] > before[t] ? `<em style="transform:scaleX(${after[t]})"></em>` : ''}<i style="position:relative;transform:scaleX(${Math.min(before[t], after[t])})"></i></div><span>${pc(after[t])}</span><small>${word(t)}${after[t] - before[t] > 0.01 ? ` (+${Math.round((after[t] - before[t]) * 100)} tonight)` : before[t] - after[t] > 0.01 ? ' (not seen tonight, so they forget)' : ''}</small></div>`).join('')}</section>
       <section><h3>Who told them</h3><ul class="told">${told.join('')}</ul></section></div>
       <h3 style="margin-top:.8rem">Change before they come back. Pick one:</h3>
-      <div class="cards">${offer.map((c, i) => `<button class="card" data-do="card" data-arg="${c.id}" ${i ? '' : 'data-first'}><span>${c.tag}</span><b>${c.title}</b>${c.text}${c.forget ? `<em>They forget much of it: ${pc(run.town[c.forget])} becomes ${pc(afterForget(run.town[c.forget]))}</em>` : ''}</button>`).join('')}</div></div>`);
+      <div class="cards">${offer.map((c, i) => `<button class="card" data-do="card" data-arg="${c.id}" ${i ? '' : 'data-first'}><span>${c.tag}</span><b>${c.title}</b>${c.text}${c.forget ? `<em>${(run.mods[c.forget]?.changed || 0) > 1 ? 'They have seen it change before' : 'They forget much of it'}: ${pc(run.town[c.forget])} becomes ${pc(afterForget(run, c.forget))}</em>` : ''}</button>`).join('')}</div></div>`);
     },
     fell({ run, res, best, record, got, fresh }) {
       ui.hideHud();

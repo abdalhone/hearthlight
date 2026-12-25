@@ -2,7 +2,7 @@
 import { ATTACKS, ATTACK_IDS, BOSS, CLASSES, NAMES, START_ATTACKS } from './data.js';
 import { createHabits, freshTown } from './knowledge.js';
 
-export const freshMods = () => ({ size: 0, power: 0, twice: 0, late: 0, tempo: 1 });
+export const freshMods = () => ({ size: 0, power: 0, twice: 0, late: 0, tempo: 1, changed: 0 });
 export function newRun(seed) {
   return {
     v: 1, seed, night: 1, maxHp: BOSS.hp, kills: 0, escaped: 0, best: 0,
@@ -62,11 +62,12 @@ export function attackOf(run, id) {
   };
 }
 
-const FORGET = 0.3; // a changed attack: what is left of what they knew
+// A changed attack: what is left of what they knew. The more often it has changed, the less they forget.
+const left = (m) => Math.min(0.62, 0.28 + 0.1 * (m?.changed || 0));
 const CHANGES = {
   twice: { title: (n) => `${n}, twice`, text: 'It strikes a second time, right after the first.', can: (m, id) => !m.twice && id !== 'breath' && id !== 'hands', do: (m) => (m.twice = 1) },
   late: { title: (n) => `Late ${n.toLowerCase()}`, text: 'It hangs for a moment before it falls, and hits harder.', can: (m, id) => !m.late && id !== 'leap', do: (m) => (m.late = 1) },
-  size: { title: (n) => `Longer ${n.toLowerCase()}`, text: 'It reaches further.', can: (m) => m.size < 4, do: (m) => (m.size += 1) },
+  size: { title: (n) => `Longer ${n.toLowerCase()}`, text: 'It reaches further.', can: (m) => m.size < 2, do: (m) => (m.size += 1) },
   // these two never run out, so the race can go on for ever
   quick: { title: (n) => `Sudden ${n.toLowerCase()}`, text: 'A shorter wind-up, and a little stronger.', can: (m) => m.tempo > 0.75, do: (m) => ((m.tempo *= 0.88), (m.power += 0.5)) },
   power: { title: (n) => `New ${n.toLowerCase()}`, text: 'A new way to swing it, much stronger.', can: () => true, do: (m) => (m.power += 1) },
@@ -102,13 +103,14 @@ export function take(run, id) {
   let from = null;
   if (kind === 'new') run.owned.push(a);
   else if (kind === 'change') {
-    CHANGES[c].do(run.mods[a]);
     from = run.town[a];
-    run.town[a] *= FORGET;
+    run.town[a] = afterForget(run, a);
+    CHANGES[c].do(run.mods[a]);
+    run.mods[a].changed += 1;
   } else if (kind === 'trap') {
     run.traps = run.traps ? run.traps + 2 : 3;
-    run.town.trap *= FORGET;
+    run.town.trap *= left();
   } else run.maxHp += 70;
   return { forgot: from };
 }
-export const afterForget = (k) => k * FORGET;
+export const afterForget = (run, topic) => run.town[topic] * left(run.mods[topic]);

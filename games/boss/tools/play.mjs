@@ -48,7 +48,7 @@ ok('Esc closes the pause', (await g(() => __boss.mode)) === 'night');
 // a night won, a card, the save
 await g(() => { __boss.hand = true; __boss.bot('fakes', 2); __boss.begin({ night: 2, seed: 4 }); for (let i = 0; i < 90 && __boss.mode === 'night'; i++) __boss.step(1); });
 ok('a night ends in the choice', (await g(() => __boss.mode)) === 'between');
-await p.waitForTimeout(200);
+await p.waitForTimeout(900);
 await p.click('.card >> nth=1');
 ok('one click goes on', (await g(() => __boss.mode)) === 'night' && (await g(() => __boss.run.night)) === 3);
 await p.reload({ waitUntil: 'domcontentloaded' });

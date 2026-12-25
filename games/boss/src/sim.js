@@ -176,8 +176,8 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     see(h, topic, felt);
     const now = h.know[topic];
     if ((before < 0.3 && now >= 0.3) || (before < 0.6 && now >= 0.6)) {
-      emit('learned', { h, topic });
-      if (rng.chance(0.5)) say(h, SAY_LEARN[topic]);
+      if (rng.chance(0.6) && sim.t >= sayAt) say(h, SAY_LEARN[topic]);
+      else emit('learned', { h, topic });
     }
   }
   function strike(act) {

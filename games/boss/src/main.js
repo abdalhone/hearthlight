@@ -56,6 +56,7 @@ const lock = {
 };
 document.addEventListener('pointerlockchange', () => {
   // Esc gives the mouse back: that is a pause
+  if (lock.on) lock.bad = 0;
   if (!lock.on && lock.want && mode === 'night') pause();
 });
 let lastX = null;
@@ -93,7 +94,7 @@ addEventListener('keydown', (e) => {
     if (e.repeat) return;
     e.preventDefault();
     if (mode === 'night') pause();
-    else if (mode === 'pause') act('back');
+    else if (mode === 'pause' && performance.now() - pausedAt > 250) act('back'); // (the same Esc may arrive twice)
     return;
   }
   if (e.code === 'KeyM' && !e.repeat) {
@@ -192,8 +193,10 @@ function begin() {
   if (!bot) lock.take();
   canvas.focus({ preventScroll: true });
 }
+let pausedAt = 0;
 function pause() {
   if (mode !== 'night') return;
+  pausedAt = performance.now();
   mode = 'pause';
   before = 'night';
   drop();
