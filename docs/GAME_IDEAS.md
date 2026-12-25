@@ -1,6 +1,7 @@
 # Game ideas (not part of Hearthlight)
 
-A place to keep ideas for other games. Nothing here is being built.
+A place to keep ideas for other games. Being built: the apartment floor (`games/floor/BRIEF.md`) and You are the boss
+(`games/boss/BRIEF.md`). The author also likes The house and One-minute thief, for later.
 
 ## 1. The dark force on the apartment floor (the author's idea, December 2026)
 
@@ -30,7 +31,7 @@ the end, or one last chance to jump?
 ## 2. You are the boss (the author: "I really like this idea")
 
 Heroes come for you every night. Those who get away tell the next ones how you fight, so the same trick stops working.
-Last ten nights.
+No last night: the author wants to go on for ever, with endless heroes who keep learning.
 
 ## 3. Wishes (the author likes it; how it could work)
 

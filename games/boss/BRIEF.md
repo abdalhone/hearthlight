@@ -1,0 +1,55 @@
+# You are the boss (working title)
+
+**In one line:** you are the monster at the end of the dungeon; heroes keep coming, for ever, and they learn how you fight.
+
+## What the author asked for
+
+- 3D, with good models. Basic, with basic songs, but really playable with its idea.
+- The heroes are infinite: "they just learn and learn, and with infinite numbers".
+- No forced ten nights: the player may go on without end.
+- They liked: heroes who escape tell the next ones how you fight, so old tricks stop working.
+
+Everything below is the plan made from that. Where play shows something better, do that and say so.
+
+## The game
+
+**You** are a huge skeleton king (a KayKit skeleton at about twice a hero's size, crowned, glowing eyes) in a throne hall.
+Third-person camera, mouse and WASD. You must feel **heavy and strong**: big wind-ups, shaking ground, heroes sent flying.
+
+**Your attacks** (start with three, five in all): a sweep (left click), a ground slam (right click), a leap (Space), then to
+unlock: a breath of cold fire, and raising bone hands that hold heroes. Holding a button starts the wind-up; letting go early
+**fakes** it. The fake is how you beat heroes who know you.
+
+**The heroes** come through the doors as a party: knight (shield, holds you), barbarian (hits hard), mage (range, heals),
+rogue (behind you), hooded rogue (arrows). Each has a name. The first night is two weak ones. There is no last night; more
+come each time, stronger and wiser. At most about ten in the hall at once (the rest wait at the door), so it stays fast.
+
+**What they learn** is the heart of it:
+- For each attack, the town knows it from 0 to 100%. A hero who sees an attack learns a little. **One who gets out alive
+  teaches it all to the town.** One who dies teaches a small part (the others heard the screams), so they always learn.
+- What knowing does must be **seen**: at 30% they flinch at the right moment; at 60% they roll out of it or raise a shield; at
+  90% they bait it and strike in the gap after it. Against the breath they spread out, against the leap they never stand still.
+- They also learn habits (what you open with, what follows what, whom you go for): `opponent_model.js` does this.
+- When a hero escapes an attack because of this, show it over them ("Knew it!") and let them shout: "He always slams after the sweep!"
+- So a wounded hero running for the door is the most important thing in the hall. Chase them, and the others hit your back.
+
+**Between nights** one screen, one click to go on:
+- *What they know about you*: a bar for each attack, and who told ("Mira got away. She told them about your leap").
+- Pick one of three: a new attack, a **changed** attack (longer, delayed, twice: which makes the town forget much of it), more
+  health, a trap in the hall. This keeps the race going for ever: they learn, you change.
+
+**When you fall:** who struck the last blow, what they knew, your nights and your kills, your record. "Rise again" in one click.
+Achievements (about ten, for example "Nobody left alive", "Fooled three with one fake"). The run is saved between nights,
+so the player can stop and go on later.
+
+**Music:** made in code: a slow one between nights, a fighting one that grows with the size of the party.
+
+No AI calls at all.
+
+## Done when
+
+- A new player gets the idea in the first minute without reading a page.
+- A robot player that uses one attack only is beaten sooner and sooner; one that mixes and fakes lasts clearly longer.
+  Measure both, and give the numbers.
+- Night 1 is easy, about night 5 is tense, and night 30 still runs smoothly.
+- It is good to look at at 1920×1080 and 1280×720 (look at the screenshots yourself).
