@@ -7,7 +7,7 @@ import { attackOf, makeParty, newRun, offer, partySize, take } from '../src/run.
 import { createNight } from '../src/sim.js';
 import { createRng } from '../src/rng.js';
 import { CLASSES, MAX_IN_HALL } from '../src/data.js';
-import { blocked, buy, createWays, priceOf, takeBack } from '../src/dungeon.js';
+import { blocked, buy, lift, putDown, createWays, priceOf, takeBack } from '../src/dungeon.js';
 import { upgrade } from '../src/run.js';
 import { playNight, playRun } from '../tools/measure.mjs';
 
@@ -206,14 +206,15 @@ test('a gate holds a runner', () => {
       sim.boss.hp = run.maxHp;
       if (!sent && sim.t > 8) {
         sent = true;
-        for (const h of sim.heroes) h.hp = h.maxHp * 0.05;
+        sim.waiting.length = 0;
+        sim.heroes.forEach((h, i) => (i ? ((h.alive = false), (h.state = 'dead')) : (h.hp = h.maxHp * 0.05))); // one runner
       }
       if (sim.stats.escaped && !out) out = sim.t;
     }
     return out;
   };
   const open = time(0);
-  if (open) assert.ok(!time(2) || time(2) > open + 6, `${open} then ${time(2)}`);
+  if (open) assert.ok(!time(2) || time(2) > open + 8, `${open} then ${time(2)}`);
   else assert.fail('nobody ran');
 });
 
@@ -227,4 +228,18 @@ test('a hall full of walls never leaves a hero stuck for good', () => {
     const sim = playNight(run, 'mix', s);
     assert.ok(sim.t < 390, `night with walls, seed ${s}: ${sim.t.toFixed(0)} s, ${sim.heroes.filter((h) => h.alive && !h.out).length} left`);
   }
+});
+
+test('moving keeps the price; endless gold costs nothing', () => {
+  const run = newRun(1);
+  run.gold = 50;
+  const { t } = buy(run, 'tar', 0, 8, 0);
+  const left = run.gold;
+  lift(run, t);
+  assert.ok(putDown(run, t, 0, 29, 0).why, 'not in a doorway');
+  const moved = putDown(run, t, 6, 2, 0).t;
+  assert.deepEqual([moved.x, moved.z, moved.paid, run.gold, run.things.length], [6, 2, t.paid, left, 1]);
+  const free = { ...newRun(2), free: true };
+  assert.ok(buy(free, 'tower', 0, 8, 0).t);
+  assert.deepEqual([free.gold, priceOf(free, 'tower')], [0, 0]);
 });

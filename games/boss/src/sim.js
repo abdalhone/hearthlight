@@ -40,7 +40,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     next: rng.range(0.3, 1.4), plan: null, side: rng.chance(0.5) ? 1 : -1, slow: 0, healIn: rng.range(3, 6), fleeing: false, punish: false, stumble: 0,
   }));
   const waiting = [...all];
-  const boss = { x: 0, z: 2, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
+  const boss = { x: 0, z: FRONT + 4.6, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
   // what stands in the hall
   const of = (k) => run.things.filter((t) => t.k === k);
   const traps = of('spikes').map((t) => ({ x: t.x, z: t.z, arm: 0, fire: -1 }));
@@ -441,7 +441,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     const act = boss.act;
     let speed = BOSS.speed;
     let face = null;
-    let turn = 8;
+    let turn = 15;
     if (act) {
       const { a } = act;
       act.t += dt;

@@ -1,7 +1,7 @@
 // You are the boss: ties the rules (sim.js), the picture (view.js), the sound and the screens together.
 import { createNight } from './sim.js';
 import { describe, newRun, offer, take, upgrade } from './run.js';
-import { blocked, buy, ITEMS, priceOf, snap, takeBack, thingAt } from './dungeon.js';
+import { blocked, buy, ITEMS, priceOf, snap, lift, putDown, takeBack, thingAt } from './dungeon.js';
 import { createRng } from './rng.js';
 import { createView } from './view.js';
 import { createAudio } from './audio.js';
@@ -11,7 +11,7 @@ import { ATTACKS } from './data.js';
 import { createBot } from './bots.js';
 
 const canvas = document.querySelector('#view');
-const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, picture: 'auto', muted: false, ...store.get('settings', {}) };
+const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, picture: 'auto', swing: true, muted: false, ...store.get('settings', {}) };
 const audio = createAudio(settings);
 let best = { nights: 0, kills: 0, total: 0, ...store.get('best', {}) };
 let got = store.get('deeds', []);
@@ -138,11 +138,20 @@ function nextTarget() {
 }
 function turn(dx, dy) {
   aim.still = 0;
+  swing = 0;
   view.look(dx, dy);
 }
+// Walking sideways, the view slowly comes round behind you, unless you turn it yourself.
+function followWalk(dt) {
+  if (aim.on || bot || !settings.swing || aim.still < 0.7) return;
+  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  swing += (r * (keys.KeyS || keys.ArrowDown ? 0 : 0.85) - swing) * Math.min(1, dt * 3);
+  if (Math.abs(swing) > 0.01) view.cam.yaw = wrap(view.cam.yaw - swing * dt);
+}
+let swing = 0;
 function followLock(dt) {
-  if (!aim.on) return;
   aim.still += dt;
+  if (!aim.on) return;
   // that one is dead or gone: on to the closest, by itself
   if (!aim.h || !aim.h.alive || aim.h.out) setAim(pickTarget(false));
   if (!aim.h || aim.still < 0.45) return;
@@ -155,51 +164,104 @@ function followLock(dt) {
 addEventListener('wheel', (e) => mode === 'night' && view.zoom(Math.sign(e.deltaY) * 1.2), { passive: true });
 
 // ---- the build screen ----
-const shop = { k: null, r: 0, at: null };
+// k: the kind in your hand; move: the thing you carry, if it stood in the hall already
+const shop = { k: null, r: 0, move: null, drag: null };
 function openShop() {
   mode = 'build';
   lock.free();
-  shop.k = shop.at = null;
+  putBack();
   sim = null;
   view.startBuild(run);
   ui.hideHud();
   ui.build(run, shop);
   audio.music('calm');
 }
+const nameOf = (t) => ITEMS[t.k].name;
 function pointShop(x, y) {
   const p = view.floorAt(x, y);
-  shop.at = p;
   if (!shop.k || !p) {
     const t = p && thingAt(run, p.x, p.z);
-    ui.buildSay(t ? `${ITEMS[t.k].name}: right click to take it back for ${t.paid || 0} gold` : '');
+    canvas.style.cursor = t ? 'grab' : '';
+    ui.buildSay(t ? `${nameOf(t)}: click to move or sell it` : '');
     return view.ghost(null);
   }
+  canvas.style.cursor = '';
   const t = snap(shop.k, p.x, p.z, shop.r);
-  const why = blocked(run, t) || (run.gold < priceOf(run, shop.k) ? `Not enough gold: it costs ${priceOf(run, shop.k)}` : null);
+  const price = priceOf(run, shop.k);
+  const why = blocked(run, t) || (!shop.move && run.gold < price ? `Not enough gold: it costs ${price}` : null);
   view.ghost(t, !why);
   ui.buildSay(why || (shop.k === 'wall' ? 'Click to put it there. R turns it.' : 'Click to put it there.'), !!why);
 }
-function clickShop(e) {
-  const p = view.floorAt(e.clientX, e.clientY);
-  if (!p) return;
-  if (e.button === 2) {
-    const t = thingAt(run, p.x, p.z);
-    if (t) {
-      takeBack(run, t);
-      // spikes that moved are a surprise again
-      if (t.k === 'spikes') run.town.trap *= 0.75;
-      audio.play('bash');
-    } else shop.k = null;
-  } else if (e.button === 0 && shop.k) {
-    const done = buy(run, shop.k, p.x, p.z, shop.r);
-    if (done.why) audio.play('no');
-    else audio.play('build');
-  } else return;
-  store.set('run', run);
+function showShop() {
   view.show(run);
   ui.build(run, shop);
-  pointShop(e.clientX, e.clientY);
+  pointShop(lastShop[0], lastShop[1]);
 }
+const saveRun = () => store.set(run.free ? 'free' : 'run', run);
+// spikes that moved are a surprise again (once between two nights)
+function surprise(t) {
+  if (t.k !== 'spikes' || run.moved === run.night) return;
+  run.moved = run.night;
+  run.town.trap *= 0.75;
+}
+function pickUp(t) {
+  lift(run, t);
+  Object.assign(shop, { move: t, k: t.k, r: t.r });
+  audio.play('click');
+  showShop();
+}
+// what you carry goes back where it stood
+function putBack() {
+  if (shop.move) run.things.push(shop.move);
+  Object.assign(shop, { move: null, k: null, r: 0 });
+}
+function sell(t) {
+  if (shop.move !== t) lift(run, t);
+  run.gold += t.paid || 0;
+  surprise(t);
+  Object.assign(shop, { move: null, k: null, r: 0 });
+  audio.play('bash');
+  saveRun();
+  showShop();
+}
+function place(p) {
+  const old = shop.move;
+  const done = old ? putDown(run, old, p.x, p.z, shop.r) : buy(run, shop.k, p.x, p.z, shop.r);
+  if (done.why) return audio.play('no');
+  audio.play('build');
+  if (old) {
+    if (Math.hypot(done.t.x - old.x, done.t.z - old.z) > 1) surprise(old);
+    Object.assign(shop, { move: null, k: null, r: 0 });
+  }
+  saveRun();
+  showShop();
+}
+function clickShop(e) {
+  lastShop = [e.clientX, e.clientY];
+  const p = view.floorAt(e.clientX, e.clientY);
+  if (!p) return;
+  const t = thingAt(run, p.x, p.z);
+  if (e.button === 2) {
+    if (shop.k) {
+      putBack();
+      showShop();
+    } else if (t) sell(t);
+  } else if (e.button !== 0) return;
+  else if (shop.k) place(p);
+  else if (t) {
+    pickUp(t);
+    shop.drag = [e.clientX, e.clientY];
+  }
+}
+// you may also drag a thing: let go where it should stand
+addEventListener('pointerup', (e) => {
+  const d = shop.drag;
+  shop.drag = null;
+  if (mode !== 'build' || !d || !shop.move || e.target !== canvas) return;
+  if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 12) return; // a click: carry it, and click again
+  const p = view.floorAt(e.clientX, e.clientY);
+  if (p) place(p);
+});
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
   if (mode === 'build') return clickShop(e);
@@ -226,9 +288,8 @@ addEventListener('keydown', (e) => {
     if (mode === 'night') pause();
     else if (mode === 'build') {
       if (shop.k) {
-        shop.k = null;
-        view.ghost(null);
-        ui.build(run, shop);
+        putBack();
+        showShop();
       } else act('settings');
     } else if (mode === 'pause' && performance.now() - pausedAt > 250) act('back'); // (the same Esc may arrive twice)
     return;
@@ -238,6 +299,7 @@ addEventListener('keydown', (e) => {
     audio.set({ muted: settings.muted });
     store.set('settings', settings);
   }
+  if (mode === 'build' && shop.move && /^(Delete|Backspace)$/.test(e.code)) return sell(shop.move);
   if (mode === 'build' && e.code === 'KeyR') {
     shop.r = 1 - shop.r;
     pointShop(lastShop[0], lastShop[1]);
@@ -273,12 +335,25 @@ function act(what, arg) {
   if (what !== 'set') audio.play('click');
   if (what === 'new') {
     run = newRun((Math.random() * 1e9) | 0);
-    store.set('run', run);
+    if (arg === 'free') run.free = true;
+    saveRun();
+    run.free ? openShop() : begin();
+  } else if (what === 'continue') {
+    if (arg === 'free') run = freeRun;
+    run.night > 1 || run.free ? openShop() : begin();
+  } else if (what === 'open') {
+    putBack();
     begin();
-  } else if (what === 'continue') run.night > 1 ? openShop() : begin();
-  else if (what === 'open') begin();
-  else if (what === 'item') {
-    shop.k = shop.k === arg ? null : arg;
+  } else if (what === 'sell') {
+    if (shop.move) sell(shop.move);
+  } else if (what === 'putback') {
+    putBack();
+    showShop();
+  } else if (what === 'item') {
+    const same = shop.k === arg && !shop.move;
+    putBack();
+    if (!same) shop.k = arg;
+    view.show(run);
     ui.build(run, shop);
     ui.buildSay(shop.k ? 'Point at the floor and click.' : '');
   }
@@ -289,9 +364,10 @@ function act(what, arg) {
     take(run, arg);
     if (d.forget) audio.play('forget');
     if (run.owned.length === 5) deed('all');
-    store.set('run', run);
+    saveRun();
     openShop();
   } else if (what === 'settings') {
+    if (mode === 'build') putBack();
     before = mode;
     mode = 'pause';
     ui.pause({ s: settings, inNight: false, deeds: got.length });
@@ -312,26 +388,31 @@ function act(what, arg) {
     Object.assign(settings, arg);
     audio.set(settings);
     view.setShake(settings.shake);
-  view.setPicture(settings.picture);
+    view.setPicture(settings.picture);
     store.set('settings', settings);
   }
 }
+let freeRun = null; // the endless gold game has a save of its own
 function title() {
   mode = 'title';
   run = store.get('run', null);
   if (run?.v !== 1) run = null;
   if (run) upgrade(run);
+  freeRun = store.get('free', null);
+  if (freeRun?.v !== 1) freeRun = null;
+  if (freeRun) upgrade(freeRun);
   sim = null;
   lock.free();
   view.showTitle(run);
   aim.on = false;
   setAim(null);
   ui.hurt(0);
-  ui.title({ run, best, got });
+  ui.title({ run, free: freeRun, best, got });
   audio.music('calm');
 }
 function begin() {
   mode = 'night';
+  canvas.style.cursor = '';
   fresh = [];
   ui.close();
   drop();
@@ -360,7 +441,7 @@ function pause() {
   audio.pause(true);
 }
 function deed(id) {
-  if (got.includes(id)) return;
+  if (run?.free || got.includes(id)) return; // (deeds and records are for the game with real gold)
   got.push(id);
   fresh.push(id);
   store.set('deeds', got);
@@ -374,7 +455,7 @@ function endNight() {
   const n = run.night;
   const res = sim.finish();
   const s = res.stats;
-  best.total += s.kills;
+  if (!run.free) best.total += s.kills;
   if (best.total >= 100) deed('k100');
   if (over === 'won') {
     if (s.size >= 4 && !s.escaped) deed('nobody');
@@ -384,21 +465,21 @@ function endNight() {
     if (n >= 20) deed('n20');
   }
   const nights = run.night - 1;
-  const record = nights > best.nights;
-  best = { ...best, nights: Math.max(best.nights, nights), kills: Math.max(best.kills, run.kills) };
+  const record = !run.free && nights > best.nights;
+  if (!run.free) best = { ...best, nights: Math.max(best.nights, nights), kills: Math.max(best.kills, run.kills) };
   store.set('best', best);
   lock.free();
   ui.hint('');
   ui.hurt(0);
   if (over === 'won') {
     mode = 'between';
-    store.set('run', run);
+    saveRun();
     ui.hideHud();
     ui.between({ run, res, cards: offer(run, createRng(run.seed + run.night * 31)), deeds: DEEDS.filter((d) => fresh.includes(d[0])) });
     audio.music('calm');
   } else {
     mode = 'fell';
-    store.set('run', null);
+    store.set(run.free ? 'free' : 'run', null);
     ui.fell({ run, res, best, record: record && nights > 0, got, fresh });
     audio.music('calm');
   }
@@ -523,6 +604,7 @@ function advance(dt) {
       if (Math.abs(x) > 0.3) view.look(Math.sign(x) * (Math.abs(x) - 0.3) * 9 * dt, 0);
     }
     followLock(dt);
+    followWalk(dt);
     freeze -= dt;
     slow -= dt;
     if (freeze <= 0) acc += dt * (slow > 0 ? 0.4 : 1);
@@ -534,6 +616,12 @@ function advance(dt) {
         const d = i.yaw - view.cam.yaw;
         view.cam.yaw += (d - Math.PI * 2 * Math.round(d / (Math.PI * 2))) * 0.08;
       }
+      // where everyone stood before this step: the picture glides from there
+      for (const o of [sim.boss, ...sim.heroes, ...sim.minions]) {
+        o.x0 = o.x;
+        o.y0 = o.y;
+        o.z0 = o.z;
+      }
       sim.step(DT, i);
       for (const k in hold) {
         if (hold[k] === 2) delete hold[k];
@@ -542,6 +630,7 @@ function advance(dt) {
       for (const e of sim.events.splice(0)) hear(e);
     }
     if (n >= 6) acc = 0;
+    view.between = acc / DT;
     hints();
     ui.tick(sim);
     const low = sim.boss.hp / sim.boss.maxHp;
@@ -578,6 +667,7 @@ const test = {
     view.renderer.render = () => {};
     for (let t = 0; t < secs; t += 1 / 30) {
       advance(1 / 30);
+      view.between = 1;
       view.frame(1 / 30, 1 / 30);
     }
     view.renderer.render = draw;
@@ -587,6 +677,7 @@ const test = {
     bot = style ? createBot(style, createRng(seed)) : null;
   },
   shop(patch = {}) {
+    putBack();
     run = { ...newRun(5), ...patch };
     openShop();
   },
@@ -600,7 +691,7 @@ const test = {
   aim,
   view: () => view,
   audio,
-  hold, keys,
+  hold, keys, carry: shop,
 };
 window.__boss = test;
 void ATTACKS;

@@ -205,6 +205,7 @@ export async function createView({ canvas, overlay, assets }) {
     bubbles.clear();
     floats.length = 0;
     if (build) ghost(null);
+    fx.clear();
     build = { ghost: null, k: null };
     scene.fog.near = 200;
     scene.fog.far = 400;
@@ -416,7 +417,7 @@ export async function createView({ canvas, overlay, assets }) {
 
   function heroPose(b, h, dt) {
     const run = Math.hypot(h.moveX || 0, h.moveZ || 0);
-    b.root.position.set(h.x, h.y, h.z);
+    b.root.position.set(at(h, 'x'), at(h, 'y'), at(h, 'z'));
     b.root.rotation.y = h.yaw;
     let tx = 0;
     let sy = 1;
@@ -478,6 +479,8 @@ export async function createView({ canvas, overlay, assets }) {
     cam.pitch = clamp(cam.pitch + dy, 0.12, 1.2);
   }
   const _t = new THREE.Vector3();
+  // between two steps of the rules: where someone is right now
+  const at = (o, a) => (o[a + '0'] == null || Math.abs(o[a] - o[a + '0']) > 1.5 ? o[a] : lerp(o[a + '0'], o[a], view.between));
   const LX = HALL.x - 0.8;
   const LZ = HALL.z - 0.8;
   const _e = new THREE.Vector3();
@@ -503,13 +506,17 @@ export async function createView({ canvas, overlay, assets }) {
     const sx = Math.sin(cam.yaw);
     const sz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch);
-    // the point it looks at glides after the king, so his leaps and steps do not jerk the view
+    // it goes exactly with him, so walking and turning at once feels like one movement. Only a leap is eased
     const k = cam.set ? 1 - Math.exp(-9 * dt) : 1;
-    cam.fx = lerp(cam.fx ?? b.x, b.x, cam.set ? k : 1);
-    cam.fz = lerp(cam.fz ?? b.z, b.z, cam.set ? k : 1);
+    const leap = b.act?.phase === 'air';
+    cam.loose = leap ? 1 : Math.max(0, (cam.loose || 0) - dt * 3);
+    const go = cam.set ? lerp(1, 1 - Math.exp(-12 * dt), cam.loose) : 1;
+    cam.fx = lerp(cam.fx ?? 0, at(b, 'x'), go);
+    cam.fz = lerp(cam.fz ?? 0, at(b, 'z'), go);
     cam.zoom = lerp(cam.zoom ?? cam.dist, cam.dist, k);
-    const tx = cam.fx + sx * 3.2 - sz * cam.side;
-    const tz = cam.fz + sz * 3.2 + sx * cam.side;
+    // (kept inside the walls, so that the view always points exactly where W walks)
+    const tx = clamp(cam.fx + sx * 3.2 - sz * cam.side, -LX, LX);
+    const tz = clamp(cam.fz + sz * 3.2 + sx * cam.side, -LZ, LZ);
     const ty = 1.6 + b.y * 0.3;
     // never outside the walls: the way back is cut short, and the view climbs instead
     let d = cam.zoom;
@@ -518,13 +525,13 @@ export async function createView({ canvas, overlay, assets }) {
     };
     lim(tx, -sx * cp, LX);
     lim(tz, -sz * cp, LZ);
-    d = Math.max(2.5, d);
-    cam.back = cam.set ? lerp(cam.back, d, 1 - Math.exp(-(d < cam.back ? 14 : 4) * dt)) : d;
+    d = Math.max(0.4, d);
+    cam.back = cam.set ? Math.min(d, lerp(cam.back, d, 1 - Math.exp(-4 * dt))) : d;
     cam.set = true;
     const lost = Math.max(0, cam.zoom - cam.back);
-    cam.x = clamp(tx - sx * cp * cam.back, -LX, LX);
-    cam.z = clamp(tz - sz * cp * cam.back, -LZ, LZ);
-    cam.y = ty + Math.sin(cam.pitch) * cam.zoom + lost * 0.45;
+    cam.x = tx - sx * cp * cam.back;
+    cam.z = tz - sz * cp * cam.back;
+    cam.y = ty + Math.sin(cam.pitch) * cam.zoom + lost * 0.12;
     cam.shake = Math.max(0, cam.shake - dt * 2.2);
     const s = cam.shake * cam.shake * 0.4;
     camera.position.set(cam.x + Math.sin(time * 71) * s, cam.y + Math.sin(time * 83) * s, cam.z + Math.sin(time * 97) * s);
@@ -708,7 +715,10 @@ export async function createView({ canvas, overlay, assets }) {
     } else {
       const b = sim.boss;
       hall.follow(b.x, b.z);
-      king.root.position.set(b.x, b.y, b.z);
+      // he comes down from the throne when the night begins
+      const c = Math.min(1, sim.t / 1.3);
+      const w = c * c * (3 - 2 * c);
+      king.root.position.set(lerp(0, at(b, 'x'), w), lerp(0.62, at(b, 'y'), w), lerp(-28.75, at(b, 'z'), w));
       king.root.rotation.y = b.yaw;
       kingPose(b, dt);
       king.update(dt, 24);
@@ -797,7 +807,7 @@ export async function createView({ canvas, overlay, assets }) {
           scene.add(a.root);
           minions.set(m.id, a);
         }
-        a.root.position.set(m.x, m.alive ? -2 * (1 - Math.min(1, m.t)) : m.t > 5 ? (5 - m.t) * 0.4 : 0, m.z);
+        a.root.position.set(at(m, 'x'), m.alive ? -2 * (1 - Math.min(1, m.t)) : m.t > 5 ? (5 - m.t) * 0.4 : 0, at(m, 'z'));
         a.root.visible = m.alive || m.t < 9;
         a.root.rotation.y = m.yaw;
         const v = Math.hypot(m.moveX, m.moveZ);
@@ -840,10 +850,10 @@ export async function createView({ canvas, overlay, assets }) {
     glass(real);
     words(real);
     U.uT.value = time;
-    const at = title || build ? 10 : Math.hypot(camera.position.x - king.root.position.x, camera.position.y - king.root.position.y - 1.5, camera.position.z - king.root.position.z);
-    post.render({ focus: at, calm: !!build, hide: [fx.glow.mesh, fx.dust.mesh, ...hall.green.beams, ...hall.green.plants, ...hall.green.crystals] });
+    const sharp = title || build ? 10 : Math.hypot(camera.position.x - king.root.position.x, camera.position.y - king.root.position.y - 1.5, camera.position.z - king.root.position.z);
+    post.render({ focus: sharp, calm: !!build, hide: [fx.glow.mesh, fx.dust.mesh, ...hall.green.beams, ...hall.green.plants, ...hall.green.crystals] });
     watchSpeed(real);
   }
-  const view = { start, startBuild, floorAt, ghost, show, camera, zoom: (d) => (cam.dist = clamp(cam.dist + d, 9, 19)), showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setPicture, get level() { return level; }, setLocked: (h) => (locked = h), get sim() { return sim; } };
+  const view = { between: 1, start, startBuild, floorAt, ghost, show, camera, zoom: (d) => (cam.dist = clamp(cam.dist + d, 9, 19)), showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setPicture, get level() { return level; }, setLocked: (h) => (locked = h), get sim() { return sim; } };
   return view;
 }

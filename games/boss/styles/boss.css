@@ -45,6 +45,10 @@ h1,h2{font-family:"Grenze Gotisch","Palatino Linotype",serif;font-weight:700;lin
 .shop h2{font-size:2.4rem;color:var(--gold)}.shop header p{flex:1;font-size:1.15rem}.shop .coin{font-size:1.7rem}
 .shop button.go{font-size:1.3rem;padding:.6rem 1.6rem}
 #say{position:absolute;bottom:13.2rem;width:100%;text-align:center;font-size:1.3rem;font-weight:700;text-shadow:0 2px 4px #000}
+#say:empty{display:none}
+.held{position:absolute;bottom:15.4rem;left:50%;transform:translateX(-50%);display:flex;gap:.8rem;align-items:center;padding:.55rem .9rem;background:#0d0f1eee;border-radius:.6rem;pointer-events:auto;white-space:nowrap}
+.held b{font:700 1.6rem/1 "Grenze Gotisch",serif;color:var(--gold)}
+.row.free{margin-top:.8rem}
 #say.bad{color:#ff8a72}
 .wares{position:absolute;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(7,1fr);gap:.55rem;padding:.8rem 1rem 1rem;background:#0d0f1ee8;pointer-events:auto}
 .wares button{position:relative;height:11rem;padding:.6rem .75rem;text-align:left;font-weight:500;font-size:.98rem;line-height:1.2;display:flex;flex-direction:column;gap:.15rem;background:#262b4d}

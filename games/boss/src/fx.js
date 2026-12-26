@@ -155,6 +155,9 @@ export function createFx(scene) {
       mark.u.alpha.value = alpha;
       mark.u.col.value.set(color);
     },
+    clear() {
+      for (const l of live.splice(0)) l.g.m.visible = false;
+    },
     tick(dt) {
       glow.tick(dt);
       dust.tick(dt);

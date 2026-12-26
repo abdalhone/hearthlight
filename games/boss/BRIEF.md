@@ -86,3 +86,9 @@ pushed about by noise, glowing mushrooms, glass crystals, moonbeams. `src/post.j
 occlusion, fog lit by the torches, depth of field, bloom, ACES film tones, colour grading. Throne and gates have rounded edges.
 Three levels in the settings (`PICTURE`): best, good, fast; "By itself" starts at best and steps down when it is slow. The build
 screen has no fog, blur or mirror. `tools/speed.mjs` counts what a full hall costs, except for the graphics card.
+
+The author's fourth notes. **Move and sell**: on the build screen a click on a thing picks it up (or drag it), the next click puts
+it down for nothing; Sell (or Delete, or a right click) gives its full price back; Esc leaves it where it was. **Walking while
+turning**: the camera goes exactly with the king, his place is drawn between two steps of the rules, and the view always points
+where W walks, at the walls too; walking sideways, the view slowly comes round (can be turned off). **The night begins at the
+throne.** **Endless gold**: a game of its own with its own save, everything free, no deeds and no records.

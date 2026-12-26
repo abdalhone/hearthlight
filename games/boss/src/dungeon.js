@@ -18,7 +18,8 @@ export const WALL_TIME = 4;
 export const countOf = (run, k) => run.things.filter((t) => t.k === k).length;
 const FIGHTS = ['soldier', 'mage', 'tower']; // helpers get dear quickly: you must still fight
 // every one of a kind costs a little more than the last
-export const priceOf = (run, k) => Math.round(ITEMS[k].price * Math.pow(FIGHTS.includes(k) ? 1.42 : 1.14, countOf(run, k)));
+// (nothing costs anything in the endless gold game)
+export const priceOf = (run, k) => (run.free ? 0 : Math.round(ITEMS[k].price * Math.pow(FIGHTS.includes(k) ? 1.42 : 1.14, countOf(run, k))));
 // the gold a hero carries
 export const goldOf = (night, running) => Math.round((7 + night * 0.9) * (running ? 1.5 : 1));
 
@@ -34,7 +35,8 @@ export function snap(k, x, z, r = 0) {
 }
 // Why it cannot stand there, or null when it can.
 export function blocked(run, t) {
-  if (run.things.length >= MOST) return `The hall is full (${MOST} things)`;
+  const most = run.free ? 100 : MOST;
+  if (run.things.length >= most) return `The hall is full (${most} things)`;
   if (t.k === 'gate') return run.things.filter((o) => o.k === 'gate' && o.door === t.door).length >= 3 ? 'This door has three gates already' : null;
   const [w, d] = t.k === 'wall' ? (t.r ? [0.5, 2] : [2, 0.5]) : [ITEMS[t.k].r, ITEMS[t.k].r];
   if (Math.abs(t.x) + w > HALL.x || t.z + d > HALL.z || t.z - d < -HALL.z + 6) return 'Not there';
@@ -68,6 +70,17 @@ export function thingAt(run, x, z) {
     }
   }
   return best;
+}
+// Move a thing: take it out of the hall, then put it down somewhere else, or back where it was.
+export function lift(run, t) {
+  run.things.splice(run.things.indexOf(t), 1);
+}
+export function putDown(run, old, x, z, r) {
+  const t = { ...snap(old.k, x, z, r), paid: old.paid };
+  const why = blocked(run, t);
+  if (why) return { why };
+  run.things.push(t);
+  return { t };
 }
 export function takeBack(run, t) {
   run.things.splice(run.things.indexOf(t), 1);
