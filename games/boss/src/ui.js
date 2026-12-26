@@ -71,6 +71,10 @@ export function createUi(on) {
         c.el.classList.toggle('now', b.act?.id === id);
       }
     },
+    locked(h) {
+      $('#lockon').classList.toggle('on', !!h);
+      $('#lockon em').textContent = h ? `Locked on ${h.name}` : 'Lock on';
+    },
     hideHud: () => ($('#hud').hidden = true),
     call(text, kind = '', time = 1.6) {
       const c = $('#call');
@@ -137,7 +141,7 @@ export function createUi(on) {
       <label>Mouse speed<input id="s-mouse" type="range" min=".3" max="2.5" step=".1" value="${s.mouse}"></label>
       <label>Screen shake<input id="s-shake" type="range" min="0" max="1" step=".1" value="${s.shake}"></label>
       <p style="color:var(--dim)">M turns all sound off and on. Deeds: ${deeds} of ${DEEDS.length}.</p></section>
-      <section class="how"><kbd>W A S D</kbd><span>walk</span><kbd>Mouse</kbd><span>look and aim</span><kbd>Left mouse</kbd><span>sweep</span><kbd>Right mouse</kbd><span>slam</span><kbd>Space</kbd><span>leap at the one you look at</span><kbd>F</kbd><span>cold fire, once you have it</span><kbd>E</kbd><span>bone hands, once you have them</span><kbd>Hold, let go early</kbd><span>a fake: those who know the attack jump for nothing, and your next blow is quicker</span></section></div>
+      <section class="how"><kbd>W A S D</kbd><span>walk</span><kbd>Mouse</kbd><span>look and aim</span><kbd>Q</kbd><span>sweep (or left click)</span><kbd>R</kbd><span>slam (or right click)</span><kbd>T</kbd><span>lock on a hero, and let go again. Flick the mouse to change</span><kbd>Space</kbd><span>leap at the one you look at</span><kbd>F</kbd><span>cold fire, once you have it</span><kbd>E</kbd><span>bone hands, once you have them</span><kbd>Hold, let go early</kbd><span>a fake: those who know the attack jump for nothing, and your next blow is quicker</span></section></div>
       <div class="row" style="margin-top:1.2rem"><button class="go" data-do="back" data-first>${inNight ? 'Back to the fight' : 'Back'}</button>${inNight ? '<button data-do="quit">To the title (this night starts over)</button>' : ''}</div></div>`);
       for (const k of ['music', 'effects', 'mouse', 'shake']) $(`#s-${k}`).addEventListener('input', (e) => on('set', { [k]: Number(e.target.value) }));
     },

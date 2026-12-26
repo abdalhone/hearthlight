@@ -13,11 +13,12 @@ h1,h2{font-family:"Grenze Gotisch","Palatino Linotype",serif;font-weight:700;lin
 #goal{position:absolute;top:1.1rem;left:50%;transform:translateX(-50%);display:flex;align-items:baseline;gap:1.1rem;white-space:nowrap;background:#0d0f1ecc;border-radius:.5rem;padding:.4rem 1.3rem .5rem;font-size:1.15rem}
 #goal b{font:700 1.7rem "Grenze Gotisch",serif;color:var(--gold)}
 #left{color:var(--dim)}
+#lockon em{font-style:normal}#lockon.on{color:var(--gold);font-weight:800}
 #call{position:absolute;top:18%;width:100%;text-align:center;font:700 2.6rem/1.05 "Grenze Gotisch",serif;opacity:0;transition:opacity .25s}
 #call.on{opacity:1}#call.gold{color:var(--gold)}#call.bad{color:#ff7a62}#call.know{color:var(--know)}
 #hint{position:absolute;top:27%;width:100%;text-align:center;font-size:1.45rem;font-weight:700;opacity:0;transition:opacity .3s}
 #hint.on{opacity:1}
-#hint kbd,.how kbd{font:800 .95em "Alegreya Sans",sans-serif;color:#14172a;background:var(--ink);border-radius:.3rem;padding:.06em .5em;text-shadow:none}
+#hint kbd,.how kbd,#lockon kbd,.arm header span{font:800 .95em "Alegreya Sans",sans-serif;color:#14172a;background:var(--ink);border-radius:.3rem;padding:.06em .5em;text-shadow:none}
 #news{position:absolute;left:1.4rem;top:1.2rem;display:grid;gap:.4rem;width:22rem;font-size:1.05rem}
 #news p{background:#0d0f1ecc;border-radius:.4rem;padding:.4rem .8rem;animation:in .3s}
 #news p.bad{background:#58170fdd}#news p.good{background:#134033dd}
@@ -31,7 +32,7 @@ h1,h2{font-family:"Grenze Gotisch","Palatino Linotype",serif;font-weight:700;lin
 .arm.now{outline:2px solid var(--cold)}
 .arm.fresh{outline:2px solid var(--gold)}
 .arm header{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem}
-.arm header b{font-size:1.12rem;font-weight:800}.arm header span{color:var(--dim);font-size:.93rem;white-space:nowrap}
+.arm header b{font-size:1.12rem;font-weight:800}.arm header span{white-space:nowrap}
 .arm small{display:block;font-size:.93rem;line-height:1.15;color:var(--dim);min-height:2.3em;padding-top:.15rem}
 .arm .cd{position:absolute;inset:0;background:#05060ec0;transform-origin:left;transform:scaleX(0)}
 .bar{height:.5rem;border-radius:.25rem;background:#2b2f4a;overflow:hidden;margin-top:.25rem}

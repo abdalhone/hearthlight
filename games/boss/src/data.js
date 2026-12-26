@@ -11,8 +11,8 @@ export const MAX_IN_HALL = 10;
 // Attacks. wind: seconds of wind-up. rest: seconds after it in which you can do nothing.
 // cd: seconds before it can be used again.
 export const ATTACKS = Object.freeze({
-  sweep: { name: 'Sweep', key: 'Left mouse', wind: 0.6, rest: 0.32, cd: 0, dmg: 34, shape: 'arc', r: 4.3, half: 1.75, push: 7, what: 'a wide cut in front of you' },
-  slam: { name: 'Slam', key: 'Right mouse', wind: 0.9, rest: 0.75, cd: 0.6, dmg: 62, shape: 'disc', r: 3.7, ahead: 3.1, push: 9, what: 'the ground breaks before you' },
+  sweep: { name: 'Sweep', key: 'Q', wind: 0.6, rest: 0.32, cd: 0, dmg: 34, shape: 'arc', r: 4.3, half: 1.75, push: 7, what: 'a wide cut in front of you' },
+  slam: { name: 'Slam', key: 'R', wind: 0.9, rest: 0.75, cd: 0.6, dmg: 62, shape: 'disc', r: 3.7, ahead: 3.1, push: 9, what: 'the ground breaks before you' },
   leap: { name: 'Leap', key: 'Space', wind: 0.55, rest: 0.6, cd: 4.5, dmg: 46, shape: 'leap', r: 3.5, reach: 12, air: 0.62, push: 8, what: 'jump on them, far away' },
   breath: { name: 'Cold fire', key: 'F', wind: 0.75, rest: 0.4, cd: 8, dmg: 72, shape: 'cone', r: 10.5, half: 0.46, lasts: 1.3, push: 0, what: 'a long cone that burns and slows' },
   hands: { name: 'Bone hands', key: 'E', wind: 0.8, rest: 0.35, cd: 10, dmg: 16, shape: 'far', r: 4.8, ahead: 6.5, hold: 2.4, push: 0, what: 'hands from the floor hold them still' },

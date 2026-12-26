@@ -43,6 +43,7 @@ export async function createView({ canvas, overlay, assets }) {
   let HH = 1;
   let ui = 1;
   let step = 0;
+  let locked = null; // the hero the view is locked on
 
   // things that fly and grow
   const arrowGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5).rotateX(Math.PI / 2);
@@ -440,6 +441,25 @@ export async function createView({ canvas, overlay, assets }) {
         text(`${h.name} is running!`, ex, ey + 32 * ui, 18 * ui, '#ffd24a');
       }
     }
+    if (locked?.alive && !locked.out) {
+      // four gold corners around the one you are locked on
+      const p = project(locked.x, locked.y + 0.95, locked.z);
+      if (p.ok) {
+        const r = clamp(560 / p.near, 34, 96) * ui * (1 + 0.04 * Math.sin(time * 7));
+        ctx.lineCap = 'round';
+        for (const [c, wd] of [['rgba(8,8,18,.85)', 8], ['#ffc940', 4]]) {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = wd * ui;
+          for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+            ctx.beginPath();
+            ctx.moveTo(p.x + sx * r, p.y + sy * r * 0.55);
+            ctx.lineTo(p.x + sx * r, p.y + sy * r);
+            ctx.lineTo(p.x + sx * r * 0.55, p.y + sy * r);
+            ctx.stroke();
+          }
+        }
+      }
+    }
     const taken = [];
     for (const [id, q] of bubbles) {
       q.t -= dt;
@@ -599,6 +619,6 @@ export async function createView({ canvas, overlay, assets }) {
     words(real);
     renderer.render(scene, camera);
   }
-  const view = { start, showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), get sim() { return sim; } };
+  const view = { start, showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setLocked: (h) => (locked = h), get sim() { return sim; } };
   return view;
 }

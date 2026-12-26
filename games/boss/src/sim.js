@@ -1,6 +1,6 @@
 // One night in the hall: the rules, with no picture and no sound (pure, seeded, 60 steps a second).
 //   const sim = createNight(run, { seed });
-//   sim.step(dt, input)    input: { mx, mz (where to walk, world), yaw (where you look), hold: {attack: bool} }
+//   sim.step(dt, input)    input: { mx, mz (where to walk, world), yaw (where you look), target (the hero you are locked on, or none), hold: {attack: bool} }
 //   sim.events             what happened, for the view, the sound and the words (the reader empties it)
 //   sim.over               null | 'won' | 'fell'
 //   sim.finish()           gives the run back with the night in it
@@ -81,12 +81,14 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     return Math.abs(wrap(Math.atan2(h.x - s.x, h.z - s.z) - s.yaw)) < s.half + more * 0.2;
   }
   // Leap and hands go where you look; somebody near that line pulls them a little.
-  function aimFar(act, yaw) {
+  function aimFar(act, yaw, target = null) {
     const a = act.a;
     const reach = a.shape === 'leap' ? a.reach : a.ahead + 3;
     let bestH = null;
     let bestS = 0.42;
-    for (const h of inHall()) {
+    if (target?.alive && !target.out) {
+      bestH = target; // locked on: exactly there, as far as it reaches
+    } else for (const h of inHall()) {
       const d = dist(h, boss);
       const off = Math.abs(wrap(Math.atan2(h.x - boss.x, h.z - boss.z) - yaw));
       if (d > reach + 1.5 || off > 0.42) continue;
@@ -104,7 +106,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
   }
 
   // ---- your attacks ----
-  function begin(id, yaw) {
+  function begin(id, yaw, target) {
     const a = atk[id];
     if (!a || boss.cds[id] > 0) {
       if (a) emit('notyet', { id });
@@ -112,7 +114,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     }
     const wind = a.wind * (boss.quick > 0 ? 0.62 : 1);
     boss.act = { id, a, phase: 'wind', t: 0, wind, let: false, struck: 0, face: yaw };
-    if (a.shape === 'leap' || a.shape === 'far') aimFar(boss.act, yaw);
+    if (a.shape === 'leap' || a.shape === 'far') aimFar(boss.act, yaw, target);
     emit('wind', { id, wind });
     think(id, a, wind);
     return true;
@@ -409,7 +411,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       if (!boss.act) {
         const id = boss.buffer.id;
         boss.buffer = null;
-        if (begin(id, input.yaw) && !hold[id]) boss.act.let = true;
+        if (begin(id, input.yaw, input.target) && !hold[id]) boss.act.let = true;
       } else if (boss.buffer.t <= 0) boss.buffer = null;
     }
     const act = boss.act;
@@ -423,7 +425,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       if (act.phase === 'wind') {
         speed *= 0.42;
         turn = 11;
-        if (a.shape === 'leap' || a.shape === 'far') aimFar(act, input.yaw);
+        if (a.shape === 'leap' || a.shape === 'far') aimFar(act, input.yaw, input.target);
         else act.face = input.yaw;
         face = act.face;
         if (!hold[act.id] && !act.let) {

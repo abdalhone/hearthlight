@@ -41,7 +41,15 @@ const lock = {
   take() {
     lock.want = true;
     if (lock.on || !canvas.requestPointerLock) return;
-    const no = () => lock.bad++;
+    // Just after Esc the browser refuses for about a second: ask once more by ourselves, and at every click.
+    const no = () => {
+      lock.bad++;
+      if (!lock.again)
+        lock.again = setTimeout(() => {
+          lock.again = 0;
+          if (lock.want && !lock.on && mode === 'night') lock.take();
+        }, 1400);
+    };
     try {
       const p = canvas.requestPointerLock();
       if (p?.catch) p.catch(no);
@@ -64,19 +72,82 @@ addEventListener('pointermove', (e) => {
   if (mode !== 'night') return;
   const k = 0.0024 * settings.mouse;
   if (lock.on) {
-    if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) view.look(e.movementX * k, e.movementY * k * 0.8);
-  } else if (lastX) view.look((e.clientX - lastX[0]) * k * 1.6, (e.clientY - lastX[1]) * k);
+    if (Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) turn(e.movementX * k, e.movementY * k * 0.8);
+  } else if (lastX) turn((e.clientX - lastX[0]) * k * 1.6, (e.clientY - lastX[1]) * k);
   lastX = [e.clientX, e.clientY];
   mouseAt = [e.clientX / innerWidth, e.clientY / innerHeight];
 });
 let mouseAt = [0.5, 0.5];
 const BUTTONS = { 0: 'sweep', 2: 'slam' };
-const KEYS = { Space: 'leap', KeyF: 'breath', KeyE: 'hands' };
+const KEYS = { KeyQ: 'sweep', KeyR: 'slam', Space: 'leap', KeyF: 'breath', KeyE: 'hands' };
+
+// ---- lock on (T, or the middle mouse button): the view and every attack follow one hero ----
+const aim = { on: false, h: null, flick: 0, rest: 0 };
+const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+const angleTo = (h) => Math.atan2(h.x - sim.boss.x, h.z - sim.boss.z);
+const targets = () => sim.heroes.filter((h) => h.alive && !h.out);
+// the one nearest to the middle of the view; near ones and those who run count more
+function pickTarget() {
+  let top = null;
+  let s = 1e9;
+  for (const h of targets()) {
+    const v = Math.abs(wrap(angleTo(h) - view.cam.yaw)) * 6 + Math.hypot(h.x - sim.boss.x, h.z - sim.boss.z) * 0.35 - (h.fleeing ? 4 : 0);
+    if (v < s) {
+      s = v;
+      top = h;
+    }
+  }
+  return top;
+}
+function setAim(h) {
+  aim.h = h;
+  aim.flick = 0;
+  aim.rest = 0.35;
+  view.setLocked(h);
+  ui.locked(h);
+}
+function toggleLock() {
+  aim.on = !aim.on;
+  setAim(aim.on ? pickTarget() : null);
+  if (aim.on && !aim.h) aim.on = false;
+  if (aim.on) learnedHint('lock');
+  audio.play('click', 0.7);
+}
+// the mouse turns the view; locked on, a quick flick to a side takes the next hero on that side
+function turn(dx, dy) {
+  if (!aim.h) return view.look(dx, dy);
+  view.look(0, dy);
+  if (aim.rest > 0) return;
+  aim.flick += dx;
+  if (Math.abs(aim.flick) < 0.32) return;
+  const side = Math.sign(aim.flick);
+  aim.flick = 0;
+  let next = null;
+  let s = 1e9;
+  const from = angleTo(aim.h);
+  for (const h of targets()) {
+    const a = -wrap(angleTo(h) - from) * side; // to the right on the screen is a smaller angle
+    if (h !== aim.h && a > 0.02 && a < s) {
+      s = a;
+      next = h;
+    }
+  }
+  if (next) setAim(next);
+}
+function followLock(dt) {
+  if (!aim.on) return;
+  aim.rest -= dt;
+  aim.flick *= Math.exp(-5 * dt);
+  // that one is dead or gone: on to the next, by itself
+  if (!aim.h || !aim.h.alive || aim.h.out) setAim(pickTarget());
+  if (aim.h) view.cam.yaw = wrap(view.cam.yaw + wrap(angleTo(aim.h) - view.cam.yaw) * (1 - Math.exp(-9 * dt)));
+}
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
   if (mode !== 'night') return;
   e.preventDefault();
-  if (!lock.on && lock.bad < 2) lock.take();
+  if (!lock.on) lock.take();
+  if (e.button === 1) toggleLock();
   if (BUTTONS[e.button]) hold[BUTTONS[e.button]] = 1;
 });
 addEventListener('pointerup', (e) => {
@@ -107,8 +178,9 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^(Arrow|Space|Key[WASDEF])/.test(e.code)) e.preventDefault();
+  if (/^(Arrow|Space|Key[WASDEFQRT])/.test(e.code)) e.preventDefault();
   keys[e.code] = true;
+  if (e.code === 'KeyT' && !e.repeat) toggleLock();
   if (KEYS[e.code] && !e.repeat) hold[KEYS[e.code]] = 1;
 });
 addEventListener('keyup', (e) => {
@@ -173,6 +245,8 @@ function title() {
   sim = null;
   lock.free();
   view.showTitle();
+  aim.on = false;
+  setAim(null);
   ui.hurt(0);
   ui.title({ run, best, got });
   audio.music('calm');
@@ -184,6 +258,8 @@ function begin() {
   drop();
   sim = createNight(run);
   view.start(sim);
+  aim.on = false;
+  setAim(null);
   ui.startNight(run, sim);
   ui.hint('');
   ui.call(run.night === 1 ? 'Two heroes come for you' : `Night ${run.night}: ${sim.all.length} heroes`, 'gold', 2.2);
@@ -252,10 +328,11 @@ function endNight() {
 // ---- hints: one at a time, gone once done ----
 const HINTS = [
   ['walk', () => sim.t > 0.8, 'Walk with <kbd>W A S D</kbd>, look with the mouse'],
-  ['sweep', () => sim.t > 2.4, 'Left mouse: <kbd>Sweep</kbd> with your great sword'],
-  ['slam', () => near(7), 'Right mouse: <kbd>Slam</kbd> the ground before you'],
+  ['sweep', () => sim.t > 2.4, 'Press <kbd>Q</kbd> to sweep with your great sword'],
+  ['slam', () => near(7), 'Press <kbd>R</kbd> to slam the ground before you'],
+  ['lock', () => near(16), 'Press <kbd>T</kbd> to lock on a hero. Flick the mouse to change to another'],
   ['leap', () => sim.heroes.some((h) => h.alive && h.fleeing) || run.night > 1, 'Look at one who runs and press <kbd>Space</kbd> to leap'],
-  ['fake', () => run.night > 1 && Math.max(sim.town.sweep, sim.town.slam) > 0.22 && near(6), 'They know that attack. <kbd>Hold</kbd> the button and let go early: a fake'],
+  ['fake', () => run.night > 1 && Math.max(sim.town.sweep, sim.town.slam) > 0.22 && near(6), 'They know that attack. Hold <kbd>Q</kbd> or <kbd>R</kbd> and let go early: a fake'],
   ['breath', () => run.owned.includes('breath') && near(9), 'Hold <kbd>F</kbd>: cold fire'],
   ['hands', () => run.owned.includes('hands') && near(10), 'Hold <kbd>E</kbd>: bone hands hold them still'],
 ];
@@ -353,7 +430,7 @@ function input() {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
   const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if (f || r) learnedHint('walk');
-  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: y, hold };
+  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: aim.h ? angleTo(aim.h) : y, target: aim.h, hold };
 }
 function advance(dt) {
   if (mode === 'night') {
@@ -362,6 +439,7 @@ function advance(dt) {
       const x = mouseAt[0] - 0.5;
       if (Math.abs(x) > 0.3) view.look(Math.sign(x) * (Math.abs(x) - 0.3) * 9 * dt, 0);
     }
+    followLock(dt);
     freeze -= dt;
     slow -= dt;
     if (freeze <= 0) acc += dt * (slow > 0 ? 0.4 : 1);
@@ -432,6 +510,7 @@ const test = {
   get sim() { return sim; },
   get run() { return run; },
   get mode() { return mode; },
+  aim,
   view: () => view,
   audio,
   hold, keys,

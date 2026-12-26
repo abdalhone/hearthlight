@@ -31,7 +31,26 @@ await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up(); await p.wa
 ok('a click sweeps', (await g(() => log.join())).includes('strikesweep'));
 await p.mouse.down({ button: 'right' }); await p.waitForTimeout(40); await p.mouse.up({ button: 'right' }); await p.waitForTimeout(2600);
 ok('right click slams', (await g(() => log.join())).includes('strikeslam'));
-await p.keyboard.press('Space'); await p.waitForTimeout(2600);
+await g(() => { log.length = 0; });
+await p.keyboard.press('q', { delay: 40 }); await p.waitForTimeout(1500);
+ok('Q sweeps', (await g(() => log.join())).includes('strikesweep'));
+await p.keyboard.press('r', { delay: 40 }); await p.waitForTimeout(2600);
+ok('R slams', (await g(() => log.join())).includes('strikeslam'));
+await g(() => __boss.begin({ night: 6, maxHp: 9000 })); await p.waitForTimeout(5500);
+await p.keyboard.press('t'); await p.waitForTimeout(1500);
+const off = () => g(() => { const { sim, aim } = __boss; const a = Math.atan2(aim.h.x - sim.boss.x, aim.h.z - sim.boss.z) - __boss.view().cam.yaw; return Math.abs(a - Math.PI * 2 * Math.round(a / (Math.PI * 2))); });
+ok('T locks on, the view faces that hero', (await off()) < 0.35, String(await off()));
+await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(700);
+await p.screenshot({ path: `${out}/lock.png` });
+await p.setViewportSize({ width: 640, height: 360 });
+const who = await g(() => __boss.aim.h.id);
+for (const dir of [1, -1]) { if ((await g(() => __boss.aim.h.id)) !== who) break; for (let i = 0; i < 8; i++) await p.mouse.move(320 + dir * i * 35, 180); await p.waitForTimeout(700); }
+ok('a flick takes another hero', (await g(() => __boss.aim.h.id)) !== who);
+await g(() => { const h = __boss.aim.h; window.was = h.id; h.alive = false; h.state = 'dead'; }); await p.waitForTimeout(600);
+ok('when they die it goes to the next', await g(() => __boss.aim.h && __boss.aim.h.id !== was));
+await p.keyboard.press('t'); await p.waitForTimeout(200);
+ok('T again lets go', await g(() => !__boss.aim.h));
+await g(() => { log.length = 0; }); await p.keyboard.press('Space'); await p.waitForTimeout(2600);
 ok('Space leaps', (await g(() => log.join())).includes('strikeleap'), await g(() => __boss.mode));
 if ((await g(() => __boss.mode)) !== 'night') await g(() => __boss.begin({ night: 3 }));
 await p.waitForTimeout(500);
@@ -45,6 +64,8 @@ ok('losing the mouse (Esc) pauses', (await g(() => __boss.mode)) === 'pause');
 await p.screenshot({ path: `${out}/pause_small.png` });
 await p.keyboard.press('Escape'); await p.waitForTimeout(500);
 ok('Esc closes the pause', (await g(() => __boss.mode)) === 'night');
+await p.waitForTimeout(2200);
+ok('and the mouse is taken again', await g(() => !!document.pointerLockElement));
 // a night won, a card, the save
 await g(() => { __boss.hand = true; __boss.bot('fakes', 2); __boss.begin({ night: 2, seed: 4 }); for (let i = 0; i < 90 && __boss.mode === 'night'; i++) __boss.step(1); });
 ok('a night ends in the choice', (await g(() => __boss.mode)) === 'between');

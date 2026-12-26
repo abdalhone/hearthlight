@@ -64,3 +64,7 @@ real clicks `tools/play.mjs`; pictures `tools/look.mjs`.
 Changed from the plan, because it plays better: **a quick click is a full attack**; only a button held longer than 0.2 s and let
 go before the blow is a fake (else every new player would fake by accident). After a fake the next wind-up is shorter. What
 nobody saw tonight fades a little. An attack that changes often is forgotten less each time.
+
+The author's first notes: **lock on** (T: the view and every attack follow one hero; a flick of the mouse takes the next; when
+they die it moves on by itself), and **every attack has a letter key** (Q sweep, R slam, F cold fire, E bone hands; the leap
+stays on Space). The mouse buttons still work. Key tags on the screen show letters only, and Space.

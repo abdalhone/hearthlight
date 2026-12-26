@@ -123,3 +123,16 @@ test('one trick is beaten sooner than mixing', () => {
   const avg = (st) => [1, 2, 3, 4, 5, 6].reduce((a, s) => a + playRun(st, s, { cards: 'health' }).log.length, 0) / 6;
   assert.ok(avg('sweep') + 1.5 < avg('fakes'));
 });
+test('locked on, a leap goes to that hero and not to a nearer one on the way', () => {
+  const run = newRun(3);
+  const mk = (name) => ({ name, kind: 'barbarian', hp: 900, maxHp: 900, dmg: 1, brave: true, know: freshTown(), seen: {} });
+  const sim = createNight(run, { seed: 3, party: [mk('A'), mk('B')] });
+  for (let i = 0; i < 130; i++) sim.step(1 / 60, { yaw: 0 });
+  const [a, b] = sim.heroes;
+  Object.assign(a, { x: 0, z: sim.boss.z + 4, state: 'held', t: 9 });
+  Object.assign(b, { x: 1, z: sim.boss.z + 10, state: 'held', t: 9 });
+  const yaw = Math.atan2(b.x - sim.boss.x, b.z - sim.boss.z);
+  for (let i = 0; i < 90; i++) sim.step(1 / 60, { yaw, target: b, hold: i < 60 ? { leap: true } : {} });
+  assert.ok(sim.events.some((e) => e.type === 'hit' && e.h === b));
+  assert.ok(!sim.events.some((e) => e.type === 'hit' && e.h === a));
+});
