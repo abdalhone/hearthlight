@@ -78,3 +78,11 @@ quarter more; between nights the build screen sells walls, spikes, tar, gates, b
 (`src/dungeon.js`: prices, where things may stand, the way around walls; `src/things.js`: how they look). Things last from
 night to night and are taken back for their full price. Helpers rise again every night, and get dear quickly, so that you must
 still fight. The trap cards became a gold card. Nights grow faster than before, because the hall grows too.
+
+**The picture** (the author's third note, a list of effects). `src/surface.js`: PBR materials; a tiling noise gives relief
+(normals), roughness, moss and wetness; puddles mirror the hall and throw dancing light (caustics); bodies have a rim light
+(Fresnel) and light that shines a little through (a cheap subsurface scattering). `src/green.js`: ivy, grass, ferns, boulders
+pushed about by noise, glowing mushrooms, glass crystals, moonbeams. `src/post.js`: the mirror (planar reflection), ambient
+occlusion, fog lit by the torches, depth of field, bloom, ACES film tones, colour grading. Throne and gates have rounded edges.
+Three levels in the settings (`PICTURE`): best, good, fast; "By itself" starts at best and steps down when it is slow. The build
+screen has no fog, blur or mirror. `tools/speed.mjs` counts what a full hall costs, except for the graphics card.

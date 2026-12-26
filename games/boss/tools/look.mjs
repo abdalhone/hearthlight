@@ -15,6 +15,7 @@ p.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()))
 await p.goto(page_, { waitUntil: 'domcontentloaded' });
 await p.waitForFunction(() => window.__boss?.view()?.king, null, { timeout: 60000 });
 await p.waitForTimeout(1500);
+await p.evaluate((l) => __boss.view().setPicture(l), process.env.PICTURE || 'best');
 const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
 const hold = (id, secs) => p.evaluate(([i, s]) => { __boss.hold[i] = 1; __boss.film(s); }, [id, secs]);
 const SC = {

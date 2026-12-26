@@ -1,4 +1,5 @@
 // Plays with real mouse and keyboard events, and times a frame of a full hall.  node games/boss/tools/play.mjs <outDir>
+// Two halves run side by side, each in its own browser.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mkdir } from 'node:fs/promises';
@@ -6,6 +7,13 @@ import path from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const url = `file://${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../dist/boss/index.html')}`;
 const out = process.argv[2];
+const part = process.argv[3];
+if (!part) {
+  const { execFile } = await import('node:child_process');
+  const run = (n) => new Promise((res) => execFile(process.execPath, [process.argv[1], out, n], (e, o, er) => res(o + (e ? er : ''))));
+  for (const t of await Promise.all([run('attacks'), run('lock')])) process.stdout.write(t);
+  process.exit(0);
+}
 await mkdir(out, { recursive: true });
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 640, height: 360 } })).newPage();
@@ -13,6 +21,12 @@ let errors = 0;
 p.on('pageerror', (e) => (errors++, console.log('PAGE ERROR', e.stack)));
 const ok = (n, v, more = '') => console.log(v ? 'ok  ' : 'FAIL', n, more);
 const g = (f) => p.evaluate(f);
+// wait for the thing itself, not for a fixed time: drawing without a graphics card is slow
+const saw = (w, ms = 12000) => p.waitForFunction((x) => window.log.join().includes(x), w, { timeout: ms, polling: 50 }).then(() => true, () => false);
+const played = (secs) => p.evaluate((s) => (window.goal = __boss.sim.t + s), secs).then(() => p.waitForFunction(() => __boss.sim.t >= window.goal || __boss.mode !== 'night', null, { timeout: 25000, polling: 50 })).catch(() => {});
+const rest = () => p.waitForFunction(() => !__boss.sim.boss.act, null, { timeout: 12000, polling: 50 }).catch(() => {});
+// (no graphics card here: the fastest picture, or the clicks come seconds late)
+await p.addInitScript(() => localStorage.getItem('boss:settings') || localStorage.setItem('boss:settings', JSON.stringify({ picture: 'fast' })));
 await p.goto(url, { waitUntil: 'domcontentloaded' });
 await p.waitForSelector('[data-do=new]', { timeout: 60000 });
 await p.click('[data-do=new]');
@@ -27,17 +41,39 @@ await p.keyboard.down('w'); await p.waitForTimeout(900); await p.keyboard.up('w'
 const z2 = await g(() => [__boss.sim.boss.x, __boss.sim.boss.z]);
 ok('W walks', Math.hypot(z2[0] - z[0], z2[1] - z[1]) > 0.5);
 await g(() => { window.log = []; const v = __boss.view(); const h = v.handle; v.handle = (e) => { log.push(e.type + (e.id || '') + (e.early ? 'early' : '')); h(e); }; });
-await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up(); await p.waitForTimeout(1500);
-ok('a click sweeps', (await g(() => log.join())).includes('strikesweep'));
-await p.mouse.down({ button: 'right' }); await p.waitForTimeout(40); await p.mouse.up({ button: 'right' }); await p.waitForTimeout(2600);
-ok('right click slams', (await g(() => log.join())).includes('strikeslam'));
+if (part === 'attacks') {
+await p.mouse.down(); await p.waitForTimeout(40); await p.mouse.up();
+ok('a click sweeps', await saw('strikesweep'));
+await rest(); await played(0.6);
+await p.mouse.down({ button: 'right' }); await p.waitForTimeout(40); await p.mouse.up({ button: 'right' });
+ok('right click slams', await saw('strikeslam'));
+await rest(); await played(0.6);
 await g(() => { log.length = 0; });
-await p.keyboard.press('q', { delay: 40 }); await p.waitForTimeout(1500);
-ok('Q sweeps', (await g(() => log.join())).includes('strikesweep'));
-await p.keyboard.press('r', { delay: 40 }); await p.waitForTimeout(2600);
-ok('R slams', (await g(() => log.join())).includes('strikeslam'));
-await g(() => __boss.begin({ night: 6, maxHp: 9000 })); await p.waitForTimeout(5500);
-await p.keyboard.press('t'); await p.waitForTimeout(1500);
+await p.keyboard.press('q', { delay: 40 });
+ok('Q sweeps', await saw('strikesweep'));
+await rest(); await played(0.6);
+await p.keyboard.press('r', { delay: 40 });
+ok('R slams', await saw('strikeslam'));
+await rest(); await played(0.6);
+await g(() => { log.length = 0; }); await p.keyboard.press('Space');
+ok('Space leaps', await saw('strikeleap'), await g(() => __boss.mode));
+if ((await g(() => __boss.mode)) !== 'night') await g(() => __boss.begin({ night: 3 }));
+await p.waitForTimeout(500);
+await g(() => { log.length = 0; __boss.sim.boss.act = null; });
+await p.mouse.down({ button: 'right' });
+await p.waitForFunction(() => __boss.sim.boss.act?.t > 0.45, null, { timeout: 8000, polling: 20 });
+await p.mouse.up({ button: 'right' }); await p.waitForTimeout(500);
+ok('hold and let go early is a fake', (await g(() => log.join())).includes('fake'), await g(() => log.join()));
+await g(() => document.exitPointerLock()); await p.waitForTimeout(500);
+ok('losing the mouse (Esc) pauses', (await g(() => __boss.mode)) === 'pause');
+await p.screenshot({ path: `${out}/pause_small.png` });
+await p.keyboard.press('Escape'); await p.waitForTimeout(500);
+ok('Esc closes the pause', (await g(() => __boss.mode)) === 'night');
+await p.waitForTimeout(2200);
+ok('and the mouse is taken again', await g(() => !!document.pointerLockElement));
+} else {
+await g(() => __boss.begin({ night: 6, maxHp: 9000 })); await played(5);
+await p.keyboard.press('t'); await played(1.5);
 const off = () => g(() => { const { sim, aim } = __boss; const a = Math.atan2(aim.h.x - sim.boss.x, aim.h.z - sim.boss.z) - __boss.view().cam.yaw; return Math.abs(a - Math.PI * 2 * Math.round(a / (Math.PI * 2))); });
 ok('T locks on, the view faces that hero', (await off()) < 1.3, String(await off()));
 await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(700);
@@ -53,22 +89,6 @@ await g(() => { const h = __boss.aim.h; window.was = h.id; h.alive = false; h.st
 ok('when they die it goes to the next', await g(() => __boss.aim.h && __boss.aim.h.id !== was));
 await p.keyboard.press('t'); await p.waitForTimeout(200);
 ok('T again lets go', await g(() => !__boss.aim.h));
-await g(() => { log.length = 0; }); await p.keyboard.press('Space'); await p.waitForTimeout(2600);
-ok('Space leaps', (await g(() => log.join())).includes('strikeleap'), await g(() => __boss.mode));
-if ((await g(() => __boss.mode)) !== 'night') await g(() => __boss.begin({ night: 3 }));
-await p.waitForTimeout(500);
-await g(() => { log.length = 0; __boss.sim.boss.act = null; });
-await p.mouse.down({ button: 'right' });
-await p.waitForFunction(() => __boss.sim.boss.act?.t > 0.45, null, { timeout: 8000, polling: 20 });
-await p.mouse.up({ button: 'right' }); await p.waitForTimeout(500);
-ok('hold and let go early is a fake', (await g(() => log.join())).includes('fake'), await g(() => log.join()));
-await g(() => document.exitPointerLock()); await p.waitForTimeout(500);
-ok('losing the mouse (Esc) pauses', (await g(() => __boss.mode)) === 'pause');
-await p.screenshot({ path: `${out}/pause_small.png` });
-await p.keyboard.press('Escape'); await p.waitForTimeout(500);
-ok('Esc closes the pause', (await g(() => __boss.mode)) === 'night');
-await p.waitForTimeout(2200);
-ok('and the mouse is taken again', await g(() => !!document.pointerLockElement));
 // a night won, a card, the save
 await g(() => { __boss.hand = true; __boss.bot('fakes', 2); __boss.begin({ night: 2, seed: 4 }); for (let i = 0; i < 90 && __boss.mode === 'night'; i++) __boss.step(1); });
 ok('a night ends in the choice', (await g(() => __boss.mode)) === 'between');
@@ -90,21 +110,6 @@ await p.reload({ waitUntil: 'domcontentloaded' });
 await p.waitForSelector('[data-do=continue]', { timeout: 60000 });
 ok('the run is kept after closing', (await p.textContent('[data-do=continue]')).includes('night 3'));
 ok('sound is on after a click', true, JSON.stringify(await g(() => { __boss.audio.unlock(); return __boss.audio.state; })));
-// how big is a frame: night 30, ten heroes
-for (const [w, h] of [[1920, 1080], [1280, 720]]) {
-  await p.setViewportSize({ width: w, height: h });
-  const r = await g(() => {
-    __boss.hand = true; __boss.bot('fakes', 3);
-    __boss.begin({ night: 30, maxHp: 6000, things: Array.from({ length: 40 }, (_, i) => ({ k: ['wall', 'spikes', 'tar', 'soldier', 'mage', 'tower', 'wall', 'gate'][i % 8], x: -18 + (i % 9) * 4.4, z: -14 + Math.floor(i / 9) * 8 + 0.5, r: 0, door: 'south' })), owned: ['sweep', 'slam', 'leap', 'breath', 'hands'], town: { sweep: 0.9, slam: 0.7, leap: 0.6, breath: 0.4, hands: 0.3, fake: 0.3 } });
-    __boss.film(11);
-    const v = __boss.view(); const draw = v.renderer.render; v.renderer.render = () => {};
-    const t = performance.now(); let most = 0;
-    for (let i = 0; i < 300; i++) { const a = performance.now(); __boss.step(0.016); most = Math.max(most, performance.now() - a); }
-    const ms = (performance.now() - t) / 300; v.renderer.render = draw; __boss.film(0.1);
-    return { ms: +ms.toFixed(2), worst: +most.toFixed(1), calls: v.renderer.info.render.calls, tris: v.renderer.info.render.triangles, bodies: v.bodies.size, geos: v.renderer.info.memory.geometries, tex: v.renderer.info.memory.textures };
-  });
-  console.log(`night 30 at ${w}x${h}: everything but the graphics card takes ${r.ms} ms a frame (worst ${r.worst}); ${r.calls} draws, ${r.tris} triangles, ${r.bodies} bodies, ${r.tex} textures`);
-  await p.screenshot({ path: `${out}/night30_${h}.png` });
 }
-ok('no errors', errors === 0);
+ok('no errors', !errors);
 await b.close();

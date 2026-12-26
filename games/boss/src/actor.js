@@ -2,6 +2,7 @@
 // (after proto/src/render/actors3d/, made small)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { flesh } from './surface.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const OPTIONAL = {
@@ -64,7 +65,7 @@ export class Actor {
     const b = lib.bodies[body];
     this.lib = lib;
     this.model = cloneSkinned(b.scene);
-    this.mat = new THREE.MeshLambertMaterial({ map: b.map, emissive: '#000000' });
+    this.mat = flesh(new THREE.MeshStandardMaterial({ map: b.map, emissive: '#000000', roughness: 0.6, metalness: 0.05 }));
     this.bones = {};
     this.parts = {};
     this.height = height;
@@ -164,10 +165,10 @@ export class Actor {
 export function makeKing(lib) {
   const k = new Actor(lib, 'skeleton', 3.5, []);
   k.mat.color.set('#cfd8e6');
-  const eyes = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
+  const eyes = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fdcff').multiplyScalar(5) });
   if (k.parts.Skeleton_Warrior_Eyes) k.parts.Skeleton_Warrior_Eyes.material = eyes;
   k.eyes = eyes;
-  const gold = new THREE.MeshStandardMaterial({ color: '#e2a93b', metalness: 0.55, roughness: 0.35, emissive: '#5a3305', emissiveIntensity: 0.6 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#e2a93b', metalness: 0.95, roughness: 0.24, emissive: '#5a3305', emissiveIntensity: 0.35 });
   const crown = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.37, 0.16, 16, 1, true), gold);
   gold.side = THREE.DoubleSide;
@@ -192,7 +193,7 @@ export function makeKing(lib) {
   let sword = null;
   lib.bodies.knight.scene.traverse((o) => o.name === '2H_Sword' && (sword = o));
   const blade = sword.clone();
-  blade.material = new THREE.MeshStandardMaterial({ map: lib.bodies.knight.map, color: '#a9c4e8', emissive: '#1c5f9c', emissiveIntensity: 0.35, metalness: 0.3, roughness: 0.4 });
+  blade.material = new THREE.MeshStandardMaterial({ map: lib.bodies.knight.map, color: '#a9c4e8', emissive: '#1c5f9c', emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.25 });
   blade.visible = true;
   blade.castShadow = true;
   const grip = new THREE.Group();
@@ -207,12 +208,12 @@ export function makeMinion(lib, kind) {
   const mage = kind === 'mage';
   const a = new Actor(lib, mage ? 'bonemage' : 'bones', mage ? 1.95 : 1.75, []);
   a.mat.color.set('#bcd6e8');
-  for (const n in a.parts) if (n.endsWith('_Eyes')) a.parts[n].material = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
+  for (const n in a.parts) if (n.endsWith('_Eyes')) a.parts[n].material = new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fdcff').multiplyScalar(4) });
   let arm = null;
   const from = lib.bodies[mage ? 'mage' : 'knight'];
   from.scene.traverse((o) => o.name === (mage ? '2H_Staff' : '1H_Sword') && (arm = o));
   const w = arm.clone();
-  w.material = new THREE.MeshLambertMaterial({ map: from.map, color: '#a9c4e8' });
+  w.material = new THREE.MeshStandardMaterial({ map: from.map, color: '#a9c4e8', metalness: 0.7, roughness: 0.35 });
   w.visible = w.castShadow = true;
   a.bones.handslotr.add(w);
   a.look = mage ? { swing: 'Spellcast_Shoot', hit: 0.1, idle: 'Idle_Combat' } : { swing: '1H_Melee_Attack_Chop', hit: 0.58, idle: 'Idle_Combat' };

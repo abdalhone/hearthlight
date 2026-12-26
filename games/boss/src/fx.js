@@ -10,10 +10,10 @@ function points(max, blending) {
   geo.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('size', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending,
+    transparent: true, depthWrite: false, blending, defines: { HOT: blending === THREE.AdditiveBlending ? '2.2' : '0.7' },
     uniforms: { k: { value: 600 } },
     vertexShader: 'attribute float size;attribute vec4 color;varying vec4 c;uniform float k;void main(){c=color;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=size*k/max(.1,-p.z);}',
-    fragmentShader: 'varying vec4 c;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,.1,d);if(a<.01)discard;gl_FragColor=vec4(c.rgb,c.a*a);}',
+    fragmentShader: 'varying vec4 c;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,.1,d);if(a<.01)discard;gl_FragColor=vec4(c.rgb*HOT,c.a*a);}',
   });
   const mesh = new THREE.Points(geo, mat);
   mesh.frustumCulled = false;
@@ -26,7 +26,7 @@ function points(max, blending) {
       const p = list[at];
       at = (at + 1) % max;
       c.set(o.color);
-      Object.assign(p, { x, y, z, vx, vy, vz, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, g: o.g || 0, drag: o.drag || 0, a: o.a ?? 1, r: c.r, gg: c.g, b: c.b });
+      Object.assign(p, { x, y, z, vx, vy, vz, life: o.life, max: o.life, size: o.size, grow: o.grow || 0, g: o.g || 0, drag: o.drag || 0, a: o.a ?? 1, w: o.wander || 0, r: c.r, gg: c.g, b: c.b });
     },
     tick(dt) {
       for (let i = 0; i < max; i++) {
@@ -41,6 +41,10 @@ function points(max, blending) {
         p.vx *= f;
         p.vz *= f;
         p.vy = p.vy * f - p.g * dt;
+        if (p.w) {
+          p.vx += Math.sin(p.y * 1.7 + p.z * 0.9 + p.life * 1.3) * p.w * dt;
+          p.vz += Math.cos(p.x * 1.1 + p.y * 1.4 - p.life) * p.w * dt;
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;

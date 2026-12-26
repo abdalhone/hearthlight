@@ -5,6 +5,8 @@ import { loadLibrary, makeHero, makeKing, makeMinion } from './actor.js';
 import { buildHall } from './hall.js';
 import { createFx } from './fx.js';
 import { createThings } from './things.js';
+import { createPost } from './post.js';
+import { makeEnvironment, POOLS, U } from './surface.js';
 
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -13,15 +15,18 @@ const ease = (k) => 1 - (1 - k) * (1 - k);
 const COLOR = { sweep: '#5fd2ff', slam: '#ffb04a', leap: '#ff7a5c', breath: '#7ff0ff', hands: '#a6ff9e' };
 
 export async function createView({ canvas, overlay, assets }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.autoReset = false;
+  renderer.toneMapping = THREE.NoToneMapping; // (post.js does the film tones)
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0c18');
   scene.fog = new THREE.Fog('#10142a', 30, 88);
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 130);
+  scene.environment = makeEnvironment(renderer);
+  scene.environmentIntensity = 0.45;
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.3, 130);
   const lib = await loadLibrary(assets);
   const hall = buildHall(lib, `data:image/png;base64,${assets.hall_atlas}`);
   scene.add(hall.group);
@@ -57,8 +62,8 @@ export async function createView({ canvas, overlay, assets }) {
   const arrowGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5).rotateX(Math.PI / 2);
   const arrowMat = new THREE.MeshBasicMaterial({ color: '#f1d9a0' });
   const boltGeo = new THREE.SphereGeometry(0.2, 10, 8);
-  const boltMat = new THREE.MeshBasicMaterial({ color: '#ff9be8' });
-  const coldMat = new THREE.MeshBasicMaterial({ color: '#9ff3ff' });
+  const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff6be0').multiplyScalar(4) });
+  const coldMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#6fdcff').multiplyScalar(4) });
   const shots = new Map();
   const boneMat = things.bone;
   const fingerGeo = things.spike;
@@ -87,22 +92,57 @@ export async function createView({ canvas, overlay, assets }) {
   const hands = new Map();
   const loose = []; // hands that came up with nobody in them
 
+  // ---- how fine the picture is: best, good, fast; 'auto' starts at best and steps down when it is slow ----
+  const post = createPost(renderer, scene, camera, hall.torches);
+  const LEVELS = ['best', 'good', 'fast'];
+  let level = 'best';
+  let auto = true;
+  let slow = 0;
+  let frames = -30; // the first ones load things
+  function setLevel(l) {
+    level = l;
+    const q = post.set(l);
+    hall.green.set(q.glass, q.plants);
+    hall.shadows(q.shadow);
+    slow = 0;
+    frames = -20;
+    size();
+  }
+  function setPicture(p) {
+    const was = auto;
+    auto = !LEVELS.includes(p);
+    if (!auto && p !== level) setLevel(p);
+    else if (auto && !was) setLevel('best');
+  }
+  function watchSpeed(dt) {
+    if (!auto || level === 'fast' || document.hidden ) return;
+    if (++frames <= 0) return;
+    slow += dt;
+    // after 100 frames, or two seconds when it crawls
+    if (frames < 100 && slow < 2) return;
+    const each = slow / frames;
+    if (each > 1 / 20) setLevel('fast');
+    else if (each > 1 / 43) setLevel(LEVELS[LEVELS.indexOf(level) + 1]);
+    else frames = slow = 0;
+  }
   function size() {
     W = innerWidth;
     HH = innerHeight;
     const pr = Math.min(devicePixelRatio || 1, 1.75);
-    renderer.setPixelRatio(pr);
+    const fine = Math.min(devicePixelRatio || 1, post.set(level).ratio);
+    renderer.setPixelRatio(fine);
     renderer.setSize(W, HH, false);
+    post.size(renderer.domElement.width, renderer.domElement.height);
     camera.aspect = W / HH;
     camera.updateProjectionMatrix();
     overlay.width = W * pr;
     overlay.height = HH * pr;
     ctx.setTransform(pr, 0, 0, pr, 0, 0);
     ui = clamp(HH / 900, 0.85, 1.35);
-    fx.glow.mat.uniforms.k.value = fx.dust.mat.uniforms.k.value = HH * pr * 0.9;
+    fx.glow.mat.uniforms.k.value = fx.dust.mat.uniforms.k.value = HH * fine * 0.9;
   }
   addEventListener('resize', size);
-  size();
+  setLevel('best');
 
   function start(s) {
     sim = s;
@@ -785,14 +825,25 @@ export async function createView({ canvas, overlay, assets }) {
     // embers in the air
     if (Math.random() < dt * 14) {
       const t = hall.torches[(Math.random() * hall.torches.length) | 0];
-      fx.glow.add(t.x, t.y, t.z, (Math.random() - 0.5) * 0.8, 0.8 + Math.random(), (Math.random() - 0.5) * 0.8, { color: '#ff9a3c', size: 0.09, life: 2.2 });
+      fx.glow.add(t.x, t.y, t.z, (Math.random() - 0.5) * 0.8, 0.8 + Math.random(), (Math.random() - 0.5) * 0.8, { color: '#ff9a3c', size: 0.09, life: 2.6, wander: 3 });
+    }
+    // dust in the moonbeams, sparks of light over the mushrooms
+    if (Math.random() < dt * 16) {
+      const [x, z, r] = POOLS[(Math.random() * POOLS.length) | 0];
+      const y = 0.5 + Math.random() * 7;
+      fx.glow.add(x + 0.34 * y + (Math.random() - 0.5) * r * 1.4, y, z + 0.3 * y + (Math.random() - 0.5) * r * 1.4, 0, -0.08, 0, { color: '#7f9fd8', size: 0.05, life: 5, wander: 0.25, a: 0.5 });
+      const m = hall.green.spots[(Math.random() * hall.green.spots.length) | 0];
+      fx.glow.add(m[0], 0.4, m[1], 0, 0.25, 0, { color: '#4ff5dc', size: 0.07, life: 4.5, wander: 0.6 });
     }
     fx.tick(dt);
     moveCamera(real);
     glass(real);
     words(real);
-    renderer.render(scene, camera);
+    U.uT.value = time;
+    const at = title || build ? 10 : Math.hypot(camera.position.x - king.root.position.x, camera.position.y - king.root.position.y - 1.5, camera.position.z - king.root.position.z);
+    post.render({ focus: at, calm: !!build, hide: [fx.glow.mesh, fx.dust.mesh, ...hall.green.beams, ...hall.green.plants, ...hall.green.crystals] });
+    watchSpeed(real);
   }
-  const view = { start, startBuild, floorAt, ghost, show, camera, zoom: (d) => (cam.dist = clamp(cam.dist + d, 9, 19)), showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setLocked: (h) => (locked = h), get sim() { return sim; } };
+  const view = { start, startBuild, floorAt, ghost, show, camera, zoom: (d) => (cam.dist = clamp(cam.dist + d, 9, 19)), showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setPicture, get level() { return level; }, setLocked: (h) => (locked = h), get sim() { return sim; } };
   return view;
 }

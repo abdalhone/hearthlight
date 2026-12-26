@@ -11,7 +11,7 @@ import { ATTACKS } from './data.js';
 import { createBot } from './bots.js';
 
 const canvas = document.querySelector('#view');
-const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, muted: false, ...store.get('settings', {}) };
+const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, picture: 'auto', muted: false, ...store.get('settings', {}) };
 const audio = createAudio(settings);
 let best = { nights: 0, kills: 0, total: 0, ...store.get('best', {}) };
 let got = store.get('deeds', []);
@@ -312,6 +312,7 @@ function act(what, arg) {
     Object.assign(settings, arg);
     audio.set(settings);
     view.setShake(settings.shake);
+  view.setPicture(settings.picture);
     store.set('settings', settings);
   }
 }
@@ -613,6 +614,7 @@ void ATTACKS;
     return;
   }
   view.setShake(settings.shake);
+  view.setPicture(settings.picture);
   view.onStep = () => audio.play('step', 0.6);
   title();
   requestAnimationFrame(frame);

@@ -1,14 +1,16 @@
 // What you build, in 3D: walls, spikes, tar, gates, towers. Used in the fight and on the build screen.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { DOORS } from './data.js';
+import { flesh } from './surface.js';
 
 export function createThings(lib, hallMat) {
-  const bone = new THREE.MeshLambertMaterial({ color: '#d9d3bd', emissive: '#22402a' });
-  const iron = new THREE.MeshStandardMaterial({ color: '#59607a', metalness: 0.6, roughness: 0.45 });
-  const plate = new THREE.MeshLambertMaterial({ color: '#4b4254', emissive: '#3a0d12' });
-  const tar = new THREE.MeshStandardMaterial({ color: '#1a1026', emissive: '#150a20', roughness: 0.22, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1 });
-  const cold = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
-  const spike = new THREE.ConeGeometry(0.11, 1.1, 5).translate(0, 0.55, 0);
+  const bone = flesh(new THREE.MeshStandardMaterial({ color: '#d9d3bd', emissive: '#14261a', roughness: 0.5 }), { rim: '#9fe0ff', rimK: 0.5, through: 0.8 });
+  const iron = new THREE.MeshStandardMaterial({ color: '#59607a', metalness: 0.9, roughness: 0.38 });
+  const plate = new THREE.MeshStandardMaterial({ color: '#4b4254', emissive: '#3a0d12', metalness: 0.6, roughness: 0.45 });
+  const tar = new THREE.MeshStandardMaterial({ color: '#1a1026', emissive: '#150a20', roughness: 0.09, metalness: 0.2, envMapIntensity: 1.6, polygonOffset: true, polygonOffsetFactor: -1 });
+  const cold = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7fe9ff').multiplyScalar(4) });
+  const spike = new THREE.ConeGeometry(0.11, 1.1, 9).translate(0, 0.55, 0);
   const mesh = (geo, mat, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -36,9 +38,9 @@ export function createThings(lib, hallMat) {
       p.setXYZ(i, p.getX(i) * k, 0, p.getZ(i) * k);
     }
   }
-  const bar = new THREE.CylinderGeometry(0.07, 0.07, 2.9, 6);
-  const cross = new THREE.BoxGeometry(2.3, 0.12, 0.12);
-  const skull = new THREE.SphereGeometry(0.42, 12, 10);
+  const bar = new THREE.CylinderGeometry(0.07, 0.07, 2.9, 10);
+  const cross = new RoundedBoxGeometry(2.3, 0.14, 0.14, 3, 0.04);
+  const skull = new THREE.SphereGeometry(0.42, 24, 18);
   const MAKE = {
     wall() {
       const g = piece('barrier', 1, 1.35, 1.4);
@@ -88,7 +90,7 @@ export function createThings(lib, hallMat) {
       const s = mesh(skull, bone, 0, 2.45, 0);
       s.scale.set(1, 1.05, 1.1);
       out.add(s);
-      const jaw = mesh(new THREE.BoxGeometry(0.42, 0.22, 0.4), bone, 0, 2.1, 0.14);
+      const jaw = mesh(new RoundedBoxGeometry(0.42, 0.22, 0.4, 3, 0.07), bone, 0, 2.1, 0.14);
       out.add(jaw);
       for (const x of [-0.16, 0.16]) out.add(mesh(new THREE.SphereGeometry(0.1, 8, 6), cold, x, 2.48, 0.4));
       return out;

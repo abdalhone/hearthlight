@@ -158,9 +158,11 @@ export function createUi(on) {
       <label>Sounds<input id="s-effects" type="range" min="0" max="1" step=".05" value="${s.effects}"></label>
       <label>Mouse speed<input id="s-mouse" type="range" min=".3" max="2.5" step=".1" value="${s.mouse}"></label>
       <label>Screen shake<input id="s-shake" type="range" min="0" max="1" step=".1" value="${s.shake}"></label>
+      <label>Picture<select id="s-picture">${[['auto', 'By itself'], ['best', 'Most beautiful'], ['good', 'In between'], ['fast', 'Fastest']].map(([v, t]) => `<option value="${v}"${s.picture === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <p style="color:var(--dim)">M turns all sound off and on. Deeds: ${deeds} of ${DEEDS.length}.</p></section>
       <section class="how"><kbd>W A S D</kbd><span>walk</span><kbd>Mouse</kbd><span>look and aim</span><kbd>Q</kbd><span>sweep (or left click)</span><kbd>R</kbd><span>slam (or right click)</span><kbd>T</kbd><span>lock on a hero, and let go again</span><kbd>X</kbd><span>lock on the next hero</span><kbd>Wheel</kbd><span>camera nearer or further</span><kbd>Space</kbd><span>leap at the one you look at</span><kbd>F</kbd><span>cold fire, once you have it</span><kbd>E</kbd><span>bone hands, once you have them</span><kbd>Hold, let go early</kbd><span>a fake: those who know the attack jump for nothing, and your next blow is quicker</span></section></div>
       <div class="row" style="margin-top:1.2rem"><button class="go" data-do="back" data-first>${inNight ? 'Back to the fight' : 'Back'}</button>${inNight ? '<button data-do="quit">To the title (this night starts over)</button>' : ''}</div></div>`);
+      $('#s-picture').addEventListener('change', (e) => on('set', { picture: e.target.value }));
       for (const k of ['music', 'effects', 'mouse', 'shake']) $(`#s-${k}`).addEventListener('input', (e) => on('set', { [k]: Number(e.target.value) }));
     },
   };

@@ -1,7 +1,10 @@
 // The throne hall: KayKit's dungeon pieces melted into one mesh, a throne and light made in code.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PILLARS } from './data.js';
+import { buildGreen } from './green.js';
+import { stone as stoneOf, U } from './surface.js';
 
 const S = 1.25; // a piece of 4 becomes 5 metres
 const plain = (attr, size) => {
@@ -86,13 +89,13 @@ export function buildHall(lib, atlasUrl) {
   const tex = new THREE.TextureLoader().load(atlasUrl);
   tex.flipY = false;
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 });
+  const mat = stoneOf(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.02 }));
   const mesh = new THREE.Mesh(mergeGeometries(geos), mat);
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   g.add(mesh);
   for (const p of pillars) {
-    p.mesh = new THREE.Mesh(p.geo, mat.clone());
+    p.mesh = new THREE.Mesh(p.geo, stoneOf(new THREE.MeshStandardMaterial({ map: tex })));
     p.mesh.castShadow = p.mesh.receiveShadow = true;
     g.add(p.mesh);
   }
@@ -105,7 +108,9 @@ export function buildHall(lib, atlasUrl) {
     g.add(b);
   }
   // carpet
-  const red = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 55.6), new THREE.MeshStandardMaterial({ color: '#7c1420', roughness: 1 }));
+  const weave = U.uN.value.clone();
+  weave.repeat.set(1.5, 22);
+  const red = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 55.6), new THREE.MeshStandardMaterial({ color: '#7c1420', roughness: 1, bumpMap: weave, bumpScale: 2 }));
   const trim = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 55.6), new THREE.MeshStandardMaterial({ color: '#b98a34', roughness: 0.8 }));
   for (const [c, y] of [[trim, 0.055], [red, 0.07]]) {
     c.rotation.x = -H;
@@ -117,11 +122,11 @@ export function buildHall(lib, atlasUrl) {
   const seat = new THREE.Group();
   seat.position.z = -10;
   g.add(seat);
-  const stone = new THREE.MeshStandardMaterial({ color: '#3a3f55', roughness: 0.85 });
+  const stone = stoneOf(new THREE.MeshStandardMaterial({ color: '#3f4560' }), { water: false });
   const bone = new THREE.MeshStandardMaterial({ color: '#cfc6ae', roughness: 0.8 });
-  const gold = new THREE.MeshStandardMaterial({ color: '#d79b32', metalness: 0.5, roughness: 0.4, emissive: '#4a2a05', emissiveIntensity: 0.5 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d79b32', metalness: 0.95, roughness: 0.28, emissive: '#4a2a05', emissiveIntensity: 0.25 });
   const box = (w, h, d, x, y, z, mt = stone) => {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt);
+    const b = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * 0.22), mt);
     b.position.set(x, y, z);
     b.castShadow = b.receiveShadow = true;
     seat.add(b);
@@ -146,15 +151,18 @@ export function buildHall(lib, atlasUrl) {
   box(1.7, 2.6, 0.12, 0, 3.4, -19.62, red.material);
 
   // light
-  const hemi = new THREE.HemisphereLight('#7f98e6', '#1f1a30', 0.72);
-  const moon = new THREE.DirectionalLight('#a9c0ff', 1.25);
+  const hemi = new THREE.HemisphereLight('#7f98e6', '#2a1f33', 0.42);
+  const moon = new THREE.DirectionalLight('#a9c0ff', 1.7);
   moon.position.set(9, 26, 8);
   moon.castShadow = true;
   moon.shadow.mapSize.set(2048, 2048);
   Object.assign(moon.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 4, far: 56 });
   moon.shadow.bias = -0.0006;
   moon.shadow.normalBias = 0.05;
+  moon.shadow.radius = 3.5;
   g.add(hemi, moon, moon.target);
+  const green = buildGreen();
+  g.add(green.group);
   const lamps = [];
   for (const [x, z] of [[-13, -17], [13, -17], [-13, 4], [13, 4], [-13, 22], [13, 22]]) {
     const l = new THREE.PointLight('#ff9a4a', 120, 25, 1.7);
@@ -165,20 +173,21 @@ export function buildHall(lib, atlasUrl) {
   const throne = new THREE.PointLight('#4fc3ff', 40, 13, 1.8);
   throne.position.set(0, 5.4, -26.8);
   g.add(throne);
-  // flames: soft sprites
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const x = c.getContext('2d');
-  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,240,190,1)');
-  gr.addColorStop(0.25, 'rgba(255,170,70,.75)');
-  gr.addColorStop(1, 'rgba(255,90,20,0)');
-  x.fillStyle = gr;
-  x.fillRect(0, 0, 64, 64);
-  const flameMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false });
+  // flames: a card that always faces you, burnt into shape by noise
+  const flameGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.32, 0);
+  const flameMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: U.uT, uN: U.uN },
+    vertexShader: 'varying vec2 u;varying float s;void main(){u=uv;vec3 c=modelMatrix[3].xyz;s=c.x*.37+c.z*.61;vec4 p=viewMatrix*vec4(c.x,c.y+position.y*2.1,c.z,1.);p.x+=position.x*1.25;gl_Position=projectionMatrix*p;}',
+    fragmentShader: `varying vec2 u;varying float s;uniform float uT;uniform sampler2D uN;void main(){float y=u.y;
+float n=texture2D(uN,vec2(u.x*.3+s,y*.28-uT*.62)).a+.5*texture2D(uN,vec2(u.x*.7-s,y*.6-uT*1.1)).a-.75;
+float x=(u.x-.5)*2.+n*.75*y;float w=.62*pow(max(0.,1.-y),.75)*smoothstep(-.02,.2,y);float f=smoothstep(w,w*.15,abs(x))*smoothstep(1.,.45,y+n*.5);
+float core=smoothstep(w*.6,0.,abs(x))*smoothstep(.62,.05,y);if(f<.01)discard;
+gl_FragColor=vec4((vec3(1.,.27,.04)*f*2.6+vec3(1.,.72,.3)*core*4.5),f);}`,
+  });
   const flames = torches.map((p) => {
-    const f = new THREE.Sprite(flameMat);
-    f.position.copy(p);
+    const f = new THREE.Mesh(flameGeo, flameMat);
+    f.position.copy(p).y -= 0.28;
+    f.frustumCulled = false;
     g.add(f);
     return f;
   });
@@ -187,6 +196,13 @@ export function buildHall(lib, atlasUrl) {
     group: g,
     mat,
     // the moonlight (and its shadows) goes where you are
+    green,
+    shadows(n) {
+      if (moon.shadow.mapSize.x === n) return;
+      moon.shadow.mapSize.set(n, n);
+      moon.shadow.map?.dispose();
+      moon.shadow.map = null;
+    },
     follow(x, z) {
       const sx = Math.round(x / 3) * 3;
       const sz = Math.round(z / 3) * 3;
@@ -198,12 +214,12 @@ export function buildHall(lib, atlasUrl) {
       c.left = c.bottom = on ? -34 : -24;
       c.right = c.top = on ? 34 : 24;
       c.updateProjectionMatrix();
-      hemi.intensity = on ? 1.7 : 0.72;
+      hemi.intensity = on ? 5 : 0.42;
+      for (const b of green.beams) b.visible = !on;
     },
     torches,
     pillars,
     tick(t) {
-      flames.forEach((f, i) => f.scale.setScalar(1.7 + 0.22 * Math.sin(t * 11 + i * 2.1) + 0.14 * Math.sin(t * 23 + i)));
       lamps.forEach((l, i) => (l.intensity = 120 + 10 * Math.sin(t * 9 + i * 1.7) + 6 * Math.sin(t * 21 + i)));
     },
   };
