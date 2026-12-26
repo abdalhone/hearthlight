@@ -7,6 +7,8 @@ import { attackOf, makeParty, newRun, offer, partySize, take } from '../src/run.
 import { createNight } from '../src/sim.js';
 import { createRng } from '../src/rng.js';
 import { CLASSES, MAX_IN_HALL } from '../src/data.js';
+import { blocked, buy, createWays, priceOf, takeBack } from '../src/dungeon.js';
+import { upgrade } from '../src/run.js';
 import { playNight, playRun } from '../tools/measure.mjs';
 
 const hero = () => ({ know: freshTown(), seen: {} });
@@ -135,4 +137,94 @@ test('locked on, a leap goes to that hero and not to a nearer one on the way', (
   for (let i = 0; i < 90; i++) sim.step(1 / 60, { yaw, target: b, hold: i < 60 ? { leap: true } : {} });
   assert.ok(sim.events.some((e) => e.type === 'hit' && e.h === b));
   assert.ok(!sim.events.some((e) => e.type === 'hit' && e.h === a));
+});
+
+test('the shop: prices, places, and the full price back', () => {
+  const run = newRun(1);
+  assert.ok(buy(run, 'spikes', 0, 8, 0).why, 'no gold, no spikes');
+  run.gold = 200;
+  assert.ok(buy(run, 'spikes', 0, 8, 0).t);
+  assert.ok(priceOf(run, 'spikes') > 15, 'the next costs more');
+  assert.ok(buy(run, 'spikes', 0, 8, 0).why, 'not on top of another');
+  assert.ok(blocked(run, { k: 'wall', x: 0, z: 29, r: 0 }), 'not in a doorway');
+  for (let i = 0; i < 3; i++) {
+    run.gold = 200;
+    assert.ok(buy(run, 'gate', 1, 28, 0).t);
+  }
+  assert.ok(buy(run, 'gate', 1, 28, 0).why, 'three gates on a door at most');
+  run.gold = 0;
+  const [t] = run.things;
+  takeBack(run, t);
+  assert.equal(run.gold, t.paid);
+});
+
+test('kills pay, and the gold is kept', () => {
+  const run = newRun(4);
+  const sim = playNight(run, 'mix', 4);
+  sim.finish();
+  assert.ok(sim.stats.kills > 0 && run.gold >= sim.stats.gold && run.gold > 0);
+});
+
+test('a run saved by the older game still opens', () => {
+  const run = newRun(4);
+  delete run.gold;
+  delete run.things;
+  run.traps = 3;
+  upgrade(run);
+  assert.equal(run.gold, 75);
+  assert.ok(!playNight(run, 'mix', 4).over.includes('undefined'));
+});
+
+test('heroes walk around a wall, and break one that shuts them in', () => {
+  const wall = (x, z, r = 0) => ({ x, z, r, left: 4 });
+  const walk = (ways, x, z, gx, gz) => {
+    const f = ways.field(gx, gz);
+    for (let i = 0; i < 200; i++) {
+      if (Math.hypot(x - gx, z - gz) < 1.5) return 'there';
+      const n = ways.next(f, x, z);
+      if (!n) return 'stuck';
+      if (n.wall) return 'breaks';
+      x = n.x;
+      z = n.z;
+    }
+    return 'lost';
+  };
+  assert.equal(walk(createWays([wall(0, 5.5)]), 0, 0, 0, 12), 'there');
+  const row = Array.from({ length: 12 }, (_, i) => wall(-22 + i * 4, 5.5));
+  assert.equal(walk(createWays(row), 0, 0, 0, 12), 'breaks');
+});
+
+test('a gate holds a runner', () => {
+  const time = (gates) => {
+    const run = newRun(9);
+    for (const door of ['south', 'east', 'west']) for (let i = 0; i < gates; i++) run.things.push({ k: 'gate', x: 0, z: 0, r: 0, door });
+    const sim = createNight(run, { seed: 9 });
+    let out = 0;
+    let sent = false;
+    while (sim.t < 90 && !sim.over) {
+      sim.step(1 / 60, { mx: 0, mz: 0, yaw: 0 });
+      sim.boss.hp = run.maxHp;
+      if (!sent && sim.t > 8) {
+        sent = true;
+        for (const h of sim.heroes) h.hp = h.maxHp * 0.05;
+      }
+      if (sim.stats.escaped && !out) out = sim.t;
+    }
+    return out;
+  };
+  const open = time(0);
+  if (open) assert.ok(!time(2) || time(2) > open + 6, `${open} then ${time(2)}`);
+  else assert.fail('nobody ran');
+});
+
+test('a hall full of walls never leaves a hero stuck for good', () => {
+  for (let s = 1; s <= 6; s++) {
+    const run = newRun(s);
+    run.night = 10;
+    run.maxHp = 5000;
+    run.gold = 5000;
+    for (let i = 0; i < 40; i++) buy(run, i % 3 ? 'wall' : 'tower', ((i * 37 * s) % 40) - 20, ((i * 23 * s) % 50) - 22, i % 2);
+    const sim = playNight(run, 'mix', s);
+    assert.ok(sim.t < 390, `night with walls, seed ${s}: ${sim.t.toFixed(0)} s, ${sim.heroes.filter((h) => h.alive && !h.out).length} left`);
+  }
 });

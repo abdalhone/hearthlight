@@ -1,8 +1,10 @@
 // Draws the night: bodies, attacks, camera, names over heads. Reads the sim, changes nothing in it.
 import * as THREE from 'three';
-import { loadLibrary, makeHero, makeKing } from './actor.js';
+import { HALL } from './data.js';
+import { loadLibrary, makeHero, makeKing, makeMinion } from './actor.js';
 import { buildHall } from './hall.js';
 import { createFx } from './fx.js';
+import { createThings } from './things.js';
 
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -18,12 +20,18 @@ export async function createView({ canvas, overlay, assets }) {
   renderer.toneMappingExposure = 1.08;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0c18');
-  scene.fog = new THREE.Fog('#10142a', 24, 66);
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 90);
+  scene.fog = new THREE.Fog('#10142a', 30, 88);
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 130);
   const lib = await loadLibrary(assets);
   const hall = buildHall(lib, `data:image/png;base64,${assets.hall_atlas}`);
   scene.add(hall.group);
+  const things = createThings(lib, hall.mat);
+  const built = []; // what stands in the hall now
+  const minions = new Map();
+  let build = null; // the build screen: { ghost }
   const king = makeKing(lib);
+  king.mats = new Set();
+  king.root.traverse((o) => o.isMesh && king.mats.add(o.material));
   scene.add(king.root);
   const aura = new THREE.PointLight('#57c8ff', 14, 8, 1.8);
   scene.add(aura);
@@ -33,7 +41,7 @@ export async function createView({ canvas, overlay, assets }) {
   const bodies = new Map();
   const floats = []; // words that rise
   const bubbles = new Map();
-  const cam = { yaw: Math.PI, pitch: 0.52, dist: 11, shake: 0, x: 0, y: 5, z: 0, fov: 58 };
+  const cam = { yaw: Math.PI, pitch: 0.6, dist: 13, side: 1.7, look: 0, shake: 0, x: 0, y: 5, z: 0, fov: 58 };
   let shakeOn = 1;
   let sim = null;
   let time = 0;
@@ -50,9 +58,10 @@ export async function createView({ canvas, overlay, assets }) {
   const arrowMat = new THREE.MeshBasicMaterial({ color: '#f1d9a0' });
   const boltGeo = new THREE.SphereGeometry(0.2, 10, 8);
   const boltMat = new THREE.MeshBasicMaterial({ color: '#ff9be8' });
+  const coldMat = new THREE.MeshBasicMaterial({ color: '#9ff3ff' });
   const shots = new Map();
-  const boneMat = new THREE.MeshLambertMaterial({ color: '#d9d3bd', emissive: '#22402a' });
-  const fingerGeo = new THREE.ConeGeometry(0.11, 1.1, 5).translate(0, 0.55, 0);
+  const boneMat = things.bone;
+  const fingerGeo = things.spike;
   const knuckle = new THREE.SphereGeometry(0.11, 6, 5);
   const makeHand = () => {
     const g = new THREE.Group();
@@ -77,9 +86,6 @@ export async function createView({ canvas, overlay, assets }) {
   };
   const hands = new Map();
   const loose = []; // hands that came up with nobody in them
-  const plateGeo = new THREE.CylinderGeometry(1.05, 1.15, 0.1, 8);
-  const plateMat = new THREE.MeshLambertMaterial({ color: '#4b4254', emissive: '#3a0d12' });
-  const plates = [];
 
   function size() {
     W = innerWidth;
@@ -109,36 +115,111 @@ export async function createView({ canvas, overlay, assets }) {
     hands.clear();
     bubbles.clear();
     floats.length = 0;
-    for (const p of plates.splice(0)) p.removeFromParent();
-    for (const t of sim.traps) {
-      const g = new THREE.Group();
-      const plate = new THREE.Mesh(plateGeo, plateMat);
-      plate.receiveShadow = true;
-      const sp = new THREE.Group();
-      for (let i = 0; i < 7; i++) {
-        const c = new THREE.Mesh(fingerGeo, boneMat);
-        const a = i * 1.05;
-        c.position.set(i ? Math.sin(a) * 0.62 : 0, 0, i ? Math.cos(a) * 0.62 : 0);
-        c.scale.setScalar(1.3);
-        sp.add(c);
-      }
-      g.add(plate, sp);
-      g.sp = sp;
-      g.t = t;
-      g.position.set(t.x, 0.02, t.z);
-      scene.add(g);
-      plates.push(g);
-    }
+    if (build) ghost(null);
+    build = null;
+    scene.fog.near = 30;
+    scene.fog.far = 88;
+    hall.all(false);
+    show(s.run);
+    // the sim's own walls, plates and gates, next to what stands for them
+    for (const [k, l] of [['wall', s.walls], ['spikes', s.traps]]) built.filter((g) => g.k === k).forEach((g, n) => (g.live = l[n]));
+    for (const g of built) if (g.k === 'gate') g.live = s.gates[g.door];
     king.root.rotation.x = 0;
     king.stop();
     cam.yaw = 0;
-    cam.pitch = 0.5;
+    cam.pitch = 0.6;
     cam.set = false;
     pose = null;
   }
-  function showTitle() {
+  // Put the things of a run in the hall.
+  function show(run) {
+    for (const g of built.splice(0)) g.removeFromParent();
+    for (const m of minions.values()) m.dispose();
+    minions.clear();
+    const gates = {};
+    for (const t of run?.things || []) {
+      if (t.k === 'soldier' || t.k === 'mage') {
+        if (sim) continue; // the fight draws its own
+        const a = makeMinion(lib, t.k);
+        a.root.position.set(t.x, 0, t.z);
+        a.loop('Idle_Combat', 0.8);
+        if (build) a.root.scale.multiplyScalar(1.6); // easy to see from above
+        scene.add(a.root);
+        minions.set(t, a);
+        continue;
+      }
+      const g = things.make(t.k === 'gate' ? { ...t, n: (gates[t.door] = (gates[t.door] ?? -1) + 1) } : t);
+      g.k = t.k;
+      g.door = t.door;
+      g.nth = gates[t.door] || 0;
+      scene.add(g);
+      built.push(g);
+    }
+  }
+  // ---- the build screen: the whole hall from above ----
+  function startBuild(run) {
+    sim = null;
+    title = false;
+    for (const b of bodies.values()) b.dispose();
+    bodies.clear();
+    bubbles.clear();
+    floats.length = 0;
+    if (build) ghost(null);
+    build = { ghost: null, k: null };
+    scene.fog.near = 200;
+    scene.fog.far = 400;
+    hall.all(true);
+    hall.follow(0, 0);
+    king.root.position.set(0, 0.62, -28.75);
+    king.root.rotation.y = 0;
+    king.stop();
+    show(run);
+  }
+  const ray = new THREE.Raycaster();
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function floorAt(x, y) {
+    ray.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, 1 - (y / HH) * 2), camera);
+    const p = ray.ray.intersectPlane(ground, new THREE.Vector3());
+    return p && { x: p.x, z: p.z };
+  }
+  // What you are about to put down, green or red.
+  function ghost(t, ok) {
+    if (!build) return;
+    const key = t && t.k;
+    if (build.k !== key) {
+      build.ghost?.removeFromParent();
+      build.ghost = null;
+      build.k = key;
+      if (t) {
+        const helper = t.k === 'soldier' || t.k === 'mage';
+        build.ghost = helper ? new THREE.Mesh(new THREE.ConeGeometry(0.7, 2, 6).translate(0, 1, 0), new THREE.MeshBasicMaterial()) : things.make(t);
+        build.mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, depthTest: false });
+        build.ghost.traverse((o) => {
+          if (!o.isMesh) return;
+          o.material = build.mat;
+          o.castShadow = false;
+          o.renderOrder = 9;
+        });
+        if (build.ghost.sp) build.ghost.sp.visible = true;
+        scene.add(build.ghost);
+      }
+    }
+    if (!t) return;
+    build.mat.color.set(ok ? '#6dff9a' : '#ff5540');
+    const at = t.k === 'gate' ? things.make(t) : null;
+    build.ghost.position.set(at ? at.position.x : t.x, 0.05, at ? at.position.z : t.z);
+    build.ghost.rotation.y = t.r ? Math.PI / 2 : 0;
+  }
+  function showTitle(run) {
     title = true;
     sim = null;
+    if (build) ghost(null);
+    build = null;
+    scene.fog.near = 30;
+    scene.fog.far = 88;
+    hall.all(false);
+    hall.follow(0, -22);
+    show(run);
     for (const b of bodies.values()) b.dispose();
     bodies.clear();
   }
@@ -182,6 +263,7 @@ export async function createView({ canvas, overlay, assets }) {
       scene.add(g);
       hands.set(h.id, g);
     } else if (e.type === 'died') {
+      float(h.x, 1.4, h.z, `+${e.gold} gold`, '#ffd24a', 1.15, 1.3);
       if (b) b.play('Death_A', { speed: 1.2, hold: true, to: 0.77 });
       fx.burst(h.x, 1.2, h.z, 16, { color: '#8fdcff', speed: 1.4, up: 3.6, size: 0.22, life: 1.2, drag: 0.8 });
       // the soul goes to the king
@@ -194,6 +276,20 @@ export async function createView({ canvas, overlay, assets }) {
       const s = sim.boss;
       const a = Math.atan2(e.h.x - s.x, e.h.z - s.z);
       fx.burst(s.x + Math.sin(a) * 0.9, 1.6, s.z + Math.cos(a) * 0.9, 5, { color: '#ffd7a0', speed: 3, up: 3, size: 0.1, life: 0.35, g: 9 });
+    } else if (e.type === 'mswing') {
+      const m = minions.get(e.m.id);
+      m?.play(m.look.swing, { from: Math.max(0, m.look.hit - 0.38) });
+    } else if (e.type === 'mhit') {
+      const m = minions.get(e.m.id);
+      if (m) m.flash = 0.8;
+      fx.burst(e.m.x, 1.1, e.m.z, 5, { color: '#e8e2cc', speed: 3, up: 3, size: 0.1, life: 0.4, g: 12 });
+    } else if (e.type === 'mdied') {
+      minions.get(e.m.id)?.play('Death_C_Skeletons', { hold: true, speed: 1.3 });
+      fx.burst(e.m.x, 1, e.m.z, 14, { color: '#7fe9ff', speed: 2, up: 3, size: 0.18, life: 0.9 });
+    } else if (e.type === 'bash') fx.burst(e.what.x * 0.98, 1, e.what.z * 0.98, 6, { color: '#ffd7a0', speed: 3, up: 3, size: 0.1, life: 0.35, g: 9 });
+    else if (e.type === 'broke') {
+      fx.burst(e.what.x, 0.8, e.what.z, 22, { dust: true, color: '#9a93a8', speed: 4, up: 2.5, size: 0.8, life: 0.9, grow: 1, a: 0.5, wide: 1 });
+      float(e.what.x, 2.4, e.what.z, 'Broken!', '#ff9d7a', 1.1, 1);
     } else if (e.type === 'strike') strike(e);
     else if (e.type === 'launch') {
       const s = sim.boss;
@@ -202,7 +298,7 @@ export async function createView({ canvas, overlay, assets }) {
     } else if (e.type === 'fake') {
       if (!e.early) fx.ring(sim.boss.x, sim.boss.z, 2.6, '#ffc940', 0.35, 1.2);
     } else if (e.type === 'spikes') {
-      const p = plates.find((q) => q.t === e.trap);
+      const p = built.find((q) => q.live === e.trap);
       if (p) p.up = 1;
       shake(0.08);
     } else if (e.type === 'escaped') bubbles.delete(h.id);
@@ -319,7 +415,7 @@ export async function createView({ canvas, overlay, assets }) {
   function glass(dt) {
     const b = sim?.boss;
     for (const p of hall.pillars) {
-      let hide = false;
+      let hide = !!build; // from above they would cover the floor
       if (b) {
         const dx = b.x - cam.x;
         const dz = b.z - cam.z;
@@ -334,51 +430,88 @@ export async function createView({ canvas, overlay, assets }) {
         m.depthWrite = !see;
         m.needsUpdate = true;
       }
-      p.flame.visible = m.opacity > 0.5;
+      p.flame.visible = m.opacity > 0.5 || !!build;
     }
   }
   function look(dx, dy) {
     cam.yaw = wrap(cam.yaw - dx);
-    cam.pitch = clamp(cam.pitch + dy, 0.02, 1.05);
+    cam.pitch = clamp(cam.pitch + dy, 0.12, 1.2);
   }
   const _t = new THREE.Vector3();
+  const LX = HALL.x - 0.8;
+  const LZ = HALL.z - 0.8;
+  const _e = new THREE.Vector3();
   function moveCamera(dt) {
-    if (title) {
-      const a = Math.sin(time * 0.12) * 0.35;
-      camera.position.set(Math.sin(a) * 9 - 1.2, 2.7 + Math.sin(time * 0.2) * 0.3, -18.6 + Math.cos(a) * 9.5);
-      camera.lookAt(-2.6 * (W > 900 ? 1 : 0), 3.6, -19);
+    if (build) {
+      // from above, the south door to the right: the long hall fills the screen
+      const d = Math.max(72, 118 / camera.aspect);
+      camera.up.set(1, 0, 0);
+      camera.position.set(-6.4, d, 0);
+      camera.lookAt(-6.4, 0, 0);
+      camera.up.set(0, 1, 0);
       return;
     }
+    if (title) {
+      const a = Math.sin(time * 0.12) * 0.35;
+      camera.position.set(Math.sin(a) * 9 - 1.2, 2.7 + Math.sin(time * 0.2) * 0.3, -28.6 + Math.cos(a) * 9.5);
+      camera.lookAt(-2.6 * (W > 900 ? 1 : 0), 3.6, -29);
+      return;
+    }
+    // Over the king's right shoulder, from well above: he stands left of the middle and low, and the
+    // middle of the screen is free for the ones he fights.
     const b = sim.boss;
-    const fx_ = Math.sin(cam.yaw);
-    const fz = Math.cos(cam.yaw);
+    const sx = Math.sin(cam.yaw);
+    const sz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch);
-    const tx = b.x + fx_ * 1.8;
-    const ty = 3.1 + b.y * 0.55;
-    const tz = b.z + fz * 1.8;
+    // the point it looks at glides after the king, so his leaps and steps do not jerk the view
+    const k = cam.set ? 1 - Math.exp(-9 * dt) : 1;
+    cam.fx = lerp(cam.fx ?? b.x, b.x, cam.set ? k : 1);
+    cam.fz = lerp(cam.fz ?? b.z, b.z, cam.set ? k : 1);
+    cam.zoom = lerp(cam.zoom ?? cam.dist, cam.dist, k);
+    const tx = cam.fx + sx * 3.2 - sz * cam.side;
+    const tz = cam.fz + sz * 3.2 + sx * cam.side;
+    const ty = 1.6 + b.y * 0.3;
     // never outside the walls: the way back is cut short, and the view climbs instead
-    let d = cam.dist;
-    const lim = (from, dir, lo, hi) => {
-      if (dir > 0.001) d = Math.min(d, (hi - from) / dir);
-      else if (dir < -0.001) d = Math.min(d, (lo - from) / dir);
+    let d = cam.zoom;
+    const lim = (from, dir, hi) => {
+      if (Math.abs(dir) > 0.001) d = Math.min(d, Math.max(0, ((dir > 0 ? hi : -hi) - from) / dir));
     };
-    lim(tx, -fx_ * cp, -14.3, 14.3);
-    lim(tz, -fz * cp, -19, 19.2);
-    d = Math.max(3.2, d);
-    const lost = (cam.dist - d) * 0.42;
-    const px = clamp(tx - fx_ * cp * d, -14.4, 14.4);
-    const py = ty + Math.sin(cam.pitch) * d + lost;
-    const pz = clamp(tz - fz * cp * d, -19.1, 19.3);
-    const k = cam.set ? 1 - Math.exp(-16 * dt) : 1;
+    lim(tx, -sx * cp, LX);
+    lim(tz, -sz * cp, LZ);
+    d = Math.max(2.5, d);
+    cam.back = cam.set ? lerp(cam.back, d, 1 - Math.exp(-(d < cam.back ? 14 : 4) * dt)) : d;
     cam.set = true;
-    cam.x = lerp(cam.x, px, k);
-    cam.y = lerp(cam.y, py, k);
-    cam.z = lerp(cam.z, pz, k);
+    const lost = Math.max(0, cam.zoom - cam.back);
+    cam.x = clamp(tx - sx * cp * cam.back, -LX, LX);
+    cam.z = clamp(tz - sz * cp * cam.back, -LZ, LZ);
+    cam.y = ty + Math.sin(cam.pitch) * cam.zoom + lost * 0.45;
     cam.shake = Math.max(0, cam.shake - dt * 2.2);
-    const s = cam.shake * cam.shake * 0.55;
+    const s = cam.shake * cam.shake * 0.4;
     camera.position.set(cam.x + Math.sin(time * 71) * s, cam.y + Math.sin(time * 83) * s, cam.z + Math.sin(time * 97) * s);
-    _t.set(tx + fx_ * 1.5, ty - 1.7, tz + fz * 1.5);
+    _t.set(tx, ty, tz);
     camera.lookAt(_t);
+    // whoever stands behind the king is seen through him
+    let hide = false;
+    for (const h of sim.heroes) {
+      if (!h.alive || h.out) continue;
+      _e.set(h.x, 1, h.z);
+      const dx = _e.x - camera.position.x;
+      const dy = _e.y - camera.position.y;
+      const dz = _e.z - camera.position.z;
+      const q = ((b.x - camera.position.x) * dx + (b.z - camera.position.z) * dz) / (dx * dx + dz * dz || 1);
+      if (q <= 0 || q >= 0.99) continue;
+      const off = Math.hypot(camera.position.x + dx * q - b.x, camera.position.z + dz * q - b.z);
+      if (off < 1.25 && camera.position.y + dy * q < b.y + 4.4) hide = true;
+    }
+    king.see = lerp(king.see ?? 1, hide && sim.over !== 'fell' ? 0.32 : 1, 1 - Math.exp(-10 * dt));
+    const glassy = king.see < 0.97;
+    for (const m of king.mats) {
+      if (m.transparent !== glassy) {
+        m.transparent = glassy;
+        m.needsUpdate = true;
+      }
+      m.opacity = glassy ? king.see : 1;
+    }
   }
 
   // ---- words over heads ----
@@ -440,6 +573,21 @@ export async function createView({ canvas, overlay, assets }) {
         ctx.restore();
         text(`${h.name} is running!`, ex, ey + 32 * ui, 18 * ui, '#ffd24a');
       }
+    }
+    for (const m of sim.minions) {
+      if (!m.alive || m.hp >= m.maxHp) continue;
+      const p = project(m.x, 2.3, m.z);
+      if (!p.ok) continue;
+      ctx.fillStyle = 'rgba(8,8,18,.75)';
+      ctx.fillRect(p.x - 20, p.y - 3, 40, 6);
+      ctx.fillStyle = '#6fdcff';
+      ctx.fillRect(p.x - 19, p.y - 2, (38 * m.hp) / m.maxHp, 4);
+    }
+    // how long a gate or a wall still holds
+    for (const w of [...sim.walls, ...Object.values(sim.gates)]) {
+      if (w.left <= 0 || w.left >= w.full) continue;
+      const p = project(w.x, 2.6, w.z);
+      if (p.ok && p.x > 0 && p.x < W) text(`${w.left.toFixed(1)} s`, p.x, p.y, 20 * ui, '#ffb27a');
     }
     if (locked?.alive && !locked.out) {
       // four gold corners around the one you are locked on
@@ -506,17 +654,20 @@ export async function createView({ canvas, overlay, assets }) {
   function frame(dt, real) {
     time += dt;
     hall.tick(time);
-    if (title) {
-      king.root.position.set(0, 0.62, -18.75);
+    if (!sim) for (const g of built) if (g.sp) g.sp.position.y = build ? 0 : -1.5;
+    if (!sim) for (const m of minions.values()) m.update(dt);
+    if (title || build) {
+      king.root.position.set(0, 0.62, -28.75);
       king.root.rotation.y = 0;
       king.tilt.rotation.x = 0;
       king.stop();
       king.loop('Sit_Chair_Idle', 0.7);
       king.update(dt);
-      aura.position.set(0, 4, -16.6);
+      aura.position.set(0, 4, -26.6);
       fx.showMark(null);
     } else {
       const b = sim.boss;
+      hall.follow(b.x, b.z);
       king.root.position.set(b.x, b.y, b.z);
       king.root.rotation.y = b.yaw;
       kingPose(b, dt);
@@ -585,22 +736,45 @@ export async function createView({ canvas, overlay, assets }) {
           loose.splice(i, 1);
         }
       }
-      for (const p of plates) {
-        p.up = Math.max(0, (p.up || 0) - dt * 1.3);
-        p.sp.position.y = -1.5 + Math.min(1, p.up * 3) * 1.5;
-        p.children[0].position.y = p.t.fire >= 0 ? -0.04 : 0;
+      for (const g of built) {
+        if (g.k === 'spikes') {
+          g.up = Math.max(0, (g.up || 0) - dt * 1.3);
+          g.sp.position.y = -1.5 + Math.min(1, g.up * 3) * 1.5;
+          g.plate.position.y = g.live.fire >= 0 ? -0.04 : 0;
+        } else if (g.k === 'wall') {
+          const w = g.live.left / g.live.full;
+          g.position.y = lerp(g.position.y, w > 0 ? -(1 - w) * 0.5 : -2.6, 1 - Math.exp(-8 * dt));
+        } else if (g.k === 'gate') {
+          // the outer gates give way first; a gate goes up when it is open
+          const w = clamp((g.live.left - g.nth * 5) / 5, 0, 1);
+          g.position.y = lerp(g.position.y, w > 0 ? (1 - w) * 0.6 + 0.02 : 3.1, 1 - Math.exp(-6 * dt));
+        }
+      }
+      for (const m of sim.minions) {
+        let a = minions.get(m.id);
+        if (!a) {
+          a = makeMinion(lib, m.kind);
+          scene.add(a.root);
+          minions.set(m.id, a);
+        }
+        a.root.position.set(m.x, m.alive ? -2 * (1 - Math.min(1, m.t)) : m.t > 5 ? (5 - m.t) * 0.4 : 0, m.z);
+        a.root.visible = m.alive || m.t < 9;
+        a.root.rotation.y = m.yaw;
+        const v = Math.hypot(m.moveX, m.moveZ);
+        a.loop(v > 0.4 ? 'Running_A' : a.look.idle, v > 0.4 ? v / 4 : 1);
+        a.update(dt);
       }
       const seen = new Set(sim.shots);
       for (const s of sim.shots) {
         let m = shots.get(s);
         if (!m) {
-          m = new THREE.Mesh(s.kind === 'arrow' ? arrowGeo : boltGeo, s.kind === 'arrow' ? arrowMat : boltMat);
+          m = new THREE.Mesh(s.kind === 'arrow' ? arrowGeo : boltGeo, s.kind === 'arrow' ? arrowMat : s.kind === 'cold' ? coldMat : boltMat);
           m.rotation.y = Math.atan2(s.vx, s.vz);
           scene.add(m);
           shots.set(s, m);
         }
-        m.position.set(s.x, 1.5, s.z);
-        if (s.kind === 'bolt') fx.glow.add(s.x, 1.5, s.z, 0, 0.3, 0, { color: '#e36bff', size: 0.45, life: 0.3, a: 0.6 });
+        m.position.set(s.x, s.y ?? 1.5, s.z);
+        if (s.kind !== 'arrow') fx.glow.add(s.x, s.y ?? 1.5, s.z, 0, 0.3, 0, { color: s.kind === 'cold' ? '#4fc9ff' : '#e36bff', size: 0.45, life: 0.3, a: 0.6 });
       }
       for (const [s, m] of shots)
         if (!seen.has(s)) {
@@ -619,6 +793,6 @@ export async function createView({ canvas, overlay, assets }) {
     words(real);
     renderer.render(scene, camera);
   }
-  const view = { start, showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setLocked: (h) => (locked = h), get sim() { return sim; } };
+  const view = { start, startBuild, floorAt, ghost, show, camera, zoom: (d) => (cam.dist = clamp(cam.dist + d, 9, 19)), showTitle, handle, frame, look, cam, renderer, scene, king, bodies, onStep: null, setShake: (v) => (shakeOn = v), setLocked: (h) => (locked = h), get sim() { return sim; } };
   return view;
 }

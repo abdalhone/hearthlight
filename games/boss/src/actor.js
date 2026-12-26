@@ -11,6 +11,8 @@ const OPTIONAL = {
   rogue: ['Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Knife', 'Throwable', 'Rogue_Cape'],
   rogue_hooded: ['Knife_Offhand', '1H_Crossbow', '2H_Crossbow', 'Knife', 'Throwable', 'Rogue_Cape'],
   skeleton: ['Skeleton_Warrior_Helmet'],
+  bones: [],
+  bonemage: [],
 };
 export const LOOK = {
   knight: { body: 'knight', h: 1.85, show: ['1H_Sword', 'Round_Shield', 'Knight_Helmet', 'Knight_Cape'], swing: '1H_Melee_Attack_Slice_Diagonal', hit: 0.38, idle: 'Idle_Combat' },
@@ -160,7 +162,7 @@ export class Actor {
 
 // The skeleton king: a KayKit skeleton at twice a hero's size, a crown, burning eyes, a great sword.
 export function makeKing(lib) {
-  const k = new Actor(lib, 'skeleton', 3.7, []);
+  const k = new Actor(lib, 'skeleton', 3.5, []);
   k.mat.color.set('#cfd8e6');
   const eyes = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
   if (k.parts.Skeleton_Warrior_Eyes) k.parts.Skeleton_Warrior_Eyes.material = eyes;
@@ -199,6 +201,22 @@ export function makeKing(lib) {
   k.bones.handslotr.add(grip);
   k.blade = blade;
   return k;
+}
+// Your own: a bone soldier with a sword, a bone mage with a staff.
+export function makeMinion(lib, kind) {
+  const mage = kind === 'mage';
+  const a = new Actor(lib, mage ? 'bonemage' : 'bones', mage ? 1.95 : 1.75, []);
+  a.mat.color.set('#bcd6e8');
+  for (const n in a.parts) if (n.endsWith('_Eyes')) a.parts[n].material = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
+  let arm = null;
+  const from = lib.bodies[mage ? 'mage' : 'knight'];
+  from.scene.traverse((o) => o.name === (mage ? '2H_Staff' : '1H_Sword') && (arm = o));
+  const w = arm.clone();
+  w.material = new THREE.MeshLambertMaterial({ map: from.map, color: '#a9c4e8' });
+  w.visible = w.castShadow = true;
+  a.bones.handslotr.add(w);
+  a.look = mage ? { swing: 'Spellcast_Shoot', hit: 0.1, idle: 'Idle_Combat' } : { swing: '1H_Melee_Attack_Chop', hit: 0.58, idle: 'Idle_Combat' };
+  return a;
 }
 export function makeHero(lib, kind) {
   const l = LOOK[kind];

@@ -169,6 +169,19 @@ export function createAudio(levels) {
     bolt: (o, t) => tone(o, t, { f: 520, to: 940, d: 0.25, g: 0.06 }),
     heal: (o, t) => [523, 659, 784].forEach((f, i) => tone(o, t + i * 0.07, { f, d: 0.4, g: 0.045 })),
     spikes: (o, t) => noise(o, t, { d: 0.12, g: 0.24, lp: { type: 'bandpass', freq: 3200, to: 1200, q: 3 } }),
+    bash: (o, t) => {
+      tone(o, t, { type: 'triangle', f: 150, to: 80, d: 0.12, g: 0.2 });
+      noise(o, t, { d: 0.08, g: 0.2, lp: { type: 'bandpass', freq: 800, q: 2 } });
+    },
+    broke: (o, t) => {
+      noise(o, t, { d: 0.45, g: 0.32, lp: { freq: 1900, to: 200 } });
+      tone(o, t, { f: 120, to: 45, d: 0.4, g: 0.3 });
+    },
+    build: (o, t) => {
+      tone(o, t, { f: 110, to: 55, d: 0.2, g: 0.4 });
+      bell(o, t + 0.05, 587, 0.06, 0.4, 2.1);
+    },
+    no: (o, t) => tone(o, t, { type: 'square', f: 130, to: 110, d: 0.14, g: 0.06, lp: { freq: 700 } }),
     clear: (o, t) => [146.8, 220, 293.7, 440].forEach((f, i) => bell(o, t + i * 0.13, f, 0.13, 1.8, 2)),
     fell: (o, t) => {
       tone(o, t, { f: 110, to: 30, d: 2.2, g: 0.5 });

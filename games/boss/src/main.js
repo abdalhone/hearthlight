@@ -1,6 +1,7 @@
 // You are the boss: ties the rules (sim.js), the picture (view.js), the sound and the screens together.
 import { createNight } from './sim.js';
-import { describe, newRun, offer, take } from './run.js';
+import { describe, newRun, offer, take, upgrade } from './run.js';
+import { blocked, buy, ITEMS, priceOf, snap, takeBack, thingAt } from './dungeon.js';
 import { createRng } from './rng.js';
 import { createView } from './view.js';
 import { createAudio } from './audio.js';
@@ -16,7 +17,7 @@ let best = { nights: 0, kills: 0, total: 0, ...store.get('best', {}) };
 let got = store.get('deeds', []);
 let run = null;
 let sim = null;
-let mode = 'title'; // title | night | between | fell | pause
+let mode = 'title'; // title | night | between | build | fell | pause
 let before = null; // what the pause goes back to
 let slow = 0;
 let freeze = 0;
@@ -69,6 +70,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 let lastX = null;
 addEventListener('pointermove', (e) => {
+  if (mode === 'build') lastShop = [e.clientX, e.clientY];
+  if (mode === 'build') return e.target === canvas ? pointShop(e.clientX, e.clientY) : view.ghost(null);
   if (mode !== 'night') return;
   const k = 0.0024 * settings.mouse;
   if (lock.on) {
@@ -78,20 +81,24 @@ addEventListener('pointermove', (e) => {
   mouseAt = [e.clientX / innerWidth, e.clientY / innerHeight];
 });
 let mouseAt = [0.5, 0.5];
+let lastShop = [0, 0];
 const BUTTONS = { 0: 'sweep', 2: 'slam' };
 const KEYS = { KeyQ: 'sweep', KeyR: 'slam', Space: 'leap', KeyF: 'breath', KeyE: 'hands' };
 
 // ---- lock on (T, or the middle mouse button): the view and every attack follow one hero ----
-const aim = { on: false, h: null, flick: 0, rest: 0 };
+// The camera stays yours: the mouse always turns it. Only when that hero is about to leave the picture
+// does the view drift after them, slowly, and never while you move the mouse or when they stand close.
+const aim = { on: false, h: null, still: 0 };
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const angleTo = (h) => Math.atan2(h.x - sim.boss.x, h.z - sim.boss.z);
+const farTo = (h) => Math.hypot(h.x - sim.boss.x, h.z - sim.boss.z);
 const targets = () => sim.heroes.filter((h) => h.alive && !h.out);
-// the one nearest to the middle of the view; near ones and those who run count more
-function pickTarget() {
+// by `front`: the one nearest to the middle of the view; else simply the closest. Those who run count more
+function pickTarget(front) {
   let top = null;
   let s = 1e9;
   for (const h of targets()) {
-    const v = Math.abs(wrap(angleTo(h) - view.cam.yaw)) * 6 + Math.hypot(h.x - sim.boss.x, h.z - sim.boss.z) * 0.35 - (h.fleeing ? 4 : 0);
+    const v = (front ? Math.abs(wrap(angleTo(h) - view.cam.yaw)) * 9 : 0) + farTo(h) * (front ? 0.4 : 1) - (h.fleeing ? 5 : 0);
     if (v < s) {
       s = v;
       top = h;
@@ -101,49 +108,101 @@ function pickTarget() {
 }
 function setAim(h) {
   aim.h = h;
-  aim.flick = 0;
-  aim.rest = 0.35;
   view.setLocked(h);
   ui.locked(h);
 }
 function toggleLock() {
   aim.on = !aim.on;
-  setAim(aim.on ? pickTarget() : null);
+  setAim(aim.on ? pickTarget(true) : null);
   if (aim.on && !aim.h) aim.on = false;
   if (aim.on) learnedHint('lock');
   audio.play('click', 0.7);
 }
-// the mouse turns the view; locked on, a quick flick to a side takes the next hero on that side
-function turn(dx, dy) {
-  if (!aim.h) return view.look(dx, dy);
-  view.look(0, dy);
-  if (aim.rest > 0) return;
-  aim.flick += dx;
-  if (Math.abs(aim.flick) < 0.32) return;
-  const side = Math.sign(aim.flick);
-  aim.flick = 0;
+// X: the next hero to the right on the screen, round and round
+function nextTarget() {
+  if (!aim.h) return toggleLock();
+  const from = angleTo(aim.h);
+  const TAU = Math.PI * 2;
   let next = null;
   let s = 1e9;
-  const from = angleTo(aim.h);
   for (const h of targets()) {
-    const a = -wrap(angleTo(h) - from) * side; // to the right on the screen is a smaller angle
-    if (h !== aim.h && a > 0.02 && a < s) {
+    if (h === aim.h) continue;
+    const a = (from - angleTo(h) + TAU * 2) % TAU;
+    if (a < s) {
       s = a;
       next = h;
     }
   }
   if (next) setAim(next);
+  audio.play('click', 0.5);
+}
+function turn(dx, dy) {
+  aim.still = 0;
+  view.look(dx, dy);
 }
 function followLock(dt) {
   if (!aim.on) return;
-  aim.rest -= dt;
-  aim.flick *= Math.exp(-5 * dt);
-  // that one is dead or gone: on to the next, by itself
-  if (!aim.h || !aim.h.alive || aim.h.out) setAim(pickTarget());
-  if (aim.h) view.cam.yaw = wrap(view.cam.yaw + wrap(angleTo(aim.h) - view.cam.yaw) * (1 - Math.exp(-9 * dt)));
+  aim.still += dt;
+  // that one is dead or gone: on to the closest, by itself
+  if (!aim.h || !aim.h.alive || aim.h.out) setAim(pickTarget(false));
+  if (!aim.h || aim.still < 0.45) return;
+  const far = farTo(aim.h);
+  const off = wrap(angleTo(aim.h) - view.cam.yaw);
+  const free = far < 4 ? 1.25 : 0.4; // how far from the middle they may stand before the view moves
+  const over = Math.abs(off) - free;
+  if (over > 0) view.cam.yaw = wrap(view.cam.yaw + Math.sign(off) * Math.min(2.4, over * 3.2) * dt);
+}
+addEventListener('wheel', (e) => mode === 'night' && view.zoom(Math.sign(e.deltaY) * 1.2), { passive: true });
+
+// ---- the build screen ----
+const shop = { k: null, r: 0, at: null };
+function openShop() {
+  mode = 'build';
+  lock.free();
+  shop.k = shop.at = null;
+  sim = null;
+  view.startBuild(run);
+  ui.hideHud();
+  ui.build(run, shop);
+  audio.music('calm');
+}
+function pointShop(x, y) {
+  const p = view.floorAt(x, y);
+  shop.at = p;
+  if (!shop.k || !p) {
+    const t = p && thingAt(run, p.x, p.z);
+    ui.buildSay(t ? `${ITEMS[t.k].name}: right click to take it back for ${t.paid || 0} gold` : '');
+    return view.ghost(null);
+  }
+  const t = snap(shop.k, p.x, p.z, shop.r);
+  const why = blocked(run, t) || (run.gold < priceOf(run, shop.k) ? `Not enough gold: it costs ${priceOf(run, shop.k)}` : null);
+  view.ghost(t, !why);
+  ui.buildSay(why || (shop.k === 'wall' ? 'Click to put it there. R turns it.' : 'Click to put it there.'), !!why);
+}
+function clickShop(e) {
+  const p = view.floorAt(e.clientX, e.clientY);
+  if (!p) return;
+  if (e.button === 2) {
+    const t = thingAt(run, p.x, p.z);
+    if (t) {
+      takeBack(run, t);
+      // spikes that moved are a surprise again
+      if (t.k === 'spikes') run.town.trap *= 0.75;
+      audio.play('bash');
+    } else shop.k = null;
+  } else if (e.button === 0 && shop.k) {
+    const done = buy(run, shop.k, p.x, p.z, shop.r);
+    if (done.why) audio.play('no');
+    else audio.play('build');
+  } else return;
+  store.set('run', run);
+  view.show(run);
+  ui.build(run, shop);
+  pointShop(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
+  if (mode === 'build') return clickShop(e);
   if (mode !== 'night') return;
   e.preventDefault();
   if (!lock.on) lock.take();
@@ -165,7 +224,13 @@ addEventListener('keydown', (e) => {
     if (e.repeat) return;
     e.preventDefault();
     if (mode === 'night') pause();
-    else if (mode === 'pause' && performance.now() - pausedAt > 250) act('back'); // (the same Esc may arrive twice)
+    else if (mode === 'build') {
+      if (shop.k) {
+        shop.k = null;
+        view.ghost(null);
+        ui.build(run, shop);
+      } else act('settings');
+    } else if (mode === 'pause' && performance.now() - pausedAt > 250) act('back'); // (the same Esc may arrive twice)
     return;
   }
   if (e.code === 'KeyM' && !e.repeat) {
@@ -173,14 +238,20 @@ addEventListener('keydown', (e) => {
     audio.set({ muted: settings.muted });
     store.set('settings', settings);
   }
+  if (mode === 'build' && e.code === 'KeyR') {
+    shop.r = 1 - shop.r;
+    pointShop(lastShop[0], lastShop[1]);
+    return;
+  }
   if (mode !== 'night') {
     if (mode === 'between' && /^Digit[123]$/.test(e.code)) document.querySelectorAll('.card')[Number(e.code[5]) - 1]?.click();
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (/^(Arrow|Space|Key[WASDEFQRT])/.test(e.code)) e.preventDefault();
+  if (/^(Arrow|Space|Key[WASDEFQRTX])/.test(e.code)) e.preventDefault();
   keys[e.code] = true;
   if (e.code === 'KeyT' && !e.repeat) toggleLock();
+  if (e.code === 'KeyX' && !e.repeat) nextTarget();
   if (KEYS[e.code] && !e.repeat) hold[KEYS[e.code]] = 1;
 });
 addEventListener('keyup', (e) => {
@@ -204,7 +275,13 @@ function act(what, arg) {
     run = newRun((Math.random() * 1e9) | 0);
     store.set('run', run);
     begin();
-  } else if (what === 'continue') begin();
+  } else if (what === 'continue') run.night > 1 ? openShop() : begin();
+  else if (what === 'open') begin();
+  else if (what === 'item') {
+    shop.k = shop.k === arg ? null : arg;
+    ui.build(run, shop);
+    ui.buildSay(shop.k ? 'Point at the floor and click.' : '');
+  }
   else if (what === 'card') {
     const was = run.town;
     const d = describe(run, arg);
@@ -212,9 +289,8 @@ function act(what, arg) {
     take(run, arg);
     if (d.forget) audio.play('forget');
     if (run.owned.length === 5) deed('all');
-    delete run.cards;
     store.set('run', run);
-    begin();
+    openShop();
   } else if (what === 'settings') {
     before = mode;
     mode = 'pause';
@@ -226,7 +302,8 @@ function act(what, arg) {
       lock.take();
       lastX = null;
       audio.pause(false);
-    } else title();
+    } else if (before === 'build') openShop();
+    else title();
   } else if (what === 'quit') {
     audio.pause(false);
     title();
@@ -242,9 +319,10 @@ function title() {
   mode = 'title';
   run = store.get('run', null);
   if (run?.v !== 1) run = null;
+  if (run) upgrade(run);
   sim = null;
   lock.free();
-  view.showTitle();
+  view.showTitle(run);
   aim.on = false;
   setAim(null);
   ui.hurt(0);
@@ -330,7 +408,7 @@ const HINTS = [
   ['walk', () => sim.t > 0.8, 'Walk with <kbd>W A S D</kbd>, look with the mouse'],
   ['sweep', () => sim.t > 2.4, 'Press <kbd>Q</kbd> to sweep with your great sword'],
   ['slam', () => near(7), 'Press <kbd>R</kbd> to slam the ground before you'],
-  ['lock', () => near(16), 'Press <kbd>T</kbd> to lock on a hero. Flick the mouse to change to another'],
+  ['lock', () => near(16), 'Press <kbd>T</kbd> to lock on a hero, <kbd>X</kbd> for the next one'],
   ['leap', () => sim.heroes.some((h) => h.alive && h.fleeing) || run.night > 1, 'Look at one who runs and press <kbd>Space</kbd> to leap'],
   ['fake', () => run.night > 1 && Math.max(sim.town.sweep, sim.town.slam) > 0.22 && near(6), 'They know that attack. Hold <kbd>Q</kbd> or <kbd>R</kbd> and let go early: a fake'],
   ['breath', () => run.owned.includes('breath') && near(9), 'Hold <kbd>F</kbd>: cold fire'],
@@ -400,8 +478,12 @@ function hear(e) {
       if (sim.stats.doorKill) deed('door');
       if (sim.stats.wiseKill) deed('wise');
       break;
+    case 'bash': audio.play('bash', 0.7); break;
+    case 'broke': audio.play('broke'); if (e.what.n) ui.call('A gate gives way!', 'bad', 1.4); break;
+    case 'mhit': audio.play('bosshit', 0.4); break;
+    case 'mdied': audio.play('died', 0.5); break;
     case 'enter': audio.play('enter'); break;
-    case 'shoot': audio.play(e.kind); break;
+    case 'shoot': audio.play(e.kind === 'cold' ? 'bolt' : e.kind, 0.7); break;
     case 'heal': audio.play('heal'); break;
     case 'spikes': audio.play('spikes'); break;
     case 'flee': audio.play('flee'); ui.call(`${e.h.name} runs for the door! Stop them!`, 'bad', 1.8); break;
@@ -430,7 +512,7 @@ function input() {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
   const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
   if (f || r) learnedHint('walk');
-  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: aim.h ? angleTo(aim.h) : y, target: aim.h, hold };
+  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: aim.h?.alive ? angleTo(aim.h) : y, target: aim.h, hold };
 }
 function advance(dt) {
   if (mode === 'night') {
@@ -502,6 +584,10 @@ const test = {
   },
   bot(style, seed = 1) {
     bot = style ? createBot(style, createRng(seed)) : null;
+  },
+  shop(patch = {}) {
+    run = { ...newRun(5), ...patch };
+    openShop();
   },
   begin(patch = {}) {
     run = { ...newRun(patch.seed || 5), ...patch, town: { ...newRun(1).town, ...patch.town } };

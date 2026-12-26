@@ -1,11 +1,11 @@
 // The numbers of the game, in one place.
-export const HALL = Object.freeze({ x: 15, z: 20 }); // half sizes of the floor you can walk on
+export const HALL = Object.freeze({ x: 22.5, z: 30 }); // half sizes of the floor you can walk on
 export const DOORS = Object.freeze([
-  { x: 0, z: 20, name: 'south' },
-  { x: -15, z: 7.5, name: 'west' },
-  { x: 15, z: 7.5, name: 'east' },
+  { x: 0, z: 30, name: 'south' },
+  { x: -22.5, z: 7.5, name: 'west' },
+  { x: 22.5, z: 7.5, name: 'east' },
 ]);
-export const PILLARS = Object.freeze([-12, -4, 4, 13].flatMap((z) => [{ x: -10.6, z, r: 1.1 }, { x: 10.6, z, r: 1.1 }]));
+export const PILLARS = Object.freeze([-19, -9, 1, 13, 24].flatMap((z) => [{ x: -12, z, r: 1.1 }, { x: 12, z, r: 1.1 }]));
 export const MAX_IN_HALL = 10;
 
 // Attacks. wind: seconds of wind-up. rest: seconds after it in which you can do nothing.
@@ -20,7 +20,7 @@ export const ATTACKS = Object.freeze({
 export const ATTACK_IDS = Object.freeze(Object.keys(ATTACKS));
 export const START_ATTACKS = Object.freeze(['sweep', 'slam', 'leap']);
 export const TAP = 0.2; // a button let go sooner than this is a plain click: the attack goes on
-export const BOSS = Object.freeze({ hp: 320, speed: 5.1, r: 1.15, perKill: 6 });
+export const BOSS = Object.freeze({ hp: 320, speed: 5.4, r: 1.15, perKill: 6 });
 
 // Heroes. range: where they like to stand (from the boss's middle).
 export const CLASSES = Object.freeze({

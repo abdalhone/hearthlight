@@ -68,3 +68,13 @@ nobody saw tonight fades a little. An attack that changes often is forgotten les
 The author's first notes: **lock on** (T: the view and every attack follow one hero; a flick of the mouse takes the next; when
 they die it moves on by itself), and **every attack has a letter key** (Q sweep, R slam, F cold fire, E bone hands; the leap
 stays on Space). The mouse buttons still work. Key tags on the screen show letters only, and Space.
+
+The author's second notes, all built: **the camera** sits higher and over the right shoulder, glides after the king, stops at
+the walls, and shows the king as glass whenever a hero stands behind him; the wheel moves it nearer or further. **The lock no
+longer takes the camera**: the attacks go to the locked hero, the mouse always turns the view, and the view only drifts after
+someone who is about to leave the picture. X takes the next hero (the flick is gone). **The hall is more than twice as big**
+(45 by 60 m). **Gold and a dungeon of your own**: every kill pays (`goldOf`), a runner pays half more, a night without escapes a
+quarter more; between nights the build screen sells walls, spikes, tar, gates, bone soldiers, bone mages and skull towers
+(`src/dungeon.js`: prices, where things may stand, the way around walls; `src/things.js`: how they look). Things last from
+night to night and are taken back for their full price. Helpers rise again every night, and get dear quickly, so that you must
+still fight. The trap cards became a gold card. Nights grow faster than before, because the hall grows too.

@@ -1,7 +1,7 @@
 // Robot players play whole runs.  node games/boss/tools/measure.mjs [runs]
 import { createNight } from '../src/sim.js';
 import { newRun, offer, take } from '../src/run.js';
-import { createBot } from '../src/bots.js';
+import { autoBuild, createBot } from '../src/bots.js';
 import { createRng } from '../src/rng.js';
 
 export function playNight(run, style, seed) {
@@ -15,7 +15,7 @@ export function playNight(run, style, seed) {
   if (!sim.over) sim.over = 'fell';
   return sim;
 }
-export function playRun(style, seed, { cards = 'same', max = 60 } = {}) {
+export function playRun(style, seed, { cards = 'same', max = 40 } = {}) {
   const run = newRun(seed);
   const rng = createRng(seed + 99);
   const log = [];
@@ -28,7 +28,8 @@ export function playRun(style, seed, { cards = 'same', max = 60 } = {}) {
     const c = offer(run, rng);
     // 'health': only thicker bones (so nothing is ever changed or forgotten)
     if (cards === 'health') run.maxHp += 70;
-    else take(run, (c.find((x) => x.id.startsWith('new')) || c[rng.int(c.length)]).id);
+    if (cards !== 'health') take(run, (c.find((x) => x.id.startsWith('new')) || c[rng.int(c.length)]).id);
+    if (cards === 'build') autoBuild(run, rng);
   }
   return { run, log };
 }
@@ -37,12 +38,13 @@ if (process.argv[1]?.endsWith('measure.mjs')) {
   // each robot in its own process, so it is quick
   const N = Number(process.argv[2]) || 40;
   const { execFile } = await import('node:child_process');
-  const STYLES = ['sweep', 'slam', 'leap', 'casual', 'mix', 'fakes'];
-  if (!process.argv[3]) {
+  const KINDS = process.argv[3] ? ['build'] : ['health', 'same', 'build']; // (`measure.mjs 20 build`: only that)
+  const STYLES = ['sweep', 'slam', 'casual', 'mix', 'fakes'];
+  if (!process.argv[3] || process.argv[3] === 'build') {
     const one = (style, cards) => new Promise((res) => execFile(process.execPath, [process.argv[1], N, style, cards], (e, o) => res(o || String(e))));
-    const jobs = ['health', 'same'].flatMap((c) => STYLES.map((s) => ({ c, s, p: one(s, c) })));
-    for (const c of ['health', 'same']) {
-      console.log(`\n${c === 'same' ? 'cards: one of the three at random, a new attack first' : 'cards: only health, so nothing is ever changed or forgotten'} (${N} runs each)`);
+    const jobs = KINDS.flatMap((c) => STYLES.map((s) => ({ c, s, p: one(s, c) })));
+    for (const c of KINDS) {
+      console.log(`\n${c === 'build' ? 'cards at random, and all gold spent in the hall at random' : c === 'same' ? 'cards: one of the three at random, no gold spent' : 'cards: only health, so nothing is ever changed or forgotten'} (${N} runs each)`);
       for (const j of jobs.filter((x) => x.c === c)) process.stdout.write(await j.p);
     }
   } else {

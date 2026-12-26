@@ -39,13 +39,16 @@ ok('R slams', (await g(() => log.join())).includes('strikeslam'));
 await g(() => __boss.begin({ night: 6, maxHp: 9000 })); await p.waitForTimeout(5500);
 await p.keyboard.press('t'); await p.waitForTimeout(1500);
 const off = () => g(() => { const { sim, aim } = __boss; const a = Math.atan2(aim.h.x - sim.boss.x, aim.h.z - sim.boss.z) - __boss.view().cam.yaw; return Math.abs(a - Math.PI * 2 * Math.round(a / (Math.PI * 2))); });
-ok('T locks on, the view faces that hero', (await off()) < 0.35, String(await off()));
+ok('T locks on, the view faces that hero', (await off()) < 1.3, String(await off()));
 await p.setViewportSize({ width: 1280, height: 720 }); await p.waitForTimeout(700);
 await p.screenshot({ path: `${out}/lock.png` });
 await p.setViewportSize({ width: 640, height: 360 });
 const who = await g(() => __boss.aim.h.id);
-for (const dir of [1, -1]) { if ((await g(() => __boss.aim.h.id)) !== who) break; for (let i = 0; i < 8; i++) await p.mouse.move(320 + dir * i * 35, 180); await p.waitForTimeout(700); }
-ok('a flick takes another hero', (await g(() => __boss.aim.h.id)) !== who);
+await p.keyboard.press('x'); await p.waitForTimeout(150);
+ok('X takes another hero', (await g(() => __boss.aim.h.id)) !== who);
+const y0 = await g(() => __boss.view().cam.yaw);
+await p.mouse.move(320, 180); await p.mouse.move(420, 180); await p.waitForTimeout(60);
+ok('locked on, the mouse still turns the camera', (await g(() => __boss.view().cam.yaw)) !== y0);
 await g(() => { const h = __boss.aim.h; window.was = h.id; h.alive = false; h.state = 'dead'; }); await p.waitForTimeout(600);
 ok('when they die it goes to the next', await g(() => __boss.aim.h && __boss.aim.h.id !== was));
 await p.keyboard.press('t'); await p.waitForTimeout(200);
@@ -71,7 +74,18 @@ await g(() => { __boss.hand = true; __boss.bot('fakes', 2); __boss.begin({ night
 ok('a night ends in the choice', (await g(() => __boss.mode)) === 'between');
 await p.waitForTimeout(900);
 await p.click('.card >> nth=1');
-ok('one click goes on', (await g(() => __boss.mode)) === 'night' && (await g(() => __boss.run.night)) === 3);
+ok('a card leads to the build screen', (await g(() => __boss.mode)) === 'build' && (await g(() => __boss.run.night)) === 3);
+await p.setViewportSize({ width: 1280, height: 720 });
+await g(() => { __boss.hand = false; __boss.run.gold = 100; }); await p.waitForTimeout(500);
+await p.click('[data-arg=spikes]'); await p.mouse.move(600, 300); await p.mouse.click(600, 300);
+ok('a click buys and places', (await g(() => __boss.run.things.length)) === 1 && (await g(() => __boss.run.gold)) === 85);
+await p.click('[data-arg=wall]'); await p.keyboard.press('r'); await p.mouse.move(700, 250); await p.mouse.click(700, 250);
+ok('R turns a wall', (await g(() => __boss.run.things[1]?.r)) === 1);
+await p.mouse.click(700, 250, { button: 'right' });
+ok('right click takes it back for its price', (await g(() => __boss.run.things.length)) === 1 && (await g(() => __boss.run.gold)) === 85);
+await g(() => { __boss.hand = true; });
+await p.click('[data-do=open]');
+ok('one click goes on', (await g(() => __boss.mode)) === 'night');
 await p.reload({ waitUntil: 'domcontentloaded' });
 await p.waitForSelector('[data-do=continue]', { timeout: 60000 });
 ok('the run is kept after closing', (await p.textContent('[data-do=continue]')).includes('night 3'));
@@ -81,7 +95,7 @@ for (const [w, h] of [[1920, 1080], [1280, 720]]) {
   await p.setViewportSize({ width: w, height: h });
   const r = await g(() => {
     __boss.hand = true; __boss.bot('fakes', 3);
-    __boss.begin({ night: 30, maxHp: 6000, traps: 9, owned: ['sweep', 'slam', 'leap', 'breath', 'hands'], town: { sweep: 0.9, slam: 0.7, leap: 0.6, breath: 0.4, hands: 0.3, fake: 0.3 } });
+    __boss.begin({ night: 30, maxHp: 6000, things: Array.from({ length: 40 }, (_, i) => ({ k: ['wall', 'spikes', 'tar', 'soldier', 'mage', 'tower', 'wall', 'gate'][i % 8], x: -18 + (i % 9) * 4.4, z: -14 + Math.floor(i / 9) * 8 + 0.5, r: 0, door: 'south' })), owned: ['sweep', 'slam', 'leap', 'breath', 'hands'], town: { sweep: 0.9, slam: 0.7, leap: 0.6, breath: 0.4, hands: 0.3, fake: 0.3 } });
     __boss.film(11);
     const v = __boss.view(); const draw = v.renderer.render; v.renderer.render = () => {};
     const t = performance.now(); let most = 0;

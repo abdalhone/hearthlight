@@ -5,16 +5,17 @@
 //   sim.over               null | 'won' | 'fell'
 //   sim.finish()           gives the run back with the night in it
 import { ATTACK_IDS, BOSS, CLASSES, DOORS, HALL, MAX_IN_HALL, PILLARS, TAP, ATTACKS } from './data.js';
-import { attackOf, makeParty } from './run.js';
+import { attackOf, late, makeParty } from './run.js';
 import { createHabits, fade, see, teach } from './knowledge.js';
 import { createRng } from './rng.js';
+import { createWays, GATE_TIME, goldOf, WALL_TIME, wallBox } from './dungeon.js';
 
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const FRONT = -15.8; // the throne's steps
+const FRONT = -HALL.z + 4.2; // the throne's steps
 
 const SAY_HABIT = {
   open: { sweep: 'It opens with the sweep!', slam: 'It opens with the slam!', leap: 'It jumps first. Move!', breath: 'Fire first. Spread out!', hands: 'Watch the floor first!' },
@@ -39,20 +40,31 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     next: rng.range(0.3, 1.4), plan: null, side: rng.chance(0.5) ? 1 : -1, slow: 0, healIn: rng.range(3, 6), fleeing: false, punish: false, stumble: 0,
   }));
   const waiting = [...all];
-  const boss = { x: 0, z: -12, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
-  const traps = [];
-  for (let i = 0; i < run.traps; i++) {
-    let p = null;
-    for (let k = 0; k < 40 && !p; k++) {
-      const q = { x: rng.range(-9, 9), z: rng.range(-11, 15) };
-      if (traps.every((t) => dist(t, q) > 3)) p = q;
-    }
-    if (p) traps.push({ ...p, arm: 0, fire: -1 });
+  const boss = { x: 0, z: 2, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
+  // what stands in the hall
+  const of = (k) => run.things.filter((t) => t.k === k);
+  const traps = of('spikes').map((t) => ({ x: t.x, z: t.z, arm: 0, fire: -1 }));
+  const walls = of('wall').map((t) => ({ x: t.x, z: t.z, r: t.r, left: WALL_TIME, full: WALL_TIME }));
+  const tars = of('tar').map((t) => ({ x: t.x, z: t.z }));
+  const towers = of('tower').map((t) => ({ x: t.x, z: t.z, next: rng.range(0.5, 2) }));
+  const gates = {};
+  for (const d of DOORS) {
+    const n = of('gate').filter((t) => t.door === d.name).length;
+    gates[d.name] = { n, left: n * GATE_TIME, full: n * GATE_TIME, x: d.x, z: d.z };
   }
+  const grow = 1 + 0.055 * (late(run.night) - 1);
+  const minions = [...of('soldier'), ...of('mage')].map((t, i) => {
+    const hp = (t.k === 'soldier' ? 56 : 36) * grow;
+    return { id: `m${i}`, kind: t.k, x: t.x, z: t.z, home: { x: t.x, z: t.z }, y: 0, yaw: 0, hp, maxHp: hp, alive: true, next: rng.range(0.4, 1.4), swing: 0, t: 0, moveX: 0, moveZ: 0 };
+  });
+  const ways = createWays(walls);
+  const doorWay = {};
+  let bossWay = null;
+  let bossWayAt = -1;
   const used = new Set();
-  const stats = { kills: 0, escaped: 0, fooled: 0, bestFool: 0, bestBlow: 0, taken: 0, doorKill: 0, wiseKill: 0, dodged: 0, size: all.length };
+  const stats = { kills: 0, escaped: 0, fooled: 0, bestFool: 0, bestBlow: 0, taken: 0, doorKill: 0, wiseKill: 0, dodged: 0, size: all.length, gold: 0, minionKills: 0 };
   const fates = [];
-  const sim = { t: 0, boss, heroes: [], all, waiting, shots: [], zones: [], traps, events, over: null, killer: null, stats, fates, town, atk, step, finish, area, habits };
+  const sim = { t: 0, run, boss, heroes: [], all, waiting, shots: [], traps, walls, tars, towers, gates, minions, events, over: null, killer: null, stats, fates, town, atk, step, finish, area, habits };
   let enterIn = 0.9;
   let endIn = -1;
   let prevHold = {};
@@ -301,11 +313,14 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     h.t = 0;
     stats.kills++;
     if (h.fleeing && door < 5) stats.doorKill++;
+    const gold = goldOf(run.night, h.fleeing);
+    stats.gold += gold;
+    if (by === 'minion' || by === 'tower') stats.minionKills++;
     if (h.know[by] >= 0.85) stats.wiseKill++;
     boss.hp = Math.min(boss.maxHp, boss.hp + BOSS.perKill + run.night * 0.7);
     const taught = teach(town, h, false);
     fates.push({ name: h.name, kind: h.kind, fate: 'dead', taught });
-    emit('died', { h, by });
+    emit('died', { h, by, gold });
     const left = inHall();
     // some lose heart when friends fall
     if (all.length > 3 && !waiting.length)
@@ -373,7 +388,16 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       enterIn = sim.heroes.length < Math.min(all.length, MAX_IN_HALL) ? 0.38 : 1.6;
     }
     for (const h of sim.heroes) stepHero(h, dt);
+    for (const m of minions) stepMinion(m, dt);
     stepShots(dt);
+    for (const w of towers) {
+      w.next -= dt;
+      if (w.next > 0) continue;
+      const foe = inHall().filter((h) => h.state !== 'enter' && dist(h, w) < 13).sort((a, b) => dist(a, w) - dist(b, w))[0];
+      w.next = foe ? 2 : 0.3;
+      if (foe) bolt(w, foe, 11 * grow, 2.6);
+    }
+    for (const h of inHall()) if (tars.some((t) => dist(h, t) < 2.4)) h.slow = Math.max(h.slow, 0.15);
     for (const t of traps) {
       t.arm -= dt;
       if (t.fire >= 0) {
@@ -505,6 +529,8 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       }
     }
     const m = Math.hypot(input.mx || 0, input.mz || 0);
+    // locked on and standing: turn to that hero
+    if (face == null && m <= 0.05 && input.target) face = Math.atan2(input.target.x - boss.x, input.target.z - boss.z);
     boss.moving = 0;
     if (m > 0.05 && speed > 0) {
       boss.moving = speed;
@@ -530,6 +556,44 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
         o.z = p.z + ((o.z - p.z) / d) * min;
       }
     }
+  }
+  function outOfWalls(o) {
+    for (const w of walls) {
+      if (w.left <= 0) continue;
+      const [bx, bz] = wallBox(w);
+      const dx = o.x - w.x;
+      const dz = o.z - w.z;
+      const px = bx + 0.38 - Math.abs(dx);
+      const pz = bz + 0.38 - Math.abs(dz);
+      if (px <= 0 || pz <= 0) continue;
+      if (px < pz) o.x += (dx < 0 ? -1 : 1) * px;
+      else o.z += (dz < 0 ? -1 : 1) * pz;
+    }
+    for (const t of towers) {
+      const d = dist(o, t);
+      if (d < 1.2 && d > 0.001) {
+        o.x = t.x + ((o.x - t.x) / d) * 1.2;
+        o.z = t.z + ((o.z - t.z) / d) * 1.2;
+      }
+    }
+  }
+  // A blow at a wall or a gate, by h. True when it gives way.
+  function bash(h, what, dt) {
+    h.yaw += wrap(Math.atan2(what.x - h.x, what.z - h.z) - h.yaw) * Math.min(1, dt * 10);
+    h.bashT = (h.bashT || 0) - dt;
+    if (h.bashT <= 0) {
+      h.bashT = 0.8;
+      emit('swing', { h, time: 0.3 });
+      emit('bash', { h, what });
+    }
+    what.left -= dt * (h.slow > 0 ? 0.6 : 1);
+    if (what.left > 0) return false;
+    what.left = 0;
+    if (what.r != null) ways.drop(what);
+    for (const k in doorWay) delete doorWay[k];
+    bossWayAt = -1;
+    emit('broke', { what, h });
+    return true;
   }
   function fall(h, dt) {
     h.x += h.vx * dt;
@@ -566,6 +630,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       const up = h.y;
       fall(h, dt);
       if (h.y <= 0 && up > 0) {
+        outOfWalls(h);
         h.state = 'down';
         h.t = 0.95;
         emit('land', { h });
@@ -582,6 +647,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       if (h.safeT <= 0) h.safe = false;
       h.x += h.vx * dt;
       h.z += h.vz * dt;
+      outOfWalls(h);
       keepIn(h, 0.4);
       if (h.t <= 0) wake(h);
       return;
@@ -604,6 +670,11 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     if (h.fleeing) {
       const d = h.door;
       const close = Math.hypot(d.x - h.x, d.z - h.z) < 2.2;
+      const gate = gates[d.name];
+      if (close && gate.left > 0) {
+        bash(h, gate, dt);
+        return;
+      }
       go(h, close ? d.x * 1.2 : d.x, close ? d.z + (d.x ? 0 : 3) : d.z, h.c.speed * 0.88, dt, !close);
       if (Math.abs(h.x) > HALL.x + 0.5 || h.z > HALL.z + 0.5) escape(h);
       return;
@@ -664,8 +735,29 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
   function go(h, tx, tz, speed, dt, bounds = true) {
     let dx = tx - h.x;
     let dz = tz - h.z;
-    const d = Math.hypot(dx, dz);
+    let d = Math.hypot(dx, dz);
     if (d < 0.08) return d;
+    if (bounds && ways.any && ways.hits(h.x, h.z, tx, tz)) {
+      let f;
+      if (h.fleeing) f = doorWay[h.door.name] ||= ways.field(h.door.x * 0.95, Math.min(h.door.z, HALL.z - 1));
+      else {
+        if (bossWayAt < 0 || sim.t - bossWayAt > 0.3) {
+          bossWayAt = sim.t;
+          bossWay = ways.field(boss.x, boss.z);
+        }
+        f = bossWay;
+      }
+      const n = ways.next(f, h.x, h.z);
+      if (n?.wall?.left > 0) {
+        bash(h, n.wall, dt);
+        return d;
+      }
+      if (n) {
+        dx = n.x - h.x;
+        dz = n.z - h.z;
+        d = Math.max(0.3, Math.hypot(dx, dz));
+      }
+    }
     dx /= d;
     dz /= d;
     // keep apart from the others; those who know the fire keep further apart
@@ -700,6 +792,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     h.x += h.moveX * dt;
     h.z += h.moveZ * dt;
     if (bounds) {
+      outOfWalls(h);
       if (!h.fleeing || (Math.abs(h.x) < HALL.x - 2 && h.z < HALL.z - 2)) keepIn(h, 0.4);
       const q = dist(h, boss);
       if (q < BOSS.r + 0.35 && q > 0.001 && boss.y < 1) {
@@ -711,7 +804,119 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     h.yaw += wrap(want - h.yaw) * Math.min(1, dt * 12);
     return d;
   }
+  // A minion in the way is fought first.
+  function minionNear(h) {
+    if (!minions.length) return null;
+    const reach = h.c.shot ? 4.5 : 3.2;
+    let best = null;
+    let bd = Math.min(reach, dist(h, boss) - 0.3);
+    for (const m of minions) {
+      if (!m.alive) continue;
+      const q = dist(m, h);
+      if (q < bd) {
+        bd = q;
+        best = m;
+      }
+    }
+    return best;
+  }
+  function brawl(h, m, dt) {
+    const d = dist(h, m);
+    h.next -= dt;
+    h.yaw += wrap(Math.atan2(m.x - h.x, m.z - h.z) - h.yaw) * Math.min(1, dt * 10);
+    if (h.swing > 0) {
+      h.swing -= dt;
+      if (h.swing <= 0) {
+        if (d < 4.8) hurtMinion(m, h.dmg * 1.5, h);
+        h.next = h.c.every * rng.range(0.8, 1.1);
+      }
+      return;
+    }
+    if (d > 1.5 && !h.c.shot) go(h, m.x, m.z, h.c.speed * 0.85, dt);
+    else if (h.next <= 0) {
+      h.swing = 0.36;
+      emit('swing', { h, time: 0.36 });
+    }
+  }
+  function hurtMinion(m, dmg, h) {
+    if (!m.alive) return;
+    m.hp -= dmg;
+    emit('mhit', { m, dmg, h });
+    if (m.hp <= 0) {
+      m.alive = false;
+      m.t = 0;
+      emit('mdied', { m });
+    }
+  }
+  function stepMinion(m, dt) {
+    m.t += dt;
+    m.moveX = m.moveZ = 0;
+    if (!m.alive || m.t < 1) return; // (they rise from the floor)
+    m.next -= dt;
+    const far = m.kind === 'mage';
+    let foe = null;
+    let bs = 1e9;
+    for (const h of sim.heroes) {
+      if (!h.alive || h.out || h.state === 'enter') continue;
+      const v = dist(h, m) - (h.fleeing ? 9 : 0);
+      if (v < bs) {
+        bs = v;
+        foe = h;
+      }
+    }
+    const speed = (far ? 3.4 : 4.6) * dt;
+    const walk = (x, z) => {
+      const a = Math.atan2(x - m.x, z - m.z);
+      let dx = Math.sin(a);
+      let dz = Math.cos(a);
+      for (const o of minions) {
+        const q = dist(o, m);
+        if (o !== m && o.alive && q < 1.2 && q > 0.01) {
+          dx += ((m.x - o.x) / q) * 0.9;
+          dz += ((m.z - o.z) / q) * 0.9;
+        }
+      }
+      const n = Math.hypot(dx, dz) || 1;
+      m.moveX = (dx / n) * (speed / dt);
+      m.moveZ = (dz / n) * (speed / dt);
+      m.x += m.moveX * dt;
+      m.z += m.moveZ * dt;
+      keepIn(m, 0.4);
+      m.yaw += wrap(Math.atan2(dx, dz) - m.yaw) * Math.min(1, dt * 10);
+    };
+    if (!foe) {
+      if (dist(m, m.home) > 0.6) walk(m.home.x, m.home.z);
+      return;
+    }
+    const d = dist(foe, m);
+    if (m.swing > 0) {
+      m.yaw += wrap(Math.atan2(foe.x - m.x, foe.z - m.z) - m.yaw) * Math.min(1, dt * 12);
+      m.swing -= dt;
+      if (m.swing <= 0) {
+        m.next = far ? 2.4 : 1.6;
+        if (far) bolt(m, foe, 9 * grow);
+        else if (d < 2.6) hurt(foe, 7 * grow, 'minion', 0, m);
+      }
+      return;
+    }
+    if (d > (far ? 11 : 1.5)) walk(foe.x, foe.z);
+    else {
+      m.yaw += wrap(Math.atan2(foe.x - m.x, foe.z - m.z) - m.yaw) * Math.min(1, dt * 10);
+      if (m.next <= 0) {
+        m.swing = 0.38;
+        emit('mswing', { m });
+      }
+    }
+  }
+  // a cold bolt of yours, from a bone mage or a tower
+  function bolt(from, foe, dmg, y = 1.4) {
+    const a = Math.atan2(foe.x + (foe.moveX || 0) * 0.3 - from.x, foe.z + (foe.moveZ || 0) * 0.3 - from.z);
+    sim.shots.push({ kind: 'cold', mine: true, by: from.kind ? 'minion' : 'tower', x: from.x, z: from.z, y, vx: Math.sin(a) * 15, vz: Math.cos(a) * 15, dmg, life: 1.4 });
+    emit('shoot', { kind: 'cold' });
+  }
   function fight(h, dt) {
+    const foe = h.punish ? null : minionNear(h);
+    if (foe) return brawl(h, foe, dt);
     const c = h.c;
     const d = dist(h, boss);
     const ang = Math.atan2(h.x - boss.x, h.z - boss.z);
@@ -794,7 +999,20 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       s.x += s.vx * dt;
       s.z += s.vz * dt;
       s.life -= dt;
-      if (Math.hypot(s.x - boss.x, s.z - boss.z) < 1.25 && boss.y < 1.5) {
+      if (s.mine) {
+        const h = sim.heroes.find((o) => o.alive && !o.out && o.state !== 'enter' && o.state !== 'fly' && Math.hypot(o.x - s.x, o.z - s.z) < 0.75);
+        if (h) {
+          s.life = 0;
+          hurt(h, s.dmg, s.by, 0, s);
+        }
+      } else {
+        const m = minions.find((o) => o.alive && Math.hypot(o.x - s.x, o.z - s.z) < 0.6);
+        if (m) {
+          s.life = 0;
+          hurtMinion(m, s.dmg, s.h);
+        }
+      }
+      if (s.life > 0 && !s.mine && Math.hypot(s.x - boss.x, s.z - boss.z) < 1.25 && boss.y < 1.5) {
         s.life = 0;
         hurtBoss(s.dmg, s.h, s.kind);
       } else if (Math.abs(s.x) > HALL.x || Math.abs(s.z) > HALL.z) s.life = 0;
@@ -810,6 +1028,8 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     if (stats.escaped) run.habits = habits.toJSON();
     run.kills += stats.kills;
     run.escaped += stats.escaped;
+    if (!stats.escaped && sim.over === 'won') stats.bonus = Math.round(stats.gold * 0.25);
+    run.gold += stats.gold + (stats.bonus || 0);
     if (sim.over === 'won') run.night += 1;
     return { before, after: { ...town }, fates, stats, killer: sim.killer };
   }

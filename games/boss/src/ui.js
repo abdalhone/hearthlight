@@ -1,14 +1,15 @@
 // The words on the screen: the bars in the hall and the few screens around it.
 import { ATTACKS, ATTACK_IDS, stageOf } from './data.js';
 import { afterForget } from './run.js';
+import { countOf, ITEM_IDS, ITEMS, priceOf } from './dungeon.js';
 import { habitLine } from './knowledge.js';
 import { DEEDS } from './save.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const pc = (v) => `${Math.round(v * 100)}%`;
-const NAME = { ...Object.fromEntries(ATTACK_IDS.map((a) => [a, ATTACKS[a].name])), fake: 'Your fakes', trap: 'Your traps' };
-const THING = { sweep: 'your sweep', slam: 'your slam', leap: 'your leap', breath: 'your cold fire', hands: 'the bone hands', fake: 'your fakes', trap: 'the traps' };
+const NAME = { ...Object.fromEntries(ATTACK_IDS.map((a) => [a, ATTACKS[a].name])), fake: 'Your fakes', trap: 'Your spikes' };
+const THING = { sweep: 'your sweep', slam: 'your slam', leap: 'your leap', breath: 'your cold fire', hands: 'the bone hands', fake: 'your fakes', trap: 'your spikes' };
 export const listTaught = (t) => {
   const l = Object.entries(t).filter(([, v]) => v > 0.02).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => THING[k]);
   return l.join(' and ') || 'nothing new';
@@ -23,7 +24,7 @@ export function createUi(on) {
     scr.innerHTML = html;
     // (a screen that comes up in the middle of a fight must not take the click or key of the fight)
     const at = performance.now();
-    const calm = cls === 'title' || scr.querySelector('[data-do=back]') ? 0 : 700;
+    const calm = cls === 'title' || cls === 'shop' || scr.querySelector('[data-do=back]') ? 0 : 700;
     scr.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => performance.now() - at >= calm && on(b.dataset.do, b.dataset.arg)));
     const first = scr.querySelector('[data-first]');
     setTimeout(() => first?.isConnected && first.focus({ preventScroll: true }), calm);
@@ -60,6 +61,8 @@ export function createUi(on) {
       let here = 0;
       for (const h of sim.heroes) if (h.alive && !h.out) here++;
       $('#left').textContent = here || sim.waiting.length ? `${here} in the hall${sim.waiting.length ? `, ${sim.waiting.length} at the door` : ''}` : 'The hall is quiet';
+      const gold = `${sim.run.gold + sim.stats.gold} gold`;
+      if ($('#gold').textContent !== gold) $('#gold').textContent = gold;
       for (const id in cards) {
         const c = cards[id];
         const v = sim.town[id];
@@ -99,17 +102,32 @@ export function createUi(on) {
     },
     hurt: (v) => ($('#hurt').style.opacity = v),
 
+    // ---- the build screen: the hall from above, the shop below ----
+    build(run, shop) {
+      const lit = document.activeElement?.dataset?.arg;
+      show('shop', `<header><h2>Your dungeon</h2><p>Night ${run.night} comes next. Make it hard for them to leave.</p><b class="coin">${run.gold} gold</b><button data-do="settings">Settings</button><button class="go" data-do="open">Open the doors</button></header>
+      <p id="say" role="status"></p>
+      <div class="wares">${ITEM_IDS.map((k) => `<button data-do="item" data-arg="${k}" class="${shop.k === k ? 'sel' : ''} ${run.gold < priceOf(run, k) ? 'poor' : ''}" aria-pressed="${shop.k === k}"><b>${ITEMS[k].name}</b><i>${priceOf(run, k)} gold</i>${ITEMS[k].text}${countOf(run, k) ? `<em>You have ${countOf(run, k)}</em>` : ''}</button>`).join('')}</div>`);
+      if (lit) scr.querySelector(`[data-arg="${lit}"]`)?.focus({ preventScroll: true });
+    },
+    buildSay(t, bad) {
+      const s = $('#say');
+      if (!s) return;
+      s.textContent = t || 'Pick something below, then click on the floor. Right click takes a thing back for its full price.';
+      s.className = bad ? 'bad' : '';
+    },
+
     // ---- screens ----
     title({ run, best, got }) {
       ui.hideHud();
-      show('title', `<div><h1>You are<br>the boss</h1><p>Heroes come for you, night after night. Kill them all. Whoever gets away tells the others how you fight.</p>
+      show('title', `<div><h1>You are<br>the boss</h1><p>Heroes come for you, night after night. Kill them, take their gold, build your dungeon. Whoever gets away tells the others how you fight.</p>
       <div class="row">${run ? `<button class="go" data-do="continue" data-first>Go on: night ${run.night}</button><button data-do="new">Start again at night 1</button>` : '<button class="go" data-do="new" data-first>Rise</button>'}<button data-do="settings">Settings</button></div>
       <p class="rec">${best.nights ? `Your record: ${best.nights} ${best.nights === 1 ? 'night' : 'nights'}, ${best.kills} heroes. ` : ''}${got.length ? `Deeds: ${got.length} of ${DEEDS.length}.` : ''}</p></div>`);
     },
     between({ run, res, cards: offer, deeds }) {
       const { before, after, fates, stats } = res;
       const out = fates.filter((f) => f.fate === 'escaped');
-      const topics = [...run.owned, ...(after.fake > 0.01 ? ['fake'] : []), ...(run.traps ? ['trap'] : [])];
+      const topics = [...run.owned, ...(after.fake > 0.01 ? ['fake'] : []), ...(run.things.some((t) => t.k === 'spikes') ? ['trap'] : [])];
       const word = (t) => (t === 'fake' ? (after.fake > 0.5 ? 'many wait until the blow really comes' : 'some wait until the blow really comes') : t === 'trap' ? (after.trap > 0.35 ? 'they walk around the plates' : 'they still step on them') : stageOf(after[t]));
       const habit = habitLine(run.habits, (a) => ATTACKS[a].name.toLowerCase());
       const told = out.slice(0, 4).map((f) => `<li class="bad"><b>${esc(f.name)}</b> the ${f.kind} got away, and told them about ${listTaught(f.taught)}.</li>`);
@@ -117,7 +135,7 @@ export function createUi(on) {
       if (!out.length) told.push('<li>Nobody got away. They only heard the screams, so they learned very little.</li>');
       if (habit) told.push(`<li>They noticed: “${habit[0].toUpperCase()}${habit.slice(1)}”</li>`);
       deeds.forEach((d) => told.push(`<li><b>Deed done: ${d[1]}</b></li>`));
-      show('shade', `<div class="panel"><h2>Night ${run.night - 1} is over</h2><p class="lead">You killed ${stats.kills} of ${stats.size}. ${stats.fooled ? `Your fakes fooled them ${stats.fooled} ${stats.fooled === 1 ? 'time' : 'times'}. ` : ''}${stats.dodged ? `They saw it coming ${stats.dodged} ${stats.dodged === 1 ? 'time' : 'times'}.` : ''}</p>
+      show('shade', `<div class="panel"><h2>Night ${run.night - 1} is over</h2><p class="lead">You killed ${stats.kills} of ${stats.size}. ${stats.fooled ? `Your fakes fooled them ${stats.fooled} ${stats.fooled === 1 ? 'time' : 'times'}. ` : ''}${stats.dodged ? `They saw it coming ${stats.dodged} ${stats.dodged === 1 ? 'time' : 'times'}. ` : ''}<b class="coin">+${stats.gold} gold${stats.bonus ? `, and ${stats.bonus} more because nobody got away` : ''}</b></p>
       <div class="two"><section><h3>What they know about you</h3>${topics.map((t) => `<div class="kn"><b>${NAME[t]}</b><div class="bar ${after[t] >= 0.6 ? 'hot' : ''}">${after[t] > before[t] ? `<em style="transform:scaleX(${after[t]})"></em>` : ''}<i style="position:relative;transform:scaleX(${Math.min(before[t], after[t])})"></i></div><span>${pc(after[t])}</span><small>${word(t)}${after[t] - before[t] > 0.01 ? ` (+${Math.round((after[t] - before[t]) * 100)} tonight)` : before[t] - after[t] > 0.01 ? ' (not seen tonight, so they forget)' : ''}</small></div>`).join('')}</section>
       <section><h3>Who told them</h3><ul class="told">${told.join('')}</ul></section></div>
       <h3 style="margin-top:.8rem">Change before they come back. Pick one:</h3>
@@ -141,7 +159,7 @@ export function createUi(on) {
       <label>Mouse speed<input id="s-mouse" type="range" min=".3" max="2.5" step=".1" value="${s.mouse}"></label>
       <label>Screen shake<input id="s-shake" type="range" min="0" max="1" step=".1" value="${s.shake}"></label>
       <p style="color:var(--dim)">M turns all sound off and on. Deeds: ${deeds} of ${DEEDS.length}.</p></section>
-      <section class="how"><kbd>W A S D</kbd><span>walk</span><kbd>Mouse</kbd><span>look and aim</span><kbd>Q</kbd><span>sweep (or left click)</span><kbd>R</kbd><span>slam (or right click)</span><kbd>T</kbd><span>lock on a hero, and let go again. Flick the mouse to change</span><kbd>Space</kbd><span>leap at the one you look at</span><kbd>F</kbd><span>cold fire, once you have it</span><kbd>E</kbd><span>bone hands, once you have them</span><kbd>Hold, let go early</kbd><span>a fake: those who know the attack jump for nothing, and your next blow is quicker</span></section></div>
+      <section class="how"><kbd>W A S D</kbd><span>walk</span><kbd>Mouse</kbd><span>look and aim</span><kbd>Q</kbd><span>sweep (or left click)</span><kbd>R</kbd><span>slam (or right click)</span><kbd>T</kbd><span>lock on a hero, and let go again</span><kbd>X</kbd><span>lock on the next hero</span><kbd>Wheel</kbd><span>camera nearer or further</span><kbd>Space</kbd><span>leap at the one you look at</span><kbd>F</kbd><span>cold fire, once you have it</span><kbd>E</kbd><span>bone hands, once you have them</span><kbd>Hold, let go early</kbd><span>a fake: those who know the attack jump for nothing, and your next blow is quicker</span></section></div>
       <div class="row" style="margin-top:1.2rem"><button class="go" data-do="back" data-first>${inNight ? 'Back to the fight' : 'Back'}</button>${inNight ? '<button data-do="quit">To the title (this night starts over)</button>' : ''}</div></div>`);
       for (const k of ['music', 'effects', 'mouse', 'shake']) $(`#s-${k}`).addEventListener('input', (e) => on('set', { [k]: Number(e.target.value) }));
     },

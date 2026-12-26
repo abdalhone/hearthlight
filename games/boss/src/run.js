@@ -8,18 +8,28 @@ export function newRun(seed) {
     v: 1, seed, night: 1, maxHp: BOSS.hp, kills: 0, escaped: 0, best: 0,
     owned: [...START_ATTACKS],
     mods: Object.fromEntries(ATTACK_IDS.map((a) => [a, freshMods()])),
-    traps: 0,
+    gold: 0,
+    things: [],
     town: freshTown(),
     habits: createHabits().toJSON(),
   };
 }
 
 // The heroes of a night: more of them, and stronger, for ever.
-// After night 8 they grow at half the pace: a player who keeps changing can go on and on.
-const late = (n) => (n <= 8 ? n : 8 + (n - 8) * 0.45);
+// How strong a night is. It grows a little faster later, because your hall grows too.
+export const late = (n) => (n <= 3 ? n : 3 + (n - 3) * 1.45);
 export function partySize(n) {
-  return n === 1 ? 2 : n === 2 ? 3 : Math.min(40, Math.round(1.6 + late(n) * 0.72));
+  return n === 1 ? 2 : n === 2 ? 3 : Math.min(40, Math.round(1.9 + late(n) * 0.62));
 }
+// A run saved by an older version of the game: give it what is new.
+export function upgrade(run) {
+  run.gold ??= 30 + (run.traps || 0) * 15;
+  run.things ??= [];
+  delete run.traps;
+  delete run.cards;
+  return run;
+}
+export const goldCard = (run) => 30 + run.night * 7;
 export const heroPower = (n) => ({ hp: 0.76 + 0.075 * (late(n) - 1), dmg: 0.6 + 0.1 * (late(n) - 1) });
 export function makeParty(run, rng) {
   const n = run.night;
@@ -86,7 +96,7 @@ export function offer(run, rng) {
   };
   out.push(changeFor(known[0]));
   const rest = [{ id: 'health' }];
-  if (run.traps < 10) rest.push({ id: 'trap' });
+  rest.push({ id: 'gold' });
   if (out.length < 2) rest.push(changeFor(known[1]));
   while (out.length < 3 && rest.length) out.push(rest.splice(rng.int(rest.length), 1)[0]);
   return out.map((c) => describe(run, c.id));
@@ -95,7 +105,7 @@ export function describe(run, id) {
   const [kind, a, c] = id.split(':');
   if (kind === 'new') return { id, title: ATTACKS[a].name, tag: 'New attack', text: `${ATTACKS[a].what[0].toUpperCase()}${ATTACKS[a].what.slice(1)}. Key: ${ATTACKS[a].key}. Nobody has seen it.`, forget: null };
   if (kind === 'change') return { id, title: CHANGES[c].title(ATTACKS[a].name), tag: 'Changed attack', text: CHANGES[c].text, forget: a };
-  if (kind === 'trap') return { id, title: run.traps ? 'More bone spikes' : 'Bone spikes', tag: 'Trap in the hall', text: `${run.traps ? 'Two more plates' : 'Three plates'} in the floor that stab heroes who step on them.${run.traps ? ' All of them move.' : ''}`, forget: run.traps ? 'trap' : null };
+  if (kind === 'gold') return { id, title: 'Plunder', tag: 'Gold', text: `Take ${goldCard(run)} gold from their bags, and build with it.`, forget: null };
   return { id, title: 'Thicker bones', tag: 'Health', text: `Your health goes from ${run.maxHp} to ${run.maxHp + 70}.`, forget: null };
 }
 export function take(run, id) {
@@ -107,10 +117,8 @@ export function take(run, id) {
     run.town[a] = afterForget(run, a);
     CHANGES[c].do(run.mods[a]);
     run.mods[a].changed += 1;
-  } else if (kind === 'trap') {
-    run.traps = run.traps ? run.traps + 2 : 3;
-    run.town.trap *= left();
-  } else run.maxHp += 70;
+  } else if (kind === 'gold') run.gold += goldCard(run);
+  else run.maxHp += 70;
   return { forgot: from };
 }
 export const afterForget = (run, topic) => run.town[topic] * left(run.mods[topic]);

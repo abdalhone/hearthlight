@@ -19,7 +19,7 @@ const SKEL = `${RAW}/KayKit-Character-Pack-Skeletons-1.0/main/addons/kaykit_char
 const DUNGEON = `${RAW}/KayKit-Dungeon-Remastered-1.0/main/addons/kaykit_dungeon_remastered/Assets/gltf`;
 
 const BODIES = { knight: 'Knight', barbarian: 'Barbarian', mage: 'Mage', rogue: 'Rogue', rogue_hooded: 'Rogue_Hooded' };
-const HALL = ['floor_tile_large', 'floor_tile_large_rocks', 'wall', 'wall_arched', 'wall_doorway.glb', 'pillar_decorated', 'pillar', 'torch_mounted', 'banner_patternA_red', 'banner_shield_red', 'banner_triple_red', 'stairs_wide', 'coin_stack_large', 'coin_stack_medium', 'chest_gold.glb', 'candle_triple', 'rubble_half', 'sword_shield_gold', 'floor_tile_big_grate', 'wall_window_open', 'barrel_large'];
+const HALL = ['floor_tile_large', 'floor_tile_large_rocks', 'wall', 'wall_arched', 'wall_doorway.glb', 'pillar_decorated', 'pillar', 'torch_mounted', 'banner_patternA_red', 'banner_shield_red', 'banner_triple_red', 'stairs_wide', 'coin_stack_large', 'coin_stack_medium', 'chest_gold.glb', 'candle_triple', 'rubble_half', 'sword_shield_gold', 'floor_tile_big_grate', 'wall_window_open', 'barrel_large', 'barrier', 'column'];
 export const CLIPS = [
   'Idle', 'Idle_Combat', '2H_Melee_Idle', 'Walking_A', 'Walking_Backwards', 'Walking_D_Skeletons', 'Running_A', 'Running_B', 'Running_C', 'Running_Strafe_Left', 'Running_Strafe_Right',
   '1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Stab', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', '2H_Melee_Attack_Spin',
@@ -57,8 +57,8 @@ const save = async (name, doc) => {
   await writeFile(path.join(OUT, name), b);
   report.push(`${name} ${(b.byteLength / 1024) | 0} KB`);
 };
-for (const [key, file] of [...Object.entries(BODIES), ['skeleton', 'Skeleton_Warrior']]) {
-  const doc = await io.readBinary(await get(`${key === 'skeleton' ? SKEL : HEROES}/${file}.glb`));
+for (const [key, file] of [...Object.entries(BODIES), ['skeleton', 'Skeleton_Warrior'], ['bones', 'Skeleton_Minion'], ['bonemage', 'Skeleton_Mage']]) {
+  const doc = await io.readBinary(await get(`${file.startsWith('Skeleton') ? SKEL : HEROES}/${file}.glb`));
   for (const a of doc.getRoot().listAnimations()) drop(a, false);
   await doc.transform(textureCompress({ encoder: sharp, targetFormat: 'png', resize: [256, 256] }), dedup(), prune({ keepLeaves: true }), quantize(Q));
   await save(`${key}.glb`, doc);

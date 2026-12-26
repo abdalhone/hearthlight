@@ -1,8 +1,25 @@
 // Robot players, to measure the game (tools/measure.mjs) and to play it in the checks.
 //   createBot('sweep' | 'slam' | 'leap' | ... | 'mix' | 'fakes', rng)  ->  (sim, dt) => input
 import { DOORS } from './data.js';
+import { buy, ITEM_IDS, priceOf } from './dungeon.js';
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+// Spends the gold at random: gates, walls and traps by the doors, helpers in the middle.
+export function autoBuild(run, rng) {
+  for (let i = 0, miss = 0; i < 60 && miss < 14; i++) {
+    const k = rng.pick(ITEM_IDS);
+    if (priceOf(run, k) > run.gold) {
+      miss++;
+      continue;
+    }
+    const d = rng.pick(DOORS);
+    const a = rng.range(0, 7);
+    const mid = k === 'soldier' || k === 'mage' || k === 'tower';
+    const at = k === 'gate' ? d : mid ? { x: rng.range(-9, 9), z: rng.range(-4, 16) } : { x: d.x * 0.7 + Math.sin(a) * 5, z: d.z * 0.8 + Math.cos(a) * 5 };
+    if (buy(run, k, at.x, at.z, rng.int(2)).why) miss++;
+  }
+}
 
 // 'casual' is a new player: mixes a little, is slow, and does not run after those who flee.
 export function createBot(style, rng) {
