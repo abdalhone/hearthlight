@@ -8,6 +8,7 @@ import { ATTACK_IDS, BOSS, CLASSES, DOORS, HALL, MAX_IN_HALL, PILLARS, TAP, ATTA
 import { attackOf, late, makeParty } from './run.js';
 import { createHabits, fade, see, teach } from './knowledge.js';
 import { createRng } from './rng.js';
+import { POWER_IDS, QUIRK_IDS, QUIRKS, TWISTS, twistOf } from './weird.js';
 import { createWays, GATE_TIME, goldOf, WALL_TIME, wallBox } from './dungeon.js';
 
 const TAU = Math.PI * 2;
@@ -26,7 +27,7 @@ const SAY_LEARN = {
 };
 const SAY_FLEE = ['I will tell them everything!', 'They must hear of this!', 'Run! I know how it fights!', 'I am getting out!'];
 
-export function createNight(run, { seed = run.seed + run.night * 7919, party = null } = {}) {
+export function createNight(run, { seed = run.seed + run.night * 7919, party = null, weird = false } = {}) {
   const rng = createRng(seed);
   const habits = createHabits(run.habits);
   habits.startNight();
@@ -34,13 +35,19 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
   const atk = Object.fromEntries(run.owned.map((a) => [a, attackOf(run, a)]));
   const events = [];
   const emit = (type, o = {}) => events.push({ type, ...o });
-  const all = (party || makeParty(run, rng)).map((h, i) => ({
-    ...h, id: i, c: CLASSES[h.kind], seen: { ...h.seen },
+  // the odd things have dice of their own, so a night without them stays the same night
+  const odd = createRng(seed ^ 0x77a1);
+  const twist = weird ? twistOf(run) : 'quiet';
+  const tw = TWISTS[twist];
+  let came = party || makeParty(run, rng);
+  if (twist === 'giants') came = came.filter((_, i) => i % 2 === 0);
+  const all = came.map((h, i) => ({
+    ...h, id: i, c: { ...CLASSES[h.kind] }, w: null, size: 1, gold: 1, push: 1, seen: { ...h.seen },
     x: 0, z: 0, y: 0, yaw: Math.PI, vx: 0, vz: 0, vy: 0, state: 'wait', t: 0, alive: true, out: false,
-    next: rng.range(0.3, 1.4), plan: null, side: rng.chance(0.5) ? 1 : -1, slow: 0, healIn: rng.range(3, 6), fleeing: false, punish: false, stumble: 0,
+    base: { hp: h.maxHp, dmg: h.dmg, brave: h.brave }, next: rng.range(0.3, 1.4), plan: null, side: rng.chance(0.5) ? 1 : -1, slow: 0, healIn: rng.range(3, 6), fleeing: false, punish: false, stumble: 0,
   }));
   const waiting = [...all];
-  const boss = { x: 0, z: FRONT + 4.6, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null };
+  const boss = { x: 0, z: FRONT + 4.6, y: 0, yaw: 0, hp: run.maxHp, maxHp: run.maxHp, act: null, cds: Object.fromEntries(ATTACK_IDS.map((a) => [a, 0])), quick: 0, moving: 0, buffer: null, power: null, powerT: 0, reach: 1, size: 1, pace: 1 };
   // what stands in the hall
   const of = (k) => run.things.filter((t) => t.k === k);
   const traps = of('spikes').map((t) => ({ x: t.x, z: t.z, arm: 0, fire: -1 }));
@@ -64,12 +71,134 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
   const used = new Set();
   const stats = { kills: 0, escaped: 0, fooled: 0, bestFool: 0, bestBlow: 0, taken: 0, doorKill: 0, wiseKill: 0, dodged: 0, size: all.length, gold: 0, minionKills: 0 };
   const fates = [];
-  const sim = { t: 0, run, boss, heroes: [], all, waiting, shots: [], traps, walls, tars, towers, gates, minions, events, over: null, killer: null, stats, fates, town, atk, step, finish, area, habits };
+  const sim = { t: 0, run, boss, heroes: [], all, waiting, shots: [], traps, walls, tars, towers, gates, minions, events, over: null, killer: null, stats, fates, town, atk, step, finish, area, habits, weird, twist, change };
   let enterIn = 0.9;
   let endIn = -1;
   let prevHold = {};
   let sayAt = 0;
   let firstHit = false;
+
+  if (twist === 'ears') for (const h of all) for (const k in h.know) h.know[k] *= 0.5;
+  // ---- the weird ones ----
+  function change(h, id) {
+    const q = QUIRKS[id] || {};
+    const k = h.hp / h.maxHp;
+    const c = CLASSES[h.kind];
+    h.w = id;
+    h.size = q.size || 1;
+    h.gold = q.gold || 1;
+    h.push = q.push || 1;
+    h.maxHp = Math.round(h.base.hp * (q.hp || 1));
+    h.hp = h.maxHp * k;
+    h.dmg = h.base.dmg;
+    h.brave = id === 'golden' ? false : h.base.brave;
+    h.c.speed = c.speed * (q.speed || 1) * (twist === 'rush' ? 1.3 : 1);
+    h.c.range = c.range + (id === 'giant' && !c.shot ? 0.5 : 0);
+    h.c.flee = id === 'golden' ? 0.95 : c.flee;
+    h.ghost = 0;
+    h.puff = 0;
+    h.oddT = odd.range(1.5, 3.5);
+  }
+  if (weird) {
+    // (your powers help you more than theirs help them: measured, and made even here)
+    const more = 1 + Math.min(0.2, 0.035 * (run.night - 1));
+    for (const h of all) {
+      h.base.hp = h.hp = h.maxHp = Math.round(h.maxHp * more);
+      h.base.dmg = h.dmg *= more;
+    }
+    const part = run.night === 1 ? 0 : Math.min(0.75, 0.35 + run.night * 0.03);
+    const lucky = run.night === 1 ? 1 : 0; // one of the first two, so you meet them at once
+    for (const h of all) {
+      const id = tw.all || (odd.chance(part) ? odd.pick(QUIRK_IDS) : h.id === lucky ? odd.pick(['tiny', 'bouncy', 'head', 'dizzy', 'chicken']) : null);
+      if (id || twist === 'rush') change(h, id);
+    }
+  }
+  let changeIn = twist === 'storm' ? 4 : odd.range(9, 15);
+  const later = []; // echoes of your blows
+  function power() {
+    const list = POWER_IDS.filter((p) => p !== boss.power && !(run.free && p === 'midas'));
+    boss.power = odd.pick(list);
+    boss.powerT = odd.range(24, 32);
+    boss.reach = boss.power === 'big' ? 1.25 : boss.power === 'small' ? 0.92 : 1;
+    boss.size = boss.power === 'big' ? 1.25 : boss.power === 'small' ? 0.68 : 1;
+    boss.pace = (boss.power === 'big' ? 0.9 : boss.power === 'small' ? 1.3 : 1) * (twist === 'rush' ? 1.15 : 1);
+    emit('power', { id: boss.power });
+  }
+  function stepWeird(dt) {
+    boss.powerT -= dt;
+    // (never in the middle of a blow)
+    if (boss.powerT <= 0 && !boss.act && sim.t > 1.5) power();
+    changeIn -= dt;
+    if (changeIn <= 0) {
+      changeIn = twist === 'storm' ? odd.range(2, 4) : odd.range(10, 17);
+      const who = inHall().filter((h) => h.state === 'fight' && !h.fleeing);
+      if (who.length) {
+        const h = odd.pick(who);
+        change(h, odd.pick(QUIRK_IDS.filter((q) => q !== h.w)));
+        emit('mutate', { h, id: h.w });
+      }
+    }
+    for (let i = later.length - 1; i >= 0; i--) {
+      const l = later[i];
+      l.t -= dt;
+      if (l.t > 0) continue;
+      later.splice(i, 1);
+      emit('echo', { area: l.s, id: l.id });
+      for (const h of inHall()) if (inside(l.s, h)) hurt(h, l.dmg, 'echo', l.push, l.s, false, true);
+    }
+    for (const h of inHall()) {
+      if (boss.power === 'frost' && dist(h, boss) < 4) h.slow = Math.max(h.slow, 0.2);
+      if (boss.power === 'magnet' && boss.act?.phase === 'wind' && h.state === 'fight') {
+        const d = dist(h, boss);
+        if (d < 10 && d > 2.2) {
+          h.x += ((boss.x - h.x) / d) * 4.5 * dt;
+          h.z += ((boss.z - h.z) / d) * 4.5 * dt;
+          outOfWalls(h);
+        }
+      }
+      if (boss.power === 'bowl' && h.state === 'fly' && h.y > 0)
+        for (const o of inHall()) if (o !== h && o.state !== 'fly' && o.state !== 'down' && dist(o, h) < 1.4 * h.size) {
+          emit('bowled', { h: o });
+          hurt(o, 9 * grow, 'bowl', 7, h, false, true);
+        }
+      if (h.w === 'ghost') {
+        h.oddT -= dt;
+        h.ghost = h.oddT < 1.2 ? 1 : 0;
+        if (h.oddT <= 0) h.oddT = odd.range(3.6, 5);
+      } else if (h.w === 'blink' && h.state === 'fight' && !(h.swing > 0) && !h.fleeing) {
+        h.oddT -= dt;
+        if (h.oddT <= 0) {
+          h.oddT = odd.range(4, 6.5);
+          const a = h.c.shot ? odd.range(-3, 3) : boss.yaw + Math.PI + odd.range(-0.5, 0.5);
+          const d = h.c.shot ? h.c.range : 2.1;
+          emit('blink', { h, x: h.x, z: h.z });
+          h.x = boss.x + Math.sin(a) * d;
+          h.z = boss.z + Math.cos(a) * d;
+          keepIn(h, 0.4);
+          outOfWalls(h);
+          h.next = Math.max(h.next, 0.5);
+        }
+      }
+    }
+  }
+  // A bomb hurts everyone around it: its friends much, you a little.
+  function boom(h) {
+    emit('boom', { h, r: 3.8 });
+    for (const o of inHall()) if (o !== h && dist(o, h) < 3.8) hurt(o, 24 * grow, 'bomb', 7, h, false, true);
+    if (dist(boss, h) < 3.8) hurtBoss(run.maxHp * 0.02, h, 'bomb');
+  }
+  function double(h) {
+    for (const s of [-1, 1]) {
+      const o = { ...h, know: { ...h.know }, seen: { ...h.seen }, c: { ...h.c }, id: all.length, name: `${h.name} ${s < 0 ? 'one' : 'two'}`, alive: true, state: 'fly', fleeing: false, plan: null, t: 0, hp: 1, maxHp: 1, y: 0.3, vy: 6, vx: s * 4, vz: odd.range(-3, 3), swing: 0, x0: null };
+      change(o, 'tiny');
+      o.hp = o.maxHp = Math.max(1, Math.round(h.base.hp * 0.3));
+      o.gold = 0.5;
+      all.push(o);
+      sim.heroes.push(o);
+      stats.size++;
+    }
+    emit('double', { h });
+  }
 
   const inHall = () => sim.heroes.filter((h) => h.alive && !h.out);
   function say(h, text, urgent = false) {
@@ -82,9 +211,10 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
   function area(a, act = boss.act) {
     const fx = Math.sin(boss.yaw);
     const fz = Math.cos(boss.yaw);
-    if (a.shape === 'arc' || a.shape === 'cone') return { shape: a.shape, x: boss.x, z: boss.z, yaw: boss.yaw, r: a.r, half: a.half };
-    if (a.shape === 'disc') return { shape: 'disc', x: boss.x + fx * a.ahead, z: boss.z + fz * a.ahead, r: a.r };
-    return { shape: 'disc', x: act?.tx ?? boss.x, z: act?.tz ?? boss.z, r: a.r };
+    const r = a.r * boss.reach;
+    if (a.shape === 'arc' || a.shape === 'cone') return { shape: a.shape, x: boss.x, z: boss.z, yaw: boss.yaw, r, half: a.half };
+    if (a.shape === 'disc') return { shape: 'disc', x: boss.x + fx * a.ahead, z: boss.z + fz * a.ahead, r };
+    return { shape: 'disc', x: act?.tx ?? boss.x, z: act?.tz ?? boss.z, r };
   }
   function inside(s, h, more = 0) {
     const d = Math.hypot(h.x - s.x, h.z - s.z);
@@ -139,7 +269,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     let caller = false;
     for (const h of inHall()) {
       h.plan = null;
-      if (h.state === 'fly' || h.state === 'down' || h.state === 'held' || h.state === 'enter' || h.stumble > 0) continue;
+      if (h.state === 'fly' || h.state === 'down' || h.state === 'held' || h.state === 'enter' || h.stumble > 0 || h.w === 'chicken') continue;
       const k = clamp((h.know[id] || 0) + guess, 0, 1);
       const pRoll = ramp(k, 0.38, 0.92) * 0.87 * (h.fleeing ? 0.6 : 1);
       const pDuck = ramp(k, 0.16, 0.42) * 0.85;
@@ -232,6 +362,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       h.plan = null;
     }
     stats.bestBlow = Math.max(stats.bestBlow, kills);
+    if (boss.power === 'echo') later.push({ s, id, t: 0.6, dmg: a.dmg * 0.4, push: a.push });
     emit('strike', { id, area: s, hits, kills, again });
   }
   function breathe(act, dt) {
@@ -254,8 +385,14 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     stats.bestBlow = Math.max(stats.bestBlow, act.kills || 0);
   }
 
-  function hurt(h, dmg, by, push, from, soft = false) {
+  function hurt(h, dmg, by, push, from, soft = false, wild = false) {
     if (!h.alive || h.state === 'enter') return 'missed';
+    if (h.ghost) {
+      if (!soft && !wild) emit('through', { h });
+      return 'missed';
+    }
+    if (h.w === 'head' && by === 'slam') dmg *= 1.6;
+    push *= h.push;
     if (h.state === 'roll' && h.safe) {
       if (!h.told) {
         h.told = true;
@@ -288,7 +425,13 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       firstHit = true;
       habits.hitFirst(h.kind);
     }
-    const away = Math.atan2(h.x - boss.x, h.z - boss.z);
+    const src = wild ? from : boss;
+    const away = Math.atan2(h.x - src.x, h.z - src.z);
+    if (h.w === 'puffer' && !soft && ++h.puff) {
+      h.size = Math.min(2.2, 1 + h.puff * 0.22);
+      h.dmg = h.base.dmg * (1 + h.puff * 0.12);
+      if (h.puff >= 5) push = 16;
+    }
     emit('hit', { h, dmg, by, soft, blocked, dead: h.hp <= 0, crit: h.state === 'fooled' || h.state === 'held' });
     if (h.hp <= 0) {
       kill(h, by);
@@ -297,11 +440,21 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       h.vy = push ? 6.2 : 1.5;
       return 'hit';
     }
-    if (!blocked && push && dmg > h.maxHp * 0.2) {
+    const light = twist === 'moon' || twist === 'ice' ? 0.08 : 0.2;
+    if (!blocked && push && (wild || h.w === 'bouncy' || h.puff >= 5 || dmg > h.maxHp * light)) {
       h.state = 'fly';
       h.vx = Math.sin(away) * push * 0.75;
       h.vz = Math.cos(away) * push * 0.75;
       h.vy = 5.2;
+      h.bounces = h.w === 'bouncy' ? 3 : 0;
+      if (h.puff >= 5) {
+        h.vy = 9;
+        h.bounces = 2;
+        h.puff = 0;
+        h.size = 1;
+        h.dmg = h.base.dmg;
+        emit('pop', { h });
+      }
       h.punish = false;
     }
     return blocked ? 'blocked' : 'hit';
@@ -313,14 +466,23 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     h.t = 0;
     stats.kills++;
     if (h.fleeing && door < 5) stats.doorKill++;
-    const gold = goldOf(run.night, h.fleeing);
+    const gold = Math.round(goldOf(run.night, h.fleeing) * h.gold * (twist === 'rain' ? 1.5 : 1) * (boss.power === 'midas' ? 1.5 : 1));
     stats.gold += gold;
     if (by === 'minion' || by === 'tower') stats.minionKills++;
     if (h.know[by] >= 0.85) stats.wiseKill++;
-    boss.hp = Math.min(boss.maxHp, boss.hp + BOSS.perKill + run.night * 0.7);
+    boss.hp = Math.min(boss.maxHp, boss.hp + (BOSS.perKill + run.night * 0.7) * (boss.power === 'hungry' ? 3 : 1));
     const taught = teach(town, h, false);
     fates.push({ name: h.name, kind: h.kind, fate: 'dead', taught });
     emit('died', { h, by, gold });
+    if (h.w === 'bomb') boom(h);
+    if (h.w === 'split') double(h);
+    if (boss.power === 'thunder') {
+      const o = inHall().filter((x) => x.state !== 'enter' && dist(x, h) < 10).sort((a, b) => dist(a, h) - dist(b, h))[0];
+      if (o) {
+        emit('zap', { h: o, from: h });
+        hurt(o, 20 * grow, 'thunder', 0, h, false, true);
+      }
+    }
     const left = inHall();
     // some lose heart when friends fall
     if (all.length > 3 && !waiting.length)
@@ -373,6 +535,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       return;
     }
     stepBoss(dt, input);
+    if (weird) stepWeird(dt);
     // the door: they come in one after another, never more than ten at once
     enterIn -= dt;
     if (waiting.length && enterIn <= 0 && inHall().length < MAX_IN_HALL) {
@@ -425,7 +588,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
 
   function stepBoss(dt, input) {
     const hold = input.hold || {};
-    for (const k in boss.cds) boss.cds[k] = Math.max(0, boss.cds[k] - dt);
+    for (const k in boss.cds) boss.cds[k] = Math.max(0, boss.cds[k] - dt * (boss.power === 'small' ? 1.6 : 1));
     boss.quick = Math.max(0, boss.quick - dt);
     // a press while busy is kept for a moment
     for (const id of run.owned) if (hold[id] && !prevHold[id]) boss.buffer = { id, t: 0.3 };
@@ -435,11 +598,11 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       if (!boss.act) {
         const id = boss.buffer.id;
         boss.buffer = null;
-        if (begin(id, input.yaw, input.target) && !hold[id]) boss.act.let = true;
+        if (begin(id, input.yaw, input.target) && (!hold[id] || input.tap?.[id])) boss.act.let = true;
       } else if (boss.buffer.t <= 0) boss.buffer = null;
     }
     const act = boss.act;
-    let speed = BOSS.speed;
+    let speed = BOSS.speed * boss.pace;
     let face = null;
     let turn = 15;
     if (act) {
@@ -452,6 +615,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
         if (a.shape === 'leap' || a.shape === 'far') aimFar(act, input.yaw, input.target);
         else act.face = input.yaw;
         face = act.face;
+        if (input.tap?.[act.id]) act.let = true;
         if (!hold[act.id] && !act.let) {
           if (act.t <= TAP) act.let = true;
           else {
@@ -599,11 +763,11 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     if (h.y > 0 || h.vy > 0) {
-      h.vy -= 19 * dt;
+      h.vy -= (twist === 'moon' ? 7 : 19) * dt;
       h.y = Math.max(0, h.y + h.vy * dt);
     }
     if (h.y <= 0) {
-      const f = Math.exp(-7 * dt);
+      const f = Math.exp(-(twist === 'ice' ? 1.3 : 7) * dt);
       h.vx *= f;
       h.vz *= f;
     }
@@ -628,7 +792,14 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     }
     if (h.state === 'fly') {
       const up = h.y;
+      const sink = h.vy;
       fall(h, dt);
+      if (h.y <= 0 && up > 0 && h.bounces-- > 0) {
+        h.vy = Math.max(3, -sink * 0.8);
+        h.y = 0.01;
+        emit('boing', { h });
+        return;
+      }
       if (h.y <= 0 && up > 0) {
         outOfWalls(h);
         h.state = 'down';
@@ -638,6 +809,7 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       return;
     }
     if (h.state === 'down' || h.state === 'held' || h.state === 'fooled') {
+      if (h.state === 'down' && twist === 'ice') fall(h, dt);
       if (h.state === 'fooled' && h.t > 0.75) fall(h, dt);
       if (h.t <= 0) wake(h);
       return;
@@ -760,6 +932,10 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     }
     dx /= d;
     dz /= d;
+    if (h.w === 'dizzy' && d > 1) {
+      const a = Math.sin(sim.t * 2.6 + h.id * 2) * 0.95;
+      [dx, dz] = [dx * Math.cos(a) - dz * Math.sin(a), dx * Math.sin(a) + dz * Math.cos(a)];
+    }
     // keep apart from the others; those who know the fire keep further apart
     if (bounds) {
       const room = 1.15 + (h.fleeing ? 0 : (h.know.breath || 0) * 1.9);
@@ -920,6 +1096,12 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
     const c = h.c;
     const d = dist(h, boss);
     const ang = Math.atan2(h.x - boss.x, h.z - boss.z);
+    if (h.w === 'chicken' && boss.act?.phase === 'wind' && d < 9) {
+      h.swing = 0;
+      if (rng.chance(dt * 2)) say(h, 'Bawk! Bawk!');
+      go(h, clamp(boss.x + Math.sin(ang) * 11, -HALL.x + 1, HALL.x - 1), clamp(boss.z + Math.cos(ang) * 11, FRONT + 1, HALL.z - 1), c.speed * 1.35, dt);
+      return;
+    }
     const whom = habits.whom();
     h.next -= dt;
     const faceBoss = () => {
@@ -933,14 +1115,24 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
         if (c.shot) {
           const v = c.shot === 'arrow' ? 17 : 11;
           const lead = c.shot === 'arrow' ? 0.25 : 0;
-          const a = Math.atan2(boss.x + (boss.vx || 0) * lead - h.x, boss.z - h.z);
+          const a = Math.atan2(boss.x + (boss.vx || 0) * lead - h.x, boss.z - h.z) + (h.w === 'dizzy' ? odd.range(-0.5, 0.5) : 0);
           sim.shots.push({ kind: c.shot, x: h.x, z: h.z, y: 1.3, vx: Math.sin(a) * v, vz: Math.cos(a) * v, dmg: h.dmg, h, life: 2.2 });
           emit('shoot', { h, kind: c.shot });
+        } else if (h.w === 'dizzy' && odd.chance(0.5) && oops(h)) {
+          // (that was a friend)
         } else if (d < c.range + 1.0) {
           const behind = c.behind && Math.abs(wrap(ang - boss.yaw)) > 1.9;
           const gap = h.punish;
           hurtBoss(h.dmg * (behind ? 1.7 : 1) * (gap ? 1.8 : 1), h, gap ? 'gap' : behind ? 'back' : 'melee');
           if (gap) emit('gap', { h });
+          if (boss.power === 'belly' && boss.hp > 0) {
+            emit('boing', { h });
+            h.state = 'fly';
+            h.bounces = 1;
+            h.vx = Math.sin(ang) * 9;
+            h.vz = Math.cos(ang) * 9;
+            h.vy = 5;
+          }
         }
         h.punish = false;
         h.next = c.every * rng.range(0.85, 1.2) * (run.night === 1 ? 1.35 : 1);
@@ -993,6 +1185,15 @@ export function createNight(run, { seed = run.seed + run.night * 7919, party = n
       h.swing = h.punish ? 0.2 : 0.36;
       emit('swing', { h, time: h.swing });
     }
+  }
+  // A dizzy one hits whoever of its own side stands closest.
+  function oops(h) {
+    const o = inHall().filter((x) => x !== h && x.state !== 'enter' && dist(x, h) < 3).sort((a, b) => dist(a, h) - dist(b, h))[0];
+    if (!o) return false;
+    emit('oops', { h, o });
+    hurt(o, h.dmg * 2.5, 'friend', 4, h, false, true);
+    if (o.alive) say(o, rng.pick(['Hey! That was me!', 'Wrong one!', 'Watch it!']));
+    return true;
   }
   function stepShots(dt) {
     for (const s of sim.shots) {

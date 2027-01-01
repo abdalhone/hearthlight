@@ -26,8 +26,8 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>You are the boss</title>
-<meta name="claude:search" content="A small 3D browser game for mouse and keyboard. You are the skeleton king at the end of a dungeon; parties of heroes come night after night and learn how you fight, so you must change, fake and mix your attacks. Dark throne hall, low-poly characters. An endless reverse boss fight.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="A small 3D browser game for computer and telephone. You are the skeleton king at the end of a dungeon; parties of heroes come night after night and learn how you fight, so you must change, fake and mix your attacks. Dark throne hall, low-poly characters. An endless reverse boss fight.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0a0c18">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

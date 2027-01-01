@@ -92,3 +92,21 @@ it down for nothing; Sell (or Delete, or a right click) gives its full price bac
 turning**: the camera goes exactly with the king, his place is drawn between two steps of the rules, and the view always points
 where W walks, at the walls too; walking sideways, the view slowly comes round (can be turned off). **The night begins at the
 throne.** **Endless gold**: a game of its own with its own save, everything free, no deeds and no records.
+
+
+## Notes 5 (January 2027): telephones, speed, weird powers
+
+The author asked for the game on telephones too. (The "computers only" rule is for Hearthlight.)
+
+- **Fingers** (`src/touch.js`): left thumb a stick where it lands, right thumb turns the view, the attack cards are
+  round buttons (tap strikes, hold and let go early fakes; a tap is measured by the finger's own clock), Lock, Next
+  and Pause above. Blows turn to the closest hero near the middle of the view. The shop: tap or drag, a Turn button for
+  walls. Both ways of holding the telephone; held upright the lens is wider and the hall is seen with the throne on top.
+- **Speed**: every body is melted into one skinned mesh (was 9 drawings). A fourth picture, `phone`: no shadows but a
+  dark spot, no fog pass, three lamps, plain stone; where telephones begin, and where a slow computer ends up. It gives up
+  sharpness by itself below 50 frames. An ordinary night 15 is about 120 drawings.
+- **Weird powers** (`src/weird.js` words and numbers, `sim.js` rules, `view.js` looks): 12 for heroes, and somebody
+  changes now and then in the middle of the night; 12 kinds of night, told in the shop beforehand; 10 for you, another one
+  every half minute. They have dice of their own: with them off (Settings) a night is exactly what it was. Heroes are up
+  to 20% stronger with them on, so that runs last as long as before (`WEIRD=1 node tools/measure.mjs 12 build`).
+- Checks: `tools/phone.mjs` (real finger touches, both ways of holding), `tests/weird.test.mjs`.

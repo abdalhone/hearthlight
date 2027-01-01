@@ -5,7 +5,7 @@ import { autoBuild, createBot } from '../src/bots.js';
 import { createRng } from '../src/rng.js';
 
 export function playNight(run, style, seed) {
-  const sim = createNight(run, { seed });
+  const sim = createNight(run, { seed, weird: !!process.env.WEIRD });
   const rng = createRng(seed ^ 0x5bd1);
   const bot = createBot(style, rng);
   while (!sim.over && sim.t < 400) {
@@ -15,7 +15,7 @@ export function playNight(run, style, seed) {
   if (!sim.over) sim.over = 'fell';
   return sim;
 }
-export function playRun(style, seed, { cards = 'same', max = 40 } = {}) {
+export function playRun(style, seed, { cards = 'same', max = Number(process.env.MAX) || 40 } = {}) {
   const run = newRun(seed);
   const rng = createRng(seed + 99);
   const log = [];
@@ -38,7 +38,7 @@ if (process.argv[1]?.endsWith('measure.mjs')) {
   // each robot in its own process, so it is quick
   const N = Number(process.argv[2]) || 40;
   const { execFile } = await import('node:child_process');
-  const KINDS = process.argv[3] ? ['build'] : ['health', 'same', 'build']; // (`measure.mjs 20 build`: only that)
+  const KINDS = process.argv[3] ? ['build'] : ['health', 'same', 'build']; // (`measure.mjs 20 build`: only that; WEIRD=1: with the weird powers, as people play it)
   const STYLES = ['sweep', 'slam', 'casual', 'mix', 'fakes'];
   if (!process.argv[3] || process.argv[3] === 'build') {
     const one = (style, cards) => new Promise((res) => execFile(process.execPath, [process.argv[1], N, style, cards], (e, o) => res(o || String(e))));

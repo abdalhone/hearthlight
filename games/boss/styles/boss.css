@@ -89,3 +89,65 @@ label{display:grid;grid-template-columns:11rem 1fr;align-items:center;margin:.75
 input[type=range]{accent-color:var(--cold);width:100%;height:1.6rem}input[type=checkbox]{width:1.4rem;height:1.4rem;accent-color:var(--cold)}
 .how{display:grid;grid-template-columns:auto 1fr;gap:.45rem 1rem;font-size:1.08rem;align-items:baseline}.how kbd{white-space:nowrap}
 @keyframes in{from{opacity:0;transform:translateX(-1rem)}}
+
+/* the odd things of this night, and yours */
+#odd{position:absolute;right:1.4rem;top:1.2rem;display:grid;gap:.4rem;max-width:19rem;font-size:1rem;line-height:1.2}
+#odd p{background:#0d0f1ecc;border-radius:.4rem;padding:.45rem .8rem .5rem}#odd p:empty{display:none}
+#odd b{display:block;font-size:1.1rem;color:#c9a0ff}#odd #power b{color:var(--gold)}
+#news p.odd{background:#3a2a5cee}
+.mute{color:var(--dim)}#nofull{color:var(--gold);margin-top:.5rem}#nofull:empty{display:none}
+.wares span{display:block}
+/* fingers */
+canvas,#stick,#pads,#arms{touch-action:none}
+button,.panel{touch-action:manipulation}
+html,body{-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+.panel{overflow-y:auto}
+#stick{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;background:#f4ecda1c;border:2px solid #f4ecda55;pointer-events:none}
+#stick i{position:absolute;inset:30px;border-radius:50%;background:#f4ecdab0}
+#pads{display:none}
+.touch #hud:not([hidden])~#pads{display:flex;gap:.5rem;position:fixed;right:calc(.6rem + env(safe-area-inset-right));top:calc(.5rem + env(safe-area-inset-top))}
+.touch:has(#screen.on) #pads{display:none!important}
+#pads button{background:#0d0f1ed8;font-size:15px;padding:0 .9rem;min-width:46px;min-height:46px}
+.touch #goal{left:calc(.6rem + env(safe-area-inset-left));top:calc(.5rem + env(safe-area-inset-top));transform:none;gap:.7rem;padding:.25rem .8rem .3rem;font-size:14px}
+.touch #goal b{font-size:20px}.touch #aim,.touch #lockon{display:none}
+.touch #low{position:static;width:auto;transform:none}
+.touch #life{position:absolute;left:calc(.6rem + env(safe-area-inset-left));top:calc(3.4rem + env(safe-area-inset-top));width:min(15rem,52vw);height:20px;font-size:13px}
+.touch #odd{left:calc(.6rem + env(safe-area-inset-left));right:auto;top:calc(5.3rem + env(safe-area-inset-top));display:flex;flex-wrap:wrap;max-width:60vw}
+.touch #odd p{padding:.2rem .6rem}.touch #odd b{font-size:13px}.touch #odd span{display:none}
+.touch #news{left:calc(.6rem + env(safe-area-inset-left));top:calc(7.6rem + env(safe-area-inset-top));width:min(17rem,60vw);font-size:13px}
+.touch #news p:not(:nth-last-child(-n+2)){display:none}
+.touch #call{top:24%;font-size:clamp(22px,6vmin,38px);padding:0 1rem}.touch #hint{top:36%;font-size:17px;padding:0 1rem}.touch #hint b{color:var(--gold)}
+.touch #arms{position:absolute;right:calc(.7rem + env(safe-area-inset-right));bottom:calc(.9rem + env(safe-area-inset-bottom));display:block;width:232px;height:222px;margin:0}
+.touch .arm{position:absolute;width:72px;height:72px;border-radius:50%;padding:0;display:grid;place-content:center;justify-items:center;pointer-events:auto;border:2px solid #f4ecda66}
+.touch .arm header{display:block}.touch .arm header span,.touch .arm small{display:none}.touch .arm header b{font-size:14px}
+.touch .arm .bar{width:42px;height:6px;margin:2px 0 0}
+.touch .arm.now{background:#1c4a66e6}
+.touch .arm[data-id=sweep]{width:92px;height:92px;right:0;bottom:0}.touch .arm[data-id=sweep] header b{font-size:17px}
+.touch .arm[data-id=slam]{right:104px;bottom:4px}
+.touch .arm[data-id=leap]{right:4px;bottom:104px}
+.touch .arm[data-id=breath]{right:84px;bottom:86px}
+.touch .arm[data-id=hands]{right:160px;bottom:66px}
+@media (max-width:820px),(max-height:520px){
+#screen.title{padding:1rem calc(1.2rem + env(safe-area-inset-left));align-items:center;overflow-y:auto}
+.title h1{font-size:clamp(38px,13vmin,64px)}.title p{font-size:16px;margin:.7rem 0 .9rem;max-width:22rem}.title .rec{font-size:14px;margin:.7rem 0 0}
+.row.free{margin-top:.5rem}button{font-size:15px;padding:.5rem .9rem}button.go{font-size:18px;padding:.5rem 1.3rem}
+.panel{padding:1rem;width:100vw!important;max-height:100%;border-radius:0;align-self:stretch}
+.panel h2{font-size:30px}.lead,.told{font-size:15px}.big{gap:1.2rem;flex-wrap:wrap}.big b{font-size:32px}
+.deeds{grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))}
+.card{font-size:14px;padding:.6rem .8rem}.card b{font-size:21px}.cards{gap:.5rem}
+.shop header{padding:.35rem .7rem;gap:.6rem}.shop h2{display:none}.shop header p{font-size:13px;line-height:1.15}.shop .coin{font-size:17px;white-space:nowrap}.shop button.go{font-size:15px;padding:.3rem .8rem}
+.wares{display:flex;overflow-x:auto;gap:.4rem;padding:.4rem .5rem calc(.5rem + env(safe-area-inset-bottom));touch-action:pan-x}
+.wares button{flex:0 0 118px;height:88px;padding:.35rem .5rem;font-size:12px;line-height:1.1;overflow:hidden;touch-action:pan-x}.wares b{font-size:18px}
+.wares em{position:absolute;right:.4rem;bottom:.3rem;background:#262b4d}
+#say{bottom:112px;font-size:14px;padding:0 1rem}.held{bottom:138px;padding:.3rem .5rem;gap:.4rem;max-width:98vw}.held b{font-size:18px}.held button{font-size:13px;padding:.3rem .6rem}
+}
+@media (max-width:1250px){body:not(.touch) #odd{top:5rem}body:not(.touch) #news{top:5rem}}
+@media (max-width:620px){
+.two{grid-template-columns:1fr;gap:1rem}.cards{grid-template-columns:1fr}label{grid-template-columns:9rem 1fr;font-size:15px}
+#screen.title{align-items:end;background:linear-gradient(0deg,#080a16f2 45%,transparent 75%)}
+.touch #odd,.touch #news{max-width:70vw}
+.held{flex-wrap:wrap;justify-content:center;white-space:normal;width:96vw}
+}
+@media (max-width:820px) and (max-height:520px),(max-height:520px){.wares button{height:62px}.wares span{display:none}#say{bottom:84px}.held{bottom:108px}}
+@media (max-width:820px),(max-height:520px){.panel>.row:not(.free){position:sticky;bottom:-1rem;background:var(--panel);padding:.6rem 0;z-index:2}}
+@media (max-width:420px){#pads{gap:.3rem!important}#pads button{padding:0 .6rem}.touch #goal{gap:.5rem;padding:.25rem .6rem .3rem}}

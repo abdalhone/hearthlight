@@ -8,10 +8,12 @@ import { createAudio } from './audio.js';
 import { createUi, listTaught } from './ui.js';
 import { DEEDS, store } from './save.js';
 import { ATTACKS } from './data.js';
+import { createTouch } from './touch.js';
+import { twistOf, POWERS, QUIRKS, TWISTS } from './weird.js';
 import { createBot } from './bots.js';
 
 const canvas = document.querySelector('#view');
-const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, picture: 'auto', swing: true, muted: false, ...store.get('settings', {}) };
+const settings = { music: 0.45, effects: 0.7, mouse: 1, shake: 1, picture: 'auto', swing: true, weird: true, muted: false, ...store.get('settings', {}) };
 const audio = createAudio(settings);
 let best = { nights: 0, kills: 0, total: 0, ...store.get('best', {}) };
 let got = store.get('deeds', []);
@@ -40,6 +42,7 @@ const lock = {
   want: false,
   bad: 0,
   take() {
+    if (touch.on) return;
     lock.want = true;
     if (lock.on || !canvas.requestPointerLock) return;
     // Just after Esc the browser refuses for about a second: ask once more by ourselves, and at every click.
@@ -69,7 +72,25 @@ document.addEventListener('pointerlockchange', () => {
   if (!lock.on && lock.want && mode === 'night') pause();
 });
 let lastX = null;
+const taps = {}; // short taps of a finger: these strike, whatever the frames do
+const touch = createTouch({
+  canvas,
+  playing: () => mode === 'night',
+  hold,
+  letGo(id, quick) {
+    if (quick) taps[id] = 0.5;
+    letGo(id);
+  },
+  turn: (dx, dy) => turn(dx * 0.0062 * settings.mouse, dy * 0.0042 * settings.mouse),
+  tap(what) {
+    audio.unlock();
+    if (what === 'pause') pause();
+    else if (what === 'lock') toggleLock();
+    else nextTarget();
+  },
+});
 addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' && mode === 'night') return;
   if (mode === 'build') lastShop = [e.clientX, e.clientY];
   if (mode === 'build') return e.target === canvas ? pointShop(e.clientX, e.clientY) : view.ghost(null);
   if (mode !== 'night') return;
@@ -144,8 +165,8 @@ function turn(dx, dy) {
 // Walking sideways, the view slowly comes round behind you, unless you turn it yourself.
 function followWalk(dt) {
   if (aim.on || bot || !settings.swing || aim.still < 0.7) return;
-  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  swing += (r * (keys.KeyS || keys.ArrowDown ? 0 : 0.85) - swing) * Math.min(1, dt * 3);
+  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
+  swing += (r * (keys.KeyS || keys.ArrowDown || touch.y < -0.5 ? 0 : 0.85) - swing) * Math.min(1, dt * 3);
   if (Math.abs(swing) > 0.01) view.cam.yaw = wrap(view.cam.yaw - swing * dt);
 }
 let swing = 0;
@@ -173,7 +194,7 @@ function openShop() {
   sim = null;
   view.startBuild(run);
   ui.hideHud();
-  ui.build(run, shop);
+  ui.build(run, shop, settings.weird && TWISTS[twistOf(run)]);
   audio.music('calm');
 }
 const nameOf = (t) => ITEMS[t.k].name;
@@ -182,7 +203,7 @@ function pointShop(x, y) {
   if (!shop.k || !p) {
     const t = p && thingAt(run, p.x, p.z);
     canvas.style.cursor = t ? 'grab' : '';
-    ui.buildSay(t ? `${nameOf(t)}: click to move or sell it` : '');
+    ui.buildSay(t ? `${nameOf(t)}: ${touch.on ? 'tap' : 'click'} to move or sell it` : '');
     return view.ghost(null);
   }
   canvas.style.cursor = '';
@@ -190,11 +211,11 @@ function pointShop(x, y) {
   const price = priceOf(run, shop.k);
   const why = blocked(run, t) || (!shop.move && run.gold < price ? `Not enough gold: it costs ${price}` : null);
   view.ghost(t, !why);
-  ui.buildSay(why || (shop.k === 'wall' ? 'Click to put it there. R turns it.' : 'Click to put it there.'), !!why);
+  ui.buildSay(why || (touch.on ? 'Lift your finger to put it there.' : shop.k === 'wall' ? 'Click to put it there. R turns it.' : 'Click to put it there.'), !!why);
 }
 function showShop() {
   view.show(run);
-  ui.build(run, shop);
+  ui.build(run, shop, settings.weird && TWISTS[twistOf(run)]);
   pointShop(lastShop[0], lastShop[1]);
 }
 const saveRun = () => store.set(run.free ? 'free' : 'run', run);
@@ -241,6 +262,11 @@ function clickShop(e) {
   const p = view.floorAt(e.clientX, e.clientY);
   if (!p) return;
   const t = thingAt(run, p.x, p.z);
+  // a finger shows where it will stand, and puts it there when you lift it
+  if (e.pointerType === 'touch' && shop.k) {
+    shop.drag = [e.clientX, e.clientY, true];
+    return pointShop(e.clientX, e.clientY);
+  }
   if (e.button === 2) {
     if (shop.k) {
       putBack();
@@ -257,22 +283,22 @@ function clickShop(e) {
 addEventListener('pointerup', (e) => {
   const d = shop.drag;
   shop.drag = null;
-  if (mode !== 'build' || !d || !shop.move || e.target !== canvas) return;
-  if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 12) return; // a click: carry it, and click again
+  if (mode !== 'build' || !d || !(shop.move || d[2]) || document.elementFromPoint(e.clientX, e.clientY) !== canvas) return;
+  if (!d[2] && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 12) return; // a click: carry it, and click again
   const p = view.floorAt(e.clientX, e.clientY);
   if (p) place(p);
 });
 canvas.addEventListener('pointerdown', (e) => {
   audio.unlock();
   if (mode === 'build') return clickShop(e);
-  if (mode !== 'night') return;
+  if (mode !== 'night' || e.pointerType === 'touch') return;
   e.preventDefault();
   if (!lock.on) lock.take();
   if (e.button === 1) toggleLock();
   if (BUTTONS[e.button]) hold[BUTTONS[e.button]] = 1;
 });
 addEventListener('pointerup', (e) => {
-  if (BUTTONS[e.button]) letGo(BUTTONS[e.button]);
+  if (e.pointerType !== 'touch' && BUTTONS[e.button]) letGo(BUTTONS[e.button]);
 });
 addEventListener('contextmenu', (e) => e.preventDefault());
 // a press shorter than one step of the game still counts
@@ -321,13 +347,16 @@ addEventListener('keyup', (e) => {
   if (KEYS[e.code]) letGo(KEYS[e.code]);
 });
 const drop = () => {
+  touch.drop();
   for (const k in keys) delete keys[k];
   for (const k in hold) delete hold[k];
+  for (const k in taps) delete taps[k];
 };
 addEventListener('blur', () => {
   drop();
   if (mode === 'night' && !bot) pause();
 });
+document.addEventListener('visibilitychange', () => document.hidden && mode === 'night' && !bot && pause());
 
 // ---- the flow ----
 function act(what, arg) {
@@ -349,13 +378,19 @@ function act(what, arg) {
   } else if (what === 'putback') {
     putBack();
     showShop();
+  } else if (what === 'turn') {
+    shop.r = 1 - shop.r;
+    if (!touch.on) pointShop(lastShop[0], lastShop[1]);
+    else ui.buildSay('It stands the other way now. Tap the floor.');
+  } else if (what === 'full') {
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch?.(() => ui.noFull());
   } else if (what === 'item') {
     const same = shop.k === arg && !shop.move;
     putBack();
     if (!same) shop.k = arg;
     view.show(run);
-    ui.build(run, shop);
-    ui.buildSay(shop.k ? 'Point at the floor and click.' : '');
+    ui.build(run, shop, settings.weird && TWISTS[twistOf(run)]);
+    ui.buildSay(shop.k ? (touch.on ? 'Tap the floor to put it there.' : 'Point at the floor and click.') : '');
   }
   else if (what === 'card') {
     const was = run.town;
@@ -416,13 +451,14 @@ function begin() {
   fresh = [];
   ui.close();
   drop();
-  sim = createNight(run);
+  sim = createNight(run, { weird: settings.weird });
   view.start(sim);
   aim.on = false;
   setAim(null);
-  ui.startNight(run, sim);
+  ui.startNight(run, sim, TWISTS);
+  powerShown = false;
   ui.hint('');
-  ui.call(run.night === 1 ? 'Two heroes come for you' : `Night ${run.night}: ${sim.all.length} heroes`, 'gold', 2.2);
+  ui.call(run.night === 1 ? 'Two heroes come for you' : sim.twist !== 'quiet' ? `${TWISTS[sim.twist].name}: ${TWISTS[sim.twist].text}` : `Night ${run.night}: ${sim.all.length} heroes`, 'gold', sim.twist !== 'quiet' ? 3.2 : 2.2);
   audio.play('door');
   lastX = null;
   hurt = slow = freeze = endT = 0;
@@ -487,14 +523,14 @@ function endNight() {
 
 // ---- hints: one at a time, gone once done ----
 const HINTS = [
-  ['walk', () => sim.t > 0.8, 'Walk with <kbd>W A S D</kbd>, look with the mouse'],
-  ['sweep', () => sim.t > 2.4, 'Press <kbd>Q</kbd> to sweep with your great sword'],
-  ['slam', () => near(7), 'Press <kbd>R</kbd> to slam the ground before you'],
-  ['lock', () => near(16), 'Press <kbd>T</kbd> to lock on a hero, <kbd>X</kbd> for the next one'],
-  ['leap', () => sim.heroes.some((h) => h.alive && h.fleeing) || run.night > 1, 'Look at one who runs and press <kbd>Space</kbd> to leap'],
-  ['fake', () => run.night > 1 && Math.max(sim.town.sweep, sim.town.slam) > 0.22 && near(6), 'They know that attack. Hold <kbd>Q</kbd> or <kbd>R</kbd> and let go early: a fake'],
-  ['breath', () => run.owned.includes('breath') && near(9), 'Hold <kbd>F</kbd>: cold fire'],
-  ['hands', () => run.owned.includes('hands') && near(10), 'Hold <kbd>E</kbd>: bone hands hold them still'],
+  ['walk', () => sim.t > 0.8, 'Walk with <kbd>W A S D</kbd>, look with the mouse', 'Left thumb walks, right thumb looks around'],
+  ['sweep', () => sim.t > 2.4, 'Press <kbd>Q</kbd> to sweep with your great sword', 'Tap <b>Sweep</b>: your great sword'],
+  ['slam', () => near(7), 'Press <kbd>R</kbd> to slam the ground before you', 'Tap <b>Slam</b> to hit the ground before you'],
+  ['lock', () => near(16), 'Press <kbd>T</kbd> to lock on a hero, <kbd>X</kbd> for the next one', 'Tap <b>Lock</b> to stay on one hero'],
+  ['leap', () => sim.heroes.some((h) => h.alive && h.fleeing) || run.night > 1, 'Look at one who runs and press <kbd>Space</kbd> to leap', 'Look at one who runs and tap <b>Leap</b>'],
+  ['fake', () => run.night > 1 && Math.max(sim.town.sweep, sim.town.slam) > 0.22 && near(6), 'They know that attack. Hold <kbd>Q</kbd> or <kbd>R</kbd> and let go early: a fake', 'They know that attack. Hold <b>Sweep</b> or <b>Slam</b> and let go early: a fake'],
+  ['breath', () => run.owned.includes('breath') && near(9), 'Hold <kbd>F</kbd>: cold fire', 'Hold <b>Cold fire</b>: it burns and slows them'],
+  ['hands', () => run.owned.includes('hands') && near(10), 'Hold <kbd>E</kbd>: bone hands hold them still', 'Hold <b>Bone hands</b>: they hold them still'],
 ];
 const near = (d) => sim.heroes.some((h) => h.alive && !h.out && Math.hypot(h.x - sim.boss.x, h.z - sim.boss.z) < d);
 let hintNow = null;
@@ -507,7 +543,7 @@ function hints() {
   }
   hintAt = performance.now();
   hintNow = h?.[0] || null;
-  ui.hint(h ? h[2] : '');
+  ui.hint(h ? h[touch.on ? 3 : 2] : '');
 }
 function learnedHint(id) {
   if (taught[id]) return;
@@ -517,6 +553,15 @@ function learnedHint(id) {
 
 // ---- what happened, in sound and words ----
 let fooledShown = 0;
+let powerShown = false;
+// the first time you meet one of the weird ones, a word about what it does
+const met = store.get('met', []);
+function meet(id) {
+  if (!id || met.includes(id)) return;
+  met.push(id);
+  store.set('met', met);
+  ui.news(`${QUIRKS[id].name}: ${QUIRKS[id].text}.`, 'odd');
+}
 function hear(e) {
   view.handle(e);
   switch (e.type) {
@@ -564,7 +609,21 @@ function hear(e) {
     case 'broke': audio.play('broke'); if (e.what.n) ui.call('A gate gives way!', 'bad', 1.4); break;
     case 'mhit': audio.play('bosshit', 0.4); break;
     case 'mdied': audio.play('died', 0.5); break;
-    case 'enter': audio.play('enter'); break;
+    case 'enter': audio.play('enter'); meet(e.h.w); break;
+    case 'mutate': audio.play('forget', 0.6); meet(e.id); break;
+    case 'power':
+      audio.play('fooled', 0.7);
+      ui.power(POWERS[e.id]);
+      ui.call(`You are ${powerShown ? 'changing' : 'strange tonight'}: ${POWERS[e.id].name}!`, 'gold', 2);
+      powerShown = true;
+      break;
+    case 'boing': audio.play('boing'); break;
+    case 'pop': audio.play('pop'); break;
+    case 'boom': audio.play('slam', 0.9); break;
+    case 'zap': audio.play('bolt', 1.4); break;
+    case 'echo': audio.play('slam', 0.4); break;
+    case 'blink': case 'double': audio.play('bolt', 0.7); break;
+    case 'oops': audio.play('block', 0.7); break;
     case 'shoot': audio.play(e.kind === 'cold' ? 'bolt' : e.kind, 0.7); break;
     case 'heal': audio.play('heal'); break;
     case 'spikes': audio.play('spikes'); break;
@@ -589,12 +648,26 @@ function hear(e) {
 const DT = 1 / 60;
 let acc = 0;
 let prev = 0;
+// A thumb aims less well than a mouse: blows turn to the closest one who stands more or less where you look.
+function thumbAim(y) {
+  let best = y;
+  let s = 9;
+  for (const h of targets()) {
+    const d = farTo(h);
+    const off = Math.abs(wrap(angleTo(h) - y));
+    if (d < 8 && off < 1 && d + off * 4 < s) {
+      s = d + off * 4;
+      best = angleTo(h);
+    }
+  }
+  return best;
+}
 function input() {
   const y = view.cam.yaw;
-  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y;
+  const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
   if (f || r) learnedHint('walk');
-  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: aim.h?.alive ? angleTo(aim.h) : y, target: aim.h, hold };
+  return { mx: Math.sin(y) * f - Math.cos(y) * r, mz: Math.cos(y) * f + Math.sin(y) * r, yaw: aim.h?.alive ? angleTo(aim.h) : touch.on ? thumbAim(y) : y, target: aim.h, hold, tap: taps };
 }
 function advance(dt) {
   if (mode === 'night') {
@@ -623,6 +696,7 @@ function advance(dt) {
         o.z0 = o.z;
       }
       sim.step(DT, i);
+      for (const k in taps) if ((taps[k] -= DT) <= 0 || sim.boss.act?.let) delete taps[k];
       for (const k in hold) {
         if (hold[k] === 2) delete hold[k];
         else hold[k] = 3;
@@ -688,7 +762,7 @@ const test = {
   get sim() { return sim; },
   get run() { return run; },
   get mode() { return mode; },
-  aim,
+  aim, touch, ui,
   view: () => view,
   audio,
   hold, keys, carry: shop,
@@ -698,7 +772,8 @@ void ATTACKS;
 
 (async () => {
   try {
-    view = await createView({ canvas, overlay: document.querySelector('#over'), assets: window.__BOSS_ASSETS__ });
+    view = await createView({ canvas, overlay: document.querySelector('#over'), assets: window.__BOSS_ASSETS__, phone: touch.on });
+    window.__BOSS_ASSETS__ = null;
   } catch (err) {
     console.error(err);
     document.querySelector('#load').textContent = 'This browser could not draw the hall in 3D. Try another browser, or turn on hardware acceleration.';

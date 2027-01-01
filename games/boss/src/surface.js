@@ -65,7 +65,10 @@ for(int n=0;n<4;n++){float k=t*(1.-3.5/float(n+1));i=p+vec2(cos(k-i.x)+sin(k+i.y
 c=1.17-pow(c/4.,1.4);return min(1.5,pow(abs(c),8.));}`;
 
 // Stone: relief and roughness from noise, moss, puddles that mirror the hall, light that dances off the water.
+// (LOW: the plain kind for telephones: one look at the noise instead of five, no water)
+export const STONES = new Set();
 export function stone(mat, { water = true } = {}) {
+  STONES.add(mat);
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW,vWN;').replace('#include <project_vertex>', `#include <project_vertex>${WORLD_V}`);
@@ -73,6 +76,11 @@ export function stone(mat, { water = true } = {}) {
       .replace('#include <common>', `#include <common>
 varying vec3 vW,vWN;uniform float uT,uRef;uniform sampler2D uN,uR;uniform mat4 uRM;uniform vec3 uPool[${POOLS.length}];${CAUSTIC}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef LOW
+vec3 an=abs(vWN);vec2 sp=an.y>.6?vW.xz:an.x>.6?vW.zy:vW.xy;vec4 n1=texture2D(uN,sp*.31);
+vec3 dc=diffuseColor.rgb;float golden=smoothstep(.22,.4,dc.r-dc.b)*smoothstep(.12,.25,dc.g)*step(dc.b,.2);
+diffuseColor.rgb*=mix(1.,.6+.75*n1.a,.75*(1.-golden));
+#else
 vec3 an=abs(vWN);vec3 T_=vec3(1.,0.,0.),B_=vec3(0.,1.,0.);vec2 sp=vW.xy;
 if(an.y>.6){sp=vW.xz;B_=vec3(0.,0.,1.);}else if(an.x>.6){sp=vW.zy;T_=vec3(0.,0.,1.);}
 vec4 n1=texture2D(uN,sp*.21),n2=texture2D(uN,sp*.83+.37),lo=texture2D(uN,vW.xz*.021+.13);
@@ -87,25 +95,36 @@ diffuseColor.rgb*=mix(1.,.62+.62*n1.a*(.6+.8*n2.a),.75*(1.-golden));
 float moss=grey*(1.-wet)*smoothstep(.6,.78,texture2D(uN,sp*.057).a*.7+n2.a*.22+side*.12+smoothstep(2.6,.1,vW.y)*.12*step(an.y,.6));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.135,.035)*(.6+1.1*n2.a),moss*.85);
 diffuseColor.rgb*=1.-.35*damp;
-diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.22,.42,.46)+vec3(.0,.012,.016),wet);`)
+diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.22,.42,.46)+vec3(.0,.012,.016),wet);
+#endif`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor=mix(.62+.36*n1.b,.96,moss);roughnessFactor=mix(roughnessFactor,.42,damp*.7);roughnessFactor=mix(roughnessFactor,.07,wet);roughnessFactor=mix(roughnessFactor,.3,golden);`)
+#ifdef LOW
+roughnessFactor=mix(.6+.36*n1.b,.35,golden);
+#else
+roughnessFactor=mix(.62+.36*n1.b,.96,moss);roughnessFactor=mix(roughnessFactor,.42,damp*.7);roughnessFactor=mix(roughnessFactor,.07,wet);roughnessFactor=mix(roughnessFactor,.3,golden);
+#endif`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 metalnessFactor=mix(metalnessFactor,.75,golden);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifndef LOW
 vec2 dn=((n1.rg-.5)*.75+(n2.rg-.5)*.6)*(1.-.8*golden);
 vec2 rip=(texture2D(uN,vW.xz*.11+uT*vec2(.013,.009)).rg+texture2D(uN,vW.zx*.17-uT*vec2(.011,.015)).gr-1.);
 dn=mix(dn,rip*.3,wet);
-normal=normalize(normal+mat3(viewMatrix)*(T_*dn.x+B_*dn.y));`)
+normal=normalize(normal+mat3(viewMatrix)*(T_*dn.x+B_*dn.y));
+#endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+#ifndef LOW
 if(side>.01){float c1=${water ? 'caustic(sp*.16+rip0(sp),uT*.55)' : '0.'};
 totalEmissiveRadiance+=diffuseColor.rgb*vec3(.35,.95,1.)*c1*side*(wet*1.6+(1.-ground)*step(an.y,.6)*smoothstep(5.,.4,vW.y)*.9);}
+#endif
 for(int i=0;i<${POOLS.length};i++){float r=length(vW.xz-uPool[i].xy-vec2(.34,.3)*vW.y)/uPool[i].z;totalEmissiveRadiance+=diffuseColor.rgb*vec3(.55,.75,1.25)*(1.-smoothstep(.55,1.15,r+(n1.a-.5)*.3))*1.1*max(0.,vWN.y);}`)
       .replace('void main() {', 'vec2 rip0(vec2 p){return (texture2D(uN,p*.05+uT*.006).rg-.5)*.25;}\nvoid main() {')
       .replace('#include <opaque_fragment>', `
+#ifndef LOW
 if(damp>.01){vec4 rc=uRM*vec4(vW.x,.1,vW.z,1.);vec2 ru=rc.xy/rc.w+dn*mix(.05,.1,wet);
 vec3 mir=textureLod(uR,ru,mix(3.2,.6,wet)).rgb;float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.);
 outgoingLight+=mir*uRef*mix(damp*(.07+.35*fr),.42+.58*fr,wet);}
+#endif
 #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `stone${water}`;

@@ -169,6 +169,8 @@ export function createAudio(levels) {
     bolt: (o, t) => tone(o, t, { f: 520, to: 940, d: 0.25, g: 0.06 }),
     heal: (o, t) => [523, 659, 784].forEach((f, i) => tone(o, t + i * 0.07, { f, d: 0.4, g: 0.045 })),
     spikes: (o, t) => noise(o, t, { d: 0.12, g: 0.24, lp: { type: 'bandpass', freq: 3200, to: 1200, q: 3 } }),
+    boing: (o, t) => tone(o, t, { type: 'triangle', f: 160, to: 520, d: 0.22, g: 0.16 }),
+    pop: (o, t) => tone(o, t, { type: 'sawtooth', f: 620, to: 90, d: 0.9, g: 0.07 }),
     bash: (o, t) => {
       tone(o, t, { type: 'triangle', f: 150, to: 80, d: 0.12, g: 0.2 });
       noise(o, t, { d: 0.08, g: 0.2, lp: { type: 'bandpass', freq: 800, q: 2 } });

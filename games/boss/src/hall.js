@@ -170,6 +170,14 @@ export function buildHall(lib, atlasUrl) {
     g.add(l);
     lamps.push(l);
   }
+  // telephones: three strong lamps in the middle instead of eight
+  const few = [-16, 4, 22].map((z) => {
+    const l = new THREE.PointLight('#ffa35a', 185, 40, 1.6);
+    l.position.set(0, 7.5, z);
+    l.visible = false;
+    g.add(l);
+    return l;
+  });
   const throne = new THREE.PointLight('#4fc3ff', 40, 13, 1.8);
   throne.position.set(0, 5.4, -26.8);
   g.add(throne);
@@ -197,7 +205,13 @@ gl_FragColor=vec4((vec3(1.,.27,.04)*f*2.6+vec3(1.,.72,.3)*core*4.5),f);}`,
     mat,
     // the moonlight (and its shadows) goes where you are
     green,
+    lite(on) {
+      for (const l of [...lamps, throne]) l.visible = !on;
+      for (const l of few) l.visible = on;
+    },
     shadows(n) {
+      moon.castShadow = n > 0;
+      if (!n) return;
       if (moon.shadow.mapSize.x === n) return;
       moon.shadow.mapSize.set(n, n);
       moon.shadow.map?.dispose();

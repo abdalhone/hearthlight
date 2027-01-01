@@ -6,7 +6,8 @@ import { buildHall } from './hall.js';
 import { createFx } from './fx.js';
 import { createThings } from './things.js';
 import { createPost } from './post.js';
-import { makeEnvironment, POOLS, U } from './surface.js';
+import { QUIRKS } from './weird.js';
+import { makeEnvironment, POOLS, STONES, U } from './surface.js';
 
 const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,7 +15,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const ease = (k) => 1 - (1 - k) * (1 - k);
 const COLOR = { sweep: '#5fd2ff', slam: '#ffb04a', leap: '#ff7a5c', breath: '#7ff0ff', hands: '#a6ff9e' };
 
-export async function createView({ canvas, overlay, assets }) {
+export async function createView({ canvas, overlay, assets, phone = false }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -92,10 +93,37 @@ export async function createView({ canvas, overlay, assets }) {
   const hands = new Map();
   const loose = []; // hands that came up with nobody in them
 
+  // a soft dark spot under everyone, where there are no shadows
+  const blobs = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){gl_FragColor=vec4(0.,0.,0.,.6*smoothstep(1.,.15,length(u)));}' }),
+    90,
+  );
+  blobs.frustumCulled = false;
+  blobs.visible = false;
+  scene.add(blobs);
+  const _m = new THREE.Matrix4();
+  function spots() {
+    let n = 0;
+    const put = (o, r) => {
+      if (n >= 90 || !o.visible) return;
+      const k = r * Math.max(0.4, 1 - Math.max(0, o.position.y) * 0.12);
+      _m.makeScale(k, 1, k).setPosition(o.position.x, 0.1, o.position.z);
+      blobs.setMatrixAt(n++, _m);
+    };
+    if (!title) put(king.root, 3.4 * king.root.scale.x);
+    for (const b of bodies.values()) put(b.root, 1.7 * b.root.scale.x);
+    for (const m of minions.values()) put(m.root, 1.6);
+    blobs.count = n;
+    blobs.instanceMatrix.needsUpdate = true;
+  }
+
   // ---- how fine the picture is: best, good, fast; 'auto' starts at best and steps down when it is slow ----
   const post = createPost(renderer, scene, camera, hall.torches);
-  const LEVELS = ['best', 'good', 'fast'];
-  let level = 'best';
+  const LEVELS = ['best', 'good', 'fast', 'phone'];
+  const first = phone ? 'phone' : 'best'; // where 'by itself' begins
+  let level = first;
+  let sharp = 1; // the phone picture gives up sharpness next
   let auto = true;
   let slow = 0;
   let frames = -30; // the first ones load things
@@ -104,6 +132,16 @@ export async function createView({ canvas, overlay, assets }) {
     const q = post.set(l);
     hall.green.set(q.glass, q.plants);
     hall.shadows(q.shadow);
+    hall.lite(!!q.lite);
+    aura.visible = !q.lite;
+    blobs.visible = !!q.lite;
+    for (const m of STONES) {
+      if (!!m.defines.LOW === !!q.lite) continue;
+      if (q.lite) m.defines.LOW = 1;
+      else delete m.defines.LOW;
+      m.needsUpdate = true;
+    }
+    sharp = 1;
     slow = 0;
     frames = -20;
     size();
@@ -112,37 +150,49 @@ export async function createView({ canvas, overlay, assets }) {
     const was = auto;
     auto = !LEVELS.includes(p);
     if (!auto && p !== level) setLevel(p);
-    else if (auto && !was) setLevel('best');
+    else if (auto && !was) setLevel(first);
   }
   function watchSpeed(dt) {
-    if (!auto || level === 'fast' || document.hidden ) return;
+    if ((!auto && level !== 'phone') || (level === 'phone' && sharp < 0.6) || document.hidden) return;
     if (++frames <= 0) return;
     slow += dt;
     // after 100 frames, or two seconds when it crawls
     if (frames < 100 && slow < 2) return;
     const each = slow / frames;
-    if (each > 1 / 20) setLevel('fast');
+    if (level === 'phone') {
+      if (each > 1 / 50) {
+        sharp *= each > 1 / 30 ? 0.68 : 0.82;
+        size();
+        frames = -20;
+      } else frames = 0;
+      slow = 0;
+    } else if (each > 1 / 12) setLevel('phone');
+    else if (each > 1 / 20 && level !== 'fast') setLevel('fast');
     else if (each > 1 / 43) setLevel(LEVELS[LEVELS.indexOf(level) + 1]);
     else frames = slow = 0;
   }
+  let wide = 58;
   function size() {
     W = innerWidth;
     HH = innerHeight;
     const pr = Math.min(devicePixelRatio || 1, 1.75);
-    const fine = Math.min(devicePixelRatio || 1, post.set(level).ratio);
+    const fine = Math.min(devicePixelRatio || 1, post.set(level).ratio) * sharp;
     renderer.setPixelRatio(fine);
     renderer.setSize(W, HH, false);
     post.size(renderer.domElement.width, renderer.domElement.height);
     camera.aspect = W / HH;
+    // held upright the picture is narrow: a wider lens, so you still see who stands beside you
+    wide = clamp((2 * Math.atan(0.42 / camera.aspect) * 180) / Math.PI, 58, 82);
+    camera.fov = build ? 58 : wide;
     camera.updateProjectionMatrix();
     overlay.width = W * pr;
     overlay.height = HH * pr;
     ctx.setTransform(pr, 0, 0, pr, 0, 0);
-    ui = clamp(HH / 900, 0.85, 1.35);
+    ui = clamp(Math.min(HH, W * 1.6) / 900, 0.72, 1.35);
     fx.glow.mat.uniforms.k.value = fx.dust.mat.uniforms.k.value = HH * fine * 0.9;
   }
   addEventListener('resize', size);
-  setLevel('best');
+  setLevel(first);
 
   function start(s) {
     sim = s;
@@ -166,6 +216,7 @@ export async function createView({ canvas, overlay, assets }) {
     for (const g of built) if (g.k === 'gate') g.live = s.gates[g.door];
     king.root.rotation.x = 0;
     king.stop();
+    size();
     cam.yaw = 0;
     cam.pitch = 0.6;
     cam.set = false;
@@ -215,6 +266,7 @@ export async function createView({ canvas, overlay, assets }) {
     king.root.rotation.y = 0;
     king.stop();
     show(run);
+    size();
   }
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -273,7 +325,42 @@ export async function createView({ canvas, overlay, assets }) {
     const h = e.h;
     const b = h && bodies.get(h.id);
     if (e.type === 'say') bubbles.set(h.id, { h, text: e.text, t: 2.6 });
-    else if (e.type === 'swing' && b) {
+    else if (e.type === 'mutate') {
+      fx.burst(h.x, 1, h.z, 30, { color: QUIRKS[e.id].color, speed: 3, up: 4, size: 0.24, life: 0.9, wide: 0.6 });
+      fx.ring(h.x, h.z, 2.2, QUIRKS[e.id].color, 0.45, 1);
+      float(h.x, 2.9, h.z, `${QUIRKS[e.id].name}!`, QUIRKS[e.id].color, 1.5, 1.5);
+    } else if (e.type === 'power') {
+      const s = sim.boss;
+      fx.burst(s.x, 1.5, s.z, 36, { color: '#ffd24a', speed: 4, up: 5, size: 0.26, life: 1, wide: 1 });
+      fx.ring(s.x, s.z, 4, '#ffd24a', 0.6, 0.5);
+    } else if (e.type === 'through') float(h.x, 2.6, h.z, 'Right through!', '#a9d8ff', 1.1, 0.9);
+    else if (e.type === 'boing') {
+      float(h.x, 1.8, h.z, 'Boing!', '#ff8fd0', 1.3, 0.8);
+      fx.ring(h.x, h.z, 1.3, '#ff8fd0', 0.3);
+    } else if (e.type === 'pop') float(h.x, 3, h.z, 'Pffffft!', '#ffb46a', 1.7, 1.3);
+    else if (e.type === 'bowled') float(h.x, 2.4, h.z, 'Bowled over!', '#ffd24a', 1.3, 1);
+    else if (e.type === 'oops') float(e.o.x, 2.8, e.o.z, 'Oops!', '#c9a0ff', 1.4, 1);
+    else if (e.type === 'blink') {
+      for (const [x, z] of [[e.x, e.z], [h.x, h.z]]) fx.burst(x, 1, z, 14, { color: '#6ff0ff', speed: 1.6, up: 2.5, size: 0.2, life: 0.6, wide: 0.5 });
+    } else if (e.type === 'double') fx.burst(h.x, 1, h.z, 24, { color: '#9dff8a', speed: 3, up: 4, size: 0.22, life: 0.8 });
+    else if (e.type === 'boom') {
+      fx.ring(h.x, h.z, e.r, '#ff7a3c', 0.45);
+      fx.crack(h.x, h.z, e.r * 0.7);
+      fx.burst(h.x, 1, h.z, 34, { color: '#ffb04a', speed: 8, up: 7, size: 0.28, life: 0.8, g: 14 });
+      fx.burst(h.x, 0.6, h.z, 14, { dust: true, color: '#6c6678', speed: 4, up: 3, size: 1, life: 1, grow: 1.8, a: 0.5 });
+      float(h.x, 2.6, h.z, 'Boom!', '#ffb04a', 2, 1.1);
+      shake(0.45);
+    } else if (e.type === 'zap') {
+      for (let i = 0; i <= 16; i++) {
+        const k = i / 16;
+        const j = Math.sin(k * Math.PI) * 0.6;
+        fx.glow.add(lerp(e.from.x, h.x, k) + (Math.random() - 0.5) * j, 1.3 + Math.random() * j, lerp(e.from.z, h.z, k) + (Math.random() - 0.5) * j, 0, 0, 0, { color: '#d9f0ff', size: 0.34, life: 0.32 });
+      }
+      float(h.x, 2.6, h.z, 'Zap!', '#bfe6ff', 1.3, 0.8);
+    } else if (e.type === 'echo') {
+      fx.ring(e.area.x, e.area.z, e.area.r, '#c9a0ff', 0.45);
+      shake(0.15);
+    } else if (e.type === 'swing' && b) {
       const l = b.look;
       b.play(l.swing, { from: Math.max(0, l.hit - e.time), speed: 1 });
     } else if (e.type === 'hit') {
@@ -428,7 +515,23 @@ export async function createView({ canvas, overlay, assets }) {
     if (h.state === 'fly') tx = -tx;
     else b.air = 0;
     b.tilt.rotation.x = h.state === 'roll' || h.state === 'fly' || h.state === 'dead' ? tx : 0;
-    b.root.scale.y = lerp(b.root.scale.y, sy, 1 - Math.exp(-25 * dt));
+    const q = QUIRKS[h.w];
+    b.size = lerp(b.size ?? 1, h.size || 1, 1 - Math.exp(-9 * dt));
+    b.sy = lerp(b.sy ?? 1, sy, 1 - Math.exp(-25 * dt));
+    b.root.scale.set(b.size, b.size * b.sy, b.size);
+    if (b.w !== h.w) {
+      b.w = h.w;
+      b.mat.color.set(q && h.w !== 'tiny' ? q.color : '#ffffff');
+      const see = h.w === 'ghost';
+      if (b.mat.transparent !== see) {
+        b.mat.transparent = see;
+        b.mat.needsUpdate = true;
+      }
+      b.mat.opacity = 1;
+    }
+    if (h.w === 'ghost') b.mat.opacity = lerp(b.mat.opacity, h.ghost ? 0.16 : 0.8, 1 - Math.exp(-10 * dt));
+    if (h.w === 'bouncy' && run > 0.4 && h.state === 'fight') b.root.position.y += Math.abs(Math.sin(time * 8 + h.id)) * 0.7;
+    b.tilt.rotation.z = h.w === 'dizzy' && h.alive ? Math.sin(time * 4 + h.id) * 0.3 : 0;
     if (h.state === 'block' || h.state === 'duck') b.pose('Blocking', 0.4);
     else if (h.state === 'roll') b.pose('Dodge_Forward', 0.12);
     else if (h.state === 'fly') b.pose('Hit_A', 0.2);
@@ -449,6 +552,12 @@ export async function createView({ canvas, overlay, assets }) {
       else b.loop(b.look.idle, 1);
     }
     b.update(dt);
+    b.head = lerp(b.head ?? 1, q?.head || 1, 1 - Math.exp(-9 * dt));
+    if (b.head > 1.01) b.bones.head.scale.setScalar(b.head);
+    else if (b.big) b.bones.head.scale.setScalar(1);
+    b.big = b.head > 1.01;
+    if (h.w === 'bomb' && h.alive && b.flash < 0.1) b.mat.emissive.setRGB(0.55 * Math.max(0, Math.sin(time * 9 + h.id)) ** 2, 0.04, 0);
+    if (h.w === 'golden' && b.flash < 0.1) b.mat.emissive.set('#5a3a05');
   }
 
   // ---- camera ----
@@ -487,6 +596,14 @@ export async function createView({ canvas, overlay, assets }) {
   function moveCamera(dt) {
     if (build) {
       // from above, the south door to the right: the long hall fills the screen
+      if (camera.aspect < 1) {
+        // held upright: the throne at the top, the south door below
+        camera.up.set(0, 0, -1);
+        camera.position.set(0, clamp(27 / (0.554 * camera.aspect), 72, 124), 5);
+        camera.lookAt(0, 0, 5);
+        camera.up.set(0, 1, 0);
+        return;
+      }
       const d = Math.max(72, 118 / camera.aspect);
       camera.up.set(1, 0, 0);
       camera.position.set(-6.4, d, 0);
@@ -497,7 +614,7 @@ export async function createView({ canvas, overlay, assets }) {
     if (title) {
       const a = Math.sin(time * 0.12) * 0.35;
       camera.position.set(Math.sin(a) * 9 - 1.2, 2.7 + Math.sin(time * 0.2) * 0.3, -28.6 + Math.cos(a) * 9.5);
-      camera.lookAt(-2.6 * (W > 900 ? 1 : 0), 3.6, -29);
+      camera.lookAt(-2.6 * (W > 760 ? 1 : 0), W < HH ? 1.2 : 3.6, -29);
       return;
     }
     // Over the king's right shoulder, from well above: he stands left of the middle and low, and the
@@ -506,6 +623,7 @@ export async function createView({ canvas, overlay, assets }) {
     const sx = Math.sin(cam.yaw);
     const sz = Math.cos(cam.yaw);
     const cp = Math.cos(cam.pitch);
+    const side = clamp(camera.aspect, 0.45, 1);
     // it goes exactly with him, so walking and turning at once feels like one movement. Only a leap is eased
     const k = cam.set ? 1 - Math.exp(-9 * dt) : 1;
     const leap = b.act?.phase === 'air';
@@ -515,8 +633,8 @@ export async function createView({ canvas, overlay, assets }) {
     cam.fz = lerp(cam.fz ?? 0, at(b, 'z'), go);
     cam.zoom = lerp(cam.zoom ?? cam.dist, cam.dist, k);
     // (kept inside the walls, so that the view always points exactly where W walks)
-    const tx = clamp(cam.fx + sx * 3.2 - sz * cam.side, -LX, LX);
-    const tz = clamp(cam.fz + sz * 3.2 + sx * cam.side, -LZ, LZ);
+    const tx = clamp(cam.fx + sx * 3.2 - sz * cam.side * side, -LX, LX);
+    const tz = clamp(cam.fz + sz * 3.2 + sx * cam.side * side, -LZ, LZ);
     const ty = 1.6 + b.y * 0.3;
     // never outside the walls: the way back is cut short, and the view climbs instead
     let d = cam.zoom;
@@ -586,7 +704,7 @@ export async function createView({ canvas, overlay, assets }) {
     ctx.lineJoin = 'round';
     for (const h of sim.heroes) {
       if (!h.alive || h.out) continue;
-      const p = project(h.x, h.y + (bodies.get(h.id)?.height || 1.8) + 0.45, h.z);
+      const p = project(h.x, h.y + (bodies.get(h.id)?.height || 1.8) * (h.w === 'head' ? 1.35 : 1) * (bodies.get(h.id)?.size || 1) + 0.45, h.z);
       const on = p.ok && p.x > 20 && p.x < W - 20 && p.y > 20 && p.y < HH - 20;
       if (on) {
         const k = clamp(12 / p.near, 0.62, 1.15) * ui;
@@ -595,14 +713,14 @@ export async function createView({ canvas, overlay, assets }) {
         ctx.fillRect(p.x - w / 2 - 2, p.y - 3 * k - 2, w + 4, 6 * k + 4);
         ctx.fillStyle = h.fleeing ? '#ffd24a' : '#e8503f';
         ctx.fillRect(p.x - w / 2, p.y - 3 * k, (w * Math.max(0, h.hp)) / h.maxHp, 6 * k);
-        text(h.fleeing ? `${h.name} is running!` : h.name, p.x, p.y - 15 * k, Math.max(13, (h.fleeing ? 19 : 15) * k), h.fleeing ? '#ffd24a' : '#f3ecdc', h.fleeing ? 1 : 0.92);
+        text(h.fleeing ? `${h.name} is running!` : h.w ? `${QUIRKS[h.w].name} ${h.name}` : h.name, p.x, p.y - 15 * k, Math.max(13, (h.fleeing ? 19 : 15) * k), h.fleeing ? '#ffd24a' : h.w ? QUIRKS[h.w].color : '#f3ecdc', h.fleeing ? 1 : 0.92);
       }
       if (h.fleeing && !on) {
         // an arrow at the edge of the screen
         const b = sim.boss;
         const a = wrap(Math.atan2(h.x - b.x, h.z - b.z) - cam.yaw);
         const ex = clamp(W / 2 - Math.sin(a) * W * 0.44, 90, W - 90);
-        const ey = clamp(HH / 2 - Math.cos(a) * HH * 0.36, 130, HH - 210);
+        const ey = clamp(HH / 2 - Math.cos(a) * HH * 0.36, Math.min(130, HH * 0.3), HH - Math.min(210, HH * 0.4));
         ctx.save();
         ctx.translate(ex, ey);
         ctx.rotate(-a);
@@ -668,7 +786,7 @@ export async function createView({ canvas, overlay, assets }) {
       ctx.font = `700 ${px}px ${FONT}`;
       const w = ctx.measureText(q.text).width + 26;
       const x = clamp(p.x, w / 2 + 12, W - w / 2 - 12);
-      let y = clamp(p.y - 18, 130, HH - 260);
+      let y = clamp(p.y - 18, Math.min(130, HH * 0.3), HH - Math.min(260, HH * 0.4));
       for (const o of taken) if (Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - y) < px * 2) y = o.y - px * 2.1;
       taken.push({ x, y, w });
       ctx.globalAlpha = Math.min(1, q.t * 3);
@@ -703,7 +821,9 @@ export async function createView({ canvas, overlay, assets }) {
     hall.tick(time);
     if (!sim) for (const g of built) if (g.sp) g.sp.position.y = build ? 0 : -1.5;
     if (!sim) for (const m of minions.values()) m.update(dt);
+    if (blobs.visible) spots();
     if (title || build) {
+      king.root.scale.setScalar(1);
       king.root.position.set(0, 0.62, -28.75);
       king.root.rotation.y = 0;
       king.tilt.rotation.x = 0;
@@ -720,6 +840,7 @@ export async function createView({ canvas, overlay, assets }) {
       const w = c * c * (3 - 2 * c);
       king.root.position.set(lerp(0, at(b, 'x'), w), lerp(0.62, at(b, 'y'), w), lerp(-28.75, at(b, 'z'), w));
       king.root.rotation.y = b.yaw;
+      king.root.scale.setScalar(lerp(king.root.scale.x, b.size || 1, 1 - Math.exp(-7 * dt)));
       kingPose(b, dt);
       king.update(dt, 24);
       aura.position.set(b.x + Math.sin(b.yaw) * 1.4, 3.6 + b.y, b.z + Math.cos(b.yaw) * 1.4);

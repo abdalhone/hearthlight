@@ -2,6 +2,7 @@
 // (after proto/src/render/actors3d/, made small)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { flesh } from './surface.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
@@ -59,12 +60,93 @@ export async function loadLibrary(assets) {
   return lib;
 }
 
+// A KayKit body comes in six to nine pieces, each with bones of its own list, and its sword and hat hang on a bone.
+// Melted into one skinned mesh it is one drawing instead of nine: the biggest gain there is on a phone.
+function melt(lib, body, show) {
+  const key = `${body}:${show}`;
+  lib.melted ||= {};
+  if (lib.melted[key]) return lib.melted[key];
+  const scene = cloneSkinned(lib.bodies[body].scene);
+  scene.updateMatrixWorld(true);
+  const toScene = scene.matrixWorld.clone().invert();
+  const all = [];
+  scene.traverse((o) => o.isMesh && all.push(o));
+  const bones = [];
+  const rest = []; // where each bone is in the resting pose
+  const index = (b) => {
+    let i = bones.indexOf(b);
+    if (i < 0) {
+      i = bones.push(b) - 1;
+      rest.push(toScene.clone().multiply(b.matrixWorld));
+    }
+    return i;
+  };
+  const geos = [];
+  const v = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  for (const o of all) {
+    if (o.name.endsWith('_Eyes')) continue;
+    if (!o.isSkinnedMesh && !show.includes(o.name)) {
+      o.removeFromParent();
+      continue;
+    }
+    const g = o.geometry;
+    const n = g.attributes.position.count;
+    const pos = new Float32Array(n * 3);
+    const nor = new Float32Array(n * 3);
+    const uv = new Float32Array(n * 2);
+    const si = new Uint16Array(n * 4);
+    const sw = new Float32Array(n * 4);
+    let at = null;
+    let list = null;
+    if (o.isSkinnedMesh) {
+      list = o.skeleton.bones.map(index);
+      at = o.skeleton.bones.map((b, i) => rest[list[i]].clone().multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
+    } else {
+      let b = o.parent;
+      while (!b.isBone) b = b.parent;
+      list = [index(b)];
+      at = [toScene.clone().multiply(o.matrixWorld)];
+    }
+    for (let i = 0; i < n; i++) {
+      let top = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = o.isSkinnedMesh ? g.attributes.skinWeight.getComponent(i, k) : k ? 0 : 1;
+        const j = o.isSkinnedMesh ? g.attributes.skinIndex.getComponent(i, k) : 0;
+        si[i * 4 + k] = w ? list[j] : 0;
+        sw[i * 4 + k] = w;
+        if (w > sw[i * 4 + top]) top = k;
+      }
+      const j = o.isSkinnedMesh ? g.attributes.skinIndex.getComponent(i, top) : 0;
+      m.copy(at[j]);
+      v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m).toArray(pos, i * 3);
+      v.fromBufferAttribute(g.attributes.normal, i).transformDirection(m).toArray(nor, i * 3);
+      uv[i * 2] = g.attributes.uv.getX(i);
+      uv[i * 2 + 1] = g.attributes.uv.getY(i);
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    out.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+    out.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    out.setIndex([...g.index.array]);
+    geos.push(out);
+    o.removeFromParent();
+  }
+  const one = new THREE.SkinnedMesh(mergeGeometries(geos));
+  one.name = 'Whole';
+  scene.add(one);
+  one.bind(new THREE.Skeleton(bones, rest.map((x) => x.clone().invert())), new THREE.Matrix4());
+  return (lib.melted[key] = scene);
+}
+
 const _white = new THREE.Color('#ffffff');
 export class Actor {
   constructor(lib, body, height, show) {
     const b = lib.bodies[body];
     this.lib = lib;
-    this.model = cloneSkinned(b.scene);
+    this.model = cloneSkinned(melt(lib, body, show));
     this.mat = flesh(new THREE.MeshStandardMaterial({ map: b.map, emissive: '#000000', roughness: 0.6, metalness: 0.05 }));
     this.bones = {};
     this.parts = {};
@@ -77,7 +159,6 @@ export class Actor {
         o.castShadow = true;
         o.receiveShadow = true;
         o.frustumCulled = false;
-        if (OPTIONAL[body].includes(o.name)) o.visible = show.includes(o.name);
       }
     });
     this.model.scale.setScalar(height / b.height);

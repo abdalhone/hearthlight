@@ -8,6 +8,8 @@ export const PICTURE = {
   best: { ao: 14, mirror: 0.5, every: 1, dof: 1, ratio: 1.5, msaa: 4, shadow: 4096, glass: true, plants: 1, bloom: 6 },
   good: { ao: 8, mirror: 0.33, every: 2, dof: 1, ratio: 1.15, msaa: 4, shadow: 2048, glass: false, plants: 0.75, bloom: 5 },
   fast: { ao: 0, mirror: 0, every: 1, dof: 0, ratio: 0.85, msaa: 0, shadow: 1024, glass: false, plants: 0.45, bloom: 4 },
+  // for telephones: no shadows, no fog pass, three lamps, plain stone, a drawing straight to the last pass
+  phone: { lite: true, ao: 0, mirror: 0, every: 1, dof: 0, ratio: 1.25, msaa: 2, shadow: 0, glass: false, plants: 0.2, bloom: 3 },
 };
 const VS = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 const HEAD = 'precision highp float;varying vec2 u;\n';
@@ -57,13 +59,23 @@ gl_FragColor=vec4(c/16.,1.);}`, { t: V(null), px: V(new THREE.Vector2()), first:
   const up = shader(`uniform sampler2D t;uniform vec2 px;void main(){vec3 c=texture2D(t,u).rgb*4.;
 for(int i=0;i<4;i++){vec2 a=vec2(i<2?1.:-1.,i%2==0?1.:-1.);c+=texture2D(t,u+a*px).rgb*2.+texture2D(t,u+vec2(a.x,0.)*px*float(i%2)+vec2(0.,a.y)*px*float(1-i%2)).rgb;}
 gl_FragColor=vec4(c/16.*.85,1.);}`, { t: V(null), px: V(new THREE.Vector2()) }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
-  const last = shader(`${POS}uniform sampler2D tC,tA,tB;uniform vec2 px;uniform float focus,dof,uT,plain,bloomK;
+  const last = shader(`
+#ifdef LITE
+#define at(q) vec3(0.)
+uniform sampler2D tD;
+#else
+${POS}
+#endif
+uniform sampler2D tC,tA,tB;uniform vec2 px;uniform float focus,dof,uT,plain,bloomK;
 float coc(float z){float d=-z;return dof*(smoothstep(focus+9.,focus+42.,d)*.0042+smoothstep(focus*.42,focus*.12,d)*.005);}
 vec3 aces(vec3 c){c=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);
 return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c,0.,1.);}
 void main(){vec3 c=texture2D(tC,u).rgb;float z=at(u).z;
 if(dof>0.){float r=coc(z);if(r>.0006){vec3 s=c;float w=1.;float asp=px.y/px.x;for(int i=1;i<22;i++){float f=sqrt(float(i)/22.);float a=float(i)*2.39996;vec2 q=u+vec2(cos(a)/asp,sin(a))*r*f;float k=smoothstep(0.,1.,coc(at(q).z)/(r*f));vec3 t=min(texture2D(tC,q).rgb,vec3(9.));s+=t*k;w+=k;}c=s/w;}}
+#ifndef LITE
 vec4 a=texture2D(tA,u);c=c*mix(vec3(.05,.045,.08),vec3(1.),a.a)+a.rgb;
+#endif
+
 c+=texture2D(tB,u).rgb*bloomK;
 c=aces(c*1.18);
 float l=dot(c,vec3(.2126,.7152,.0722));
@@ -73,7 +85,7 @@ c=mix(c,c*c*(3.-2.*c),.22*(1.-plain));
 vec2 v=(u-.5)*vec2(1.,.82);c*=1.-(1.-plain)*smoothstep(.3,.78,length(v))*.5;
 c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));
 c+=(fract(sin(dot(gl_FragCoord.xy+fract(uT)*61.,vec2(12.9898,78.233)))*43758.5)-.5)*(.004+.016*(1.-plain)*(1.-l));
-gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus: V(13), dof: V(1), uT: U.uT, plain: V(0), bloomK: V(0.75) });
+gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus: V(13), dof: V(1), uT: U.uT, plain: V(0), bloomK: V(0.75) }, { defines: {} });
 
   let q = PICTURE.best;
   let main = null;
@@ -90,11 +102,12 @@ gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus
   }
   function size(w, h) {
     free();
-    main = half(w, h, { depthBuffer: true, samples: q.msaa, depthTexture: new THREE.DepthTexture(w | 0, h | 0, THREE.UnsignedIntType) });
-    airA = half(w / 2, h / 2);
-    airB = half(w / 2, h / 2);
+    main = half(w, h, { depthBuffer: true, samples: q.msaa, ...(q.lite ? {} : { depthTexture: new THREE.DepthTexture(w | 0, h | 0, THREE.UnsignedIntType) }) });
+    airA = q.lite ? null : half(w / 2, h / 2);
+    airB = q.lite ? null : half(w / 2, h / 2);
+    P.tD.value = last.uniforms.tA.value = null;
     mirror = q.mirror ? half(w * q.mirror, h * q.mirror, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
-    for (let i = 1; i <= q.bloom; i++) mips.push(half(w / 2 ** i, h / 2 ** i));
+    for (let i = 1; i <= q.bloom; i++) mips.push(half(w / 2 ** (i + (q.lite ? 1 : 0)), h / 2 ** (i + (q.lite ? 1 : 0))));
     P.px.value.set(2 / w, 2 / h);
     n = 0;
   }
@@ -134,6 +147,9 @@ gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus
       q = PICTURE[name];
       air.defines.AO = q.ao;
       air.needsUpdate = true;
+      if (q.lite) last.defines.LITE = 1;
+      else delete last.defines.LITE;
+      last.needsUpdate = true;
       return q;
     },
     size,
@@ -150,6 +166,7 @@ gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus
       U.uRef.value = calm ? 0 : 1;
       renderer.setRenderTarget(main);
       renderer.render(scene, camera);
+      if (!q.lite) {
       P.tD.value = main.depthTexture;
       P.iP.value.copy(camera.projectionMatrixInverse);
       air.uniforms.pP.value.copy(camera.projectionMatrix);
@@ -158,6 +175,7 @@ gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus
       draw(air, airA);
       blur.uniforms.t.value = airA.texture;
       draw(blur, airB);
+      }
       let from = main;
       mips.forEach((m, i) => {
         down.uniforms.t.value = from.texture;
@@ -175,7 +193,7 @@ gl_FragColor=vec4(c,1.);}`, { ...P, tC: V(null), tA: V(null), tB: V(null), focus
       renderer.autoClear = true;
       const l = last.uniforms;
       l.tC.value = main.texture;
-      l.tA.value = airB.texture;
+      l.tA.value = airB?.texture || null;
       l.tB.value = mips[0].texture;
       l.focus.value = focus;
       l.dof.value = calm ? 0 : q.dof;
