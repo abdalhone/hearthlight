@@ -1,142 +1,241 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import test from 'node:test';
 import { createBot } from '../src/bots.js';
-import { KINDS, landOf, POWER_IDS, POWERS } from '../src/data.js';
-import { eat, equip, gainXp, newLife, offerGifts, rank, slotCount, takeGift } from '../src/life.js';
+import { A, ALTAR, BLOWS, GATES, KINDS, LANDS, POWERS, ROOMS, SCARS } from '../src/data.js';
 import { createRng } from '../src/rng.js';
-import { createSim, layout } from '../src/sim.js';
+import { buy, eat, enter, equip, gainXp, gatesAfter, newRun, newSoul, offerScars, slotCount, stats, takeScar } from '../src/run.js';
+import { createSim, ROLL } from '../src/sim.js';
 
-const still = { mx: 0, mz: 0, yaw: 0, target: null, press: {}, hold: {} };
-const run = (sim, secs, input = {}) => {
-  const seen = [];
-  for (let t = 0; t < secs; t += 1 / 60) {
-    sim.step(1 / 60, { ...still, ...input, press: t === 0 ? input.press || {} : {} });
-    seen.push(...sim.events.splice(0));
-  }
-  return seen;
+const DT = 1 / 60;
+const idle = (o = {}) => ({ mx: 0, mz: 0, yaw: Math.PI, target: null, press: {}, hold: {}, ...o });
+const fresh = (patch = {}, seed = 3) => {
+  const soul = newSoul();
+  const run = Object.assign(newRun(soul, createRng(seed)), patch);
+  return { soul, run, sim: createSim(run, soul) };
 };
-// one enemy beside you, nobody else
-const alone = (life, kind = 'archer', hp = 1) => {
-  const sim = createSim(life, { seed: 5 });
-  const o = sim.units.find((u) => u.kind === kind && !u.ruler);
-  sim.units.splice(0, sim.units.length, sim.you, o);
-  sim.camps.length = 0;
-  Object.assign(sim.you, { x: 0, z: 0, yaw: 0 });
-  Object.assign(o, { x: 0, z: 1.4, hp: o.maxHp * hp, stun: 9 });
-  return { sim, o };
+const go = (sim, secs, i = idle()) => {
+  const log = [];
+  for (let t = 0; t < secs; t += DT) {
+    sim.step(DT, i);
+    i.press = {};
+    log.push(...sim.events.splice(0));
+  }
+  return log;
+};
+// one enemy right before you, asleep on its feet
+const one = (g, hp = 1) => {
+  const o = g.sim.units[1];
+  g.sim.units.length = 2;
+  Object.assign(o, { x: g.sim.you.x, z: g.sim.you.z - 1.5, stun: 99, state: 'move', hp: o.maxHp * hp });
+  return o;
 };
 
-test('you start with no power at all', () => {
-  const life = newLife();
-  assert.deepEqual([life.belly, life.slots, slotCount(life)], [{}, [], 1]);
-  const sim = createSim(life, { seed: 1 });
-  const seen = run(sim, 0.5, { press: { p0: 1 } });
-  assert.ok(!seen.some((e) => e.type === 'cast'));
-});
-test('a weak enemy is swallowed whole and its power is yours', () => {
-  const life = newLife();
-  const { sim, o } = alone(life, 'archer', 0.1);
-  const seen = run(sim, 1, { press: { bite: 1 } });
-  const e = seen.find((x) => x.type === 'eaten');
-  assert.equal(e?.id, 'arrows');
-  assert.ok(e.fresh && life.belly.arrows === 1 && life.slots[0] === 'arrows' && !o.alive);
-  o.alive = false;
-  assert.ok(run(sim, 0.5, { press: { p0: 1 } }).some((x) => x.type === 'cast' && x.u.you), 'and you can use it');
-});
-test('a strong enemy is only bitten', () => {
-  const life = newLife();
-  const { sim, o } = alone(life, 'knight', 1);
-  const seen = run(sim, 0.4, { press: { bite: 1 } });
-  assert.ok(!seen.some((e) => e.type === 'eaten') && o.hp < o.maxHp && o.alive);
-});
-test('levels bring slots, and a new slot is filled from the belly', () => {
-  const life = newLife();
-  for (const id of ['charge', 'fire', 'frost']) eat(life, id);
-  assert.equal(life.slots.length, 1);
-  while (life.lvl < 15) gainXp(life, 50);
-  assert.equal(slotCount(life), 5);
-  assert.equal(life.slots.length, 3);
-  assert.equal(life.owed, 14);
-});
-test('eating the same kind again raises the rank', () => {
-  const life = newLife();
-  for (let i = 0; i < 4; i++) eat(life, 'fire');
-  assert.equal(rank(life, 'fire'), 2);
-});
-test('powers can be swapped between slots, never doubled', () => {
-  const life = { ...newLife(), lvl: 6 };
-  for (const id of ['charge', 'fire', 'frost', 'bolt']) eat(life, id);
-  equip(life, 'bolt', 0);
-  equip(life, 'fire', 2);
-  assert.equal(new Set(life.slots).size, life.slots.length);
-  assert.equal(life.slots[0], 'bolt');
-  assert.equal(equip(life, 'bolt', 4), false);
-});
-test('gifts: three different ones, and taking one pays for it', () => {
-  const life = { ...newLife(), owed: 1 };
-  const three = offerGifts(life, createRng(2));
-  assert.equal(new Set(three).size, 3);
-  takeGift(life, three[0]);
-  assert.equal(life.owed, 0);
-});
-test('every power works for you without an error and ends', () => {
-  for (const id of POWER_IDS) {
-    const life = { ...newLife(), lvl: 10, belly: { [id]: 40 }, slots: [id] };
-    const { sim, o } = alone(life, 'knight', 1);
-    sim.you.hp = sim.you.maxHp / 2;
-    o.z = 3;
-    const seen = run(sim, 6, { press: { p0: 1 } });
-    assert.ok(seen.some((e) => e.type === 'cast' && e.id === id), id);
-    for (const u of sim.units) assert.ok(Number.isFinite(u.x + u.z + u.hp + u.y), id);
+test('the data holds together', () => {
+  for (const [id, k] of Object.entries(KINDS)) {
+    assert.ok(POWERS[k.power], `${id} gives a power`);
+    for (const m of k.moves) assert.ok(A[m], `${id} knows ${m}`);
   }
-});
-test('eating the ruler opens the gate to the next land', () => {
-  const life = { ...newLife(), lvl: 8 };
-  const sim = createSim(life, { seed: 4 });
-  const r = sim.ruler;
-  sim.units.splice(0, sim.units.length, sim.you, r);
-  Object.assign(sim.you, { x: r.x, z: r.z + 1.8, yaw: Math.PI });
-  Object.assign(r, { hp: 1, stun: 9 });
-  run(sim, 2.5, { press: { bite: 1 }, yaw: Math.PI });
-  assert.ok(sim.portal && life.belly.stone && life.open === 2);
-  Object.assign(sim.you, { x: sim.portal.x, z: sim.portal.z });
-  run(sim, 2);
-  assert.equal(sim.over, 'next');
-});
-test('death keeps your level and your belly', () => {
-  const life = { ...newLife(), lvl: 3, belly: { fire: 2 }, slots: ['fire'] };
-  const { sim, o } = alone(life, 'knight', 1);
-  Object.assign(o, { stun: 0, state: 'fight', foe: sim.you, home: { x: 0, z: 0 } });
-  sim.you.hp = 1;
-  run(sim, 12);
-  assert.equal(sim.over, 'dead');
-  assert.deepEqual([life.lvl, life.belly, life.deaths], [3, { fire: 2 }, 1]);
-});
-test('you cannot be hit while you roll', () => {
-  const { sim, o } = alone(newLife(), 'knight', 1);
-  Object.assign(o, { stun: 0, state: 'fight', foe: sim.you, home: { x: 0, z: 0 } });
-  for (let t = 0; t < 400; t++) {
-    const rolled = sim.you.roll > 0;
-    const hp = sim.you.hp;
-    sim.step(1 / 60, { ...still, press: t % 50 === 0 ? { roll: 1 } : {} });
-    if (rolled && sim.you.roll > 0) assert.ok(sim.you.hp >= hp);
+  for (const [id, a] of Object.entries(A)) {
+    assert.ok(!a.next || A[a.next], `${id} goes on with something real`);
+    assert.ok(!a.dmg || a.wind >= 0.3 || a.min > a.max || a.kind === 'charge', `${id} can be seen coming`);
+    if (a.kind === 'ring') assert.ok(a.wide > 5, `${id} has a size`);
   }
+  for (const l of LANDS) for (const k of [...l.packs.flat(), ...l.elite, ...l.great]) assert.ok(KINDS[k], k);
+  const given = new Set(Object.values(KINDS).map((k) => k.power));
+  for (const p of Object.keys(POWERS)) assert.ok(given.has(p), `somebody gives ${p}`);
 });
-test('all lands: known kinds and powers, a clear start, a ruler', () => {
-  for (let n = 1; n <= 14; n++) {
-    const l = landOf(n);
-    for (const k of [...l.men, ...l.bones, l.ruler.kind]) assert.ok(KINDS[k], k);
-    assert.ok(POWERS[l.ruler.power] && POWERS[l.ruler.second]);
-    assert.ok(!layout(n).solid.some((s) => Math.hypot(s.x, s.z - 42) < s.r + 1), `start of land ${n}`);
-  }
+
+test('you begin with no power at all', () => {
+  const { run } = fresh();
+  assert.equal(run.slots.length, 0);
+  assert.equal(slotCount(run), 1);
 });
-test('the same seed gives the same hunt', () => {
-  const go = () => {
-    const life = newLife();
-    const sim = createSim(life, { seed: 9 });
-    const bot = createBot(createRng(3), 0.6);
-    for (let i = 0; i < 1800; i++) sim.step(1 / 60, bot(sim, 1 / 60));
-    return JSON.stringify([life, sim.units.length, sim.you.x]);
+
+test('blows cost stamina; without it you cannot strike', () => {
+  const g = fresh();
+  one(g);
+  go(g.sim, 0.1, idle({ press: { light: 1 } }));
+  assert.ok(g.sim.you.st < g.sim.you.maxSt);
+  go(g.sim, 1);
+  g.sim.you.st = 0;
+  g.sim.you.rest = 1;
+  go(g.sim, 0.1, idle({ press: { light: 1 } }));
+  assert.equal(g.sim.you.state, 'free');
+});
+
+test('three blows follow each other, the third is the heaviest', () => {
+  const g = fresh();
+  const o = one(g);
+  o.hp = o.maxHp = 9999;
+  o.poise = o.maxPoise = 9999;
+  const hits = [];
+  for (let i = 0; i < 3; i++) hits.push(go(g.sim, 0.5, idle({ press: { light: 1 } })).find((e) => e.type === 'hit')?.dmg);
+  assert.ok(hits[2] > hits[0] * 1.3, hits.join());
+});
+
+test('a heavy blow held longer hurts far more', () => {
+  const blow = (secs) => {
+    const g = fresh();
+    const o = one(g);
+    o.hp = o.maxHp = 9999;
+    o.poise = o.maxPoise = 9999;
+    const log = go(g.sim, secs, idle({ press: { heavy: 1 }, hold: { heavy: 1 } }));
+    return [...log, ...go(g.sim, 1)].find((e) => e.type === 'hit').dmg;
   };
-  assert.equal(go(), go());
+  assert.ok(blow(1.2) > blow(0.02) * 1.5);
 });
+
+test('whoever falls kneels; you devour him and have his power', () => {
+  const g = fresh();
+  const o = one(g, 0.01);
+  go(g.sim, 0.7, idle({ press: { light: 1 } }));
+  assert.equal(o.state, 'broken');
+  const log = go(g.sim, 1.4, idle({ press: { eat: 1 } }));
+  assert.ok(log.some((e) => e.type === 'eaten' && e.fresh));
+  assert.equal(g.run.slots[0], o.k.power);
+  assert.ok(g.soul.marrow > 0);
+});
+
+test('whoever reels can be torn, but not swallowed', () => {
+  const g = fresh();
+  const o = one(g);
+  o.hp = o.maxHp = 500;
+  o.stun = 0;
+  o.state = 'down';
+  o.t = 0;
+  o.long = 3;
+  const log = go(g.sim, 1, idle({ press: { eat: 1 } }));
+  assert.ok(log.some((e) => e.type === 'rip'));
+  assert.ok(o.alive && o.hp < 450);
+});
+
+test('a roll at the right moment saves you and makes the next blow stronger', () => {
+  const g = fresh();
+  const o = one(g);
+  Object.assign(o, { stun: 0, state: 'move', cool: 0, yaw: 0 });
+  let log = [];
+  for (let i = 0; i < 400 && !(o.atk && o.atk.wind - o.atk.t < 0.12); i++) log.push(...go(g.sim, DT));
+  const hp = g.sim.you.hp;
+  log = go(g.sim, 0.6, idle({ press: { roll: 1 }, mx: 0, mz: -1 }));
+  assert.ok(log.some((e) => e.type === 'perfect'), log.map((e) => e.type).join());
+  assert.equal(g.sim.you.hp, hp);
+  assert.ok(g.sim.you.edge > 0);
+  assert.ok(ROLL.safe[1] < ROLL.t, 'the end of a roll is not safe');
+});
+
+test('standing still gets you killed, and it is said by whom', () => {
+  const g = fresh({ room: 4 });
+  g.sim.units[1].x = 0;
+  g.sim.units[1].z = 12;
+  go(g.sim, 90);
+  assert.equal(g.sim.over, 'dead');
+  assert.ok(g.sim.by.k.name);
+  assert.equal(g.soul.deaths, 1);
+});
+
+test('every power can be used', () => {
+  for (const id of Object.keys(POWERS)) {
+    const g = fresh({ room: 3, slots: [id], belly: { [id]: 5 } });
+    const o = g.sim.units[1];
+    Object.assign(o, { x: 0, z: 11, hp: 5000, maxHp: 5000, state: 'move' });
+    const log = go(g.sim, 4, idle({ press: { p0: 1 }, target: o }));
+    assert.ok(log.some((e) => e.type === 'cast'), id);
+    assert.ok(Number.isFinite(g.sim.you.x + g.sim.you.z + g.sim.you.hp), id);
+    if (!['rage', 'blade', 'still', 'grasp'].includes(id)) assert.ok(log.some((e) => e.type === 'hit'), `${id} hurts`);
+  }
+});
+
+test('the great ones rise, and change at half their life', () => {
+  for (const kind of LANDS.flatMap((l) => l.great)) {
+    const land = LANDS.findIndex((l) => l.great.includes(kind));
+    const g = fresh({ land, room: ROOMS + 1, great: [kind, kind, kind] });
+    g.sim.you.z = 5;
+    assert.ok(go(g.sim, 3).some((e) => e.type === 'great'));
+    const o = g.sim.great;
+    g.sim.you.hp = g.sim.you.maxHp = 1e6;
+    o.hp = o.maxHp * 0.53;
+    o.safe = 0;
+    o.stun = 30; // (the robot is no fighter: hold him still for it)
+    let log = [];
+    for (let i = 0; i < 40 && o.phase < 2; i++) log.push(...go(g.sim, 0.5, idle({ press: { light: 1 }, target: o, mx: Math.sign(o.x - g.sim.you.x), mz: Math.sign(o.z - g.sim.you.z) })));
+    assert.equal(o.phase, 2, kind);
+    o.stun = 0;
+    log = go(g.sim, 50);
+    const used = new Set(log.filter((e) => e.type === 'wind').map((e) => e.m.id));
+    assert.ok(used.size >= 4, `${kind} uses ${[...used]}`);
+    assert.ok([...used].some((m) => A[m].late), `${kind} has something new`);
+  }
+});
+
+test('levels give scars and room for more powers', () => {
+  const { run, soul } = fresh();
+  const before = stats(run, soul).dmg;
+  gainXp(run, 2000);
+  assert.ok(run.lvl >= 12);
+  assert.equal(slotCount(run), 5);
+  const offer = offerScars(run, soul, createRng(1));
+  assert.equal(new Set(offer).size, 3);
+  takeScar(run, 'edge');
+  assert.ok(stats(run, soul).dmg > before);
+  for (const id of Object.keys(SCARS)) takeScar(run, id);
+});
+
+test('powers change places', () => {
+  const { run, soul } = fresh({ lvl: 5 });
+  for (const p of ['fire', 'frost', 'bolt', 'step']) eat(run, soul, p);
+  assert.deepEqual(run.slots, ['fire', 'frost', 'bolt']);
+  equip(run, 'step', 0);
+  equip(run, 'bolt', 1);
+  assert.deepEqual(run.slots, ['step', 'bolt', 'frost']);
+});
+
+test('gates lead to the great one and on to the next land', () => {
+  const { run } = fresh();
+  for (let i = 1; i < ROOMS; i++) {
+    const g = gatesAfter(run, createRng(i));
+    assert.equal(new Set(g).size, 2);
+    assert.ok(g.every((x) => GATES[x]));
+    enter(run, g[0]);
+  }
+  assert.deepEqual(gatesAfter(run, createRng(1)), ['great']);
+  enter(run, 'great');
+  assert.deepEqual(gatesAfter(run, createRng(1)), ['land']);
+  enter(run, 'land');
+  assert.equal(run.land, 1);
+  assert.equal(run.room, 1);
+});
+
+test('marrow buys things that stay', () => {
+  const soul = newSoul();
+  assert.ok(!buy(soul, 'flesh'));
+  soul.marrow = 1000;
+  for (const id of Object.keys(ALTAR)) assert.ok(buy(soul, id), id);
+  soul.known.push('fire');
+  const run = newRun(soul, createRng(1));
+  assert.equal(stats(run, soul).maxHp, 110);
+  assert.equal(run.flasks, 4);
+  assert.deepEqual(run.slots, ['fire']);
+  assert.equal(offerScars(run, soul, createRng(2)).length, 4);
+});
+
+test('a robot can play whole gates; nobody leaves the arena or turns into nothing', () => {
+  for (const seed of [1, 2, 3]) {
+    const soul = newSoul();
+    const rng = createRng(seed);
+    const run = newRun(soul, rng);
+    const bot = createBot(rng, 1);
+    for (let gate = 0; gate < 4; gate++) {
+      const sim = createSim(run, soul);
+      for (let i = 0; i < 60 * 150 && !sim.over; i++) {
+        sim.step(DT, bot(sim, DT));
+        sim.events.length = 0;
+        while (run.owed && sim.won) takeScar(run, offerScars(run, soul, rng)[0]);
+        for (const u of sim.units) assert.ok(Math.hypot(u.x, u.z) < 25 && Number.isFinite(u.hp), u.kind || 'you');
+      }
+      assert.ok(sim.over, 'it ends');
+      if (sim.over === 'dead') break;
+      enter(run, sim.next);
+    }
+  }
+});
+void BLOWS;

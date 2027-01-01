@@ -1,694 +1,899 @@
-// The rules of one land: pure, seeded, 60 steps a second. No drawing, no sound: it only tells what happened.
-import { BITE, KINDS, landOf, POWERS, R } from './data.js';
-import { eat, gainXp, rank, stats } from './life.js';
+// The rules of one place. No drawing here. 60 steps a second, seeded.
+import { A, BLOWS, GATES, harder, KINDS, landOf, POWERS, R } from './data.js';
+import { eat, gainMarrow, gainXp, gatesAfter, isGreat, rank, reward, stats } from './run.js';
 import { createRng } from './rng.js';
 
 const TAU = Math.PI * 2;
-const wrap = (a) => a - TAU * Math.round(a / TAU);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const wrap = (a) => a - TAU * Math.round(a / TAU);
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const START = { x: 0, z: 42 };
-export const THRONE = { x: 0, z: -37 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const ROLL = { t: 0.6, safe: [0.03, 0.43], far: 5.4, cost: 17 };
+const DRINK = 1.05;
+const EAT = 1.15;
 
-// Trees and rocks to walk around, and where the camps are. The same for the rules and the picture.
-export function layout(n) {
-  const rng = createRng(n * 7331 + 5);
-  const camps = [[-15, 23], [17, 17], [-29, 1], [1, 4], [29, -5], [-18, -19], [19, -24]].map(([x, z], i) => ({ i, x: x + rng.range(-3, 3), z: z + rng.range(-3, 3) }));
+// pillars, tombs and broken walls: the same for the rules and the picture
+export function layout(run) {
+  const rng = createRng(run.seed + run.land * 97 + run.room * 13);
+  const great = isGreat(run);
   const solid = [];
-  for (let k = 0; k < 600 && solid.length < 46; k++) {
+  const n = great ? 5 : 9;
+  for (let i = 0, tries = 0; i < n && tries < 200; tries++) {
     const a = rng.range(0, TAU);
-    const d = Math.sqrt(rng.next()) * (R - 3);
-    const o = { x: Math.sin(a) * d, z: Math.cos(a) * d, r: rng.range(0.7, 1.5), tree: rng.chance(0.45), turn: rng.range(0, TAU) };
-    if (o.tree) o.r = 0.6;
-    if (dist(o, START) < 7 || dist(o, THRONE) < 12 || camps.some((c) => dist(c, o) < 6) || solid.some((s) => dist(s, o) < 5)) continue;
+    const d = great ? rng.range(R * 0.82, R * 0.94) : rng.range(6.5, R * 0.9);
+    const o = { x: Math.sin(a) * d, z: Math.cos(a) * d, r: rng.range(0.7, 1.15), kind: rng.int(3), turn: rng.range(0, TAU) };
+    if (Math.hypot(o.x, o.z - 15) < 5 || Math.hypot(o.x, o.z + R) < 7.5 || solid.some((s) => dist(s, o) < 4.5)) continue;
     solid.push(o);
+    i++;
   }
-  for (const c of camps) {
-    c.team = (c.i + n) % 3 === 0 ? 'bones' : 'men';
-    const a = rng.range(0, TAU);
-    for (const k of [0, 1.1]) solid.push({ x: c.x + Math.sin(a + k) * 6, z: c.z + Math.cos(a + k) * 6, r: 1.2, hut: c.team, turn: a + k });
-  }
-  for (let i = 0; i < 9; i++) if (i !== 0) {
-    const a = (i / 9) * TAU;
-    solid.push({ x: THRONE.x + Math.sin(a) * 10, z: THRONE.z + Math.cos(a) * 10, r: 0.8, stone: true, turn: a + rng.range(-0.3, 0.3) });
-  }
-  return { camps, solid };
+  return { solid };
 }
 
-export function createSim(life, { seed = 1 } = {}) {
-  const land = landOf(life.land);
-  const soft = land.n === 1 ? 0.85 : 1.2; // (the first land forgives)
-  const rng = createRng(seed * 131 + life.land * 977);
-  const { camps, solid } = layout(life.land);
+export function createSim(run, soul) {
+  const rng = createRng(run.seed + run.land * 1013 + run.room * 31 + 7);
+  const land = landOf(run);
+  const hard = harder(run);
+  const { solid } = layout(run);
   const events = [];
   const emit = (type, o = {}) => events.push({ type, ...o });
+  let st = stats(run, soul);
   let ids = 1;
   const units = [];
   const shots = [];
-  const later = []; // things that happen in a moment: { t, go }
-  const clouds = []; // poison, black holes
-  const sim = { t: 0, land, life, units, shots, clouds, camps, solid, events, over: null, portal: null, ruler: null, step, you: null, refresh };
-  let st = stats(life);
+  const zones = []; // { x, z, r, t: until it bursts, dmg, zone, team }
+  const rings = []; // { x, z, at, speed, max, dmg, ring }
+  const sim = { t: 0, run, soul, land, units, shots, zones, rings, solid, events, gates: [], won: false, over: null, great: null, intro: 0, still: 0, refresh, step, you: null, st: () => st };
 
-  // ---- who is here ----
-  function spawn(kind, lvl, x, z, more = {}) {
+  function spawn(kind, x, z, o = {}) {
     const k = KINDS[kind];
-    const hp = Math.round(k.hp * 1.35 * (1 + 0.24 * (lvl - 1)));
+    const hp = Math.round(k.hp * hard.hp * (o.elite ? 2.1 : 1));
     const u = {
-      id: ids++, kind, k, team: k.team, lvl, x, z, y: 0, vx: 0, vy: 0, vz: 0, yaw: rng.range(0, TAU), hp, maxHp: hp, dmg: k.dmg * soft * (1 + 0.27 * (lvl - 1)), might: k.dmg * 1.08 * soft * (1 + 0.27 * (lvl - 1)),
-      speed: k.speed, power: k.power, rank: 1, size: 1, state: 'idle', t: 0, next: rng.range(0.3, 1.4), pcd: rng.range(2, 5), swing: 0, slow: 0, stun: 0, rage: 0, stone: 0, home: { x, z }, foe: null, alive: true, moveX: 0, moveZ: 0, side: rng.chance(0.5) ? 1 : -1, ...more,
+      id: ids++, kind, k, team: 'foe', x, z, y: 0, yaw: Math.atan2(-x, 15 - z), hp, maxHp: hp, poise: k.poise * (o.elite ? 1.5 : 1), maxPoise: k.poise * (o.elite ? 1.5 : 1), dmg: hard.dmg * (o.elite ? 1.2 : k.great ? 0.78 + 0.05 * Math.min(2, run.land) : 1.25), h: k.h * (o.elite ? 1.18 : 1), r: 0.42 * (k.h / 1.8) ** 1.1, state: 'wait', t: 0, alive: true, atk: null, cool: rng.range(0.5, 1.6), cds: {}, slow: 0, stun: 0, vx: 0, vz: 0, mx: 0, mz: 0, side: rng.chance(0.5) ? 1 : -1, calm: rng.range(0, 1), phase: 1, ...o,
     };
     units.push(u);
     return u;
   }
   const you = {
-    id: 0, kind: 'you', you: true, team: 'you', k: { range: 2 }, x: START.x, z: START.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: Math.PI, hp: st.maxHp, maxHp: st.maxHp, state: 'free', t: 0, alive: true, size: st.size, speed: st.speed, dmg: st.bite, might: st.might, slow: 0, stun: 0, rage: 0, stone: 0, cds: {}, bite: 0, biteIn: 0, roll: 0, rollCd: 0, safe: 0, moveX: 0, moveZ: 0, moving: false, lvl: life.lvl,
+    id: 0, you: true, team: 'you', x: 0, z: 15, y: 0, yaw: Math.PI, hp: run.hp ?? st.maxHp, maxHp: st.maxHp, st: st.stamina, maxSt: st.stamina, state: 'free', t: 0, alive: true, h: 1.82, r: 0.4, mx: 0, mz: 0, vx: 0, vz: 0, atk: null, combo: 0, comboT: 0, safe: 0, rest: 0, cds: {}, rage: 0, blade: 0, edge: 0, slow: 0, queue: null, queueT: 0, charge: 0, run: false,
   };
-  units.push(you);
+  you.hp = Math.min(you.hp, you.maxHp);
   sim.you = you;
+  units.push(you);
+  if (isGreat(run)) {
+    const kind = run.great[run.land];
+    sim.great = spawn(kind, 0, -9, { state: 'sleep', cool: 1 });
+    sim.great.yaw = 0;
+  } else {
+    const list = [...rng.pick(land.packs.slice(Math.max(0, run.room - 2), run.room + 2))];
+    if (run.land === 0 && run.room === 1) list.splice(0, 9, 'hollow', 'hollow');
+    if (run.land > 2) list.push(rng.pick(land.packs)[0]);
+    if (GATES[run.gate]?.hard) {
+      list.splice(1, 1);
+      const e = spawn(rng.pick(land.elite), 0, -8, { elite: true });
+      e.name = `${rng.pick(['Ulric', 'Maren', 'Sable', 'Corvin', 'Isolde', 'Brannoc', 'Theda'])}, ${e.k.name}`;
+    }
+    list.forEach((k, i) => {
+      const a = Math.PI + (i - (list.length - 1) / 2) * 0.75;
+      const d = rng.range(6, 11);
+      spawn(k, Math.sin(a) * d, Math.cos(a) * d);
+    });
+  }
+
   function refresh() {
-    st = stats(life);
-    const more = st.maxHp - you.maxHp;
+    const old = st;
+    st = stats(run, soul);
     you.maxHp = st.maxHp;
-    if (more > 0) you.hp += more;
-    Object.assign(you, { size: st.size, speed: st.speed, dmg: st.bite, might: st.might, lvl: life.lvl });
+    you.maxSt = st.stamina;
+    if (st.maxHp > old.maxHp) you.hp += st.maxHp - old.maxHp;
+    run.hp = you.hp;
   }
-  function fill(c) {
-    c.empty = 0;
-    c.raid = null;
-    const team = c.team;
-    const list = land[team];
-    const n = 3 + (c.i > 1 ? 1 : 0) + (c.i > 4 || land.n > 2 ? 1 : 0) + Math.min(3, Math.floor(land.n / 3));
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + rng.range(0, 0.8);
-      const d = rng.range(2, 4);
-      spawn(i < list.length ? list[(i + c.i) % list.length] : rng.pick(list), land.level + Math.floor(c.i / 2.4) + (rng.chance(0.2) ? 1 : 0), c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, { camp: c });
-    }
-  }
-  camps.forEach(fill);
-  const r = land.ruler;
-  sim.ruler = spawn(r.kind, land.level + 4, THRONE.x, THRONE.z, { ruler: true, name: r.name, size: 1.75, power: r.power, second: r.second, yaw: 0, pcd: 3 });
-  Object.assign(sim.ruler, { hp: sim.ruler.hp * 9, maxHp: sim.ruler.maxHp * 9, dmg: sim.ruler.dmg * 1.5, might: sim.ruler.might * 1.25, rank: 1 + Math.floor(land.n / 3) });
+  const foes = () => units.filter((u) => u.team === 'foe' && u.alive && u.state !== 'broken' && u.state !== 'sleep');
+  sim.foes = foes;
 
-  const foes = (u) => units.filter((o) => o.alive && o.team !== u.team && o.state !== 'gone');
-  const near = (u, r, at = u) => foes(u).filter((o) => dist(o, at) < r + o.size * 0.4);
-  const closest = (u, r) => near(u, r).sort((a, b) => dist(a, u) - dist(b, u))[0];
-
-  // ---- hurting ----
-  function hurt(o, dmg, from, { push = 0, toss = false, src = from, soft = false } = {}) {
-    if (!o.alive) return false;
-    if (o.you && (o.roll > 0 || o.safe > 0)) {
-      if (!soft) emit('dodged', { u: o });
-      return false;
-    }
-    if (o.stone > 0) {
-      if (!soft) emit('stone', { u: o });
-      return false;
-    }
-    if (from.rage > 0) dmg *= 1.5;
-    if (from.team !== 'you' && o.team !== 'you') dmg *= 0.6; // (their own wars are slow, so you can come and eat)
-    o.hp -= dmg;
-    if (!o.you && from.alive && o.foe !== from && (from.you || rng.chance(0.4))) o.foe = from;
-    if (o.state === 'idle') wake(o, from);
-    o.calm = 0;
-    if (from.you) from.calm = 0;
-    emit('hit', { u: o, dmg, from, soft });
-    if (o.hp <= 0) {
-      die(o, from);
-      return true;
-    }
-    const a = Math.atan2(o.x - src.x, o.z - src.z);
-    if (push && !o.ruler) {
-      o.vx = Math.sin(a) * push;
-      o.vz = Math.cos(a) * push;
-      if (toss) {
-        o.vy = 5.5;
-        o.state = o.you ? o.state : 'fly';
-        o.act = null;
+  // ---- harm ----
+  function hurtYou(dmg, from, { slow = 0, push = 5, src = from } = {}) {
+    if (!you.alive || you.state === 'eat' || sim.won) return false;
+    if (you.state === 'roll' && you.t > ROLL.safe[0] && you.t < ROLL.safe[1]) {
+      if (!you.perfect) {
+        you.perfect = true;
+        you.edge = 3;
+        you.st = Math.min(you.maxSt, you.st + 25);
+        emit('perfect', { u: you, from });
+        const c = run.scars.cinder;
+        if (c) blast(you.x, you.z, 3.6, st.might * 1.6 * c, 'fire', 30);
       }
+      return false;
+    }
+    if (you.safe > 0) return false;
+    dmg = dmg * st.armour * (you.rage > 0 ? 0.8 : 1);
+    you.hp -= dmg;
+    you.slow = Math.max(you.slow, slow);
+    you.safe = 0.35;
+    you.queue = null;
+    const a = Math.atan2(you.x - src.x, you.z - src.z);
+    emit('hurt', { u: you, dmg, from });
+    if (you.hp <= 0) {
+      if (run.scars.last && !run.refused) {
+        run.refused = true;
+        you.hp = you.maxHp * 0.4;
+        you.safe = 2;
+        emit('refuse', { u: you });
+      } else {
+        you.hp = 0;
+        you.alive = false;
+        you.state = 'dead';
+        you.t = 0;
+        sim.over = 'dead';
+        sim.by = from;
+        soul.deaths++;
+        emit('dead', { u: you, from });
+        return true;
+      }
+    }
+    if (!(you.state === 'blow' && you.atk.heavy && dmg < you.maxHp * 0.25)) {
+      you.state = 'hurt';
+      you.t = 0;
+      you.long = dmg > you.maxHp * 0.28 ? 0.62 : 0.34;
+      you.atk = null;
+      you.vx = Math.sin(a) * push * (1 + dmg / 30);
+      you.vz = Math.cos(a) * push * (1 + dmg / 30);
     }
     return true;
   }
-  function wake(u, foe) {
-    for (const o of units) if (o.alive && !o.you && o.team === u.team && (o === u || (o.camp && o.camp === u.camp)) && o.state === 'idle') {
-      o.state = 'fight';
-      o.foe = foe;
+  function hurtFoe(u, dmg, poise, { heavy = false, src = you, soft = false } = {}) {
+    if (!u.alive || u.state === 'broken' || u.safe > 0) return false;
+    if (u.state === 'sleep' || u.state === 'wait') wake(u);
+    // a shield in front
+    const front = Math.abs(wrap(Math.atan2(src.x - u.x, src.z - u.z) - u.yaw)) < 1;
+    if (u.k.guard && front && !heavy && !soft && (u.state === 'move') && u.stun <= 0) {
+      dmg *= 1 - u.k.guard;
+      poise *= 0.6;
+      emit('block', { u });
     }
-    if (u.ruler) emit('ruler', { u });
+    const down = u.state === 'down';
+    if (down) dmg *= 1.25;
+    u.hp -= dmg;
+    emit('hit', { u, dmg, heavy, soft });
+    if (run.scars.leech && !soft) you.hp = Math.min(you.maxHp, you.hp + 1.2 * run.scars.leech);
+    if (u.hp <= 0) return (fall(u), true);
+    if (!down) {
+      u.poise -= poise;
+      u.calmT = 0;
+      if (u.poise <= 0) {
+        u.state = 'down';
+        u.t = 0;
+        u.long = u.k.great ? 3.4 : 2.3;
+        u.atk = null;
+        u.poise = u.maxPoise;
+        emit('down', { u });
+      } else if (!u.k.great && !soft && (heavy || !u.atk || u.atk.t < u.atk.wind * 0.45) && u.maxPoise < 60) {
+        u.state = 'flinch';
+        u.t = 0;
+        u.atk = null;
+        const a = Math.atan2(u.x - src.x, u.z - src.z);
+        u.vx = Math.sin(a) * (heavy ? 6 : 3.5);
+        u.vz = Math.cos(a) * (heavy ? 6 : 3.5);
+      }
+    }
+    if (u.k.great && u.phase === 1 && u.hp < u.maxHp * 0.52) {
+      u.phase = 2;
+      u.state = 'roar';
+      u.t = 0;
+      u.atk = null;
+      u.safe = 2;
+      u.poise = u.maxPoise;
+      emit('phase', { u });
+    }
+    return true;
   }
-  function die(u, by) {
-    u.alive = false;
+  // no life left: he kneels. Devour him before he turns to ash
+  function fall(u) {
     u.hp = 0;
+    u.atk = null;
+    u.state = 'broken';
     u.t = 0;
-    u.act = null;
-    u.state = 'dead';
-    if (u.you) {
-      life.deaths++;
-      sim.over = 'dead';
-      emit('fell', { by });
-      return;
-    }
-    emit('died', { u, by });
-    if (u.timed) return; // (a helper leaves nothing to eat)
-    if (by.team === 'you') grow((8 + u.lvl * 3) * 0.4 * (u.ruler ? 5 : 1));
-  }
-  function grow(xp) {
-    const ups = gainXp(life, xp);
-    if (!ups) return;
-    refresh();
-    you.hp = you.maxHp;
-    emit('level', { lvl: life.lvl });
-  }
-  // Down it goes: its life, its strength, its power.
-  function swallow(u) {
-    const dead = !u.alive;
-    u.alive = false;
-    u.hp = 0;
-    u.state = 'eaten';
-    u.t = 0;
-    you.hp = Math.min(you.maxHp, you.hp + you.maxHp * (st.heal + (u.ruler ? 0.5 : 0)));
-    const got = eat(life, u.power, u.ruler ? 10 : 1);
-    emit('eaten', { u, id: u.power, ...got, rank: rank(life, u.power) });
-    grow((8 + u.lvl * 3) * (dead ? 0.6 : 1) * (u.ruler ? 5 : 1));
-    if (u.ruler) {
-      life.open = Math.max(life.open, land.n + 1);
-      sim.portal = { ...THRONE, t: 0 };
-      emit('open', {});
+    u.stun = 0;
+    emit('broken', { u });
+    if (u.timed) {
+      u.alive = false;
+      u.state = 'ash';
     }
   }
-
-  // ---- powers: the same for you and for them ----
-  const shoot = (u, kind, yaw, speed, dmg, more = {}) => shots.push({ id: ids++, kind, u, x: u.x + Math.sin(yaw) * 0.8, z: u.z + Math.cos(yaw) * 0.8, y: 1.1 * u.size, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed, dmg, life: 1.3, ...more });
-  const burst = (u, x, z, r, dmg, o = {}) => {
-    emit('burst', { x, z, r, color: o.color, id: o.id });
-    for (const f of near(u, r, { x, z })) hurt(f, dmg, u, { push: 6, toss: true, src: { x, z }, ...o });
+  function wake(u) {
+    for (const o of units) if (o.team === 'foe' && (o.state === 'wait' || o === u)) {
+      o.state = 'move';
+      o.t = 0;
+    }
+  }
+  function blast(x, z, r, dmg, zone, poise = 25, slow = 0) {
+    emit('burst', { x, z, r, zone, mine: true });
+    for (const u of foes()) if (Math.hypot(u.x - x, u.z - z) < r + u.r) {
+      if (slow) u.stun = Math.max(u.stun, u.k.great ? slow * 0.35 : slow);
+      hurtFoe(u, dmg, poise, { src: { x, z }, soft: true });
+    }
+  }
+  const inArc = (u, o, reach, arc) => {
+    const d = dist(u, o) - o.r;
+    return d < reach && (d < 0.5 || Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw)) < arc + o.r / Math.max(1, d));
   };
-  const after = (t, go) => later.push({ t, go });
-  function helper(u, kind, n, secs, more) {
-    for (let i = 0; i < n; i++) {
-      const a = u.yaw + (i - (n - 1) / 2) * 0.9;
-      const h = spawn(kind, Math.max(1, u.lvl - 1), u.x + Math.sin(a) * 2, u.z + Math.cos(a) * 2, { team: u.team, timed: secs, state: 'fight', by: u, ...more });
-      emit('helper', { u: h });
-    }
-  }
-  function cast(u, id, rk, aim) {
-    const m = u.might * (1 + 0.25 * (rk - 1)) * (u.you ? 1 : 0.9);
-    const yaw = aim.yaw;
-    u.yaw = yaw;
-    emit('cast', { u, id, rank: rk });
-    if (id === 'charge') {
-      u.dash = { t: 0.38, vx: Math.sin(yaw) * 24, vz: Math.cos(yaw) * 24, hit: new Set(), dmg: m * 1.9 };
-    } else if (id === 'whirl') {
-      u.whirl = { t: 1.25, next: 0, dmg: m * 0.75, r: 2.9 * Math.sqrt(u.size) };
-    } else if (id === 'step') {
-      const o = aim.target;
-      if (o) {
-        emit('blink', { x: u.x, z: u.z, u });
-        u.x = o.x - Math.sin(o.yaw) * 1.5;
-        u.z = o.z - Math.cos(o.yaw) * 1.5;
-        u.yaw = Math.atan2(o.x - u.x, o.z - u.z);
-        u.x0 = null;
-        hurt(o, m * 3.1, u, { push: 3 });
-      }
-    } else if (id === 'arrows') {
-      const n = 4 + rk;
-      for (let i = 0; i < n; i++) shoot(u, 'arrow', yaw + (i - (n - 1) / 2) * 0.13, 20, m * 1.1);
-    } else if (id === 'fire') shoot(u, 'fire', yaw, 14, m * 2.5, { boom: 3.1 + 0.2 * rk });
-    else if (id === 'frost') {
-      const r = 5 + 0.3 * rk;
-      emit('burst', { x: u.x, z: u.z, r, id });
-      for (const f of near(u, r)) {
-        hurt(f, m * 1, u);
-        f.stun = Math.max(f.stun, f.you ? 0.9 : f.ruler ? 0.8 : 1.8 + 0.2 * rk);
-        f.ice = f.stun;
-      }
-    } else if (id === 'bolt') {
-      const seen = new Set();
-      let at = u;
-      for (let i = 0; i < 3 + rk; i++) {
-        const o = i || !aim.target ? near(u, i ? 6.5 : 10, at).filter((x) => !seen.has(x)).sort((a, b) => dist(a, at) - dist(b, at))[0] : aim.target;
-        if (!o) break;
-        seen.add(o);
-        emit('zap', { from: { x: at.x, z: at.z }, to: { x: o.x, z: o.z } });
-        hurt(o, m * 1.8, u);
-        at = o;
-      }
-    } else if (id === 'raise') helper(u, 'bones', u.you ? 1 + Math.ceil(rk / 2) + 0 : 1, 14);
-    else if (id === 'twins') helper(u, u.you ? 'rogue' : 'bones', u.you ? 1 + Math.ceil(rk / 2) : 3, 12, u.you ? { twin: true, dmg: st.bite * 0.7, hp: you.maxHp * 0.4, maxHp: you.maxHp * 0.4, size: you.size * 0.8 } : {});
-    else if (id === 'drain') {
-      const o = aim.target;
-      if (o) u.drain = { o, t: 1.6, next: 0, dmg: m * 0.55 };
-    } else if (id === 'slam') {
-      const r = 3.6 + 0.2 * rk;
-      burst(u, u.x + Math.sin(yaw) * 2.6, u.z + Math.cos(yaw) * 2.6, r, m * 2.5, { id });
-    } else if (id === 'poison') {
-      const o = aim.target || { x: u.x + Math.sin(yaw) * 3, z: u.z + Math.cos(yaw) * 3 };
-      clouds.push({ kind: 'poison', u, x: o.x, z: o.z, r: 3.4 + 0.2 * rk, t: 5.5, next: 0, dmg: m * 0.55 });
-    } else if (id === 'rage') u.rage = 6 + rk * 0.5;
-    else if (id === 'light') {
-      for (const o of units) if (o.alive && o.team === u.team && dist(o, u) < 7) o.hp = Math.min(o.maxHp, o.hp + o.maxHp * (0.22 + 0.06 * rk) * (o.ruler ? 0.3 : 1));
-      emit('burst', { x: u.x, z: u.z, r: 5, id });
-      for (const f of near(u, 5)) hurt(f, m * 0.5, u, { push: 11 });
-    } else if (id === 'stone') u.stone = u.you ? 4 + rk * 0.5 : 2.6;
-    else if (id === 'time') {
-      for (const f of foes(u)) if (dist(f, u) < 26) {
-        if (f.you) f.slow = 2.6;
-        else {
-          f.stun = Math.max(f.stun, f.ruler ? 1.6 : 2.6 + 0.4 * rk);
-          f.ice = f.stun;
-        }
-      }
-    } else if (id === 'meteor') {
-      const n = u.you ? 4 + rk : 5;
-      const list = near(u, 15);
-      for (let i = 0; i < n; i++) {
-        const o = list.length ? list[i % list.length] : null;
-        const x = (o ? o.x : u.x + rng.range(-7, 7)) + rng.range(-1, 1) * (i ? 2 : 0.3);
-        const z = (o ? o.z : u.z + rng.range(-7, 7)) + rng.range(-1, 1) * (i ? 2 : 0.3);
-        const t = 0.8 + i * 0.22;
-        emit('falling', { x, z, r: 2.7, t });
-        after(t, () => burst(u, x, z, 2.7, m * 2.2, { id }));
-      }
-    } else if (id === 'hole') {
-      const o = aim.target || { x: u.x + Math.sin(yaw) * 6, z: u.z + Math.cos(yaw) * 6 };
-      clouds.push({ kind: 'hole', u, x: o.x, z: o.z, r: 6.5 + 0.3 * rk, t: 2.6, next: 0, dmg: m * 3.2 });
-    }
-  }
-
-  // ---- moving ----
-  function settle(u) {
-    const rad = 0.4 * u.size;
-    for (const s of solid) {
-      const d = Math.hypot(u.x - s.x, u.z - s.z);
-      const min = s.r + rad;
-      if (d < min && d > 0.001) {
-        // slide along it, not only out of it
-        u.x = s.x + ((u.x - s.x) / d) * min;
-        u.z = s.z + ((u.z - s.z) / d) * min;
-      }
-    }
-    const d = Math.hypot(u.x, u.z);
-    if (d > R) {
-      u.x *= R / d;
-      u.z *= R / d;
-    }
-  }
-  function drift(u, dt) {
-    if (u.vx || u.vz) {
-      u.x += u.vx * dt;
-      u.z += u.vz * dt;
-      const f = Math.exp(-(u.y > 0 ? 0.6 : 7) * dt);
-      u.vx *= f;
-      u.vz *= f;
-      if (Math.abs(u.vx) + Math.abs(u.vz) < 0.05) u.vx = u.vz = 0;
-    }
-    if (u.y > 0 || u.vy > 0) {
-      u.vy -= 19 * dt;
-      u.y += u.vy * dt;
-      if (u.y <= 0) {
-        u.y = u.vy = 0;
-        emit('land', { u });
-        if (u.state === 'fly') {
-          u.state = 'fight';
-          u.stun = Math.max(u.stun, 0.55);
-        }
-      }
-    }
-  }
-  // what goes on while somebody does something else: a rush, a spin, a drain
-  function ongoing(u, dt) {
-    if (u.dash) {
-      const d = u.dash;
-      d.t -= dt;
-      u.x += d.vx * dt;
-      u.z += d.vz * dt;
-      for (const o of near(u, 1.5 * Math.sqrt(u.size))) if (!d.hit.has(o)) {
-        d.hit.add(o);
-        hurt(o, d.dmg, u, { push: 7, toss: true });
-      }
-      if (d.t <= 0) u.dash = null;
-    }
-    if (u.whirl) {
-      const w = u.whirl;
-      w.t -= dt;
-      w.next -= dt;
-      if (w.next <= 0) {
-        w.next = 0.22;
-        emit('whirl', { u, r: w.r });
-        for (const o of near(u, w.r)) hurt(o, w.dmg, u, { push: 1.5 });
-      }
-      if (w.t <= 0) u.whirl = null;
-    }
-    if (u.drain) {
-      const d = u.drain;
-      d.t -= dt;
-      d.next -= dt;
-      if (!d.o.alive || dist(d.o, u) > 12 || d.t <= 0) u.drain = null;
-      else if (d.next <= 0) {
-        d.next = 0.22;
-        emit('drain', { u, o: d.o });
-        if (hurt(d.o, d.dmg, u, { soft: true })) u.hp = Math.min(u.maxHp, u.hp + d.dmg * (u.ruler ? 1 : 0.8));
-      }
-    }
-    u.slow = Math.max(0, u.slow - dt);
-    u.rage = Math.max(0, u.rage - dt);
-    u.stone = Math.max(0, u.stone - dt);
-    u.ice = Math.max(0, (u.ice || 0) - dt);
-  }
 
   // ---- you ----
-  function stepYou(dt, input) {
+  const near = (d, pick = foes()) => pick.filter((o) => dist(o, you) < d).sort((a, b) => dist(a, you) - dist(b, you));
+  // what the jaw can take now: the broken first, then those who reel
+  sim.prey = () => near(3.1 + 0.6, units.filter((u) => u.team === 'foe' && u.alive && (u.state === 'broken' || u.state === 'down') && dist(u, you) - u.r < 2.5)).sort((a, b) => (b.state === 'broken') - (a.state === 'broken'))[0];
+  function face(input, far = 5) {
+    const t = input.target?.alive && dist(input.target, you) < 14 ? input.target : null;
+    if (t) return Math.atan2(t.x - you.x, t.z - you.z);
+    const want = input.mx || input.mz ? Math.atan2(input.mx, input.mz) : input.yaw;
+    const o = near(far, units.filter((u) => u.team === 'foe' && u.alive && u.state !== 'sleep')).map((u) => [u, Math.abs(wrap(Math.atan2(u.x - you.x, u.z - you.z) - want))]).filter(([, a]) => a < 1.2).sort((a, b) => a[1] - b[1])[0];
+    return o ? Math.atan2(o[0].x - you.x, o[0].z - you.z) : want;
+  }
+  function blow(b, input) {
+    if (you.st <= 0) return;
+    you.st -= b.cost;
+    you.rest = 0.55;
+    you.yaw = face(input);
+    you.state = 'blow';
+    you.t = 0;
+    you.atk = { ...b, t: 0, hit: new Set(), power: 0, held: !!b.heavy };
+    emit('swing', { u: you, heavy: b.heavy });
+  }
+  function start(what, input) {
+    if (what === 'light') {
+      if (you.run || you.after > 0) return blow(BLOWS.lunge, input);
+      if (you.comboT <= 0) you.combo = 0;
+      blow(BLOWS.light[you.combo], input);
+      you.combo = (you.combo + 1) % 3;
+      you.comboT = 1;
+    } else if (what === 'heavy') blow(BLOWS.heavy, input);
+    else if (what === 'roll') {
+      if (you.st <= 0) return;
+      you.st -= ROLL.cost;
+      you.rest = 0.5;
+      you.state = 'roll';
+      you.t = 0;
+      you.atk = null;
+      you.perfect = false;
+      const move = input.mx || input.mz;
+      you.dir = move ? Math.atan2(input.mx, input.mz) : you.yaw + Math.PI;
+      you.back = !move;
+      if (move) you.yaw = you.dir;
+      emit('roll', { u: you });
+    } else if (what === 'drink') {
+      if (run.flasks <= 0) return emit('empty', {});
+      you.state = 'drink';
+      you.t = 0;
+      you.drunk = false;
+      emit('drink', { u: you });
+    } else if (what === 'eat') {
+      const p = sim.prey();
+      if (!p) return emit('noprey', {});
+      you.state = 'eat';
+      you.t = 0;
+      you.prey = p;
+      you.bit = false;
+      you.yaw = Math.atan2(p.x - you.x, p.z - you.z);
+      p.held = true;
+      emit('eat', { u: p });
+    } else cast(Number(what[1]), input);
+  }
+  function cast(i, input) {
+    const id = run.slots[i];
+    if (!id) return;
+    if (you.cds[id] > 0) return emit('notyet', { i });
+    const t = input.target?.alive ? input.target : near(14)[0];
+    if (['step', 'pounce', 'drain', 'moon'].includes(id) && !t) return emit('notarget', {});
+    you.cds[id] = POWERS[id].cd * st.cool;
+    const yaw = face(input, 14);
+    const k = 1 + 0.25 * (rank(run, id) - 1);
+    const m = st.might * k;
+    you.yaw = yaw;
+    you.state = 'cast';
+    you.t = 0;
+    you.long = 0.55;
+    you.cast = { id, t: 0.18, yaw, k, m, o: t };
+    emit('cast', { u: you, id });
+  }
+  const ahead = (u, d, yaw = u.yaw) => ({ x: u.x + Math.sin(yaw) * d, z: u.z + Math.cos(yaw) * d });
+  function unleash({ id, yaw, k, m, o }) {
+    const mine = { team: 'you', from: you };
+    if (id === 'grasp') for (const s of [-1, 1]) {
+      const p = ahead(you, 1.6, yaw + s * 1.3);
+      const h = spawn('hollow', p.x, p.z, { team: 'you', timed: 14, state: 'move', cool: 0.3, dmg: k * st.might / 20 });
+      h.hp = h.maxHp = 80 * k;
+      emit('rise', { u: h });
+    } else if (id === 'charge') you.dash = { t: 0.42, v: 20, yaw, dmg: m * 2.2, hit: new Set(), poise: 70 };
+    else if (id === 'quake') for (let i = 0; i < 4; i++) zones.push({ ...ahead(you, 2.2 + i * 2.1, yaw), r: 1.8 + i * 0.25, t: 0.08 + i * 0.11, dmg: m * 1.9, zone: 'rock', poise: 45, ...mine });
+    else if (id === 'rage') you.rage = 9;
+    else if (id === 'step') {
+      emit('blink', { u: you, x: you.x, z: you.z });
+      const p = ahead(o, -(o.r + 1.1));
+      you.x = p.x;
+      you.z = p.z;
+      you.yaw = Math.atan2(o.x - you.x, o.z - you.z);
+      you.safe = 0.5;
+      hurtFoe(o, m * 3.4, 45, { heavy: true });
+    } else if (id === 'volley') for (let i = 0; i < 7; i++) shoot(you, 'arrow', yaw + (i - 3) * 0.11, 24, m * 0.75, { team: 'you', poise: 9 });
+    else if (id === 'fire') shoot(you, 'fire', yaw, 15, m * 3.6, { team: 'you', boom: 3.2, big: true, poise: 40 });
+    else if (id === 'frost') blast(you.x, you.z, 6.5, m * 1.6, 'ice', 20, 2.6 + 0.3 * k);
+    else if (id === 'bolt') near(13).slice(0, 5).forEach((f, i) => zones.push({ x: f.x, z: f.z, on: f, r: 1.5, t: 0.15 + i * 0.14, dmg: m * 2.3, zone: 'bolt', poise: 30, ...mine }));
+    else if (id === 'drain') {
+      hurtFoe(o, m * 2.6, 25, { heavy: true });
+      you.hp = Math.min(you.maxHp, you.hp + m * 1.3);
+      emit('drain', { u: o });
+    } else if (id === 'pounce') you.leap = { x0: you.x, z0: you.z, o, t: 0, dmg: m * 2.8 };
+    else if (id === 'blade') you.blade = 10;
+    else if (id === 'moon') for (let i = 0; i < 6; i++) {
+      const a = yaw + (i - 2.5) * 0.22;
+      shoot({ ...you, ...ahead(you, -1 - (i % 2)) }, 'moon', a, 13, m * 1.7, { team: 'you', through: true, lives: 1.9, homing: 1.3, r: 0.9, poise: 22 });
+    } else if (id === 'still') sim.still = 3.2 + 0.5 * k;
+    else if (id === 'roots') for (let l = 0; l < 8; l++) for (let i = 0; i < 6; i++) zones.push({ ...ahead(you, 1.8 + i * 1.7, yaw + (l * TAU) / 8), r: 1.25, t: 0.06 + i * 0.07, dmg: m * 2, zone: 'root', poise: 35, ...mine });
+    else if (id === 'hole') zones.push({ ...ahead(you, 5, yaw), r: 6.5, t: 2.4, dmg: m * 5.5, zone: 'hole', poise: 60, pull: 7, ...mine });
+  }
+  function shoot(u, kind, yaw, speed, dmg, o = {}) {
+    const p = { x: u.x + Math.sin(yaw) * (u.r + 0.5), z: u.z + Math.cos(yaw) * (u.r + 0.5) };
+    shots.push({ kind, team: 'foe', from: u, ...p, y: Math.min(1.5, u.h * 0.6), yaw, speed, dmg, life: o.lives || 1.9, r: 0.35, poise: 10, hit: new Set(), ...o });
+    emit('shoot', { u, kind });
+  }
+  function strike(a) {
+    const rage = you.rage > 0 ? 1.5 : 1;
+    const held = a.heavy ? 1 + 0.75 * a.power : 1;
+    const third = a.end ? 1 + 0.45 * (run.scars.third || 0) : 1;
+    const dmg = st.dmg * a.k * held * third * rage * (you.edge > 0 ? 1.5 : 1) * (you.blade > 0 ? 1.45 : 1);
+    for (const u of foes()) {
+      if (a.hit.has(u) || !inArc(you, u, a.reach * st.reach, a.arc)) continue;
+      a.hit.add(u);
+      if (a.heavy && run.scars.chill) u.slow = Math.max(u.slow, 3);
+      if (hurtFoe(u, dmg * rng.range(0.95, 1.05), a.poise * held, { heavy: a.heavy || a.end })) {
+        for (const id in you.cds) you.cds[id] -= 0.35;
+        emit('struck', { u, heavy: a.heavy || a.end, edge: you.edge > 0 });
+      }
+    }
+  }
+  function youStep(dt, input) {
     const u = you;
-    for (const k in u.cds) u.cds[k] = Math.max(0, u.cds[k] - dt);
-    u.rollCd = Math.max(0, u.rollCd - dt);
-    u.safe = Math.max(0, u.safe - dt);
-    u.biteIn = Math.max(0, u.biteIn - dt);
-    ongoing(u, dt);
-    drift(u, dt);
-    u.moving = false;
-    // four quiet seconds, and you slowly mend
-    u.calm = (u.calm || 0) + dt;
-    if (u.calm > 4) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.05 * dt);
-    u.moveX = u.moveZ = 0;
-    if (u.stun > 0) {
-      u.stun -= dt;
-      return settle(u);
+    u.t += dt;
+    for (const k of ['safe', 'rage', 'blade', 'edge', 'slow', 'comboT', 'queueT', 'after']) u[k] = Math.max(0, (u[k] || 0) - dt);
+    for (const id in u.cds) u.cds[id] -= dt;
+    if ((u.rest -= dt) <= 0 && !u.run) u.st = Math.min(u.maxSt, u.st + st.regen * dt * (u.state === 'free' ? 1 : 0.6));
+    if (!u.alive) return;
+    for (const k in input.press) if (input.press[k]) {
+      u.queue = k;
+      u.queueT = 0.32;
     }
-    const press = input.press || {};
-    const m = Math.hypot(input.mx || 0, input.mz || 0);
-    if (u.roll > 0) {
-      u.roll -= dt;
-      u.x += Math.sin(u.rollYaw) * 13 * dt;
-      u.z += Math.cos(u.rollYaw) * 13 * dt;
-      if (u.roll <= 0) u.safe = 0.08;
-      return settle(u);
-    }
-    if (press.roll && u.rollCd <= 0 && !u.dash) {
-      u.roll = 0.32;
-      u.rollCd = 1;
-      u.rollYaw = m > 0.1 ? Math.atan2(input.mx, input.mz) : u.yaw;
-      u.yaw = u.rollYaw;
-      u.whirl = null;
-      emit('roll', { u });
-      return;
-    }
-    const aimAt = (reach, wide) => {
-      if (input.target?.alive && dist(input.target, u) < reach + 2) return input.target;
-      let best = null;
-      let s = 1e9;
-      for (const o of near(u, reach)) {
-        const off = Math.abs(wrap(Math.atan2(o.x - u.x, o.z - u.z) - input.yaw));
-        if (off > wide && dist(o, u) > 2.2) continue;
-        const v = dist(o, u) + off * 3.5;
-        if (v < s) {
-          s = v;
-          best = o;
+    if (u.queueT <= 0) u.queue = null;
+    const speed = (u.rage > 0 ? 6 : 5) * (u.slow > 0 ? 0.6 : 1);
+    const len = Math.min(1, Math.hypot(input.mx, input.mz));
+    const a = len ? Math.atan2(input.mx, input.mz) : 0;
+    let vx = 0;
+    let vz = 0;
+    u.run = false;
+    const go = () => {
+      if (!u.queue) return false;
+      const q = u.queue;
+      u.queue = null;
+      const was = u.state;
+      start(q, input);
+      return u.state !== was || u.t === 0;
+    };
+    if (u.state === 'free') {
+      if (!go()) {
+        // roll held on: run
+        u.run = !!input.hold.roll && len > 0.5 && u.st > 1;
+        if (u.run) {
+          u.st -= 13 * dt;
+          u.rest = 0.3;
+        }
+        const v = u.run ? speed * 1.55 : speed * (0.35 + 0.65 * len);
+        if (len) {
+          vx = Math.sin(a) * v;
+          vz = Math.cos(a) * v;
+        }
+        const lock = input.target?.alive && !u.run;
+        if (lock || len) {
+          const want = lock ? Math.atan2(input.target.x - u.x, input.target.z - u.z) : a;
+          u.yaw = wrap(u.yaw + clamp(wrap(want - u.yaw), -14 * dt, 14 * dt));
         }
       }
-      return best;
-    };
-    life.slots.forEach((id, i) => {
-      if (!press[`p${i}`]) return;
-      if (u.cds[id] > 0) return emit('notyet', { i });
-      const p = POWERS[id];
-      const target = aimAt(Math.max(p.range, 5) + 3, 1.1);
-      if (!target && (id === 'step' || id === 'drain')) return emit('notarget', {});
-      u.cds[id] = p.cd * st.cool;
-      cast(u, id, rank(life, id), { yaw: target && id !== 'whirl' ? Math.atan2(target.x - u.x, target.z - u.z) : input.yaw, target });
-    });
-    // devour: a snap of the jaws. What is weak enough, or dead already, goes down whole
-    if (u.bite > 0) {
-      u.bite -= dt;
-      if (u.bite <= 0) chomp();
-    } else if ((press.bite || input.hold?.bite) && u.biteIn <= 0 && !u.dash && !u.whirl) {
-      const body = corpse();
-      const o = body || aimAt(4.4, 1.2);
-      u.biteAt = o;
-      u.bite = 0.13;
-      u.biteIn = BITE.every / (u.rage > 0 ? 1.35 : 1);
-      if (o) {
-        u.yaw = Math.atan2(o.x - u.x, o.z - u.z);
-        // a small jump at it
-        const gap = dist(o, u) - 1.2 - o.size * 0.4;
-        if (gap > 0) {
-          u.vx = Math.sin(u.yaw) * Math.min(13, gap * 8);
-          u.vz = Math.cos(u.yaw) * Math.min(13, gap * 8);
+    } else if (u.state === 'roll') {
+      const k = Math.min(1, u.t / ROLL.t);
+      const v = (ROLL.far / ROLL.t) * 1.5 * (1 - k * 0.66) * (u.back ? 0.75 : 1);
+      vx = Math.sin(u.dir) * v;
+      vz = Math.cos(u.dir) * v;
+      if (u.t >= ROLL.t) {
+        u.state = 'free';
+        u.after = 0.18;
+      }
+    } else if (u.state === 'blow') {
+      const b = u.atk;
+      const fast = u.rage > 0 ? 1.3 : 1;
+      // a heavy blow waits while you hold the button
+      if (b.held && input.hold.heavy && b.t >= b.wind * 0.7 && b.power < 1) {
+        b.power = Math.min(1, b.power + dt / 0.75);
+        u.yaw = wrap(u.yaw + clamp(wrap(face(input) - u.yaw), -4 * dt, 4 * dt));
+        if (b.power >= 1) emit('full', { u });
+      } else {
+        if (b.t >= b.wind * 0.7) b.held = false;
+        b.t += dt * fast;
+      }
+      const on = b.t >= b.wind && b.t < b.wind + b.act;
+      if (b.t > b.wind * 0.55 && b.t < b.wind + b.act) {
+        const o = input.target?.alive ? input.target : near(6)[0];
+        const room = o ? dist(u, o) - o.r - u.r - 0.25 : 9;
+        const v = Math.min((b.move * (1 + b.power * 0.8)) / (b.wind * 0.45 + b.act), Math.max(0, room) * 12);
+        vx = Math.sin(u.yaw) * v;
+        vz = Math.cos(u.yaw) * v;
+      }
+      if (on && !b.cut) {
+        b.cut = true;
+        emit('cut', { u, heavy: b.heavy, power: b.power });
+        if (u.blade > 0) shoot(u, 'wave', u.yaw, 16, st.might * 1.1 * (1 + 0.25 * (rank(run, 'blade') - 1)), { team: 'you', through: true, lives: 0.8, r: 1, poise: 12 });
+      }
+      if (on) strike(b);
+      const done = b.t - b.wind - b.act;
+      if (done > b.free && u.queue && (u.queue !== 'light' || done > b.free)) go();
+      else if (done > 0.04 && u.queue === 'roll') go();
+      else if (done > b.rec) {
+        u.state = 'free';
+        u.atk = null;
+      }
+    } else if (u.state === 'hurt') {
+      if (u.t > u.long) u.state = 'free';
+      else if (u.t > u.long * 0.6 && u.queue === 'roll') go();
+    } else if (u.state === 'drink') {
+      if (len) {
+        vx = Math.sin(a) * speed * 0.35;
+        vz = Math.cos(a) * speed * 0.35;
+      }
+      if (!u.drunk && u.t > 0.62) {
+        u.drunk = true;
+        run.flasks--;
+        u.hp = Math.min(u.maxHp, u.hp + 30 + u.maxHp * 0.25);
+        emit('healed', { u });
+      }
+      if (u.t > DRINK) u.state = 'free';
+    } else if (u.state === 'eat') {
+      const p = u.prey;
+      const d = dist(u, p);
+      const stop = p.r + 0.85;
+      if (d > stop && u.t < 0.35) {
+        u.x += ((p.x - u.x) / d) * Math.min(d - stop, 10 * dt);
+        u.z += ((p.z - u.z) / d) * Math.min(d - stop, 10 * dt);
+      }
+      if (!u.bit && u.t > 0.62) {
+        u.bit = true;
+        p.held = false;
+        if (p.state === 'broken') swallow(p);
+        else {
+          // torn, not dead
+          const dmg = st.dmg * (p.k.great ? 5 : 6.5) * (1 + 0.5 * (run.scars.rip || 0));
+          u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.05 * (1 + (run.scars.maw || 0)));
+          emit('rip', { u: p, dmg });
+          p.state = 'move';
+          p.cool = 0.9;
+          hurtFoe(p, dmg, 0, { heavy: true });
         }
-      } else u.yaw = input.yaw;
-      emit('bite', { u });
+      }
+      if (u.t > EAT) {
+        u.state = 'free';
+        u.safe = 0.5;
+      }
+    } else if (u.state === 'cast') {
+      u.cast.t -= dt;
+      if (u.cast.t <= 0 && !u.cast.done) {
+        u.cast.done = true;
+        unleash(u.cast);
+      }
+      if (u.t > u.long && !u.leap && !u.dash) u.state = 'free';
     }
-    if (m > 0.05 && !u.dash) {
-      const v = u.speed * (u.slow > 0 ? 0.55 : 1) * (u.rage > 0 ? 1.3 : 1) * (u.bite > 0 ? 0.5 : 1);
-      const k = 1 / Math.max(1, m);
-      u.moveX = input.mx * k * v;
-      u.moveZ = input.mz * k * v;
-      u.x += u.moveX * dt;
-      u.z += u.moveZ * dt;
-      u.moving = true;
-      if (u.biteIn < 0.15) u.yaw = wrap(u.yaw + clamp(wrap(Math.atan2(input.mx, input.mz) - u.yaw), -14 * dt, 14 * dt));
+    if (u.dash) {
+      const d = u.dash;
+      u.safe = 0.1;
+      vx = Math.sin(d.yaw) * d.v;
+      vz = Math.cos(d.yaw) * d.v;
+      for (const o of foes()) if (!d.hit.has(o) && dist(o, u) < o.r + 1.3) {
+        d.hit.add(o);
+        hurtFoe(o, d.dmg, d.poise, { heavy: true });
+      }
+      if ((d.t -= dt) <= 0) u.dash = null;
     }
-    settle(u);
+    if (u.leap) {
+      const l = u.leap;
+      l.t += dt / 0.5;
+      u.safe = 0.1;
+      const k = Math.min(1, l.t);
+      const ex = l.o.x - Math.sin(u.yaw) * (l.o.r + 0.8);
+      const ez = l.o.z - Math.cos(u.yaw) * (l.o.r + 0.8);
+      u.x = l.x0 + (ex - l.x0) * k;
+      u.z = l.z0 + (ez - l.z0) * k;
+      u.y = Math.sin(k * Math.PI) * 2.6;
+      if (k >= 1) {
+        u.y = 0;
+        u.leap = null;
+        blast(u.x + Math.sin(u.yaw), u.z + Math.cos(u.yaw), 2.6, l.dmg, 'rock', 45);
+      }
+    }
+    u.mx = vx;
+    u.mz = vz;
+    u.x += (vx + u.vx) * dt;
+    u.z += (vz + u.vz) * dt;
+    u.vx *= Math.exp(-8 * dt);
+    u.vz *= Math.exp(-8 * dt);
   }
-  const corpse = () => units.filter((o) => o.state === 'dead' && !o.you && !o.timed && dist(o, you) < 3.2 + o.size * 0.3).sort((a, b) => !!b.ruler - !!a.ruler || dist(a, you) - dist(b, you))[0];
-  const weak = (o) => o.alive && !o.timed && o.stone <= 0 && o.hp <= o.maxHp * (o.ruler ? 0.12 : st.gulp);
-  sim.weak = weak;
-  function chomp() {
-    const reach = BITE.reach + you.size * 0.4;
-    const body = corpse();
-    const o = you.biteAt;
-    if (body && (!o || o === body || !o.alive)) return swallow(body);
-    const at = { x: you.x + Math.sin(you.yaw) * 0.7, z: you.z + Math.cos(you.yaw) * 0.7 };
-    const hit = near(you, reach - 0.4, at);
-    if (!hit.length) return body ? swallow(body) : undefined;
-    const first = hit.includes(o) ? o : hit.sort((a, b) => dist(a, at) - dist(b, at))[0];
-    if (weak(first)) return swallow(first);
-    for (const f of hit) {
-      const k = f === first ? 1 : 0.45;
-      hurt(f, you.dmg * k * rng.range(0.92, 1.08), you, { push: 2 });
-      // it can only bite one dead: the rest waits for the next snap
+  function swallow(p) {
+    p.alive = false;
+    p.state = 'eaten';
+    p.t = 0;
+    run.eaten++;
+    const got = eat(run, soul, p.k.power);
+    you.hp = Math.min(you.maxHp, you.hp + you.maxHp * (p.k.great ? 1 : 0.07 * (1 + 0.8 * (run.scars.maw || 0))));
+    if (run.scars.feast) you.cds = {};
+    const m = Math.round((p.k.great ? 70 : p.elite ? 22 : 4 + p.k.xp * 0.2) * (1 + run.land * 0.35));
+    gainMarrow(run, soul, m);
+    emit('eaten', { u: p, id: p.k.power, marrow: m, ...got });
+    if (p.k.great) {
+      soul.slain[p.kind] = (soul.slain[p.kind] || 0) + 1;
+      if (p.kind === 'hunger') soul.wins++;
     }
-    you.hp = Math.min(you.maxHp, you.hp + you.maxHp * 0.008);
+    const ups = gainXp(run, p.k.xp * (p.elite ? 2 : 1));
+    if (ups) {
+      refresh();
+      emit('level', { lvl: run.lvl });
+    }
   }
 
   // ---- them ----
-  function go(u, x, z, speed, dt) {
-    let dx = x - u.x;
-    let dz = z - u.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.1) return d;
-    dx /= d;
-    dz /= d;
-    for (const s of solid) {
-      // around what stands in the way
-      const sx = s.x - u.x;
-      const sz = s.z - u.z;
-      const q = Math.hypot(sx, sz);
-      const ahead = sx * dx + sz * dz;
-      if (q > s.r + 2.2 || ahead < 0 || ahead > d) continue;
-      const w = (1 - (q - s.r) / 2.2) * 1.3;
-      const sd = Math.sign(dx * sz - dz * sx) || u.side;
-      dx += dz * sd * w;
-      dz -= dx * sd * w;
+  function choose(u, d) {
+    const list = u.k.moves.map((id) => A[id]).filter((m) => d - u.r >= m.min - 0.5 && d - u.r <= m.max && !(u.cds[m.id] > 0) && (!m.late || u.phase > 1) && m.id !== u.last);
+    if (!list.length) return null;
+    // the blows of the second half come more often
+    return rng.pick(list.flatMap((m) => (m.late ? [m, m] : [m])));
+  }
+  function attack(u, m, o) {
+    u.state = 'attack';
+    u.t = 0;
+    u.last = m.id;
+    if (m.cool) u.cds[m.id] = m.cool;
+    const fast = u.phase > 1 ? 1.12 : 1;
+    u.atk = { ...m, t: 0, wind: m.wind / fast, rec: (m.rec + (m.next ? 0 : m.rest || 0)) / fast, hit: new Set(), o, shotsLeft: 0 };
+    emit('wind', { u, m });
+  }
+  const hurt = (u, o, dmg, opt) => (o.you ? hurtYou(dmg * u.dmg, u, opt) : harmAlly(o, dmg * u.dmg));
+  function harmAlly(o, dmg) {
+    o.hp -= dmg;
+    emit('hit', { u: o, dmg, soft: true });
+    if (o.hp <= 0) fall(o);
+    return true;
+  }
+  const marks = (u) => (u.team === 'foe' ? units.filter((o) => o.team === 'you' && o.alive) : foes());
+  function land_(u, a) {
+    const o = a.o;
+    const yaw = u.yaw;
+    const p = a.ahead ? ahead(u, a.ahead * (u.h / (u.k.great ? 3.9 : 2.35))) : u;
+    emit('cut', { u, m: a });
+    if (a.kind === 'slam' || a.kind === 'leap') {
+      emit('burst', { x: p.x, z: p.z, r: a.r, zone: a.quake ? 'rock' : 'dust', u });
+      for (const q of marks(u)) if (Math.hypot(q.x - p.x, q.z - p.z) < a.r + q.r * 0.5) u.team === 'you' ? hurtFoe(q, a.dmg * u.dmg, 20, { src: u }) : hurt(u, q, a.dmg, { push: 8, src: p });
     }
-    for (const o of units) {
-      if (o === u || !o.alive || o.you) continue;
-      const ox = u.x - o.x;
-      const oz = u.z - o.z;
-      const q = Math.hypot(ox, oz);
-      const room = 0.6 * (u.size + o.size);
-      if (q < room && q > 0.001) {
-        dx += (ox / q) * (1 - q / room) * 1.6;
-        dz += (oz / q) * (1 - q / room) * 1.6;
+    if (a.kind === 'shot') for (let i = 0; i < (a.n || 1); i++) shoot(u, a.shot, yaw + (a.n > 1 ? (i / (a.n - 1) - 0.5) * a.spread : 0), a.speed, a.dmg * u.dmg, { homing: a.homing, boom: a.boom, slow: a.slow, lives: a.lives, r: a.shot === 'moon' ? 0.8 : u.k.great ? 0.45 : 0.3, big: u.k.great });
+    if (a.kind === 'wave') shoot(u, 'wave', yaw, a.speed, a.dmg * u.dmg * 0.9, { lives: 1.7, r: 1.15, through: true, big: true });
+    if (a.kind === 'ring') for (let i = 0; i < (a.n || 1); i++) rings.push({ x: u.x, z: u.z, at: -(i * (a.gap || 0)) * a.speed, speed: a.speed, max: a.wide, dmg: a.dmg * u.dmg, ring: a.ring, slow: a.slow, from: u, hit: false });
+    if (a.kind === 'rain') for (let i = 0; i < a.n; i++) {
+      const lead = i % 3 === 0;
+      const s = lead ? 0 : rng.range(1.5, 6);
+      const w = rng.range(0, TAU);
+      zones.push({ x: o.x + o.mx * 0.3 + Math.sin(w) * s, z: o.z + o.mz * 0.3 + Math.cos(w) * s, late: lead ? o : null, r: a.r, t: a.delay + i * (a.gap || 0.05), long: a.delay, dmg: a.dmg * u.dmg, zone: a.zone, team: 'foe', from: u });
+    }
+    if (a.kind === 'line') for (let l = 0; l < a.lines; l++) for (let i = 0; i < a.n; i++) zones.push({ ...ahead(u, u.r + 1.2 + i * 2, yaw + (a.spread > 6 ? (l * TAU) / a.lines : (l / (a.lines - 1) - 0.5) * a.spread)), r: a.r, t: a.delay + i * a.gap, long: a.delay, dmg: a.dmg * u.dmg, zone: a.zone, team: 'foe', from: u });
+    if (a.kind === 'summon') for (let i = 0; i < a.n && foes().length < 7; i++) {
+      const q = ahead(u, 2.4, yaw + (i ? 1.2 : -1.2));
+      const h = spawn(a.who, q.x, q.z, { state: 'move', cool: 1.2, raised: true });
+      h.hp = h.maxHp = Math.round(h.maxHp * 0.6);
+      emit('rise', { u: h });
+    }
+    if (a.kind === 'maw') {
+      emit('burst', { x: u.x, z: u.z, r: a.r, zone: 'hole', u });
+      if (dist(you, u) < a.r + 0.6 && hurt(u, you, a.dmg, { push: 10 })) {
+        u.hp = Math.min(u.maxHp, u.hp + u.maxHp * a.heal);
+        emit('drain', { u: you, to: u });
       }
     }
-    const n = Math.hypot(dx, dz) || 1;
-    const v = Math.min(speed * (u.slow > 0 ? 0.5 : 1) * (u.rage > 0 ? 1.3 : 1), d / dt);
-    u.moveX = (dx / n) * v;
-    u.moveZ = (dz / n) * v;
-    u.x += u.moveX * dt;
-    u.z += u.moveZ * dt;
-    u.yaw += wrap(Math.atan2(u.moveX, u.moveZ) - u.yaw) * Math.min(1, dt * 11);
-    return d;
   }
-  const face = (u, o, dt) => (u.yaw += wrap(Math.atan2(o.x - u.x, o.z - u.z) - u.yaw) * Math.min(1, dt * 10));
-  function stepUnit(u, dt) {
-    u.moveX = u.moveZ = 0;
-    if (!u.alive) {
-      u.t += dt;
-      if (u.state === 'dead') drift(u, dt);
-      if (u.t > (u.state === 'eaten' ? 0.6 : u.timed ? 2 : 16)) u.state = 'gone';
+  function foeStep(u, dt) {
+    u.t += dt;
+    u.safe = Math.max(0, (u.safe || 0) - dt);
+    for (const id in u.cds) u.cds[id] -= dt;
+    u.slow = Math.max(0, u.slow - dt);
+    u.mx = u.mz = 0;
+    u.x += u.vx * dt;
+    u.z += u.vz * dt;
+    u.vx *= Math.exp(-9 * dt);
+    u.vz *= Math.exp(-9 * dt);
+    if (u.timed && (u.timed -= dt) <= 0) return fall(u);
+    if (u.state === 'eaten' || u.state === 'ash' || u.held || u.state === 'sleep') return;
+    if (u.state === 'broken') {
+      if (!u.k.great && u.t > (u.elite ? 20 : 7)) {
+        u.alive = false;
+        u.state = 'ash';
+        u.t = 0;
+        gainMarrow(run, soul, 2);
+        emit('ash', { u });
+      }
       return;
     }
-    if (u.timed) {
-      u.timed -= dt;
-      if (u.timed <= 0) return die(u, u);
-    }
-    ongoing(u, dt);
-    drift(u, dt);
-    settle(u);
-    if (u.state === 'fly') return;
     if (u.stun > 0) {
       u.stun -= dt;
-      u.act = null;
       return;
     }
-    if (u.dash || u.whirl) {
-      if (u.whirl && u.foe) go(u, u.foe.x, u.foe.z, u.speed * 0.8, dt);
+    if (sim.still > 0 && u.team === 'foe') return;
+    if (u.slow > 0) dt *= 0.55;
+    u.calmT = (u.calmT || 0) + dt;
+    if (u.calmT > 3.5) u.poise = Math.min(u.maxPoise, u.poise + u.maxPoise * 0.25 * dt);
+    if (u.state === 'wait') {
+      if (dist(u, you) < 12.5) wake(u);
       return;
     }
-    u.pcd -= dt;
-    u.next -= dt;
-    // who to fight: you first, if you are near
-    if (!u.foe || !u.foe.alive || dist(u.foe, u) > 30 || rng.chance(dt * 0.5)) u.foe = null;
-    if (!u.foe) {
-      const o = closest(u, u.ruler ? 11 : u.timed ? 18 : 12);
-      if (o) {
-        if (u.state === 'idle') wake(u, o);
-        u.foe = o;
-      }
-    }
-    const home = u.by?.alive ? u.by : u.home;
-    const far = dist(u, home);
-    if (u.state === 'fight' && !u.timed && (!u.foe || far > (u.ruler ? 22 : 30))) {
-      u.state = 'back';
-      u.act = null;
-    }
-    if (u.state === 'back') {
-      go(u, home.x, home.z, u.speed * 1.2, dt);
-      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.12 * dt);
-      if (far < 3) u.state = 'idle';
-      else if (u.foe && far < 12) u.state = 'fight';
-      return;
-    }
-    if (u.state === 'idle' || !u.foe) {
-      u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.04 * dt);
-      if (u.ruler) return;
-      if (far > 4.5) go(u, home.x, home.z, u.speed * (u.timed ? 1 : 0.7), dt);
-      else if (u.stroll) {
-        if (go(u, u.stroll.x, u.stroll.z, 1.3, dt) < 0.4) u.stroll = null;
-      } else if (rng.chance(dt * 0.25)) u.stroll = { x: home.x + rng.range(-4, 4), z: home.z + rng.range(-4, 4) };
-      return;
-    }
-    const o = u.foe;
-    const d = dist(u, o) - o.size * 0.3;
-    // lifting its arms for a power
-    if (u.act) {
-      u.act.t += dt;
-      face(u, o, dt * (u.act.t < u.act.wind * 0.7 ? 1 : 0.15));
-      if (u.act.t >= u.act.wind) {
-        const a = u.act;
-        u.act = null;
-        u.next = Math.max(u.next, 0.7);
-        cast(u, a.id, u.rank, { yaw: u.yaw, target: dist(u, o) < 14 ? o : null });
+    if (u.state === 'down') {
+      if (u.t > u.long) {
+        u.state = 'move';
+        u.cool = 0.3;
       }
       return;
     }
-    if (u.swing > 0) {
-      u.swing -= dt;
-      face(u, o, dt);
-      if (u.swing <= 0) {
-        if (u.k.shot) {
-          const a = Math.atan2(o.x + (o.moveX || 0) * 0.15 - u.x, o.z + (o.moveZ || 0) * 0.15 - u.z);
-          shoot(u, u.k.shot, a, u.k.shot === 'arrow' ? 17 : 12, u.dmg);
-          emit('shoot', { u, kind: u.k.shot });
-        } else if (d < u.k.range * Math.sqrt(u.size) + 0.9) hurt(o, u.dmg * rng.range(0.9, 1.1), u, { push: u.ruler ? 6 : 1.5 });
-        u.next = u.k.every * rng.range(0.85, 1.2) * (u.ruler ? 0.75 : 1);
+    if (u.state === 'flinch') {
+      if (u.t > 0.42) {
+        u.state = 'move';
+        u.cool = Math.min(u.cool, 0.5);
       }
       return;
     }
-    const id = u.ruler && u.turn ? u.second : u.power;
-    const p = POWERS[id];
-    // (a simple creature may use its power only now and then; those who serve never do)
-    if (u.pcd <= 0 && d < p.range && !u.timed && (id !== 'light' || u.hp < u.maxHp * 0.8 || rng.chance(dt))) {
-      u.turn = !u.turn;
-      u.pcd = p.cd * (u.ruler ? 0.55 : 1.5) * rng.range(0.9, 1.3);
-      u.act = { id, t: 0, wind: p.wind * (u.ruler ? 1.1 : 1.15) };
-      emit('wind', { u, id, wind: u.act.wind });
-      return;
-    }
-    const reach = u.k.range * (u.k.shot ? 1 : Math.sqrt(u.size));
-    if (u.k.shot) {
-      const a = Math.atan2(u.x - o.x, u.z - o.z) + u.side * 0.25;
-      if (d > reach || d < reach * 0.45) go(u, o.x + Math.sin(a) * reach * 0.8, o.z + Math.cos(a) * reach * 0.8, u.speed * 0.9, dt);
-      else face(u, o, dt);
-      if (u.next <= 0 && d < reach + 2) {
-        u.swing = 0.42;
-        emit('swing', { u, time: 0.42 });
+    if (u.state === 'roar') {
+      if (u.t > 2) {
+        u.state = 'move';
+        u.cool = 0.2;
       }
       return;
     }
-    const a = Math.atan2(u.x - o.x, u.z - o.z) + u.side * 0.15;
-    if (d > reach * 0.85) go(u, o.x + Math.sin(a) * reach * 0.7, o.z + Math.cos(a) * reach * 0.7, u.speed * (d > 6 ? 1.1 : 1), dt);
-    else face(u, o, dt);
-    if (u.next <= 0 && d < reach + 0.3) {
-      u.swing = u.ruler ? 0.5 : 0.38;
-      emit('swing', { u, time: u.swing });
+    const mates = marks(u);
+    if (!mates.length) return;
+    let o = u.foe?.alive && mates.includes(u.foe) ? u.foe : null;
+    if (!o || (u.calm -= dt) < 0) {
+      u.calm = 1.5;
+      o = mates.sort((a, b) => dist(a, u) - dist(b, u))[0];
+      if (u.team === 'foe' && u.k.great) o = you;
+      u.foe = o;
     }
-  }
-
-  // ---- one step ----
-  let raidIn = 30;
-  function step(dt, input = {}) {
-    sim.t += dt;
-    life.time += dt;
-    if (you.alive) stepYou(dt, input);
-    for (const u of [...units]) if (!u.you) stepUnit(u, dt);
-    for (const s of shots) {
-      s.x += s.vx * dt;
-      s.z += s.vz * dt;
-      s.life -= dt;
-      const o = units.find((x) => x.alive && x.team !== s.u.team && Math.hypot(x.x - s.x, x.z - s.z) < 0.55 * x.size + 0.2 && x.y < 2);
-      const wall = solid.some((w) => Math.hypot(w.x - s.x, w.z - s.z) < w.r * 0.8);
-      if (o || wall || s.life <= 0) {
-        s.life = 0;
-        if (s.boom) burst(s.u, s.x, s.z, s.boom, s.dmg, { id: 'fire' });
-        else if (o) hurt(o, s.dmg, s.u, { push: 1, src: { x: s.x - s.vx, z: s.z - s.vz } });
-      }
-    }
-    for (let i = shots.length - 1; i >= 0; i--) if (shots[i].life <= 0) shots.splice(i, 1);
-    for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) later.splice(i, 1)[0].go();
-    for (let i = clouds.length - 1; i >= 0; i--) {
-      const c = clouds[i];
-      c.t -= dt;
-      c.next -= dt;
-      if (c.kind === 'hole') {
-        for (const o of near(c.u, c.r, c)) {
-          const d = dist(o, c);
-          const pull = (o.ruler ? 1.2 : o.you ? 3.4 : 7) * dt;
-          if (d > 0.6 && !(o.you && o.roll > 0)) {
-            o.x += ((c.x - o.x) / d) * Math.min(pull, d);
-            o.z += ((c.z - o.z) / d) * Math.min(pull, d);
+    const d = dist(u, o);
+    const to = Math.atan2(o.x - u.x, o.z - u.z);
+    const turn = (v) => (u.yaw = wrap(u.yaw + clamp(wrap(to - u.yaw), -v * dt, v * dt)));
+    const go = (yaw, v) => {
+      u.mx = Math.sin(yaw) * v;
+      u.mz = Math.cos(yaw) * v;
+      u.x += u.mx * dt;
+      u.z += u.mz * dt;
+    };
+    if (u.state === 'attack') {
+      const a = u.atk;
+      const was = a.t;
+      a.t += dt;
+      if (a.t < a.wind) {
+        turn(a.t < a.wind * 0.72 ? (u.k.great ? 3.6 : 4.2) : 0.9);
+        if (a.pull) {
+          const g = a.pull * 0.5 * clamp(1.6 - d / 14, 0, 1);
+          if (you.state !== 'roll') {
+            you.x -= Math.sin(to) * g * dt;
+            you.z -= Math.cos(to) * g * dt;
           }
         }
-        if (c.t <= 0) burst(c.u, c.x, c.z, 3.4, c.dmg, { id: 'hole' });
-      } else if (c.next <= 0) {
-        c.next = 0.5;
-        for (const o of near(c.u, c.r, c)) hurt(o, c.dmg, c.u, { soft: true });
+        if (a.kind === 'blink' && !a.gone && a.t > a.wind * 0.4) {
+          a.gone = true;
+          emit('blink', { u, x: u.x, z: u.z });
+          const p = ahead(o, -(u.r + o.r + (u.k.great ? 1.8 : 1)), o.you ? o.yaw : to);
+          u.x = p.x;
+          u.z = p.z;
+          u.yaw = Math.atan2(o.x - u.x, o.z - u.z);
+        }
+        if (a.kind === 'leap' && !a.to && a.t > a.wind * 0.85) {
+          const s = Math.max(0, d - u.r - 0.4);
+          a.to = { x0: u.x, z0: u.z, x: u.x + Math.sin(to) * s + o.mx * 0.25, z: u.z + Math.cos(to) * s + o.mz * 0.25 };
+        }
+        if (a.move && a.t > a.wind * 0.75 && a.kind !== 'leap' && d > u.r + o.r + 0.5) go(u.yaw, (a.move / (a.wind * 0.25 + a.act)) * 0.8);
+      } else if (a.t < a.wind + a.act) {
+        const k = (a.t - a.wind) / a.act;
+        if (was < a.wind && !['leap'].includes(a.kind)) land_(u, a);
+        if (a.kind === 'leap') {
+          u.x = a.to.x0 + (a.to.x - a.to.x0) * k;
+          u.z = a.to.z0 + (a.to.z - a.to.z0) * k;
+          u.y = Math.sin(k * Math.PI) * (a.high || 1.3);
+        } else if (a.kind === 'charge') {
+          turn(1.1);
+          go(u.yaw, a.speed);
+          if (Math.hypot(u.x, u.z) > R - 1.5) a.t = a.wind + a.act;
+          for (const q of mates) if (!a.hit.has(q) && dist(q, u) < a.reach) {
+            a.hit.add(q);
+            u.team === 'you' ? hurtFoe(q, a.dmg * u.dmg, 20, { src: u }) : hurt(u, q, a.dmg, { push: 9 });
+          }
+        } else if (a.reach) {
+          if (a.move && (d > u.r + o.r + 0.4)) go(u.yaw, (a.move / (a.wind * 0.25 + a.act)) * 0.9);
+          for (const q of mates) if (!a.hit.has(q) && inArc(u, q, a.reach * (u.elite ? 1.12 : 1), a.arc)) {
+            if (u.team === 'you') {
+              a.hit.add(q);
+              hurtFoe(q, a.dmg * u.dmg, 14, { src: u });
+            } else if (hurt(u, q, a.dmg, { slow: a.slow }) || !q.you) a.hit.add(q);
+          }
+        }
+      } else {
+        if (a.kind === 'leap' && u.y) {
+          u.y = 0;
+          land_(u, a);
+        }
+        if (a.t > a.wind + a.act + a.rec) {
+          const n = a.next && A[a.next];
+          if (n && d < (n.max || 9) + 6 && (u.phase > 1 || !n.late)) attack(u, n, o);
+          else {
+            u.state = 'move';
+            u.cool = u.k.great ? rng.range(0.25, 0.9) / u.phase : rng.range(0.7, 1.9) * (u.elite ? 0.6 : 1);
+          }
+        }
       }
-      if (c.t <= 0) clouds.splice(i, 1);
+      return;
     }
-    for (let i = units.length - 1; i >= 0; i--) if (units[i].state === 'gone') units.splice(i, 1);
-    // camps fill again when you are away
-    for (const c of camps) {
-      if (units.some((u) => u.camp === c && u.alive)) c.empty = 0;
-      else if ((c.empty += dt) > 55 && dist(you, c) > 22) fill(c);
+    // walking: near, or around you while another one fights
+    turn(u.k.great ? 4 : 6);
+    u.cool -= dt;
+    const busy = u.team === 'foe' && units.filter((q) => q.team === 'foe' && q.state === 'attack').length >= (u.k.great ? 9 : run.land + run.room < 3 ? 1 : 2);
+    if (u.cool <= 0 && !busy && Math.abs(wrap(to - u.yaw)) < 0.7) {
+      const m = choose(u, d);
+      if (m) return attack(u, m, o);
     }
-    // now and then one side goes to war
-    raidIn -= dt;
-    if (raidIn <= 0) {
-      raidIn = rng.range(35, 55);
-      const from = camps.filter((c) => units.some((u) => u.camp === c && u.alive && u.state === 'idle') && dist(c, you) > 12);
-      const a = from.length && rng.pick(from);
-      const to = a && camps.filter((c) => c.team !== a.team && units.some((u) => u.camp === c && u.alive)).sort((x, y) => dist(x, a) - dist(y, a))[0];
-      if (to) {
-        for (const u of units) if (u.camp === a && u.alive) u.home = { x: to.x, z: to.z };
-        emit('raid', { team: a.team, x: to.x, z: to.z });
+    const sp = u.k.speed * (u.phase > 1 ? 1.15 : 1);
+    const best = u.k.far || (busy && !u.k.great ? 4.6 : u.r + o.r + 1.1);
+    if (d > best + 0.6) go(to + (busy ? u.side * 0.5 : 0), sp * (d > 7 || u.k.beast ? 1.25 : 0.85));
+    else if (d < best - 1.6) go(to + Math.PI, sp * 0.6);
+    else if (u.k.great ? u.cool > 0.2 : true) go(to + u.side * 1.57, sp * 0.42);
+    if (rng.chance(dt * 0.3)) u.side *= -1;
+  }
+
+  function collide(u) {
+    if (u.y > 0.5) return;
+    for (const s of solid) {
+      const d = dist(u, s);
+      const m = u.r + s.r;
+      if (d < m && d > 0) {
+        if (u.k?.great) continue;
+        u.x = s.x + ((u.x - s.x) / d) * m;
+        u.z = s.z + ((u.z - s.z) / d) * m;
       }
     }
-    if (sim.portal) {
-      sim.portal.t += dt;
-      if (sim.portal.t > 2 && you.alive && dist(you, sim.portal) < 1.6) sim.over = 'next';
+    const e = Math.hypot(u.x, u.z);
+    if (e > R - u.r) {
+      u.x *= (R - u.r) / e;
+      u.z *= (R - u.r) / e;
     }
+  }
+  function step(dt, input) {
+    sim.t += dt;
+    run.time += dt;
+    if (sim.great?.state === 'sleep' && dist(sim.great, you) < 17) {
+      // the great one rises: nobody can touch anybody for a moment
+      sim.great.state = 'roar';
+      sim.great.t = 0;
+      sim.great.safe = 2;
+      sim.intro = 2.6;
+      emit('great', { u: sim.great });
+    }
+    sim.intro = Math.max(0, sim.intro - dt);
+    sim.still = Math.max(0, sim.still - dt);
+    youStep(dt, input);
+    for (const u of [...units]) if (!u.you) foeStep(u, dt);
+    for (const u of units) if (u.alive) collide(u);
+    // nobody stands in anybody
+    for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
+      const a = units[i];
+      const b = units[j];
+      if (!a.alive || !b.alive || a.y > 0.6 || b.y > 0.6 || (a.you && (a.state === 'roll' || a.leap))) continue;
+      const d = dist(a, b);
+      const m = (a.r + b.r) * 0.95;
+      if (d < m && d > 0.001) {
+        const w = a.r / (a.r + b.r);
+        const px = ((a.x - b.x) / d) * (m - d);
+        const pz = ((a.z - b.z) / d) * (m - d);
+        a.x += px * (1 - w);
+        a.z += pz * (1 - w);
+        b.x -= px * w;
+        b.z -= pz * w;
+      }
+    }
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i];
+      if (sim.still > 0 && s.team === 'foe') continue;
+      const aim = s.team === 'foe' ? you : foes().filter((u) => !s.hit.has(u)).sort((a, b) => dist(a, s) - dist(b, s))[0];
+      if (s.homing && aim) s.yaw = wrap(s.yaw + clamp(wrap(Math.atan2(aim.x - s.x, aim.z - s.z) - s.yaw), -s.homing * dt, s.homing * dt));
+      s.x += Math.sin(s.yaw) * s.speed * dt;
+      s.z += Math.cos(s.yaw) * s.speed * dt;
+      s.life -= dt;
+      let end = s.life <= 0 || Math.hypot(s.x, s.z) > R + 3 || (!s.through && solid.some((o) => dist(o, s) < o.r));
+      for (const o of s.team === 'foe' ? units.filter((u) => u.team === 'you' && u.alive) : foes()) {
+        if (s.hit.has(o) || dist(o, s) > o.r + s.r + 0.1) continue;
+        if (s.boom) {
+          end = true;
+          break;
+        }
+        if (o.you ? hurtYou(s.dmg, s.from, { slow: s.slow, src: { x: s.x - Math.sin(s.yaw), z: s.z - Math.cos(s.yaw) } }) : s.team === 'you' ? hurtFoe(o, s.dmg, s.poise, { src: s, soft: true }) : harmAlly(o, s.dmg)) {
+          s.hit.add(o);
+          if (!s.through) end = true;
+        } else if (o.you && !s.through) s.hit.add(o);
+      }
+      if (end) {
+        shots.splice(i, 1);
+        if (s.boom) {
+          if (s.team === 'you') blast(s.x, s.z, s.boom, s.dmg, 'fire', s.poise);
+          else {
+            emit('burst', { x: s.x, z: s.z, r: s.boom, zone: 'fire' });
+            if (dist(you, s) < s.boom + 0.3) hurtYou(s.dmg, s.from, { src: s });
+          }
+        } else emit('spent', { s });
+      }
+    }
+    for (let i = zones.length - 1; i >= 0; i--) {
+      const z = zones[i];
+      if (sim.still > 0 && z.team === 'foe') continue;
+      z.t -= dt;
+      if (z.on?.alive) (z.x = z.on.x), (z.z = z.on.z);
+      // the first of a rain follows you until shortly before
+      if (z.late && z.t > z.long * 0.55) (z.x = z.late.x + z.late.mx * 0.25), (z.z = z.late.z + z.late.mz * 0.25);
+      if (z.pull) for (const u of foes()) {
+        const d = dist(u, z);
+        if (d < z.r + 2 && d > 0.6) {
+          const g = z.pull * (u.k.great ? 0.12 : 1);
+          u.x += ((z.x - u.x) / d) * g * dt;
+          u.z += ((z.z - u.z) / d) * g * dt;
+          u.slow = 0.3;
+        }
+      }
+      if (z.t > 0) continue;
+      zones.splice(i, 1);
+      if (z.team === 'you') blast(z.x, z.z, z.zone === 'hole' ? 4 : z.r, z.dmg, z.zone, z.poise);
+      else {
+        emit('burst', { x: z.x, z: z.z, r: z.r, zone: z.zone });
+        for (const o of units) if (o.team === 'you' && o.alive && dist(o, z) < z.r + o.r * 0.4) o.you ? hurtYou(z.dmg, z.from, { src: z }) : harmAlly(o, z.dmg);
+      }
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      if (sim.still > 0) break;
+      r.at += r.speed * dt;
+      if (r.at > r.max) {
+        rings.splice(i, 1);
+        continue;
+      }
+      if (r.at > 0 && !r.hit && Math.abs(dist(you, r) - r.at) < 0.45) {
+        // (a wave passes once: rolling through it is enough)
+        hurtYou(r.dmg, r.from, { slow: r.slow, src: r });
+        r.hit = true;
+      }
+    }
+    for (let i = units.length - 1; i >= 0; i--) if (!units[i].you && !units[i].alive && units[i].t > 1.6) units.splice(i, 1);
+    if (!sim.won && you.alive && !units.some((u) => u.team === 'foe' && u.alive)) {
+      sim.won = true;
+      shots.length = zones.length = rings.length = 0;
+      const got = isGreat(run) ? 'great' : reward(run, soul);
+      if (got === 'great') {
+        run.owed += 1;
+        run.flasks = run.cups;
+      }
+      soul.best = Math.max(soul.best, run.land * 5 + run.room);
+      refresh();
+      if (got === 'blood') you.hp = you.maxHp;
+      const list = gatesAfter(run, rng);
+      sim.gates = list.map((gate, i) => ({ gate, x: list.length > 1 ? (i ? 5 : -5) : 0, z: -R + 2.2 }));
+      emit('won', { got });
+    }
+    if (sim.won && sim.t > 0.5 && you.state !== 'eat') for (const g of sim.gates) if (Math.hypot(g.x - you.x, g.z - you.z) < 1.9 && !run.owed) {
+      run.hp = you.hp;
+      sim.over = 'next';
+      sim.next = g.gate;
+    }
+    run.hp = you.hp;
   }
   return sim;
 }

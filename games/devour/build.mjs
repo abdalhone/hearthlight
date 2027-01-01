@@ -17,7 +17,8 @@ const js = (
     write: false, legalComments: 'none', charset: 'utf8', logLevel: 'warning', banner: { js: `/*! Devour. Includes three.js (MIT):\n${license}\n*/` },
   })
 ).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile(path.join(here, 'styles/devour.css'), 'utf8');
+const font = async (n, f) => `@font-face{font-family:${n};src:url(data:font/woff2;base64,${(await readFile(path.join(here, 'fonts', f))).toString('base64')}) format('woff2');font-display:block}`;
+const css = (await font('Cinzel', 'cinzel.woff2')) + (await font('Garamond', 'garamond.woff2')) + (await readFile(path.join(here, 'styles/devour.css'), 'utf8'));
 const body = await readFile(path.join(here, 'index.body.html'), 'utf8');
 const assets = {};
 for (const f of (await readdir(path.join(here, 'assets'))).sort()) if (/\.(glb|png)$/.test(f)) assets[f.replace(/\.\w+$/, '')] = (await readFile(path.join(here, 'assets', f))).toString('base64');
@@ -26,12 +27,9 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Devour</title>
-<meta name="claude:search" content="A small 3D browser game for computer and telephone. You are a creature with no power but one: to devour. Every enemy you eat gives you its power; you level up, get more slots for skills, and eat the rulers of five lands.">
+<meta name="claude:search" content="A dark action roguelike for computer and telephone. You have no power but one: to devour. Break your enemies, eat them, take their powers, and face the great ones under a black sun.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#120a1e">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap">
+<meta name="theme-color" content="#050308">
 <style>
 ${css}
 </style>

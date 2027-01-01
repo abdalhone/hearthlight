@@ -1,43 +1,52 @@
-// The words on the screen.
-import { GIFTS, landOf, needXp, POWER_IDS, POWERS, RANK_AT, SLOT_AT, SLOT_KEYS } from './data.js';
-import { rank, slotCount } from './life.js';
+// The words on the screen. Few, and only when they are needed.
+import { ALTAR, altarCost, LANDS, landOf, needXp, POWERS, ROOMS, SCARS, SLOT_AT, SLOT_KEYS } from './data.js';
+import { isGreat, rank, slotCount } from './run.js';
 const $ = (s) => document.querySelector(s);
 const touch = () => document.body.classList.contains('touch');
+const pips = (n, of) => `<em>${'◆'.repeat(n)}<s>${'◆'.repeat(Math.max(0, of - n))}</s></em>`;
+const minutes = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function createUi(on) {
   const scr = $('#screen');
-  let callT = 0;
+  const timers = {};
   let arms = [];
+  const lag = { you: 1, boss: 1 };
   function show(cls, html, calm = 0) {
-    const keep = scr.querySelector('.panel')?.scrollTop || 0;
-    const same = scr.dataset.name === cls;
-    scr.dataset.name = cls;
     scr.className = `on ${cls}`;
     scr.innerHTML = html;
-    if (same && scr.querySelector('.panel')) scr.querySelector('.panel').scrollTop = keep;
     // (a screen that comes up in a fight must not take the click of the fight)
     const at = performance.now();
     scr.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => performance.now() - at >= calm && on(b.dataset.do, b.dataset.arg)));
   }
   const set = (el, t) => el.textContent !== t && (el.textContent = t);
+  const scale = (s, v) => ($(s).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`);
+  const flash = (id, cls, secs) => {
+    const el = $(id);
+    el.className = `on ${cls || ''}`;
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(() => (el.className = cls || ''), secs * 1000);
+  };
+  const altar = (soul) => `<div class="altar"><h3>The altar <small>${soul.marrow} marrow. What you buy here stays for ever.</small></h3><div>${Object.entries(ALTAR).map(([id, a]) => {
+    const n = soul.altar[id] || 0;
+    const c = altarCost(id, n);
+    return `<button data-do="buy" data-arg="${id}" ${n >= a.max || soul.marrow < c ? 'disabled' : ''}><b>${a.name}</b> ${a.text}<span>${n >= a.max ? 'full' : `${c} marrow`} ${pips(n, a.max)}</span></button>`;
+  }).join('')}</div></div>`;
   const ui = {
-    close() {
-      scr.className = '';
-      scr.dataset.name = scr.innerHTML = '';
-    },
+    close: () => ((scr.className = ''), (scr.innerHTML = '')),
     start(sim) {
       $('#hud').hidden = false;
-      $('#news').innerHTML = '';
-      $('#land').textContent = `${sim.land.name} (land ${sim.land.n})`;
-      ui.arms(sim.life);
+      for (const id of ['#card', '#call', '#got']) $(id).className = '';
+      lag.boss = lag.you = 1;
+      set($('#land'), `${sim.land.name}${sim.run.land > 2 ? `, ${Math.floor(sim.run.land / 3) + 1} times deeper` : ''}`);
+      ui.arms(sim.run);
     },
     hide: () => ($('#hud').hidden = true),
-    arms(life) {
-      const n = slotCount(life);
-      const card = (id, key, name, small, color, cls = '') => `<div class="arm ${cls}" data-id="${id}" style="${color ? `--c:${color}` : ''}"><kbd>${key}</kbd><b>${name}</b><small>${small}</small><div class="cd"></div></div>`;
-      $('#arms').innerHTML = card('bite', 'Click', 'Devour', 'bite, and eat the weak', '#d8b4ff') + card('roll', 'Space', 'Roll', 'nothing can hit you', '') + SLOT_AT.map((l, i) => {
-        const id = life.slots[i];
-        return id ? card(`p${i}`, SLOT_KEYS[i], POWERS[id].name, `rank ${rank(life, id)}`, POWERS[id].color) : i < n ? card(`p${i}`, SLOT_KEYS[i], 'Empty', 'eat someone', '', 'shut') : i === n ? card(`p${i}`, SLOT_KEYS[i], `Level ${l}`, 'a new slot', '', 'shut') : '';
+    arms(run) {
+      const n = slotCount(run);
+      const card = (id, key, name, color, cls = '') => `<div class="arm ${cls}" data-id="${id}" style="${color ? `--c:${color}` : ''}"><div class="cd"></div><kbd>${key}</kbd><b>${name}</b></div>`;
+      $('#arms').innerHTML = (touch() ? card('light', '', 'Strike') + card('heavy', '', 'Heavy') + card('roll', '', 'Roll') + card('eat', '', 'Devour', '#ff6a3a') + card('drink', '', 'Drink', '#ffb04a') : '') + SLOT_AT.map((l, i) => {
+        const id = run.slots[i];
+        return id ? card(`p${i}`, SLOT_KEYS[i], POWERS[id].name, POWERS[id].color) : i < n ? card(`p${i}`, SLOT_KEYS[i], touch() ? 'Empty' : 'devour someone', '', 'shut') : !touch() && i === n ? card(`p${i}`, SLOT_KEYS[i], `at level ${l}`, '', 'shut') : '';
       }).join('');
       arms = [...document.querySelectorAll('.arm')].map((el) => ({ el, id: el.dataset.id, cd: el.querySelector('.cd') }));
     },
@@ -47,94 +56,103 @@ export function createUi(on) {
       void a?.offsetWidth;
       a?.classList.add('no');
     },
-    tick(sim, cool) {
+    tick(sim, cool, dt) {
       const u = sim.you;
-      const { life } = sim;
-      $('#life i').style.transform = `scaleX(${Math.max(0, u.hp / u.maxHp)})`;
-      set($('#life span'), `${Math.max(0, Math.ceil(u.hp))} / ${u.maxHp}`);
-      $('#xp i').style.transform = `scaleX(${life.xp / needXp(life.lvl)})`;
-      set($('#lvl'), `Level ${life.lvl}`);
-      const nextSlot = SLOT_AT.find((l) => l > life.lvl);
-      set($('#next'), nextSlot ? `a new slot at level ${nextSlot}` : 'all five slots are yours');
-      const r = sim.ruler;
-      set($('#aim'), sim.portal ? 'The gate is open: walk into it' : !r.alive ? `Devour what is left of ${r.name}` : life.lvl < r.lvl - 2 ? `Eat and grow. Then eat ${r.name} (level ${r.lvl})` : `Eat the ruler: ${r.name} (level ${r.lvl})`);
-      const fight = r.alive && r.state !== 'idle' && Math.hypot(r.x - u.x, r.z - u.z) < 26;
+      const { run } = sim;
+      const ease = (k, v) => (lag[k] = v > lag[k] ? v : Math.max(v, lag[k] - dt * 0.35));
+      $('#life').style.width = `${Math.min(30, 11 + u.maxHp * 0.075)}rem`;
+      $('#stam').style.width = `${Math.min(26, 8 + u.maxSt * 0.075)}rem`;
+      scale('#life i', u.hp / u.maxHp);
+      scale('#life u', ease('you', u.hp / u.maxHp));
+      scale('#stam i', u.st / u.maxSt);
+      $('#stam').classList.toggle('out', u.st < 4);
+      scale('#xp i', run.xp / needXp(run.lvl));
+      const cups = `${'◆'.repeat(run.flasks)}${'◇'.repeat(Math.max(0, run.cups - run.flasks))}`;
+      set($('#cups'), touch() ? cups : `G ${cups}`);
+      set($('#lvl'), `Level ${run.lvl}`);
+      const g = sim.great;
+      set($('#aim'), sim.won ? (run.owed ? 'Choose your scar' : isGreat(run) ? 'Walk through the gate' : sim.gates.length > 1 ? 'Choose a gate' : 'Walk through the gate') : g ? (g.state === 'broken' ? `Devour ${g.k.name.split(',')[0]}` : `Kill ${g.k.name.split(',')[0]}`) : `Kill them all. ${ROOMS - run.room + 1 === 1 ? 'The great one is next' : `The great one waits ${ROOMS - run.room + 1} gates away`}`);
+      const fight = g?.alive && g.state !== 'sleep' && !(sim.intro > 0);
       $('#boss').hidden = !fight;
       if (fight) {
-        set($('#boss b'), r.name);
-        $('#boss i').style.transform = `scaleX(${r.hp / r.maxHp})`;
+        if (!$('#card p').textContent.startsWith('The ') && g.t > 0.3 && g.state !== 'broken') $('#card').className = '';
+        set($('#boss b'), g.k.name);
+        scale('#boss i', g.hp / g.maxHp);
+        scale('#boss u', ease('boss', g.hp / g.maxHp));
+        scale('#poise i', g.state === 'down' ? 1 : 1 - g.poise / g.maxPoise);
+        $('#poise').classList.toggle('out', g.state === 'down');
       }
+      const prey = !!sim.prey();
       for (const a of arms) {
-        const k = a.id === 'roll' ? u.rollCd : a.id === 'bite' ? 0 : cool(Number(a.id[1]));
-        a.cd.style.transform = `scaleY(${k})`;
+        if (a.id[0] === 'p') a.cd.style.transform = `scaleY(${Math.max(0, cool(Number(a.id[1])))})`;
+        if (a.id === 'eat') a.el.classList.toggle('now', prey);
+        if (a.id === 'drink') a.el.classList.toggle('shut', !run.flasks);
       }
-      const em = $('#bellybtn em');
-      em.hidden = !life.owed;
-      set(em, String(life.owed));
-      $('#pads').classList.toggle('ping', life.owed > 0);
     },
     call(t, kind = '', time = 1.8) {
-      const c = $('#call');
-      c.textContent = t;
-      c.className = `on ${kind}`;
-      clearTimeout(callT);
-      callT = setTimeout(() => (c.className = kind), time * 1000);
+      $('#call').textContent = t;
+      flash('#call', kind, time);
+    },
+    // the name of a great one, or of a land
+    card(name, text, time = 3) {
+      $('#card b').textContent = name;
+      $('#card p').textContent = text;
+      flash('#card', '', time);
+    },
+    got(html, color) {
+      $('#got').innerHTML = html;
+      $('#got').style.setProperty('--c', color);
+      flash('#got', '', 5);
     },
     hint(h) {
       if (h) $('#hint').innerHTML = h;
       $('#hint').classList.toggle('on', !!h);
     },
-    news(t, color) {
-      const p = document.createElement('p');
-      p.textContent = t;
-      if (color) p.style.setProperty('--c', color);
-      $('#news').append(p);
-      while ($('#news').children.length > 4) $('#news').firstChild.remove();
-      setTimeout(() => p.remove(), 8000);
-    },
-    hurt: (v) => ($('#hurt').style.opacity = v),
 
     // ---- screens ----
-    title(life) {
+    title(soul, run) {
       ui.hide();
-      show('title', `<div><h1>Devour</h1><p>You have no power. You only have a mouth. Whoever you eat gives you what they could do.</p>
-      <div class="row">${life ? `<button class="go" data-do="go">Go on: level ${life.lvl}</button><button data-do="new">Start again</button>` : '<button class="go" data-do="new">I am hungry</button>'}<button data-do="settings">Settings</button></div></div>`);
+      show('title', `<div><h1>Devour</h1><p>You have no power. Kill, devour, and take theirs.</p>
+      <div class="row">${run ? `<button class="go" data-do="go">Go on</button><button data-do="new">New run</button>` : '<button class="go" data-do="new">Rise</button>'}<button data-do="settings">Settings</button></div>
+      ${soul.deaths ? altar(soul) : ''}${soul.wins ? `<p class="small">You have devoured the First Hunger ${soul.wins === 1 ? 'once' : `${soul.wins} times`}.</p>` : ''}</div>`);
     },
-    sure: (life) => show('shade', `<div class="panel" style="width:min(34rem,96vw);height:auto"><h2>Start again?</h2><p style="margin:.8rem 0 1.2rem;font-size:1.15rem">Your creature of level ${life.lvl}, with ${Object.keys(life.belly).length} powers in its belly, will be gone.</p><div class="row"><button class="go" data-do="title">Keep it</button><button data-do="really">Start again from nothing</button></div></div>`),
-    belly(life, pick, gifts) {
-      const n = slotCount(life);
-      const have = POWER_IDS.filter((id) => life.belly[id]).sort((a, b) => life.belly[b] - life.belly[a]);
-      const more = (id) => {
-        const r = rank(life, id);
-        return r >= 5 ? 'as strong as it gets' : `${RANK_AT[r] - life.belly[id]} more for rank ${r + 1}`;
-      };
-      show('shade', `<div class="panel"><h2>Your belly</h2>
-      ${gifts ? `<h3>You grew${life.owed > 1 ? ` (${life.owed} gifts wait)` : ''}. Take one: <small>you keep it for ever</small></h3><div class="cards">${gifts.map((g) => `<button class="card" data-do="gift" data-arg="${g}"><b>${GIFTS[g].name}</b>${GIFTS[g].text}${life.gifts[g] ? ` (you have ${life.gifts[g]})` : ''}</button>`).join('')}</div>` : ''}
-      <h3>Your slots <small>choose a slot, then a power below</small></h3>
+    scars(run, offer) {
+      show('pick', `<div><h2>Choose a scar</h2><p>It stays until you die${run.owed > 1 ? `. ${run.owed} to choose` : ''}.</p><div class="cards">${offer.map((id) => `<button class="card" data-do="scar" data-arg="${id}"><b>${SCARS[id].name}</b><span>${SCARS[id].text}</span><small>${run.scars[id] ? `you have ${run.scars[id]}` : ''}</small></button>`).join('')}</div></div>`, 350);
+    },
+    belly(run, pick) {
+      const n = slotCount(run);
+      const have = Object.keys(run.belly).sort((a, b) => run.belly[b] - run.belly[a]);
+      const marks = Object.entries(run.scars);
+      show('shade', `<div class="panel"><h2>Powers</h2>
+      <h3>Choose a place, then a power for it</h3>
       <div class="slots">${SLOT_AT.map((l, i) => {
-        const id = life.slots[i];
-        return `<button class="slot ${i === pick ? 'on' : ''}" data-do="slot" data-arg="${i}" ${i >= n ? 'disabled' : ''} style="${id ? `--c:${POWERS[id].color}` : ''}"><kbd>${SLOT_KEYS[i]}</kbd><b>${id ? POWERS[id].name : i < n ? 'Empty' : `Level ${l}`}</b></button>`;
+        const id = run.slots[i];
+        return `<button class="slot ${i === pick ? 'on' : ''}" data-do="slot" data-arg="${i}" ${i >= n ? 'disabled' : ''} style="${id ? `--c:${POWERS[id].color}` : ''}">${touch() ? '' : `<kbd>${SLOT_KEYS[i]}</kbd>`}<b>${id ? POWERS[id].name : i < n ? 'Empty' : `Level ${l}`}</b></button>`;
       }).join('')}</div>
-      <h3>Powers you have eaten: ${have.length} of ${POWER_IDS.length} <small>eat the same kind again and its power grows</small></h3>
-      <div class="belly">${have.map((id) => `<button class="pw ${life.slots.includes(id) ? 'in' : ''}" data-do="equip" data-arg="${id}" style="--c:${POWERS[id].color}"><b>${POWERS[id].name}</b>${POWERS[id].text}<small><em>${'●'.repeat(rank(life, id))}${'○'.repeat(5 - rank(life, id))}</em> ${more(id)}</small></button>`).join('') || '<p>Nothing yet. Go and eat someone.</p>'}</div>
-      ${life.open > 1 ? `<h3>Lands <small>go back to any land whose ruler you ate</small></h3><div class="row">${Array.from({ length: Math.min(12, life.open) }, (_, k) => k + 1 + Math.max(0, life.open - 12)).map((k) => `<button data-do="land" data-arg="${k}" ${k === life.land ? 'disabled' : ''}>${k}. ${landOf(k).name}${k === life.land ? ' (here)' : ''}</button>`).join('')}</div>` : ''}
-      <div class="foot row"><button class="go" data-do="back">Back to the hunt</button></div></div>`, 250);
+      <h3>Devoured <small>the same kind again makes its power stronger</small></h3>
+      <div class="belly">${have.map((id) => `<button class="pw ${run.slots.includes(id) ? 'in' : ''}" data-do="equip" data-arg="${id}" style="--c:${POWERS[id].color}"><b>${POWERS[id].name}</b>${POWERS[id].text}${pips(rank(run, id), 5)}</button>`).join('') || '<p>Nothing yet.</p>'}</div>
+      ${marks.length ? `<h3>Scars</h3><p class="marks">${marks.map(([id, k]) => `<b>${SCARS[id].name}${k > 1 ? ` ${k}` : ''}</b> ${SCARS[id].text}`).join('<br>')}</p>` : ''}
+      <div class="foot row"><button class="go" data-do="back">Back</button></div></div>`, 200);
     },
-    dead({ by, life }) {
-      show('shade', `<div class="panel" style="width:min(36rem,96vw);height:auto"><h2>You were beaten</h2><p style="margin:.8rem 0 1.2rem;font-size:1.2rem">${by ? `${by.name || `A ${by.k.name.toLowerCase()}`} of level ${by.lvl} brought you down.` : ''} You are level ${life.lvl}. You keep your level and everything in your belly.</p><div class="row"><button class="go" data-do="again">Wake up</button><button data-do="title">To the title</button></div></div>`, 600);
+    dead({ name, left, run, soul }) {
+      show('dead', `<div><h1>Devoured</h1><p>${name} killed you${left ? ` with ${left}% of its life left` : ''}.</p>
+      <p class="small">${landOf(run).name}, ${isGreat(run) ? 'before the great one' : `gate ${run.room}`}. Level ${run.lvl}, ${run.eaten} devoured, ${minutes(run.time)}. You keep ${run.marrow} marrow.</p>
+      <div class="row mid"><button class="go" data-do="new">Rise again</button><button data-do="title">To the title</button></div>${altar(soul)}</div>`, 500);
     },
-    pause(s, inLand) {
+    pause(s, inRun) {
       const keys = touch()
-        ? [['Left thumb', 'walk'], ['Right thumb', 'look around'], ['Devour', 'bite; eats the weak and the dead'], ['Roll', 'nothing can hit you while you roll'], ['Round buttons', 'the powers in your slots'], ['Belly', 'gifts, slots and everything you ate']]
-        : [['W A S D', 'walk'], ['Mouse', 'look and aim'], ['Left click or E', 'bite; eats the weak and the dead'], ['Space', 'roll: nothing can hit you'], ['Q R F C V', 'the powers in your slots'], ['G', 'your belly: gifts and slots'], ['T, X', 'lock on one, or the next one'], ['Wheel', 'camera nearer or further']];
-      show('shade', `<div class="panel"><h2>${inLand ? 'Paused' : 'Settings'}</h2><div class="two"><section>
+        ? [['Left thumb', 'walk'], ['Right thumb', 'look'], ['Strike', 'three quick blows'], ['Heavy', 'hold it to charge, then let go'], ['Roll', 'roll; hold it to run'], ['Devour', 'eat those who kneel'], ['Drink', 'heal'], ['Powers', 'swap the powers you ate']]
+        : [['W A S D', 'walk'], ['Mouse', 'look'], ['Left click', 'three quick blows'], ['Right click', 'heavy blow: hold to charge'], ['Space', 'roll; hold to run'], ['E', 'devour those who kneel'], ['G', 'drink and heal'], ['Q R F C V', 'powers you have eaten'], ['T, X', 'lock on one, or the next'], ['B', 'swap your powers'], ['Wheel', 'camera nearer or further']];
+      show('shade', `<div class="panel"><h2>${inRun ? 'Paused' : 'Settings'}</h2><div class="two"><section>
       ${[['music', 'Music', 0, 1], ['effects', 'Sounds', 0, 1], ['mouse', 'Turning speed', 0.3, 2.5], ['shake', 'Screen shake', 0, 1]].map(([k, t, a, b]) => `<label>${t}<input data-k="${k}" type="range" min="${a}" max="${b}" step=".05" value="${s[k]}"></label>`).join('')}
-      <label>Picture<select>${[['auto', 'By itself'], ['best', 'Most beautiful'], ['good', 'In between'], ['phone', 'Fastest']].map(([v, t]) => `<option value="${v}"${s.picture === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></section>
+      <label>Picture<select>${[['auto', 'By itself'], ['best', 'Most beautiful'], ['good', 'In between'], ['phone', 'Fastest']].map(([v, t]) => `<option value="${v}"${s.picture === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p class="tip">Your stamina is the thin green bar: with none left you cannot strike or roll. A red glint means the blow falls now. Roll through it, not away from it.</p></section>
       <section class="how">${keys.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</section></div>
-      <div class="foot row"><button class="go" data-do="back">${inLand ? 'Back to the hunt' : 'Back'}</button>${inLand ? '<button data-do="title">To the title (your creature is kept)</button>' : ''}</div></div>`, 200);
+      <div class="foot row"><button class="go" data-do="back">${inRun ? 'Back to the fight' : 'Back'}</button>${inRun ? '<button data-do="title">To the title (this gate begins anew)</button>' : ''}</div></div>`, 200);
       scr.querySelectorAll('[data-k]').forEach((i) => i.addEventListener('input', () => on('set', { [i.dataset.k]: Number(i.value) })));
       scr.querySelector('select').addEventListener('change', (e) => on('set', { picture: e.target.value }));
     },
   };
+  void LANDS;
   return ui;
 }

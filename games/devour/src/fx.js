@@ -71,7 +71,7 @@ function points(max, blending) {
 const MARK_FRAG = `varying vec2 u;uniform float half_,fill,disc,alpha;uniform vec3 col;
 void main(){float r=length(u);if(r>1.)discard;float an=abs(atan(u.x,u.y));float e=1.;
 if(disc<.5){if(an>half_)discard;e=smoothstep(0.,.05,(half_-an)*r);}
-float edge=smoothstep(.95,.985,r)+(1.-e);float body=.16+.34*step(r,fill)*smoothstep(0.,1.,r/max(fill,.01));
+float edge=smoothstep(.93,.99,r)*.8+(1.-e);float body=.08+.3*step(r,fill)*pow(r/max(fill,.01),3.);
 float a=clamp(max(edge*.9,body),0.,1.)*alpha;gl_FragColor=vec4(col,a);}`;
 const RING_FRAG = `varying vec2 u;uniform float t;uniform vec3 col;void main(){float r=length(u);float w=.16*(1.-t)+.02;float a=smoothstep(w,0.,abs(r-t*.95))*(1.-t);if(a<.01)discard;gl_FragColor=vec4(col,a);}`;
 const CRACK_FRAG = `varying vec2 u;uniform float t;float h(float n){return fract(sin(n)*4375.5);}
@@ -93,11 +93,11 @@ const flat = (frag, uniforms, add = true) => {
 };
 
 export function createFx(scene) {
-  const glow = points(1400, THREE.AdditiveBlending);
-  const dust = points(500, THREE.NormalBlending);
+  const glow = points(1800, THREE.AdditiveBlending);
+  const dust = points(700, THREE.NormalBlending);
   scene.add(dust.mesh, glow.mesh);
   // (sixteen marks: everyone who lifts their arms shows where it will land)
-  const marks = Array.from({ length: 16 }, () => flat(MARK_FRAG, { half_: { value: 1 }, fill: { value: 0 }, disc: { value: 0 }, alpha: { value: 1 }, col: { value: new THREE.Color('#5fd2ff') } }));
+  const marks = Array.from({ length: 30 }, () => flat(MARK_FRAG, { half_: { value: 1 }, fill: { value: 0 }, disc: { value: 0 }, alpha: { value: 1 }, col: { value: new THREE.Color('#5fd2ff') } }));
   scene.add(...marks);
   let used = 0;
   const rings = Array.from({ length: 5 }, () => flat(RING_FRAG, { t: { value: 0 }, col: { value: new THREE.Color() } }));
